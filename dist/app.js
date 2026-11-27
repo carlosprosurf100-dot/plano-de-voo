@@ -1123,6 +1123,41 @@ async function pedirPermissoes() {
   aplicarPermissoes(); desenhar();
   brinde(Prog.voz === "ligada" ? "Caixa de entrada por voz ligada." : "Sem a permissão, a caixa por voz fica desligada.");
 }
+/* Um pedido vindo da pasta do Ditado: fala (Ctrl+Shift direitos) ou o botao "+" flutuante.
+   Devolve quantos itens criou. Cada pedido tem id proprio, entao chegar duas vezes nao duplica. */
+async function aplicarPedido(dado, nomeDoArquivo) {
+  const tipo = String((dado && dado.tipo) || "entrada");
+  const texto = dado && typeof dado.texto === "string" ? dado.texto.trim() : "";
+  const base = "voz-" + String((dado && dado.id) || nomeDoArquivo).replace(/[^A-Za-z0-9-]/g, "").slice(0, 60);
+  const criado = Date.parse(dado && dado.quando) || agora();
+  if (tipo === "timer") {
+    const min = Math.max(1, Math.min(600, Number(dado.minutos) || 25));
+    iniciarTimer(min, texto); return 0;
+  }
+  if (tipo === "abrir") {
+    trazerParaFrente();
+    if (dado.tela === "plano") abrirAssistente({});
+    else if (dado.tela === "torre") abrirTorre();
+    return 0;
+  }
+  if (!texto) return 0;
+  const item = (id, titulo, campos) => novoItem(Object.assign({ id, titulo: titulo.slice(0, 280), nota: titulo.length > 280 ? titulo : "", origem: "voz", criado }, campos));
+  if (tipo === "despejo") {
+    let n = 0;
+    const linhas = texto.split(/\n+/).map(l => l.trim()).filter(Boolean).slice(0, 50);
+    for (let k = 0; k < linhas.length; k++) {
+      const id = base + "-" + k;
+      if (!(await Banco.existeItem(id))) { await Banco.gravarItem(item(id, linhas[k], { criado: criado + k })); n++; }
+    }
+    return n;
+  }
+  if (await Banco.existeItem(base)) return 0;
+  const campos = { entrada: {}, tarefa: { lista: "proximas" }, hoje: { lista: "proximas", hoje: diaISO() },
+    lembrete: { lista: "proximas", quando: typeof dado.lembrete === "string" ? dado.lembrete.slice(0, 16) : null } }[tipo] || {};
+  await Banco.gravarItem(item(base, texto, campos));
+  return 1;
+}
+
 async function recolherVoz() {
   if (recolhendo || Prog.voz !== "ligada" || !PV.pronto || PV.local) return;
   recolhendo = true;
@@ -1134,12 +1169,7 @@ async function recolherVoz() {
     for (const nome of nomes.slice(0, 25)) {
       const caminho = PASTA_DA_VOZ + "/" + nome;
       let dado; try { dado = JSON.parse(await d.fs.readFile(caminho, "utf8")); } catch (e) { continue; }
-      const texto = dado && typeof dado.texto === "string" ? dado.texto.trim() : "";
-      const id = "voz-" + String((dado && dado.id) || nome.slice(0, -5)).replace(/[^A-Za-z0-9-]/g, "").slice(0, 60);
-      if (texto && !(await Banco.existeItem(id))) {
-        await Banco.gravarItem(novoItem({ id, titulo: texto.slice(0, 280), nota: texto.length > 280 ? texto : "", origem: "voz", criado: Date.parse(dado.quando) || agora() }));
-        novas++;
-      }
+      novas += await aplicarPedido(dado, nome.slice(0, -5));
       await d.fs.rm(caminho).catch(() => {}); // so depois de salvo; se o carteiro do Ditado ja apagou, tudo bem
     }
     Prog.erro = "";
