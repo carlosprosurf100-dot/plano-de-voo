@@ -48,7 +48,9 @@ const folhaCaptura = {
     else if (t === "lembrete") corpo = `<label class="campo"><span class="rotulo">Lembrar de… ${ajuda("lembrete")}</span><input type="text" id="c-texto" data-foco value="${esc(C.texto)}" placeholder="O que não pode esquecer"></label>
       <label class="campo"><span class="rotulo">Quando</span><input type="datetime-local" id="c-quando" value="${esc(C.quando)}"></label>
       ${Cap.mcp ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="c-agenda" ${C.naAgenda ? "checked" : ""} style="width:20px;height:20px"> Pôr na Google Agenda, para o celular tocar na hora</label>` : ""}
-      <div class="rodape"><button class="bt forte" data-acao="capturar"${C.enviando ? " disabled" : ""}>${C.enviando ? "Guardando…" : "Criar lembrete"}</button></div>`;
+      ${blocoFotos(C.fotos, "tirar-foto-captura")}
+      <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar"${C.enviando ? " disabled" : ""}>${C.enviando ? "Guardando…" : "Criar lembrete"}</button></div>
+      ${Cap.fotos ? '<p class="sub">No PC, Ctrl+V cola um print.</p>' : ""}`;
     else {
       const dica = { entrada: "O que está na sua cabeça? Escreva ou dite, sem organizar.", tarefa: "Qual é a ação? Um passo concreto.", hoje: "O que você vai fazer hoje?", despejo: "Uma coisa por linha. Cada linha vira um item da caixa de entrada." }[t];
       corpo = `<div class="rotulo">${{ entrada: "Caixa de entrada", tarefa: "Próxima ação", hoje: "Entra na lista de hoje", despejo: "Despejo mental" }[t]} ${ajuda(t === "despejo" ? "despejo" : t === "entrada" ? "entrada" : t === "hoje" ? "hoje" : "proximas")}</div>

@@ -706,7 +706,9 @@ const folhaCaptura = {
     else if (t === "lembrete") corpo = `<label class="campo"><span class="rotulo">Lembrar de… ${ajuda("lembrete")}</span><input type="text" id="c-texto" data-foco value="${esc(C.texto)}" placeholder="O que não pode esquecer"></label>
       <label class="campo"><span class="rotulo">Quando</span><input type="datetime-local" id="c-quando" value="${esc(C.quando)}"></label>
       ${Cap.mcp ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="c-agenda" ${C.naAgenda ? "checked" : ""} style="width:20px;height:20px"> Pôr na Google Agenda, para o celular tocar na hora</label>` : ""}
-      <div class="rodape"><button class="bt forte" data-acao="capturar"${C.enviando ? " disabled" : ""}>${C.enviando ? "Guardando…" : "Criar lembrete"}</button></div>`;
+      ${blocoFotos(C.fotos, "tirar-foto-captura")}
+      <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar"${C.enviando ? " disabled" : ""}>${C.enviando ? "Guardando…" : "Criar lembrete"}</button></div>
+      ${Cap.fotos ? '<p class="sub">No PC, Ctrl+V cola um print.</p>' : ""}`;
     else {
       const dica = { entrada: "O que está na sua cabeça? Escreva ou dite, sem organizar.", tarefa: "Qual é a ação? Um passo concreto.", hoje: "O que você vai fazer hoje?", despejo: "Uma coisa por linha. Cada linha vira um item da caixa de entrada." }[t];
       corpo = `<div class="rotulo">${{ entrada: "Caixa de entrada", tarefa: "Próxima ação", hoje: "Entra na lista de hoje", despejo: "Despejo mental" }[t]} ${ajuda(t === "despejo" ? "despejo" : t === "entrada" ? "entrada" : t === "hoje" ? "hoje" : "proximas")}</div>
@@ -1123,6 +1125,23 @@ async function pedirPermissoes() {
   aplicarPermissoes(); desenhar();
   brinde(Prog.voz === "ligada" ? "Caixa de entrada por voz ligada." : "Sem a permissão, a caixa por voz fica desligada.");
 }
+/* Imagens coladas no botao "+" chegam como PNG ao lado do pedido. */
+async function subirImagens(nomes) {
+  const ids = [];
+  if (!nomes.length) return ids;
+  if (!Cap.fotos) throw new Error("envio de imagens indisponível nesta janela");
+  for (const nome of nomes) {
+    let bytes;
+    try { bytes = await Prog.d.fs.readFile(PASTA_DA_VOZ + "/" + nome); }
+    catch (e) { if (String(e && e.message).startsWith("ENOENT")) continue; throw e; }
+    ids.push((await Cap.fotos.upload(new Blob([bytes], { type: "image/png" }))).id);
+  }
+  return ids;
+}
+async function apagarImagens(nomes) {
+  for (const nome of nomes) await Prog.d.fs.rm(PASTA_DA_VOZ + "/" + nome).catch(() => {});
+}
+
 /* Um pedido vindo da pasta do Ditado: fala (Ctrl+Shift direitos) ou o botao "+" flutuante.
    Devolve quantos itens criou. Cada pedido tem id proprio, entao chegar duas vezes nao duplica. */
 async function aplicarPedido(dado, nomeDoArquivo) {
@@ -1140,7 +1159,9 @@ async function aplicarPedido(dado, nomeDoArquivo) {
     else if (dado.tela === "torre") abrirTorre();
     return 0;
   }
-  if (!texto) return 0;
+  const imagens = Array.isArray(dado && dado.imagens)
+    ? dado.imagens.filter(n => typeof n === "string" && /^[A-Za-z0-9-]+\.png$/.test(n)).slice(0, 5) : [];
+  if (!texto && !imagens.length) return 0;
   const item = (id, titulo, campos) => novoItem(Object.assign({ id, titulo: titulo.slice(0, 280), nota: titulo.length > 280 ? titulo : "", origem: "voz", criado }, campos));
   if (tipo === "despejo") {
     let n = 0;
@@ -1151,10 +1172,12 @@ async function aplicarPedido(dado, nomeDoArquivo) {
     }
     return n;
   }
-  if (await Banco.existeItem(base)) return 0;
+  if (await Banco.existeItem(base)) { await apagarImagens(imagens); return 0; }
   const campos = { entrada: {}, tarefa: { lista: "proximas" }, hoje: { lista: "proximas", hoje: diaISO() },
     lembrete: { lista: "proximas", quando: typeof dado.lembrete === "string" ? dado.lembrete.slice(0, 16) : null } }[tipo] || {};
-  await Banco.gravarItem(item(base, texto, campos));
+  campos.fotos = await subirImagens(imagens); // falha aqui deixa o pedido na pasta: tenta de novo daqui a pouco
+  await Banco.gravarItem(item(base, texto || "Imagem colada", campos));
+  await apagarImagens(imagens);
   return 1;
 }
 

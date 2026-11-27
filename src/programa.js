@@ -76,6 +76,23 @@ async function pedirPermissoes() {
   aplicarPermissoes(); desenhar();
   brinde(Prog.voz === "ligada" ? "Caixa de entrada por voz ligada." : "Sem a permissão, a caixa por voz fica desligada.");
 }
+/* Imagens coladas no botao "+" chegam como PNG ao lado do pedido. */
+async function subirImagens(nomes) {
+  const ids = [];
+  if (!nomes.length) return ids;
+  if (!Cap.fotos) throw new Error("envio de imagens indisponível nesta janela");
+  for (const nome of nomes) {
+    let bytes;
+    try { bytes = await Prog.d.fs.readFile(PASTA_DA_VOZ + "/" + nome); }
+    catch (e) { if (String(e && e.message).startsWith("ENOENT")) continue; throw e; }
+    ids.push((await Cap.fotos.upload(new Blob([bytes], { type: "image/png" }))).id);
+  }
+  return ids;
+}
+async function apagarImagens(nomes) {
+  for (const nome of nomes) await Prog.d.fs.rm(PASTA_DA_VOZ + "/" + nome).catch(() => {});
+}
+
 /* Um pedido vindo da pasta do Ditado: fala (Ctrl+Shift direitos) ou o botao "+" flutuante.
    Devolve quantos itens criou. Cada pedido tem id proprio, entao chegar duas vezes nao duplica. */
 async function aplicarPedido(dado, nomeDoArquivo) {
@@ -93,7 +110,9 @@ async function aplicarPedido(dado, nomeDoArquivo) {
     else if (dado.tela === "torre") abrirTorre();
     return 0;
   }
-  if (!texto) return 0;
+  const imagens = Array.isArray(dado && dado.imagens)
+    ? dado.imagens.filter(n => typeof n === "string" && /^[A-Za-z0-9-]+\.png$/.test(n)).slice(0, 5) : [];
+  if (!texto && !imagens.length) return 0;
   const item = (id, titulo, campos) => novoItem(Object.assign({ id, titulo: titulo.slice(0, 280), nota: titulo.length > 280 ? titulo : "", origem: "voz", criado }, campos));
   if (tipo === "despejo") {
     let n = 0;
@@ -104,10 +123,12 @@ async function aplicarPedido(dado, nomeDoArquivo) {
     }
     return n;
   }
-  if (await Banco.existeItem(base)) return 0;
+  if (await Banco.existeItem(base)) { await apagarImagens(imagens); return 0; }
   const campos = { entrada: {}, tarefa: { lista: "proximas" }, hoje: { lista: "proximas", hoje: diaISO() },
     lembrete: { lista: "proximas", quando: typeof dado.lembrete === "string" ? dado.lembrete.slice(0, 16) : null } }[tipo] || {};
-  await Banco.gravarItem(item(base, texto, campos));
+  campos.fotos = await subirImagens(imagens); // falha aqui deixa o pedido na pasta: tenta de novo daqui a pouco
+  await Banco.gravarItem(item(base, texto || "Imagem colada", campos));
+  await apagarImagens(imagens);
   return 1;
 }
 
