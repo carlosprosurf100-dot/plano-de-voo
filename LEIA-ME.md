@@ -27,29 +27,31 @@ Abre no PC e no celular com os mesmos dados (ficam na parte privada do banco do 
 | `src/folhas.js` | Os painéis: o "+", ficha do item, triagem, assistente de plano, copiloto, timer, torre, 1-3-5, revisão |
 | `src/programa.js` | Recebedor das frases ditadas (`receberFraseDitada`), lembretes, e o modo instalado como app do Claude |
 | `src/acoes.js` | Desenho da tela, toques, Google Agenda, fotos, ditado, partida |
-| `instalar_atalho.py` | Desenha o ícone e cria o atalho que abre a página em janela própria |
+| `instalar_atalho.py` | Do plano B: atalho que pede ao Ditado para mostrar a janela do Chrome próprio (hoje sem uso; os atalhos foram removidos) |
 | `src/estilo.css` | Visual (carta aeronáutica de dia, cabine à noite) |
 
 ## Programa no PC e caixa de entrada por voz
 
-**O que vale hoje (26/11/2026):** o atalho "Plano de Voo" (Área de Trabalho e Menu Iniciar, criado por
-`instalar_atalho.py`) abre a página numa janela própria do Chrome (`chrome --app=<URL>`), no perfil
-do dia a dia, já logado no Claude. Ícone em `plano-de-voo.ico`.
+**O que vale (desde 26/11/2026, 23h50):** o Carlos instalou a página como programa pelo aplicativo do
+Claude — "Plano de Voo (Artifact)", atalho `claude-desktop.exe --artifact-app=e7f7eb2dc0812cf21444c1787f959125`
+(Área de Trabalho e Menu Iniciar > Claude Apps). Nesse programa a página tem a capacidade `desktop`:
 
-**Voz → caixa de entrada:** no Ditado (pasta `ditado` do usuário), `Ctrl` direito + `Shift` direito
-grava a frase em `~/ditado/saida/<id>.json`. O carteiro do Ditado entrega na janela pela
-acessibilidade do Windows: escreve `{id, texto, quando}` no campo escondido `#voz-texto` (nome
-acessível "Plano de Voo: frase ditada"), aperta `#voz-anotar` e espera `OK:<id>` no próprio campo.
-`receberFraseDitada()` (em `src/programa.js`) só responde OK depois de salvar no banco, e o item
-nasce com id `voz-<id>` (entregar duas vezes não duplica). **Não renomeie esse campo nem esse botão,
-e não os esconda com `display:none`**: somem da acessibilidade e a voz para.
-Conferido de ponta a ponta em 26/11/2026 (frase da fila → janela → banco).
+- `ligarPrograma()` desenha o ícone, pede as permissões **a partir do clique em "Ligar"** e põe o
+  ícone do avião ao lado do relógio (`tray.set`), com "Abrir", "Capturar…" e "Deixar em segundo plano".
+- `recolherVoz()` lê `~/ditado/saida` a cada 4 s (mais devagar com a janela escondida: o Chromium
+  freia os relógios), cria o item `voz-<id>` na caixa de entrada e apaga o arquivo.
+- `conferirInicioEscondido()` lê `~/ditado/iniciar-escondido.marca`, que o Ditado grava ao abrir o
+  programa junto com o Windows; se a marca tem menos de 3 minutos, a janela vai para o segundo plano.
+- `Ctrl+Alt+N` abre a captura por escrito; timer e lembretes viram aviso do Windows.
 
-**Instalação como app do Claude (`desktop`):** a página já declara a capacidade e as permissões
-(`claude-artifacts-manifest`) e tem o código pronto (`ligarPrograma`, `recolherVoz`: lê a pasta
-`saida` direto, sem precisar do carteiro). Mas o aplicativo do Claude do Carlos (6.6395, em
-26/11/2026) **não oferece "Instalar como app"**. Se um dia oferecer, é só instalar: cada versão
-nova publicada pede a permissão de novo.
+**Cada versão nova publicada pede a permissão de novo** (regra da plataforma): depois de republicar,
+avise o Carlos de que ele precisa tocar em "Ligar" outra vez, senão a voz e o ícone param.
+
+**Plano B, pronto e desligado:** o recebedor de acessibilidade (`#voz-texto` + `#voz-anotar`, fora da
+tela) continua na página. O carteiro do Ditado entrega por ele em qualquer janela visível do Chrome
+ou do Claude que tenha a página aberta; e o Ditado sabe abrir a página num Chrome próprio e escondê-la
+(`plano_de_voo = true` no `config.toml` dele). **Não renomeie esse campo nem esse botão, e não os
+esconda com `display:none`.** Conferido de ponta a ponta em 26/11/2026 (frase → janela → banco).
 
 ## Regras que não podem quebrar
 

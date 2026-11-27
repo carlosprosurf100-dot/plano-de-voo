@@ -239,6 +239,7 @@ const ACOES = {
   },
   "ligar-agenda": ligarAgenda,
   "ligar-voz": pedirPermissoes,
+  "segundo-plano": irParaSegundoPlano,
   "permissoes-programa"() { if (Prog.instalado) Prog.d.permissions.manage().catch(() => {}).then(async () => { try { permissoes = await Prog.d.permissions.state(); } catch (e) { /* segue como estava */ } aplicarPermissoes(); desenhar(); }); },
   "instalar-programa"(d, bt) {
     if (!Prog.d || !Prog.d.install) return;

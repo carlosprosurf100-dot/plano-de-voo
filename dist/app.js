@@ -237,7 +237,7 @@ const AJUDA = {
   referencia: ["Referência", "Informação que não pede ação, mas que você quer guardar: um dado, um link, um print."],
   concluidos: ["Concluídos", "O que você já fez. Vai para cá sozinho no dia seguinte."],
   mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
-  programa: ["Programa no PC", "Pelo atalho Plano de Voo da Área de Trabalho ou do Menu Iniciar, a página abre em janela própria, sem abas, como um programa. Os dados são os mesmos do celular."],
+  programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo é um programa: janela e ícone próprios, e um ícone de avião ao lado do relógio. Em segundo plano a janela some, mas ele continua recebendo o que você dita. Os dados são os mesmos do celular."],
   voz: ["Caixa de entrada por voz", "Com o Ditado ligado no PC, segure Ctrl direito + Shift direito em qualquer programa, fale e solte. A frase não é escrita onde o cursor está: vai direto para a caixa de entrada. A janela do Plano de Voo precisa estar aberta no PC (pode ficar atrás das outras; minimizada não recebe). Se estiver fechada, as frases esperam e entram quando você abrir."],
   foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
 };
@@ -1074,12 +1074,28 @@ function avisarNoSistema(texto) {
   if (Prog.instalado && permissoes.notifications === "granted") Prog.d.notification.show({ body: String(texto).slice(0, 290) }).catch(() => {});
 }
 function trazerParaFrente() { if (Prog.instalado) Prog.d.window.show().catch(() => {}); }
+/* Segundo plano: a janela some e o programa continua vivo no icone ao lado do relogio. */
+function irParaSegundoPlano() {
+  if (!Prog.instalado) return;
+  Prog.d.window.hide().catch(() => brinde("Não consegui mandar a janela para o segundo plano."));
+}
+/* O Ditado abre o programa junto com o Windows e deixa um recado (a "marca") pedindo
+   segundo plano. Sem recado recente, quem abriu foi o Carlos: a janela fica. */
+async function conferirInicioEscondido() {
+  if (Prog.voz !== "ligada" || permissoes["menu-bar"] !== "granted") return;
+  const caminho = "~/ditado/iniciar-escondido.marca";
+  let dado = null;
+  try { dado = JSON.parse(await Prog.d.fs.readFile(caminho, "utf8")); } catch (e) { return; }
+  Prog.d.fs.rm(caminho).catch(() => {});
+  if (dado && agora() - Number(dado.quando) < 180000) irParaSegundoPlano();
+}
 
 function aplicarPermissoes() {
   const d = Prog.d, voz = permissoes["full-access"];
   Prog.voz = voz === "granted" ? "ligada" : voz === "denied" ? "negada" : voz === "prompt" ? "pedir" : "indisponivel";
   if (permissoes["menu-bar"] === "granted") d.tray.set({ icon: desenharIcone(), iconIsTemplate: false, toolTip: "Plano de Voo",
-    menu: [{ label: "Abrir o Plano de Voo", click: trazerParaFrente }, { label: "Capturar…", click: () => { trazerParaFrente(); abrirCaptura(); } }] }).catch(() => {});
+    menu: [{ label: "Abrir o Plano de Voo", click: trazerParaFrente }, { label: "Capturar…", click: () => { trazerParaFrente(); abrirCaptura(); } },
+      { label: "Deixar em segundo plano", click: irParaSegundoPlano }] }).then(ok => { Prog.bandeja = !!ok; }).catch(() => { Prog.bandeja = false; });
   if (permissoes.shortcuts === "granted") d.globalShortcut.register(ATALHO_CAPTURA, () => { trazerParaFrente(); if (!folhaAtual) abrirCaptura(); }).catch(() => {});
   if (Prog.voz === "ligada") recolherVoz();
 }
@@ -1096,6 +1112,7 @@ async function ligarPrograma() {
   d.window.setOptions({ width: 1080, height: 780, minWidth: 380, minHeight: 560 }).catch(() => {});
   try { permissoes = await d.permissions.state(); } catch (e) { permissoes = {}; }
   aplicarPermissoes(); desenhar();
+  conferirInicioEscondido();
   setInterval(recolherVoz, 4000);
   window.addEventListener("focus", recolherVoz);
 }
@@ -1123,7 +1140,7 @@ async function recolherVoz() {
         await Banco.gravarItem(novoItem({ id, titulo: texto.slice(0, 280), nota: texto.length > 280 ? texto : "", origem: "voz", criado: Date.parse(dado.quando) || agora() }));
         novas++;
       }
-      await d.fs.rm(caminho); // so depois de salvo: e a fila do proprio sistema, nao um arquivo do Carlos
+      await d.fs.rm(caminho).catch(() => {}); // so depois de salvo; se o carteiro do Ditado ja apagou, tudo bem
     }
     Prog.erro = "";
   } catch (e) {
@@ -1152,14 +1169,15 @@ function blocoPrograma() {
     const estado = { ligada: "ligada", pedir: "aguardando a sua permissão", negada: "bloqueada nas permissões do programa", indisponivel: "indisponível nesta janela" }[Prog.voz] || "desligada";
     corpo = `<p class="sub">Programa instalado. Caixa de entrada por voz: <b>${estado}</b>${Prog.recolhidas ? ` · ${plural(Prog.recolhidas, "frase recolhida", "frases recolhidas")} nesta sessão` : ""}.</p>
       ${Prog.voz === "ligada" ? `<p class="sub">Em qualquer programa: segure <span class="mono">Ctrl direito + Shift direito</span>, fale e solte. <span class="mono">Ctrl+Alt+N</span> abre a captura por escrito.</p>` : ""}
+      ${Prog.voz === "ligada" ? '<div><button class="bt" data-acao="segundo-plano">Deixar em segundo plano</button></div><p class="sub">Em segundo plano a janela some e o programa continua no ícone do avião, ao lado do relógio. O Ditado abre o programa junto com o Windows, já em segundo plano.</p>' : ""}
       ${Prog.voz === "pedir" ? '<div><button class="bt forte" data-acao="ligar-voz">Ligar a caixa de entrada por voz</button></div>' : ""}
       ${Prog.voz === "negada" ? '<div><button class="bt" data-acao="permissoes-programa">Abrir as permissões</button></div>' : ""}
       ${Prog.erro ? `<div class="aviso"><span>Detalhe técnico: ${esc(Prog.erro)}</span></div>` : ""}`;
   } else if (Prog.podeInstalar) {
     corpo = `<p class="sub">Instale o Plano de Voo como programa: janela e ícone próprios, e a caixa de entrada por voz.</p><div><button class="bt forte" data-acao="instalar-programa">Instalar como programa</button></div>`;
   } else {
-    corpo = `<p class="sub">No PC, abra pelo atalho <b>Plano de Voo</b> da Área de Trabalho ou do Menu Iniciar: ele abre em janela própria, como um programa.</p>
-      <p class="sub">Caixa de entrada por voz: com esta janela aberta (pode ficar atrás das outras, só não minimizada), segure <span class="mono">Ctrl direito + Shift direito</span> em qualquer programa, fale e solte.${Prog.recolhidas ? ` ${plural(Prog.recolhidas, "frase recebida", "frases recebidas")} nesta sessão.` : ""}</p>`;
+    corpo = `<p class="sub">No PC, use o programa <b>Plano de Voo (Artifact)</b>, que fica no Menu Iniciar e na Área de Trabalho: janela própria e ícone ao lado do relógio.</p>
+      <p class="sub">Caixa de entrada por voz: com o programa ligado no PC, segure <span class="mono">Ctrl direito + Shift direito</span> em qualquer programa, fale e solte.${Prog.recolhidas ? ` ${plural(Prog.recolhidas, "frase recebida", "frases recebidas")} nesta sessão.` : ""}</p>`;
   }
   return secao("Programa no PC", "programa", corpo);
 }
@@ -1433,6 +1451,7 @@ const ACOES = {
   },
   "ligar-agenda": ligarAgenda,
   "ligar-voz": pedirPermissoes,
+  "segundo-plano": irParaSegundoPlano,
   "permissoes-programa"() { if (Prog.instalado) Prog.d.permissions.manage().catch(() => {}).then(async () => { try { permissoes = await Prog.d.permissions.state(); } catch (e) { /* segue como estava */ } aplicarPermissoes(); desenhar(); }); },
   "instalar-programa"(d, bt) {
     if (!Prog.d || !Prog.d.install) return;

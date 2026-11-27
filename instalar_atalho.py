@@ -1,14 +1,14 @@
 """Cria o atalho "Plano de Voo" na Area de Trabalho e no Menu Iniciar.
 
-O atalho abre a pagina numa janela propria do Chrome (sem abas nem barra de
-endereco), com icone proprio - o Plano de Voo como programa do PC. Usa o perfil
-do Chrome do dia a dia, que ja esta logado no Claude.
+O atalho nao abre uma janela nova: ele avisa o Ditado (que fica ao lado do
+relogio e ja mantem o Plano de Voo aberto em segundo plano) para mostrar a
+janela. Se o Ditado nao estiver rodando, o atalho o liga e abre a janela.
 
     python instalar_atalho.py            cria o icone e os atalhos
     python instalar_atalho.py --remover  apaga os atalhos
 
 Precisa do Pillow para desenhar o icone (use o Python do Ditado:
-C:\\Users\\Usuario\\ditado\\.venv\\Scripts\\python.exe).
+<pasta do usuario>/ditado/.venv/Scripts/python.exe).
 """
 from __future__ import annotations
 
@@ -19,12 +19,9 @@ import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
-URL = "https://claude.ai/artifact/3RSWVncXDGAW2LgKYyiHJW"
 NOME = "Plano de Voo.lnk"
 ICONE = RAIZ / "plano-de-voo.ico"
-CHROMES = [Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe",
-           Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application/chrome.exe",
-           Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe"]
+DITADO = Path.home() / "ditado"
 # o mesmo aviao do mapa (src/voo.js), apontando para a direita
 AVIAO = [(17, 0), (4, -3), (-3, -14), (-7, -14), (-4, -3), (-12, -2.5), (-15, -7), (-17.5, -7), (-16, 0),
          (-17.5, 7), (-15, 7), (-12, 2.5), (-4, 3), (-7, 14), (-3, 14), (4, 3)]
@@ -51,17 +48,19 @@ def pastas() -> list[Path]:
 
 
 def instalar() -> list[Path]:
-    chrome = next((c for c in CHROMES if c.exists()), None)
-    if chrome is None:
-        raise FileNotFoundError("nao achei o Google Chrome neste computador")
+    pythonw = DITADO / ".venv" / "Scripts" / "pythonw.exe"
+    if not pythonw.exists():
+        raise FileNotFoundError(f"nao achei o Ditado em {DITADO}")
     desenhar_icone()
     criados = []
     for pasta in pastas():
         atalho = pasta / NOME
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
                         "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:PV_LNK); $s.TargetPath=$env:PV_ALVO; "
-                        "$s.Arguments=$env:PV_ARGS; $s.IconLocation=$env:PV_ICONE; $s.Description='Plano de Voo'; $s.Save()"],
-                       env={**os.environ, "PV_LNK": str(atalho), "PV_ALVO": str(chrome), "PV_ARGS": f"--app={URL}", "PV_ICONE": f"{ICONE},0"},
+                        "$s.Arguments=$env:PV_ARGS; $s.WorkingDirectory=$env:PV_PASTA; $s.IconLocation=$env:PV_ICONE; "
+                        "$s.Description='Plano de Voo'; $s.Save()"],
+                       env={**os.environ, "PV_LNK": str(atalho), "PV_ALVO": str(pythonw), "PV_ARGS": "-m ditado --abrir-plano",
+                            "PV_PASTA": str(DITADO), "PV_ICONE": f"{ICONE},0"},
                        check=True)
         criados.append(atalho)
     return criados
