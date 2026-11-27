@@ -21,6 +21,8 @@ pagina = (SRC / "pagina.html").read_text(encoding="utf-8").replace("/*CSS*/", cs
 
 DIST.mkdir(exist_ok=True)
 (DIST / "supabase.js").write_bytes((RAIZ / "vendor" / "supabase.js").read_bytes())
+if (RAIZ / "plano-de-voo.ico").exists() and not (DIST / "icone.png").exists():
+    print("aviso: gere dist/icone.png a partir de plano-de-voo.ico (Pillow)")
 (DIST / "plano-de-voo.html").write_text(pagina, encoding="utf-8")
 (DIST / "app.js").write_text(js, encoding="utf-8")
 documento = (
