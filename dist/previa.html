@@ -271,6 +271,10 @@ const dois = n => String(n).padStart(2, "0");
 const diaISO = (d = new Date()) => `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
 const inicioDoDia = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* O banco entrega os dados CONGELADOS (nao se altera no lugar). A pagina altera itens e
+   planos no lugar antes de gravar, entao todo dado lido do banco passa por uma copia.
+   Sem isso, concluir, editar e jogar no lixo falhavam em silencio (defeito de 27/11/2026). */
+const copia = v => (v == null ? v : JSON.parse(JSON.stringify(v)));
 const linkSeguro = u => (typeof u === "string" && u.startsWith("https://") ? u : "");
 
 function dataCurta(iso) {
@@ -398,12 +402,12 @@ const Banco = (() => {
         avisar();
       };
       db.collection(base + "/itens").where("lista", "in", ATIVAS).limit(1000).onSnapshot(s => {
-        PV.itens = new Map(s.docs.map(d => [d.id, d.data()])); chegou.itens = true; conferir();
+        PV.itens = new Map(s.docs.map(d => [d.id, copia(d.data())])); chegou.itens = true; conferir();
       }, falha);
       db.collection(base + "/planos").limit(300).onSnapshot(s => {
-        PV.planos = new Map(s.docs.map(d => [d.id, d.data()])); chegou.planos = true; conferir();
+        PV.planos = new Map(s.docs.map(d => [d.id, copia(d.data())])); chegou.planos = true; conferir();
       }, falha);
-      db.doc(base).onSnapshot(s => { PV.cfg = (s.exists && s.data()) || {}; avisar(); }, falha);
+      db.doc(base).onSnapshot(s => { PV.cfg = (s.exists && copia(s.data())) || {}; avisar(); }, falha);
     },
     item(it) {
       it.mudado = agora();
@@ -431,7 +435,7 @@ const Banco = (() => {
       if (PV.local) { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); return; }
       try {
         const s = await db.collection(base + "/itens").where("lista", "in", ["feito", "lixo"]).limit(500).get();
-        PV.arquivo = s.docs.map(d => d.data());
+        PV.arquivo = s.docs.map(d => copia(d.data()));
       } catch (e) { PV.erro = "Não consegui abrir o arquivo agora."; }
     },
   };

@@ -58,6 +58,8 @@ esconda com `display:none`.** Conferido de ponta a ponta em 26/11/2026 (frase �
 - Permissão do programa nunca é pedida no carregamento: só a partir de um clique (`pedirPermissoes`).
 
 - Só `data/users/<id>/...` — nada do Carlos em caminho compartilhado.
+- **Todo dado lido do banco passa por `copia()`** (`src/dados.js`): o banco entrega os dados congelados e a
+  página altera itens e planos no lugar. Sem a cópia, concluir/editar/lixo falham em silêncio (27/11/2026).
 - Concluídos e lixo ficam fora da leitura ao vivo (limite de 1.000 documentos por consulta); só
   vêm quando o Arquivo abre.
 - Um item concluído fica na lista até o dia seguinte e só então vira `feito` (`varrer()`), para o
