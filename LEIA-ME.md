@@ -25,10 +25,27 @@ Abre no PC e no celular com os mesmos dados (ficam na parte privada do banco do 
 | `src/voo.js` | O mapa animado do plano (canvas) e a rota pequena dos cartões |
 | `src/telas.js` | As cinco telas: Hoje, Entrada, Ações, Planos, Arquivo |
 | `src/folhas.js` | Os painéis: o "+", ficha do item, triagem, assistente de plano, copiloto, timer, torre, 1-3-5, revisão |
+| `src/programa.js` | O programa instalado no PC: ícone, bandeja, atalho `Ctrl+Alt+N`, avisos do Windows e a caixa de entrada por voz |
 | `src/acoes.js` | Desenho da tela, toques, Google Agenda, fotos, ditado, partida |
 | `src/estilo.css` | Visual (carta aeronáutica de dia, cabine à noite) |
 
+## Programa no PC e caixa de entrada por voz
+
+A página declara a capacidade `desktop` e, no próprio HTML, as permissões que usa
+(`claude-artifacts-manifest`: `full-access`, `menu-bar`, `shortcuts`, `notifications`). O Carlos
+instala pelo aplicativo do Claude para computador ("Instalar como app"). **Cada versão nova
+publicada pede a permissão de novo** no primeiro uso — é regra da plataforma. Ao republicar,
+redeclare o conjunto inteiro de capacidades (`db`, `user`, `dictation`, `assets`, `sample`,
+`desktop`, `mcp` com a Google Agenda) ou omita o campo para manter o que está guardado.
+
+A ponte com o Ditado (pasta `ditado` na pasta do usuário) é a pasta `~/ditado/saida`: o gesto
+`Ctrl` direito + `Shift` direito grava um arquivo `<id>.json` por frase (`{id, texto, quando}`);
+`recolherVoz()` lê a pasta a cada 4 s, cria o item `voz-<id>` na caixa de entrada e só então apaga
+o arquivo. Sem o programa aberto, as frases esperam na pasta.
+
 ## Regras que não podem quebrar
+
+- Permissão do programa nunca é pedida no carregamento: só a partir de um clique (`pedirPermissoes`).
 
 - Só `data/users/<id>/...` — nada do Carlos em caminho compartilhado.
 - Concluídos e lixo ficam fora da leitura ao vivo (limite de 1.000 documentos por consulta); só
