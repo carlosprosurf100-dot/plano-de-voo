@@ -323,6 +323,7 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
     ligarDitado(); aoMudarDados();
   })();
   ligarPrograma();
+  document.getElementById("voz-anotar").addEventListener("click", receberFraseDitada);
   setInterval(atualizarCronometro, 500);
   setInterval(conferirLembretes, 20000);
   setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); desenhar(); } }, 60000);

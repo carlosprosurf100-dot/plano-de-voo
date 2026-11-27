@@ -111,13 +111,36 @@ function blocoPrograma() {
   } else if (Prog.podeInstalar) {
     corpo = `<p class="sub">Instale o Plano de Voo como programa: janela e ícone próprios, e a caixa de entrada por voz.</p><div><button class="bt forte" data-acao="instalar-programa">Instalar como programa</button></div>`;
   } else {
-    corpo = '<p class="sub">Para usar como programa no PC: abra esta página no aplicativo do Claude para computador e escolha “Instalar como app” no menu da página.</p>';
+    corpo = `<p class="sub">No PC, abra pelo atalho <b>Plano de Voo</b> da Área de Trabalho ou do Menu Iniciar: ele abre em janela própria, como um programa.</p>
+      <p class="sub">Caixa de entrada por voz: com esta janela aberta (pode ficar atrás das outras, só não minimizada), segure <span class="mono">Ctrl direito + Shift direito</span> em qualquer programa, fale e solte.${Prog.recolhidas ? ` ${plural(Prog.recolhidas, "frase recebida", "frases recebidas")} nesta sessão.` : ""}</p>`;
   }
   return secao("Programa no PC", "programa", corpo);
 }
 function dicaDeVoz() {
-  if (!Prog.instalado) return "";
+  if (!Prog.instalado) {
+    const noPC = window.matchMedia && window.matchMedia("(pointer: fine)").matches;
+    return noPC ? `<p class="sub">Por voz, de qualquer programa do PC: segure <span class="mono">Ctrl direito + Shift direito</span>, fale e solte. ${ajuda("voz")}</p>` : "";
+  }
   if (Prog.voz === "ligada") return `<p class="sub">Por voz, de qualquer programa: segure <span class="mono">Ctrl direito + Shift direito</span>, fale e solte. ${ajuda("voz")}</p>`;
   if (Prog.voz === "pedir") return `<div class="aviso"><span>A caixa de entrada por voz precisa da sua permissão.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("voz")}<button class="bt forte" data-acao="ligar-voz">Ligar</button></span></div>`;
   return "";
+}
+
+/* Recebedor de frases ditadas, para quando o programa NAO esta instalado (janela
+   do navegador ou do aplicativo do Claude). O Ditado preenche o campo escondido
+   #voz-texto pela acessibilidade do Windows, com {"id","texto","quando"}, e aperta
+   #voz-anotar. A resposta volta no proprio campo: "OK:<id>" ou "ERRO:<motivo>" -
+   e so depois de salvo de verdade, porque o Ditado apaga a frase da fila ao ler OK. */
+async function receberFraseDitada() {
+  const campo = document.getElementById("voz-texto"); if (!campo) return;
+  let dado; try { dado = JSON.parse(campo.value); } catch (e) { campo.value = "ERRO:formato"; return; }
+  const texto = String((dado && dado.texto) || "").trim(), bruto = String((dado && dado.id) || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 60);
+  if (!texto || !bruto) { campo.value = "ERRO:vazio"; return; }
+  if (!PV.pronto) { campo.value = "ERRO:carregando"; return; }
+  campo.value = "AGUARDE:" + bruto;
+  try {
+    const id = "voz-" + bruto;
+    if (!(await Banco.existeItem(id))) await Banco.gravarItem(novoItem({ id, titulo: texto.slice(0, 280), nota: texto.length > 280 ? texto : "", origem: "voz", criado: Date.parse(dado.quando) || agora() }));
+    campo.value = "OK:" + bruto; Prog.recolhidas++; desenhar();
+  } catch (e) { campo.value = "ERRO:banco"; }
 }

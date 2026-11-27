@@ -237,8 +237,8 @@ const AJUDA = {
   referencia: ["Referência", "Informação que não pede ação, mas que você quer guardar: um dado, um link, um print."],
   concluidos: ["Concluídos", "O que você já fez. Vai para cá sozinho no dia seguinte."],
   mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
-  programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo abre como um programa: janela e ícone próprios, ícone ao lado do relógio, avisos do Windows para timer e lembretes. Os dados são os mesmos do celular."],
-  voz: ["Caixa de entrada por voz", "Com o Ditado ligado, segure Ctrl direito + Shift direito em qualquer programa, fale e solte. A frase não é escrita onde o cursor está: vai direto para a caixa de entrada. O Plano de Voo precisa estar aberto para recolher; se estiver fechado, as frases esperam e entram quando ele abrir."],
+  programa: ["Programa no PC", "Pelo atalho Plano de Voo da Área de Trabalho ou do Menu Iniciar, a página abre em janela própria, sem abas, como um programa. Os dados são os mesmos do celular."],
+  voz: ["Caixa de entrada por voz", "Com o Ditado ligado no PC, segure Ctrl direito + Shift direito em qualquer programa, fale e solte. A frase não é escrita onde o cursor está: vai direto para a caixa de entrada. A janela do Plano de Voo precisa estar aberta no PC (pode ficar atrás das outras; minimizada não recebe). Se estiver fechada, as frases esperam e entram quando você abrir."],
   foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
 };
 
@@ -1158,15 +1158,38 @@ function blocoPrograma() {
   } else if (Prog.podeInstalar) {
     corpo = `<p class="sub">Instale o Plano de Voo como programa: janela e ícone próprios, e a caixa de entrada por voz.</p><div><button class="bt forte" data-acao="instalar-programa">Instalar como programa</button></div>`;
   } else {
-    corpo = '<p class="sub">Para usar como programa no PC: abra esta página no aplicativo do Claude para computador e escolha “Instalar como app” no menu da página.</p>';
+    corpo = `<p class="sub">No PC, abra pelo atalho <b>Plano de Voo</b> da Área de Trabalho ou do Menu Iniciar: ele abre em janela própria, como um programa.</p>
+      <p class="sub">Caixa de entrada por voz: com esta janela aberta (pode ficar atrás das outras, só não minimizada), segure <span class="mono">Ctrl direito + Shift direito</span> em qualquer programa, fale e solte.${Prog.recolhidas ? ` ${plural(Prog.recolhidas, "frase recebida", "frases recebidas")} nesta sessão.` : ""}</p>`;
   }
   return secao("Programa no PC", "programa", corpo);
 }
 function dicaDeVoz() {
-  if (!Prog.instalado) return "";
+  if (!Prog.instalado) {
+    const noPC = window.matchMedia && window.matchMedia("(pointer: fine)").matches;
+    return noPC ? `<p class="sub">Por voz, de qualquer programa do PC: segure <span class="mono">Ctrl direito + Shift direito</span>, fale e solte. ${ajuda("voz")}</p>` : "";
+  }
   if (Prog.voz === "ligada") return `<p class="sub">Por voz, de qualquer programa: segure <span class="mono">Ctrl direito + Shift direito</span>, fale e solte. ${ajuda("voz")}</p>`;
   if (Prog.voz === "pedir") return `<div class="aviso"><span>A caixa de entrada por voz precisa da sua permissão.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("voz")}<button class="bt forte" data-acao="ligar-voz">Ligar</button></span></div>`;
   return "";
+}
+
+/* Recebedor de frases ditadas, para quando o programa NAO esta instalado (janela
+   do navegador ou do aplicativo do Claude). O Ditado preenche o campo escondido
+   #voz-texto pela acessibilidade do Windows, com {"id","texto","quando"}, e aperta
+   #voz-anotar. A resposta volta no proprio campo: "OK:<id>" ou "ERRO:<motivo>" -
+   e so depois de salvo de verdade, porque o Ditado apaga a frase da fila ao ler OK. */
+async function receberFraseDitada() {
+  const campo = document.getElementById("voz-texto"); if (!campo) return;
+  let dado; try { dado = JSON.parse(campo.value); } catch (e) { campo.value = "ERRO:formato"; return; }
+  const texto = String((dado && dado.texto) || "").trim(), bruto = String((dado && dado.id) || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 60);
+  if (!texto || !bruto) { campo.value = "ERRO:vazio"; return; }
+  if (!PV.pronto) { campo.value = "ERRO:carregando"; return; }
+  campo.value = "AGUARDE:" + bruto;
+  try {
+    const id = "voz-" + bruto;
+    if (!(await Banco.existeItem(id))) await Banco.gravarItem(novoItem({ id, titulo: texto.slice(0, 280), nota: texto.length > 280 ? texto : "", origem: "voz", criado: Date.parse(dado.quando) || agora() }));
+    campo.value = "OK:" + bruto; Prog.recolhidas++; desenhar();
+  } catch (e) { campo.value = "ERRO:banco"; }
 }
 
 "use strict";
@@ -1494,6 +1517,7 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
     ligarDitado(); aoMudarDados();
   })();
   ligarPrograma();
+  document.getElementById("voz-anotar").addEventListener("click", receberFraseDitada);
   setInterval(atualizarCronometro, 500);
   setInterval(conferirLembretes, 20000);
   setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); desenhar(); } }, 60000);
