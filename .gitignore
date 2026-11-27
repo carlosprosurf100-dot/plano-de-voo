@@ -1,5 +1,8 @@
-dist/v-*.html
-dist/c-*.html
-dist/*.png
-dist/semente/
+.env.local
 __pycache__/
+dist/*.png
+dist/c-*.html
+dist/semente/
+dist/v-*.html
+node_modules/
+supabase/migracao/

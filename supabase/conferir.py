@@ -1,0 +1,83 @@
+"""Aplica o esquema (opcional) e PROVA que estranhos nao chegam aos dados.
+
+    python supabase/conferir.py            so confere
+    python supabase/conferir.py --aplicar  aplica esquema.sql e configura o login antes
+
+Usa a chave PUBLICA (anon), sem login, como faria qualquer pessoa na internet.
+"""
+from __future__ import annotations
+
+import json
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from criar_projeto import API, RAIZ, chamar, ler_env  # noqa: E402
+
+env = ler_env()
+REF, URL, ANON = env["SUPABASE_REF"], env["SUPABASE_URL"], env["SUPABASE_ANON"]
+SITE = "https://carlosprosurf100-dot.github.io/plano-de-voo/"
+
+MODELO_EMAIL = """<h2>Seu código do Plano de Voo</h2>
+<p style="font-size:28px;letter-spacing:6px;font-family:monospace"><b>{{ .Token }}</b></p>
+<p>Digite este código na tela de entrar. Ele vale por 10 minutos.</p>
+<p style="color:#777">Se não foi você que pediu, ignore este e-mail.</p>"""
+
+
+def sql(consulta: str):
+    return chamar("POST", f"/projects/{REF}/database/query", {"query": consulta})
+
+
+def publico(metodo: str, caminho: str, corpo=None) -> tuple[int, str]:
+    req = urllib.request.Request(URL + caminho, method=metodo, data=None if corpo is None else json.dumps(corpo).encode(),
+                                 headers={"apikey": ANON, "Authorization": f"Bearer {ANON}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
+
+
+def aplicar() -> None:
+    sql((RAIZ / "supabase" / "esquema.sql").read_text(encoding="utf-8"))
+    chamar("PATCH", f"/projects/{REF}/config/auth", {
+        "site_url": SITE, "uri_allow_list": SITE + "**",
+        "mailer_otp_exp": 600, "mailer_otp_length": 6,
+        "mailer_subjects_magic_link": "Seu código do Plano de Voo",
+        "mailer_templates_magic_link_content": MODELO_EMAIL,
+        "mailer_subjects_confirmation": "Seu código do Plano de Voo",
+        "mailer_templates_confirmation_content": MODELO_EMAIL,
+        "external_email_enabled": True,
+    })
+    print("esquema e login aplicados")
+
+
+def conferir() -> bool:
+    ok = True
+
+    def prova(nome, condicao, detalhe=""):
+        nonlocal ok
+        ok &= bool(condicao)
+        print(f"{'OK   ' if condicao else 'FALHA'} {nome}{'  ' + detalhe if detalhe and not condicao else ''}")
+
+    for t in ("itens", "planos", "config"):
+        st, corpo = publico("GET", f"/rest/v1/{t}?select=*")
+        prova(f"estranho nao le {t}", st in (401, 403) or (st == 200 and corpo.strip() == "[]"), f"{st} {corpo[:80]}")
+    st, corpo = publico("POST", "/rest/v1/itens", {"id": "invasor", "lista": "entrada", "dados": {}})
+    prova("estranho nao grava em itens", st in (401, 403), f"{st} {corpo[:80]}")
+    st, corpo = publico("POST", "/storage/v1/object/list/fotos", {"prefix": ""})
+    prova("estranho nao lista fotos", st in (400, 401, 403) or corpo.strip() == "[]", f"{st} {corpo[:80]}")
+    linhas = sql("select relname, relrowsecurity from pg_class where relname in ('itens','planos','config') and relnamespace = 'public'::regnamespace")
+    prova("RLS ligada nas tres tabelas", len(linhas) == 3 and all(l["relrowsecurity"] for l in linhas), str(linhas))
+    linhas = sql("select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
+                 "where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')")
+    prova("nenhuma funcao publica aberta a estranhos", linhas[0]["n"] == 0, str(linhas))
+    return ok
+
+
+if __name__ == "__main__":
+    if "--aplicar" in sys.argv:
+        aplicar()
+    sys.exit(0 if conferir() else 1)
