@@ -1,0 +1,160 @@
+"use strict";
+/* O mapa do plano de voo: uma rota curva da pista de HOJE ate o destino, com as
+   escalas no caminho, nuvens passando, tempestades sobre os trechos de risco e o
+   aviao na posicao do progresso real. Desenhado em canvas. */
+
+const ROTA = { a: [0.07, 0.80], c1: [0.30, 0.20], c2: [0.62, 0.92], b: [0.93, 0.34] };
+function pontoDaRota(t, W, H) {
+  const u = 1 - t, { a, c1, c2, b } = ROTA;
+  const x = u * u * u * a[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * b[0];
+  const y = u * u * u * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * b[1];
+  return [x * W, y * H];
+}
+function anguloDaRota(t, W, H) {
+  const [x1, y1] = pontoDaRota(Math.max(0, t - 0.01), W, H), [x2, y2] = pontoDaRota(Math.min(1, t + 0.01), W, H);
+  return Math.atan2(y2 - y1, x2 - x1);
+}
+const posicaoDaEscala = (i, n) => (i + 1) / (n + 1);
+
+function coresDoTema() {
+  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  return { tinta: v("--tinta"), tinta2: v("--tinta-2"), rota: v("--rota"), nuvem: v("--nuvem"), brava: v("--nuvem-brava"),
+    verde: v("--verde"), ambar: v("--ambar"), folha: v("--folha"), linha: v("--linha") };
+}
+
+/* As nuvens e o relogio sao da pagina, nao de cada mapa: a tela e redesenhada a
+   cada mudanca e o ceu nao pode "pular" quando isso acontece. */
+const NUVENS = Array.from({ length: 6 }, () => ({ x: Math.random(), y: 0.08 + Math.random() * 0.5, s: 0.6 + Math.random() * 0.9, v: 0.004 + Math.random() * 0.006 }));
+const CEU_T0 = performance.now();
+
+function ligarMapa(canvas, aoTocarEscala) {
+  const ctx = canvas.getContext("2d");
+  const parado = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let plano = null, alvo = 0, pos = 0, cores = coresDoTema(), W = 0, H = 0, vivo = true;
+  const nuvens = NUVENS, t0 = CEU_T0;
+
+  function medir() {
+    const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(200, r.width); H = Math.max(140, r.height);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function nuvem(x, y, s, cor, alfa) {
+    ctx.globalAlpha = alfa; ctx.fillStyle = cor; ctx.beginPath();
+    for (const [dx, dy, rx, ry] of [[0, 0, 26, 11], [-16, 3, 15, 9], [15, 4, 17, 9], [2, -7, 14, 10]]) {
+      ctx.moveTo(x + (dx + rx) * s, y + dy * s); ctx.ellipse(x + dx * s, y + dy * s, rx * s, ry * s, 0, 0, Math.PI * 2);
+    }
+    ctx.fill(); ctx.globalAlpha = 1;
+  }
+  function rotulo(texto, x, y, cor, alinhar) {
+    ctx.font = "500 11px 'IBM Plex Mono', ui-monospace, monospace"; ctx.textAlign = alinhar || "center"; ctx.textBaseline = "middle";
+    const w = ctx.measureText(texto).width + 8, x0 = alinhar === "left" ? x - 4 : alinhar === "right" ? x - w + 4 : x - w / 2;
+    ctx.globalAlpha = 0.82; ctx.fillStyle = cores.folha; ctx.fillRect(Math.max(2, Math.min(W - w - 2, x0)), y - 8, w, 16); ctx.globalAlpha = 1;
+    ctx.fillStyle = cor; ctx.textAlign = "left"; ctx.fillText(texto, Math.max(2, Math.min(W - w - 2, x0)) + 4, y + 0.5);
+  }
+  const curto = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
+
+  function desenhar(agora) {
+    const seg = (agora - t0) / 1000, n = plano.escalas.length, pousou = plano.estado === "pousou";
+    const atrasado = !pousou && plano.data && plano.data < diaISO();
+    ctx.clearRect(0, 0, W, H);
+
+    // nuvens de fundo, andando devagar
+    for (const c of nuvens) {
+      const x = ((c.x + (parado ? 0 : seg * c.v)) % 1.2 - 0.1) * W;
+      nuvem(x, c.y * H, c.s, cores.nuvem, 0.55);
+    }
+    // rota: tracejada inteira, cheia no trecho ja voado
+    ctx.lineWidth = 2; ctx.strokeStyle = cores.rota; ctx.setLineDash([5, 6]); ctx.globalAlpha = 0.55; ctx.beginPath();
+    for (let i = 0; i <= 60; i++) { const [x, y] = pontoDaRota(i / 60, W, H); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.beginPath();
+    const passos = Math.max(1, Math.round(pos * 60));
+    for (let i = 0; i <= passos; i++) { const [x, y] = pontoDaRota(pos * i / passos, W, H); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+
+    // origem (pista de hoje) e destino
+    const [ax, ay] = pontoDaRota(0, W, H), [bx, by] = pontoDaRota(1, W, H);
+    ctx.fillStyle = cores.tinta; ctx.fillRect(ax - 14, ay + 6, 28, 4);
+    rotulo("HOJE", ax, ay + 22, cores.tinta2);
+    ctx.strokeStyle = cores.tinta; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx, by + 8); ctx.lineTo(bx, by - 18); ctx.stroke();
+    ctx.fillStyle = cores.rota; ctx.beginPath(); ctx.moveTo(bx, by - 18); ctx.lineTo(bx + 15, by - 13); ctx.lineTo(bx, by - 8); ctx.fill();
+    if (pousou && !parado) for (let i = 0; i < 5; i++) {
+      ctx.globalAlpha = (Math.floor(seg * 4) % 5 === i) ? 1 : 0.25; ctx.fillStyle = cores.verde;
+      ctx.beginPath(); ctx.arc(bx - 40 + i * 9, by + 12, 2.2, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    rotulo(curto(plano.destino || "Destino", W < 420 ? 16 : 28), bx, by + (by < 40 ? 24 : -30), cores.tinta, "right");
+
+    // escalas
+    plano.escalas.forEach((e, i) => {
+      const [x, y] = pontoDaRota(posicaoDaEscala(i, n), W, H);
+      ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 8, y); ctx.lineTo(x, y + 8); ctx.lineTo(x - 8, y); ctx.closePath();
+      ctx.fillStyle = e.feita ? cores.verde : cores.folha; ctx.fill(); ctx.strokeStyle = e.feita ? cores.verde : cores.tinta; ctx.lineWidth = 2; ctx.stroke();
+      const nome = W < 420 || n > 4 ? String(i + 1) : (i + 1) + " " + curto(e.nome, 18);
+      rotulo(nome, x, y + (i % 2 ? -20 : 20), cores.tinta2);
+    });
+
+    // tempestades sobre o trecho que chega na escala de risco
+    plano.tempestades.forEach((s, k) => {
+      const idx = Math.max(0, plano.escalas.findIndex(e => e.id === s.escala));
+      const tt = n ? (idx + 0.5) / (n + 1) : 0.5, [x, y0] = pontoDaRota(tt, W, H), y = y0 - 34 - (k % 2) * 8;
+      if (s.resolvida) { nuvem(x, y, 0.8, cores.nuvem, 0.9); ctx.fillStyle = cores.ambar; ctx.beginPath(); ctx.arc(x + 18, y - 9, 6, 0, 7); ctx.fill(); return; }
+      const treme = parado ? 0 : Math.sin(seg * 2 + k) * 2;
+      nuvem(x + treme, y, 1.05, cores.brava, 0.95);
+      const clarao = !parado && ((seg * 1.3 + k * 0.7) % 3) < 0.18;
+      ctx.strokeStyle = cores.ambar; ctx.lineWidth = clarao ? 3 : 2; ctx.globalAlpha = clarao ? 1 : 0.75; ctx.beginPath();
+      ctx.moveTo(x + 2, y + 8); ctx.lineTo(x - 5, y + 20); ctx.lineTo(x + 3, y + 20); ctx.lineTo(x - 3, y + 32); ctx.stroke(); ctx.globalAlpha = 1;
+      if (!parado) { ctx.strokeStyle = cores.tinta2; ctx.lineWidth = 1; ctx.globalAlpha = 0.5;
+        for (let g = 0; g < 4; g++) { const gx = x - 18 + g * 12, gy = y + 12 + ((seg * 40 + g * 9) % 18); ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx - 3, gy + 6); ctx.stroke(); }
+        ctx.globalAlpha = 1; }
+    });
+
+    // o aviao
+    let [px, py] = pontoDaRota(pos, W, H);
+    if (!parado && !pousou) { py += Math.sin(seg * 2.2) * 2.5; if (atrasado) { px += Math.sin(seg * 23) * 1.6; py += Math.cos(seg * 19) * 1.6; } }
+    ctx.save(); ctx.translate(px, py); ctx.rotate(anguloDaRota(pos, W, H)); ctx.fillStyle = cores.tinta; ctx.strokeStyle = cores.folha; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(4, -3); ctx.lineTo(-3, -14); ctx.lineTo(-7, -14); ctx.lineTo(-4, -3); ctx.lineTo(-12, -2.5);
+    ctx.lineTo(-15, -7); ctx.lineTo(-17.5, -7); ctx.lineTo(-16, 0); ctx.lineTo(-17.5, 7); ctx.lineTo(-15, 7); ctx.lineTo(-12, 2.5); ctx.lineTo(-4, 3);
+    ctx.lineTo(-7, 14); ctx.lineTo(-3, 14); ctx.lineTo(4, 3); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+  }
+  function quadro(agora) {
+    if (!vivo || !canvas.isConnected) { vivo = false; return; }
+    if (plano) { pos += (alvo - pos) * 0.045; if (Math.abs(alvo - pos) < 0.0005) pos = alvo; desenhar(agora); }
+    requestAnimationFrame(quadro);
+  }
+  canvas.addEventListener("click", ev => {
+    if (!plano) return;
+    const r = canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, n = plano.escalas.length;
+    let melhor = null, dist = 30;
+    plano.escalas.forEach((e, i) => { const [ex, ey] = pontoDaRota(posicaoDaEscala(i, n), W, H), d = Math.hypot(ex - x, ey - y); if (d < dist) { dist = d; melhor = e; } });
+    if (melhor && aoTocarEscala) aoTocarEscala(melhor.id);
+  });
+  const aoRedimensionar = () => { if (canvas.isConnected) { medir(); if (parado && plano) desenhar(performance.now()); } };
+  window.addEventListener("resize", aoRedimensionar);
+  medir();
+  if (!parado) requestAnimationFrame(quadro);
+  return {
+    /* `de`: de onde o aviao parte (o progresso ja mostrado antes); ele voa dali ate o atual. */
+    atualizar(p, de) {
+      plano = p; cores = coresDoTema(); alvo = progressoDoPlano(p);
+      pos = parado || typeof de !== "number" ? alvo : de;
+      if (parado) desenhar(performance.now());
+    },
+    parar() { vivo = false; window.removeEventListener("resize", aoRedimensionar); },
+  };
+}
+
+/* Rota pequena e parada, para o cartao de cada plano. */
+function miniRota(p) {
+  const W = 300, H = 74, n = p.escalas.length, prog = progressoDoPlano(p);
+  const pt = t => pontoDaRota(t, W, H).map(v => v.toFixed(1)).join(" ");
+  const caminho = ate => Array.from({ length: 25 }, (_, i) => (i ? "L" : "M") + pt(ate * i / 24)).join("");
+  const ponto = (t, cor, larg) => `<path d="M${pt(t)}l0 0" stroke="${cor}" stroke-width="${larg}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+  const escalas = p.escalas.map((e, i) => ponto(posicaoDaEscala(i, n), e.feita ? "var(--verde)" : "var(--tinta-2)", 7)).join("");
+  const riscos = p.tempestades.filter(s => !s.resolvida).length;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    <path d="${caminho(1)}" fill="none" stroke="var(--rota)" stroke-width="2" stroke-dasharray="4 5" opacity=".6" vector-effect="non-scaling-stroke"/>
+    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--rota)" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    ${escalas}${ponto(1, "var(--rota)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
+  </svg>${riscos ? `<span class="etq amb" style="position:absolute;right:8px;top:8px;background:var(--folha)">${riscos} tempestade${riscos > 1 ? "s" : ""}</span>` : ""}`;
+}

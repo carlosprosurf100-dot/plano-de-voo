@@ -1,0 +1,1352 @@
+"use strict";
+/* Dados do Plano de Voo: o que existe, onde fica guardado e como muda.
+   Guardado na parte PRIVADA do banco da pagina (data/users/<id>/pv), que so o
+   proprio dono le; o PC e o celular enxergam os mesmos dados. Sem banco (pagina
+   aberta fora do Claude) roda em modo local, no navegador. */
+
+const PV = { itens: new Map(), planos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "" };
+const ATIVAS = ["entrada", "proximas", "aguardando", "umdia", "referencia"];
+const CONTEXTOS = [["pc", "No PC"], ["celular", "No celular"], ["empresa", "Na empresa"], ["rua", "Na rua"], ["casa", "Em casa"]];
+
+const agora = () => Date.now();
+const novoId = () => agora().toString(36) + Math.random().toString(36).slice(2, 7);
+const dois = n => String(n).padStart(2, "0");
+const diaISO = (d = new Date()) => `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
+const inicioDoDia = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const linkSeguro = u => (typeof u === "string" && u.startsWith("https://") ? u : "");
+
+function dataCurta(iso) {
+  if (!iso) return "";
+  const [a, m, d] = String(iso).slice(0, 10).split("-").map(Number);
+  const dt = new Date(a, m - 1, d), hoje = inicioDoDia(), dif = Math.round((dt.getTime() - hoje) / 864e5);
+  if (dif === 0) return "hoje";
+  if (dif === 1) return "amanhã";
+  if (dif === -1) return "ontem";
+  return `${dois(d)}/${dois(m)}${a !== new Date().getFullYear() ? "/" + String(a).slice(2) : ""}`;
+}
+function quandoCurto(iso) {
+  if (!iso) return "";
+  const hora = String(iso).slice(11, 16);
+  return dataCurta(iso) + (hora ? " " + hora : "");
+}
+
+function novoItem(campos) {
+  return Object.assign({ id: novoId(), titulo: "", nota: "", lista: "entrada", hoje: null, sapo: false, contexto: "",
+    urgente: false, importante: false, minutos: null, quando: null, quem: "", plano: null, escala: null, fotos: [],
+    criado: agora(), mudado: agora(), feitoEm: null, agenda: "" }, campos);
+}
+function novoPlano(campos) {
+  return Object.assign({ id: novoId(), destino: "", porque: "", data: null, rumo: "", escalas: [], tempestades: [], diario: [],
+    estado: "em_voo", criado: agora(), mudado: agora() }, campos);
+}
+
+/* ---- leituras ---- */
+const itensDe = lista => [...PV.itens.values()].filter(i => i.lista === lista).sort((a, b) => b.criado - a.criado);
+const abertos = lista => itensDe(lista).filter(i => !i.feitoEm);
+const ehDeHoje = i => i.hoje && i.hoje <= diaISO() && ATIVAS.includes(i.lista) && i.lista !== "referencia";
+function listaDeHoje() {
+  return [...PV.itens.values()].filter(ehDeHoje)
+    .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (b.sapo - a.sapo) || (a.criado - b.criado));
+}
+const agendados = () => [...PV.itens.values()].filter(i => i.quando && !i.feitoEm && ATIVAS.includes(i.lista))
+  .sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
+const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_voo").sort((a, b) => b.criado - a.criado);
+const acoesDoPlano = (planoId, escalaId) => [...PV.itens.values()]
+  .filter(i => i.plano === planoId && (escalaId === undefined || i.escala === escalaId) && i.lista !== "lixo")
+  .sort((a, b) => a.criado - b.criado);
+
+/* Quanto do voo ja foi percorrido, de 0 a 1: cada escala vale um trecho; dentro
+   da escala atual, as acoes concluidas contam fracao do trecho. */
+function progressoDoPlano(p) {
+  const n = p.escalas.length;
+  if (p.estado === "pousou") return 1;
+  if (!n) return 0;
+  const feitas = p.escalas.filter(e => e.feita).length;
+  const atual = p.escalas.find(e => !e.feita);
+  let parcial = 0;
+  if (atual) {
+    const acoes = acoesDoPlano(p.id, atual.id);
+    if (acoes.length) parcial = acoes.filter(a => a.feitoEm).length / acoes.length * 0.85;
+  }
+  return Math.min(1, (feitas + parcial) / (n + 1));
+}
+
+/* ---- banco ---- */
+const Banco = (() => {
+  let db = null, base = "", avisar = () => {};
+  const fila = new Map();
+  const CHAVE = "plano-de-voo:v1";
+
+  function gravarLocal() {
+    try {
+      localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg }));
+    } catch (e) { /* navegador sem armazenamento: segue so na memoria */ }
+  }
+  function lerLocal() {
+    try { return JSON.parse(localStorage.getItem(CHAVE) || "null"); } catch (e) { return null; }
+  }
+  /* Uma escrita por vez em cada documento; a mais nova substitui a que esperava. */
+  async function escrever(caminho, dados) {
+    if (!db) { gravarLocal(); return; }
+    let f = fila.get(caminho);
+    if (!f) { f = { enviando: false, espera: undefined }; fila.set(caminho, f); }
+    if (f.enviando) { f.espera = dados; return; }
+    f.enviando = true;
+    let atual = dados;
+    while (atual !== undefined) {
+      try {
+        if (atual === null) await db.doc(caminho).delete(); else await db.doc(caminho).set(atual);
+        if (PV.erro) { PV.erro = ""; avisar(); }
+      } catch (e) {
+        PV.erro = "Não consegui salvar a última mudança. Confira a internet e tente de novo.";
+        avisar();
+      }
+      atual = f.espera; f.espera = undefined;
+    }
+    f.enviando = false;
+  }
+  function falha() {
+    PV.erro = "Não consegui ler seus dados. Recarregue a página; se continuar, confira se você está logado no Claude.";
+    avisar();
+  }
+
+  return {
+    async ligar(aoMudar) {
+      avisar = aoMudar;
+      let user = null;
+      try {
+        if (window.claude && typeof window.claude.use === "function") {
+          [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+        }
+      } catch (e) { db = null; }
+      let id = null;
+      try { id = user ? await user.id() : null; } catch (e) { id = null; }
+      if (!db || !id) {
+        db = null; PV.local = true;
+        const salvo = lerLocal();
+        const origem = salvo && (salvo.itens.length || salvo.planos.length) ? salvo : EXEMPLOS();
+        PV.itens = new Map(origem.itens.map(i => [i.id, i]));
+        PV.planos = new Map(origem.planos.map(p => [p.id, p]));
+        PV.cfg = origem.cfg || {};
+        PV.pronto = true; avisar(); return;
+      }
+      base = "data/users/" + id + "/pv";
+      const chegou = { itens: false, planos: false };
+      const relogio = setTimeout(() => {
+        if (!PV.pronto) { PV.erro = "Seus dados estão demorando para chegar. Confira a internet."; avisar(); }
+      }, 10000);
+      const conferir = () => {
+        if (chegou.itens && chegou.planos && !PV.pronto) { PV.pronto = true; clearTimeout(relogio); PV.erro = ""; }
+        avisar();
+      };
+      db.collection(base + "/itens").where("lista", "in", ATIVAS).limit(1000).onSnapshot(s => {
+        PV.itens = new Map(s.docs.map(d => [d.id, d.data()])); chegou.itens = true; conferir();
+      }, falha);
+      db.collection(base + "/planos").limit(300).onSnapshot(s => {
+        PV.planos = new Map(s.docs.map(d => [d.id, d.data()])); chegou.planos = true; conferir();
+      }, falha);
+      db.doc(base).onSnapshot(s => { PV.cfg = (s.exists && s.data()) || {}; avisar(); }, falha);
+    },
+    item(it) {
+      it.mudado = agora();
+      if (PV.local || ATIVAS.includes(it.lista)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
+      escrever(base + "/itens/" + it.id, it);
+    },
+    apagarItem(id) { PV.itens.delete(id); PV.arquivo = PV.arquivo.filter(i => i.id !== id); escrever(base + "/itens/" + id, null); },
+    plano(p) { p.mudado = agora(); PV.planos.set(p.id, p); escrever(base + "/planos/" + p.id, p); },
+    apagarPlano(id) { PV.planos.delete(id); escrever(base + "/planos/" + id, null); },
+    cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); escrever(base, PV.cfg); },
+    /* Concluidos e lixo ficam fora da leitura ao vivo; vem so quando o Arquivo abre. */
+    async buscarArquivo() {
+      if (PV.local) { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); return; }
+      try {
+        const s = await db.collection(base + "/itens").where("lista", "in", ["feito", "lixo"]).limit(500).get();
+        PV.arquivo = s.docs.map(d => d.data());
+      } catch (e) { PV.erro = "Não consegui abrir o arquivo agora."; }
+    },
+  };
+})();
+
+/* Dados de exemplo: so aparecem no modo local, quando ainda nao ha nada. */
+function EXEMPLOS() {
+  const hoje = diaISO(), p = "ex-plano", e1 = "ex-e1", e2 = "ex-e2", e3 = "ex-e3";
+  const it = c => novoItem(Object.assign({ exemplo: true }, c));
+  return {
+    cfg: {},
+    itens: [
+      it({ id: "ex-1", titulo: "Exemplo: ideia de vitrine nova para o site", lista: "entrada" }),
+      it({ id: "ex-2", titulo: "Exemplo: print do concorrente que vi no Instagram", lista: "entrada" }),
+      it({ id: "ex-3", titulo: "Exemplo: ligar para a transportadora", lista: "proximas", hoje, sapo: true, contexto: "celular", minutos: 10, urgente: true, importante: true }),
+      it({ id: "ex-4", titulo: "Exemplo: revisar preços da coleção nova", lista: "proximas", hoje, contexto: "pc", minutos: 45, importante: true }),
+      it({ id: "ex-5", titulo: "Exemplo: escolher 3 fornecedores para pedir amostra", lista: "proximas", contexto: "pc", minutos: 30, plano: p, escala: e1, importante: true }),
+      it({ id: "ex-6", titulo: "Exemplo: resposta do contador sobre o DAS", lista: "aguardando", quem: "Contador" }),
+      it({ id: "ex-7", titulo: "Exemplo: curso de fotografia de produto", lista: "umdia" }),
+    ],
+    planos: [novoPlano({
+      id: p, exemplo: true, destino: "Exemplo: lançar a linha própria de lingerie", porque: "Margem maior e marca que é nossa",
+      rumo: "Crescer a empresa", data: null,
+      escalas: [{ id: e1, nome: "Fornecedor escolhido", feita: false }, { id: e2, nome: "Peças-piloto aprovadas", feita: false }, { id: e3, nome: "Fotos e anúncios prontos", feita: false }],
+      tempestades: [{ id: "ex-t1", nome: "Amostra chega com defeito", escala: e2, planoB: "Ter um segundo fornecedor aquecido", resolvida: false }],
+      diario: [{ t: agora(), texto: "Plano criado de trás para frente: do lançamento até o primeiro passo." }],
+    })],
+  };
+}
+
+"use strict";
+/* Todas as explicacoes do "?" moram aqui, num lugar so. Mudou a regra, muda aqui. */
+const AJUDA = {
+  entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem."],
+  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Referência. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano."],
+  hoje: ["Hoje", "As ações que você escolheu fazer hoje. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
+  sapo: ["Sapo do dia", "A tarefa mais importante ou mais chata do dia. A ideia é fazer primeiro, antes de qualquer outra, porque depois dela o dia fica leve."],
+  proximas: ["Próximas ações", "Ações concretas que só dependem de você e podem ser feitas a qualquer momento. Cada uma é um passo físico: ligar, escrever, comprar."],
+  aguardando: ["Aguardando", "O que você pediu ou delegou e está esperando alguém devolver. Anote de quem, para saber quem cobrar."],
+  agendadas: ["Com data", "Ações e lembretes que têm dia e hora. Os que você mandar para a Google Agenda tocam no celular mesmo com esta página fechada."],
+  umdia: ["Um dia, talvez", "Vontades e ideias que você não vai tocar agora, mas não quer perder. Olhe esta lista na revisão semanal e promova o que amadureceu."],
+  matriz: ["Matriz urgente × importante", "Separa as próximas ações em quatro caixas. Urgente e importante: faça já. Importante sem urgência: reserve hora na agenda (é onde mora o que muda a vida). Urgente sem importância: delegue. Nenhum dos dois: corte."],
+  contexto: ["Onde dá para fazer", "Marca o lugar ou a ferramenta que a ação exige. Na rua, você filtra por \"Na rua\" e só vê o que dá para fazer ali."],
+  minutos: ["Tempo estimado", "Quanto você acha que leva, em minutos. Serve para montar o dia e para a torre sugerir algo que caiba no tempo que você tem."],
+  planos: ["Planos de voo", "Um plano de voo é qualquer desejo que precisa de mais de um passo. O destino é o que você quer; as escalas são as etapas até lá; as tempestades são o que pode atrapalhar."],
+  tras: ["De trás para frente", "Você começa pelo destino e pergunta: o que precisa estar pronto logo antes disso? E antes? Repete até chegar em algo que dá para começar hoje. Assim nenhuma etapa fica faltando no meio."],
+  escalas: ["Escalas", "As paradas do voo, na ordem em que acontecem. Cada escala tem suas ações. Concluiu todas, marque a escala e o avião avança."],
+  tempestades: ["Tempestades", "O que pode dar errado no caminho. Dê nome ao risco e escreva o desvio: o que você faz se ele acontecer. Risco com plano B deixa de assustar."],
+  diario: ["Diário de bordo", "Anotações, decisões e links deste plano. É o arquivo dele: tudo o que você quiser reencontrar depois."],
+  copiloto: ["Copiloto", "Pede ao Claude uma sugestão de escalas e de tempestades para o seu destino. Você revisa e fica só com o que fizer sentido. Usa a sua conta do Claude, sem custo à parte."],
+  organograma: ["Mapa de rumos", "Mostra como tudo se liga: o rumo (a área da vida ou o objetivo maior), os planos de voo dentro dele, as escalas e as ações. Serve para ver se o que você faz hoje aponta para onde você quer ir."],
+  rumo: ["Rumo", "O objetivo maior ou a área da vida a que este plano serve. Exemplo: \"Crescer a empresa\", \"Saúde\", \"Família\". Planos com o mesmo rumo aparecem juntos no mapa."],
+  agenda: ["Google Agenda", "Mostra os compromissos de hoje direto da sua agenda. Você autoriza uma vez. Nada é alterado na agenda sem você clicar."],
+  lembrete: ["Lembrete", "Uma ação com dia e hora. Marcando \"pôr na Google Agenda\", vira um compromisso com aviso, e o celular toca na hora."],
+  timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
+  despejo: ["Despejo mental", "Fale ou escreva tudo o que está na cabeça, uma coisa por linha. Cada linha vira um item separado na caixa de entrada."],
+  torre: ["Torre, o que faço agora?", "Você diz quanto tempo tem e a torre escolhe a melhor ação: primeiro o sapo, depois o que é de hoje, depois o urgente e importante que caiba no tempo."],
+  dia135: ["Montar o dia 1-3-5", "Um jeito de não lotar o dia: escolha 1 coisa grande, 3 médias e 5 pequenas. Passou disso, é promessa que não cabe."],
+  revisao: ["Revisão semanal", "Uma vez por semana você esvazia a caixa de entrada, repassa as listas e olha os planos. É o que mantém o sistema confiável."],
+  referencia: ["Referência", "Informação que não pede ação, mas que você quer guardar: um dado, um link, um print."],
+  concluidos: ["Concluídos", "O que você já fez. Vai para cá sozinho no dia seguinte."],
+  mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
+  foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
+};
+
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICO = {
+  mais: svg('<path d="M12 5v14M5 12h14"/>'),
+  hoje: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
+  entrada: svg('<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>'),
+  acoes: svg('<path d="M4 6h3M4 12h3M4 18h3M10 6h10M10 12h10M10 18h10"/>'),
+  planos: svg('<path d="M21 4L3 11l7 2 2 7z"/><path d="M10 13l5-4"/>'),
+  arquivo: svg('<path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/>'),
+  estrela: svg('<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/>'),
+  lapis: svg('<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>'),
+  mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>'),
+  foto: svg('<rect x="3" y="6" width="18" height="14"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>'),
+  relogio: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'),
+  sino: svg('<path d="M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4"/>'),
+  torre: svg('<path d="M9 21V10h6v11M7 10h10l-1-5H8zM12 5V2M5 21h14"/>'),
+  nuvem: svg('<path d="M7 17a4 4 0 010-8 5 5 0 019.6-1.2A4.5 4.5 0 0117 17z"/><path d="M12 13l-2 4h3l-2 4"/>'),
+  sol: svg('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>'),
+  despejo: svg('<path d="M12 3a6 6 0 00-4 10.5V16h8v-2.5A6 6 0 0012 3zM9 19h6M10 22h4"/>'),
+  lixo: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+  seta: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  voltar: svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+  raio: svg('<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>'),
+  pessoa: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>'),
+  agenda: svg('<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  caixa: svg('<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>'),
+  check: svg('<path d="M4 12l5 5L20 6"/>'),
+  aviao: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12c0 .8-.9 1.4-2 1.4h-5.2L9.6 21H7.4l2.4-7.6H5.6L4 15.6H2.4L3.3 12l-.9-3.6H4l1.6 2.2h4.2L7.4 3h2.2l5.2 7.6H20c1.1 0 2 .6 2 1.4z"/></svg>',
+};
+const ajuda = chave => `<button type="button" class="ajuda" data-ajuda="${chave}" title="${esc(AJUDA[chave] ? AJUDA[chave][1] : "")}" aria-label="O que é isto?">?</button>`;
+
+"use strict";
+/* O mapa do plano de voo: uma rota curva da pista de HOJE ate o destino, com as
+   escalas no caminho, nuvens passando, tempestades sobre os trechos de risco e o
+   aviao na posicao do progresso real. Desenhado em canvas. */
+
+const ROTA = { a: [0.07, 0.80], c1: [0.30, 0.20], c2: [0.62, 0.92], b: [0.93, 0.34] };
+function pontoDaRota(t, W, H) {
+  const u = 1 - t, { a, c1, c2, b } = ROTA;
+  const x = u * u * u * a[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * b[0];
+  const y = u * u * u * a[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * b[1];
+  return [x * W, y * H];
+}
+function anguloDaRota(t, W, H) {
+  const [x1, y1] = pontoDaRota(Math.max(0, t - 0.01), W, H), [x2, y2] = pontoDaRota(Math.min(1, t + 0.01), W, H);
+  return Math.atan2(y2 - y1, x2 - x1);
+}
+const posicaoDaEscala = (i, n) => (i + 1) / (n + 1);
+
+function coresDoTema() {
+  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  return { tinta: v("--tinta"), tinta2: v("--tinta-2"), rota: v("--rota"), nuvem: v("--nuvem"), brava: v("--nuvem-brava"),
+    verde: v("--verde"), ambar: v("--ambar"), folha: v("--folha"), linha: v("--linha") };
+}
+
+/* As nuvens e o relogio sao da pagina, nao de cada mapa: a tela e redesenhada a
+   cada mudanca e o ceu nao pode "pular" quando isso acontece. */
+const NUVENS = Array.from({ length: 6 }, () => ({ x: Math.random(), y: 0.08 + Math.random() * 0.5, s: 0.6 + Math.random() * 0.9, v: 0.004 + Math.random() * 0.006 }));
+const CEU_T0 = performance.now();
+
+function ligarMapa(canvas, aoTocarEscala) {
+  const ctx = canvas.getContext("2d");
+  const parado = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let plano = null, alvo = 0, pos = 0, cores = coresDoTema(), W = 0, H = 0, vivo = true;
+  const nuvens = NUVENS, t0 = CEU_T0;
+
+  function medir() {
+    const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(200, r.width); H = Math.max(140, r.height);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function nuvem(x, y, s, cor, alfa) {
+    ctx.globalAlpha = alfa; ctx.fillStyle = cor; ctx.beginPath();
+    for (const [dx, dy, rx, ry] of [[0, 0, 26, 11], [-16, 3, 15, 9], [15, 4, 17, 9], [2, -7, 14, 10]]) {
+      ctx.moveTo(x + (dx + rx) * s, y + dy * s); ctx.ellipse(x + dx * s, y + dy * s, rx * s, ry * s, 0, 0, Math.PI * 2);
+    }
+    ctx.fill(); ctx.globalAlpha = 1;
+  }
+  function rotulo(texto, x, y, cor, alinhar) {
+    ctx.font = "500 11px 'IBM Plex Mono', ui-monospace, monospace"; ctx.textAlign = alinhar || "center"; ctx.textBaseline = "middle";
+    const w = ctx.measureText(texto).width + 8, x0 = alinhar === "left" ? x - 4 : alinhar === "right" ? x - w + 4 : x - w / 2;
+    ctx.globalAlpha = 0.82; ctx.fillStyle = cores.folha; ctx.fillRect(Math.max(2, Math.min(W - w - 2, x0)), y - 8, w, 16); ctx.globalAlpha = 1;
+    ctx.fillStyle = cor; ctx.textAlign = "left"; ctx.fillText(texto, Math.max(2, Math.min(W - w - 2, x0)) + 4, y + 0.5);
+  }
+  const curto = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
+
+  function desenhar(agora) {
+    const seg = (agora - t0) / 1000, n = plano.escalas.length, pousou = plano.estado === "pousou";
+    const atrasado = !pousou && plano.data && plano.data < diaISO();
+    ctx.clearRect(0, 0, W, H);
+
+    // nuvens de fundo, andando devagar
+    for (const c of nuvens) {
+      const x = ((c.x + (parado ? 0 : seg * c.v)) % 1.2 - 0.1) * W;
+      nuvem(x, c.y * H, c.s, cores.nuvem, 0.55);
+    }
+    // rota: tracejada inteira, cheia no trecho ja voado
+    ctx.lineWidth = 2; ctx.strokeStyle = cores.rota; ctx.setLineDash([5, 6]); ctx.globalAlpha = 0.55; ctx.beginPath();
+    for (let i = 0; i <= 60; i++) { const [x, y] = pontoDaRota(i / 60, W, H); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.beginPath();
+    const passos = Math.max(1, Math.round(pos * 60));
+    for (let i = 0; i <= passos; i++) { const [x, y] = pontoDaRota(pos * i / passos, W, H); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+
+    // origem (pista de hoje) e destino
+    const [ax, ay] = pontoDaRota(0, W, H), [bx, by] = pontoDaRota(1, W, H);
+    ctx.fillStyle = cores.tinta; ctx.fillRect(ax - 14, ay + 6, 28, 4);
+    rotulo("HOJE", ax, ay + 22, cores.tinta2);
+    ctx.strokeStyle = cores.tinta; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(bx, by + 8); ctx.lineTo(bx, by - 18); ctx.stroke();
+    ctx.fillStyle = cores.rota; ctx.beginPath(); ctx.moveTo(bx, by - 18); ctx.lineTo(bx + 15, by - 13); ctx.lineTo(bx, by - 8); ctx.fill();
+    if (pousou && !parado) for (let i = 0; i < 5; i++) {
+      ctx.globalAlpha = (Math.floor(seg * 4) % 5 === i) ? 1 : 0.25; ctx.fillStyle = cores.verde;
+      ctx.beginPath(); ctx.arc(bx - 40 + i * 9, by + 12, 2.2, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    rotulo(curto(plano.destino || "Destino", W < 420 ? 16 : 28), bx, by + (by < 40 ? 24 : -30), cores.tinta, "right");
+
+    // escalas
+    plano.escalas.forEach((e, i) => {
+      const [x, y] = pontoDaRota(posicaoDaEscala(i, n), W, H);
+      ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 8, y); ctx.lineTo(x, y + 8); ctx.lineTo(x - 8, y); ctx.closePath();
+      ctx.fillStyle = e.feita ? cores.verde : cores.folha; ctx.fill(); ctx.strokeStyle = e.feita ? cores.verde : cores.tinta; ctx.lineWidth = 2; ctx.stroke();
+      const nome = W < 420 || n > 4 ? String(i + 1) : (i + 1) + " " + curto(e.nome, 18);
+      rotulo(nome, x, y + (i % 2 ? -20 : 20), cores.tinta2);
+    });
+
+    // tempestades sobre o trecho que chega na escala de risco
+    plano.tempestades.forEach((s, k) => {
+      const idx = Math.max(0, plano.escalas.findIndex(e => e.id === s.escala));
+      const tt = n ? (idx + 0.5) / (n + 1) : 0.5, [x, y0] = pontoDaRota(tt, W, H), y = y0 - 34 - (k % 2) * 8;
+      if (s.resolvida) { nuvem(x, y, 0.8, cores.nuvem, 0.9); ctx.fillStyle = cores.ambar; ctx.beginPath(); ctx.arc(x + 18, y - 9, 6, 0, 7); ctx.fill(); return; }
+      const treme = parado ? 0 : Math.sin(seg * 2 + k) * 2;
+      nuvem(x + treme, y, 1.05, cores.brava, 0.95);
+      const clarao = !parado && ((seg * 1.3 + k * 0.7) % 3) < 0.18;
+      ctx.strokeStyle = cores.ambar; ctx.lineWidth = clarao ? 3 : 2; ctx.globalAlpha = clarao ? 1 : 0.75; ctx.beginPath();
+      ctx.moveTo(x + 2, y + 8); ctx.lineTo(x - 5, y + 20); ctx.lineTo(x + 3, y + 20); ctx.lineTo(x - 3, y + 32); ctx.stroke(); ctx.globalAlpha = 1;
+      if (!parado) { ctx.strokeStyle = cores.tinta2; ctx.lineWidth = 1; ctx.globalAlpha = 0.5;
+        for (let g = 0; g < 4; g++) { const gx = x - 18 + g * 12, gy = y + 12 + ((seg * 40 + g * 9) % 18); ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx - 3, gy + 6); ctx.stroke(); }
+        ctx.globalAlpha = 1; }
+    });
+
+    // o aviao
+    let [px, py] = pontoDaRota(pos, W, H);
+    if (!parado && !pousou) { py += Math.sin(seg * 2.2) * 2.5; if (atrasado) { px += Math.sin(seg * 23) * 1.6; py += Math.cos(seg * 19) * 1.6; } }
+    ctx.save(); ctx.translate(px, py); ctx.rotate(anguloDaRota(pos, W, H)); ctx.fillStyle = cores.tinta; ctx.strokeStyle = cores.folha; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(4, -3); ctx.lineTo(-3, -14); ctx.lineTo(-7, -14); ctx.lineTo(-4, -3); ctx.lineTo(-12, -2.5);
+    ctx.lineTo(-15, -7); ctx.lineTo(-17.5, -7); ctx.lineTo(-16, 0); ctx.lineTo(-17.5, 7); ctx.lineTo(-15, 7); ctx.lineTo(-12, 2.5); ctx.lineTo(-4, 3);
+    ctx.lineTo(-7, 14); ctx.lineTo(-3, 14); ctx.lineTo(4, 3); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+  }
+  function quadro(agora) {
+    if (!vivo || !canvas.isConnected) { vivo = false; return; }
+    if (plano) { pos += (alvo - pos) * 0.045; if (Math.abs(alvo - pos) < 0.0005) pos = alvo; desenhar(agora); }
+    requestAnimationFrame(quadro);
+  }
+  canvas.addEventListener("click", ev => {
+    if (!plano) return;
+    const r = canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, n = plano.escalas.length;
+    let melhor = null, dist = 30;
+    plano.escalas.forEach((e, i) => { const [ex, ey] = pontoDaRota(posicaoDaEscala(i, n), W, H), d = Math.hypot(ex - x, ey - y); if (d < dist) { dist = d; melhor = e; } });
+    if (melhor && aoTocarEscala) aoTocarEscala(melhor.id);
+  });
+  const aoRedimensionar = () => { if (canvas.isConnected) { medir(); if (parado && plano) desenhar(performance.now()); } };
+  window.addEventListener("resize", aoRedimensionar);
+  medir();
+  if (!parado) requestAnimationFrame(quadro);
+  return {
+    /* `de`: de onde o aviao parte (o progresso ja mostrado antes); ele voa dali ate o atual. */
+    atualizar(p, de) {
+      plano = p; cores = coresDoTema(); alvo = progressoDoPlano(p);
+      pos = parado || typeof de !== "number" ? alvo : de;
+      if (parado) desenhar(performance.now());
+    },
+    parar() { vivo = false; window.removeEventListener("resize", aoRedimensionar); },
+  };
+}
+
+/* Rota pequena e parada, para o cartao de cada plano. */
+function miniRota(p) {
+  const W = 300, H = 74, n = p.escalas.length, prog = progressoDoPlano(p);
+  const pt = t => pontoDaRota(t, W, H).map(v => v.toFixed(1)).join(" ");
+  const caminho = ate => Array.from({ length: 25 }, (_, i) => (i ? "L" : "M") + pt(ate * i / 24)).join("");
+  const ponto = (t, cor, larg) => `<path d="M${pt(t)}l0 0" stroke="${cor}" stroke-width="${larg}" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+  const escalas = p.escalas.map((e, i) => ponto(posicaoDaEscala(i, n), e.feita ? "var(--verde)" : "var(--tinta-2)", 7)).join("");
+  const riscos = p.tempestades.filter(s => !s.resolvida).length;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+    <path d="${caminho(1)}" fill="none" stroke="var(--rota)" stroke-width="2" stroke-dasharray="4 5" opacity=".6" vector-effect="non-scaling-stroke"/>
+    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--rota)" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    ${escalas}${ponto(1, "var(--rota)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
+  </svg>${riscos ? `<span class="etq amb" style="position:absolute;right:8px;top:8px;background:var(--folha)">${riscos} tempestade${riscos > 1 ? "s" : ""}</span>` : ""}`;
+}
+
+"use strict";
+/* As telas. Cada funcao devolve o HTML de uma tela a partir dos dados; quem
+   reage aos toques e o arquivo acoes.js. Todo texto do usuario passa por esc(). */
+
+const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", planoAberto: null, arquivoSub: "referencia", busca: "" };
+const Agenda = { estado: "desligada", eventos: [], erro: "" };
+
+const nomeCtx = c => (CONTEXTOS.find(x => x[0] === c) || ["", ""])[1];
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+function etiquetas(i) {
+  const e = [];
+  if (i.sapo && !i.feitoEm) e.push('<span class="etq ver">SAPO</span>');
+  if (i.hoje && i.hoje < diaISO() && !i.feitoEm) e.push(`<span class="etq amb">de ${esc(dataCurta(i.hoje))}</span>`);
+  if (i.quando) e.push(`<span class="etq ceu">${esc(quandoCurto(i.quando))}${i.agenda ? " · agenda" : ""}</span>`);
+  if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
+  if (i.contexto) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
+  if (i.minutos) e.push(`<span class="etq">${Number(i.minutos)} min</span>`);
+  const p = i.plano && PV.planos.get(i.plano);
+  if (p) e.push(`<span class="etq mag">${esc(p.destino.replace(/^Exemplo: /, "").slice(0, 22))}</span>`);
+  if (i.urgente && i.importante) e.push('<span class="etq mag">urgente + importante</span>');
+  for (const f of (i.fotos || []).slice(0, 2)) e.push(`<img class="mini-foto" src="/_blob/${esc(f)}" alt="foto anexada" loading="lazy">`);
+  if (i.nota) e.push('<span class="etq">nota</span>');
+  return e.join("");
+}
+function ficha(i, modo) {
+  const feita = !!i.feitoEm, meta = etiquetas(i);
+  const esquerda = modo === "triar"
+    ? `<button class="caixa" data-acao="triar" data-id="${i.id}" title="Decidir o que fazer com isto" aria-label="Fazer a triagem deste item">${ICO.seta}</button>`
+    : `<button class="caixa" data-acao="concluir" data-id="${i.id}" aria-label="${feita ? "Reabrir" : "Concluir"}"><i></i></button>`;
+  const direita = modo === "triar" || modo === "simples" ? "" :
+    `<span class="lado"><button data-acao="hoje" data-id="${i.id}" aria-pressed="${!!(i.hoje && !feita)}" title="Fazer hoje" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button></span>`;
+  return `<div class="ficha${feita ? " feita" : ""}${i.sapo && !feita ? " sapo" : ""}">${esquerda}
+    <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo) || "<span class='apagado'>(sem título)</span>"}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</button>${direita}</div>`;
+}
+const fichas = (lista, modo) => `<div class="fichas">${lista.map(i => ficha(i, modo)).join("")}</div>`;
+const vazio = (titulo, texto) => `<div class="vazio"><b>${titulo}</b>${texto}</div>`;
+const secao = (titulo, chave, corpo, extra) => `<section class="secao"><header><div class="esq"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div>${extra || ""}</header>${corpo}</section>`;
+const rapido = (form, dica, botao) => `<form class="rapido" data-form="${form}" autocomplete="off"><input type="text" id="rapido-${form}" name="t" placeholder="${dica}" aria-label="${dica}" enterkeyhint="done"><button class="bt" type="submit">${botao || "Adicionar"}</button></form>`;
+
+/* ---------- Hoje ---------- */
+function paraHoje() {
+  const hoje = diaISO();
+  return [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
+    ((i.hoje && i.hoje <= hoje) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
+    (!i.feitoEm || i.feitoEm >= inicioDoDia()))
+    .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (b.sapo - a.sapo) || String(a.quando || "9").localeCompare(String(b.quando || "9")) || (a.criado - b.criado));
+}
+function blocoAgenda() {
+  if (Agenda.estado === "indisponivel") return "";
+  let corpo;
+  if (Agenda.estado === "desligada") corpo = `<div class="vazio"><b>Agenda desligada</b>Veja aqui os compromissos de hoje da sua Google Agenda.<br><br><button class="bt ceu" data-acao="ligar-agenda">${ICO.agenda}Ligar a Google Agenda</button></div>`;
+  else if (Agenda.estado === "carregando") corpo = '<div class="vazio">Buscando seus compromissos…</div>';
+  else if (Agenda.estado === "erro") corpo = `<div class="aviso"><span>${esc(Agenda.erro)}</span><button class="bt" data-acao="ligar-agenda">Tentar de novo</button></div>`;
+  else if (!Agenda.eventos.length) corpo = vazio("Céu limpo", "Nenhum compromisso na agenda para hoje.");
+  else corpo = Agenda.eventos.map(ev => {
+    const link = linkSeguro(ev.link);
+    return `<div class="evento"><div class="hora">${esc(ev.hora)}</div><div class="oque">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(ev.titulo)}</a>` : esc(ev.titulo)}</div></div>`;
+  }).join("");
+  return secao("Agenda de hoje", "agenda", `<div class="fichas">${corpo}</div>`);
+}
+function blocoTimer() {
+  const t = PV.cfg.timer;
+  if (!t || !t.fim) return "";
+  return `<div class="cronometro" id="cronometro"><div><div class="rotulo">Foco${t.titulo ? " · " + esc(String(t.titulo).slice(0, 40)) : ""}</div><div class="t" id="cronometro-t">--:--</div></div>
+    <div style="display:flex;gap:6px"><button class="bt" data-acao="timer-parar">Parar</button></div></div>`;
+}
+function telaHoje() {
+  const lista = paraHoje(), feitas = lista.filter(i => i.feitoEm).length, total = lista.length;
+  const frac = total ? feitas / total : 0, d = new Date();
+  const semana = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][d.getDay()];
+  const nEntrada = abertos("entrada").length, ultima = (PV.cfg.revisao && PV.cfg.revisao.ultima) || 0;
+  const pedeRevisao = PV.pronto && (PV.itens.size > 0) && (agora() - ultima > 7 * 864e5);
+  return `<header class="topo"><div><div class="rotulo mono">${semana} · ${dois(d.getDate())}/${dois(d.getMonth() + 1)}</div><h1>Hoje</h1></div>
+      <div class="acoes-topo"><button class="bt" data-acao="dia135">Montar o dia</button><button class="bt ceu" data-acao="torre">${ICO.torre}O que faço agora?</button></div></header>
+    <div class="torre" role="group" aria-label="Painel">
+      <button data-ir="entrada"><span class="n${nEntrada ? " alerta" : ""}">${nEntrada}</span><span class="rotulo">Entrada</span></button>
+      <button data-ir="hoje"><span class="n">${total - feitas}</span><span class="rotulo">Para hoje</span></button>
+      <button data-ir="acoes" data-sub="aguardando"><span class="n">${abertos("aguardando").length}</span><span class="rotulo">Aguardando</span></button>
+      <button data-ir="planos"><span class="n">${planosVivos().length}</span><span class="rotulo">Em voo</span></button>
+    </div>
+    <div class="voo-do-dia" title="O avião anda conforme você conclui as ações de hoje"><div class="pista"></div>
+      <div class="aviao" style="left:${(5 + frac * 78).toFixed(1)}%">${ICO.aviao}</div><div class="txt">${total ? `${feitas} de ${total}` : "dia livre"}</div></div>
+    ${blocoTimer()}
+    ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
+    ${secao("Para hoje", "hoje", (lista.length ? fichas(lista) : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}
+    ${blocoAgenda()}`;
+}
+
+/* ---------- Caixa de entrada ---------- */
+function telaEntrada() {
+  const lista = abertos("entrada");
+  return `<header class="topo"><div><div class="rotulo">${plural(lista.length, "item esperando decisão", "itens esperando decisão")}</div><h1>Caixa de entrada ${ajuda("entrada")}</h1></div>
+      <div class="acoes-topo">${lista.length ? `<button class="bt forte" data-acao="triar">Fazer a triagem ${ICO.seta}</button>` : ""}${ajuda("triagem")}</div></header>
+    ${rapido("entrada", "Tirar da cabeça: escreva e Enter…", "Guardar")}
+    ${lista.length ? fichas(lista, "triar") : vazio("Pista livre", "Nada esperando decisão. Use o + para capturar o que aparecer.")}`;
+}
+
+/* ---------- Acoes ---------- */
+function telaAcoes() {
+  const subs = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
+  let corpo = "";
+  if (T.sub === "proximas") {
+    const todas = abertos("proximas"), lista = T.ctx ? todas.filter(i => i.contexto === T.ctx) : todas;
+    const chips = `<div class="trilho" role="group" aria-label="Filtrar por lugar"><button class="pilula" data-ctx="" aria-pressed="${!T.ctx}">Tudo</button>${CONTEXTOS.map(([c, n]) => `<button class="pilula" data-ctx="${c}" aria-pressed="${T.ctx === c}">${n}</button>`).join("")}${ajuda("contexto")}</div>`;
+    const feitasHoje = itensDe("proximas").filter(i => i.feitoEm);
+    corpo = secao("Próximas ações", "proximas", chips + (lista.length ? fichas(lista) : vazio("Nada por aqui", T.ctx ? "Nenhuma ação para este lugar." : "Faça a triagem da caixa de entrada ou crie uma ação pelo +.")) +
+      rapido("proximas", "Nova próxima ação…") + (feitasHoje.length ? `<div class="rotulo" style="margin-top:8px">Concluídas hoje</div>${fichas(feitasHoje)}` : ""));
+  } else if (T.sub === "aguardando") {
+    const lista = abertos("aguardando");
+    corpo = secao("Aguardando", "aguardando", (lista.length ? fichas(lista) : vazio("Ninguém te deve nada", "O que você delegar ou pedir aparece aqui.")) + rapido("aguardando", "Estou esperando… (de quem?)"));
+  } else if (T.sub === "agendadas") {
+    const lista = agendados();
+    corpo = secao("Com data", "agendadas", lista.length ? fichas(lista) : vazio("Sem compromissos", "Crie um lembrete pelo + para ele aparecer aqui."));
+  } else if (T.sub === "umdia") {
+    const lista = abertos("umdia");
+    corpo = secao("Um dia, talvez", "umdia", (lista.length ? fichas(lista, "simples") : vazio("Lista vazia", "Guarde aqui as vontades que ainda não têm hora.")) + rapido("umdia", "Um dia eu quero…"));
+  } else {
+    const prox = abertos("proximas"), q = (u, im) => prox.filter(i => !!i.urgente === u && !!i.importante === im);
+    const quad = (cls, titulo, dica, lista) => `<div class="quad ${cls}"><h3>${titulo}</h3><span class="apagado" style="font-size:.82rem">${dica}</span>${lista.map(i => `<button class="linha" data-acao="editar" data-id="${i.id}">${esc(i.titulo)}</button>`).join("") || '<span class="apagado" style="font-size:.85rem">—</span>'}</div>`;
+    corpo = secao("Urgente × importante", "matriz", `<div class="matriz">${quad("q1", "Faça já", "urgente e importante", q(true, true))}${quad("q2", "Agende", "importante, sem pressa", q(false, true))}${quad("q3", "Delegue", "urgente, pouco importante", q(true, false))}${quad("q4", "Corte", "nem um nem outro", q(false, false))}</div><p class="sub">Toque numa ação para marcar se é urgente e se é importante.</p>`);
+  }
+  return `<header class="topo"><h1>Ações</h1></header>
+    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-sub="${s}" aria-selected="${T.sub === s}">${n}</button>`).join("")}</div>${corpo}`;
+}
+
+/* ---------- Planos de voo ---------- */
+function cartaoPlano(p) {
+  const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length;
+  return `<button class="plano-cartao" data-acao="abrir-plano" data-id="${p.id}"><div class="ceu-mini">${miniRota(p)}</div>
+    <div class="dados"><div class="destino">${esc(p.destino)}</div>
+    <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${p.rumo ? `<span class="etq">${esc(p.rumo)}</span>` : ""}<span class="etq">${feitas}/${n} escalas</span>${p.data ? `<span class="etq ceu">pouso ${esc(dataCurta(p.data))}</span>` : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</div></div></button>`;
+}
+function mapaDeRumos() {
+  const grupos = new Map();
+  for (const p of [...PV.planos.values()].filter(p => p.estado !== "hangar")) {
+    const r = p.rumo || "Sem rumo definido"; if (!grupos.has(r)) grupos.set(r, []); grupos.get(r).push(p);
+  }
+  if (!grupos.size) return vazio("Nenhum plano ainda", "Crie um plano de voo e ele aparece aqui, ligado ao rumo dele.");
+  const soltas = abertos("proximas").filter(i => !i.plano).length;
+  return `<div class="arvore"><ul>${[...grupos].map(([r, ps]) => `<li><span class="no rumo">${esc(r)}</span><ul>${ps.map(p => `<li><button class="no plano" data-acao="abrir-plano" data-id="${p.id}">${ICO.planos.replace("<svg", '<svg width="16" height="16"')}${esc(p.destino)}</button><ul>${p.escalas.map(e => {
+    const ac = acoesDoPlano(p.id, e.id), ab = ac.filter(a => !a.feitoEm).length;
+    return `<li><span class="no">${e.feita ? "✓ " : ""}${esc(e.nome)} <span class="etq">${ab ? plural(ab, "ação", "ações") : ac.length ? "tudo feito" : "sem ações"}</span></span></li>`;
+  }).join("") || '<li><span class="no apagado">sem escalas</span></li>'}</ul></li>`).join("")}</ul></li>`).join("")}</ul></div>
+  ${soltas ? `<p class="sub">${plural(soltas, "próxima ação não está ligada", "próximas ações não estão ligadas")} a nenhum plano.</p>` : ""}`;
+}
+function telaPlanos() {
+  if (T.planoAberto && PV.planos.get(T.planoAberto)) return telaPlano(PV.planos.get(T.planoAberto));
+  const subs = [["voos", "Em voo"], ["rumos", "Mapa de rumos"], ["hangar", "Pousados"]];
+  let corpo;
+  if (T.planosSub === "rumos") corpo = secao("Mapa de rumos", "organograma", mapaDeRumos());
+  else {
+    const lista = T.planosSub === "voos" ? planosVivos() : [...PV.planos.values()].filter(p => p.estado !== "em_voo").sort((a, b) => b.mudado - a.mudado);
+    corpo = lista.length ? `<div class="cartoes">${lista.map(cartaoPlano).join("")}</div>` :
+      vazio(T.planosSub === "voos" ? "Nenhum voo no ar" : "Nenhum pouso ainda", T.planosSub === "voos" ? "Tem um desejo que pede mais de um passo? Monte o plano de trás para frente." : "Os planos concluídos ficam guardados aqui.");
+  }
+  return `<header class="topo"><div><div class="rotulo">Do desejo ao primeiro passo</div><h1>Planos de voo ${ajuda("planos")}</h1></div>
+      <div class="acoes-topo"><button class="bt forte" data-acao="novo-plano">${ICO.planos}Novo plano</button>${ajuda("tras")}</div></header>
+    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-psub="${s}" aria-selected="${T.planosSub === s}">${n}</button>`).join("")}</div>${corpo}`;
+}
+function telaPlano(p) {
+  const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length, prox = p.escalas.find(e => !e.feita);
+  const pct = Math.round(progressoDoPlano(p) * 100), atrasado = p.estado === "em_voo" && p.data && p.data < diaISO();
+  const escalas = p.escalas.map((e, i) => {
+    const ac = acoesDoPlano(p.id, e.id);
+    return `<div class="escala${e.feita ? " feita" : ""}" id="escala-${e.id}"><header><button class="num" data-acao="escala-feita" data-id="${e.id}" title="${e.feita ? "Reabrir esta escala" : "Marcar escala como concluída"}" aria-label="Concluir ou reabrir a escala ${i + 1}">${e.feita ? "✓" : i + 1}</button>
+      <div class="nome">${esc(e.nome)}</div><span class="lado" style="display:flex"><button class="bt leve" data-acao="escala-apagar" data-id="${e.id}" aria-label="Apagar escala" title="Apagar escala">${ICO.lixo}</button></span></header>
+      <div class="dentro">${ac.length ? fichas(ac) : '<span class="apagado" style="font-size:.9rem">Nenhuma ação nesta escala ainda.</span>'}
+      <form class="rapido" data-form="acao-escala" data-escala="${e.id}" autocomplete="off"><input type="text" name="t" id="acao-${e.id}" placeholder="Próxima ação desta escala…" aria-label="Nova ação desta escala"><button class="bt" type="submit">Adicionar</button></form></div></div>`;
+  }).join("");
+  const temp = p.tempestades.map(s => {
+    const e = p.escalas.find(x => x.id === s.escala);
+    return `<div class="tempestade${s.resolvida ? " passou" : ""}"><div class="ico">${s.resolvida ? ICO.sol : ICO.nuvem}</div>
+      <div class="txt"><b>${esc(s.nome)}</b>${e ? `<small>antes de: ${esc(e.nome)}</small>` : ""}${s.planoB ? `<small>Desvio: ${esc(s.planoB)}</small>` : ""}</div>
+      <span class="lado" style="display:flex"><button class="bt leve" data-acao="tempestade-passou" data-id="${s.id}">${s.resolvida ? "Voltou" : "Passou"}</button><button class="bt leve" data-acao="tempestade-apagar" data-id="${s.id}" aria-label="Apagar">${ICO.lixo}</button></span></div>`;
+  }).join("");
+  const diario = (p.diario || []).slice().reverse().map(d => `<li><span class="mono apagado" style="font-size:.78rem">${new Date(d.t).toLocaleDateString("pt-BR")}</span><br>${esc(d.texto).replace(/\n/g, "<br>")}</li>`).join("");
+  const podePousar = p.estado === "em_voo" && n > 0 && feitas === n;
+  return `<header class="topo"><div style="min-width:0"><button class="bt leve" data-acao="fechar-plano">${ICO.voltar}Planos</button>
+      <h1 style="overflow-wrap:anywhere">${esc(p.destino)}</h1>${p.porque ? `<p class="sub">Porque: ${esc(p.porque)}</p>` : ""}</div>
+      <div class="acoes-topo"><button class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button><button class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}</div></header>
+    <div class="mapa"><div class="ceu"><canvas id="mapa" aria-label="Mapa do plano de voo: ${pct}% do caminho, ${feitas} de ${n} escalas"></canvas></div>
+      <div class="placa">${p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${atrasado ? " · TURBULÊNCIA: PRAZO PASSOU" : ""}`}<br>${prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS"}${p.data ? "<br>POUSO PREVISTO: " + esc(dataCurta(p.data).toUpperCase()) : ""}</div></div>
+    ${podePousar ? `<div class="aviso"><span>Todas as escalas concluídas. Pista liberada.</span><button class="bt forte" data-acao="pousar">Pousar</button></div>` : ""}
+    ${secao("Escalas", "escalas", `<div class="fichas">${escalas || vazio("Sem escalas", "Adicione a primeira etapa abaixo, ou peça ao copiloto.")}</div>` + rapido("escala", "Nova escala (etapa)…"))}
+    ${secao("Tempestades", "tempestades", `<div class="fichas">${temp || vazio("Céu limpo", "Nenhum risco anotado. O que pode dar errado no caminho?")}</div><button class="bt" data-acao="nova-tempestade">${ICO.nuvem}Anotar um risco</button>`)}
+    ${secao("Diário de bordo", "diario", `<form data-form="diario" style="display:flex;flex-direction:column;gap:6px"><textarea name="t" id="diario-t" placeholder="Decisão, link, anotação…" aria-label="Nova anotação"></textarea><div><button class="bt" type="submit">Anotar</button></div></form><ul class="diario">${diario}</ul>`)}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${p.estado === "pousou" ? '<button class="bt" data-acao="decolar-de-novo">Voltar para o ar</button>' : ""}<button class="bt perigo" data-acao="apagar-plano">${ICO.lixo}Apagar plano</button></div>`;
+}
+
+/* ---------- Arquivo ---------- */
+function telaArquivo() {
+  const subs = [["referencia", "Referência"], ["feito", "Concluídos"], ["lixo", "Lixo"]];
+  const fonte = T.arquivoSub === "referencia" ? itensDe("referencia") : PV.arquivo.filter(i => i.lista === T.arquivoSub).sort((a, b) => (b.feitoEm || b.mudado) - (a.feitoEm || a.mudado));
+  const termo = T.busca.trim().toLowerCase();
+  const lista = termo ? fonte.filter(i => (i.titulo + " " + (i.nota || "")).toLowerCase().includes(termo)) : fonte;
+  const linha = i => `<div class="ficha"><span class="caixa" style="color:var(--tinta-2)">${T.arquivoSub === "feito" ? ICO.check : T.arquivoSub === "lixo" ? ICO.lixo : ICO.caixa}</span>
+    <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}${i.feitoEm ? `<span class="etq ver">feito ${new Date(i.feitoEm).toLocaleDateString("pt-BR")}</span>` : ""}</span></button>
+    <span class="lado">${T.arquivoSub !== "referencia" ? `<button data-acao="restaurar" data-id="${i.id}" title="Devolver para as próximas ações" aria-label="Restaurar">${ICO.voltar}</button>` : ""}</span></div>`;
+  const temExemplo = [...PV.itens.values()].some(i => i.exemplo) || [...PV.planos.values()].some(p => p.exemplo);
+  return `<header class="topo"><div><h1>Arquivo</h1><p class="sub">O que você guardou e o que já fez.</p></div></header>
+    <input type="search" id="busca" placeholder="Procurar no arquivo…" aria-label="Procurar no arquivo" value="${esc(T.busca)}">
+    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-asub="${s}" aria-selected="${T.arquivoSub === s}">${n}</button>`).join("")}${ajuda(T.arquivoSub === "referencia" ? "referencia" : "concluidos")}</div>
+    <div class="fichas" id="arquivo-lista">${lista.length ? lista.map(linha).join("") : vazio("Nada aqui", termo ? "Nenhum item com esse texto." : "Ainda não há itens nesta parte do arquivo.")}</div>
+    ${T.arquivoSub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}
+    ${temExemplo ? '<div class="aviso"><span>Os itens marcados “Exemplo” são só para você ver como funciona.</span><button class="bt" data-acao="limpar-exemplos">Apagar os exemplos</button></div>' : ""}
+    ${secao("Rotina", "revisao", `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" data-acao="revisao">Fazer a revisão semanal</button></div>${PV.cfg.revisao && PV.cfg.revisao.ultima ? `<p class="sub">Última revisão: ${new Date(PV.cfg.revisao.ultima).toLocaleDateString("pt-BR")} · sequência de ${plural(PV.cfg.revisao.sequencia || 1, "semana", "semanas")}.</p>` : ""}`)}
+    ${PV.local ? '<p class="sub">Modo local: os dados estão só neste navegador. Aberto pelo Claude, eles ficam na sua conta e aparecem no PC e no celular.</p>' : ""}`;
+}
+
+function abas() {
+  const n = abertos("entrada").length;
+  const aba = (r, nome, ico, conta) => `<button data-ir="${r}" aria-current="${T.rota === r ? "page" : "false"}">${ico}<span>${nome}</span>${conta ? `<span class="conta">${conta}</span>` : ""}</button>`;
+  return `<div class="marca">PLANO<br>DE VOO</div>${aba("hoje", "Hoje", ICO.hoje)}${aba("entrada", "Entrada", ICO.entrada, n)}${aba("acoes", "Ações", ICO.acoes)}${aba("planos", "Planos", ICO.planos)}${aba("arquivo", "Arquivo", ICO.arquivo)}`;
+}
+function telaAtual() {
+  if (!PV.pronto) return `<header class="topo"><h1>Plano de Voo</h1></header>${PV.erro ? `<div class="aviso">${esc(PV.erro)}</div>` : vazio("Preparando a cabine", "Buscando seus dados…")}`;
+  const tela = { hoje: telaHoje, entrada: telaEntrada, acoes: telaAcoes, planos: telaPlanos, arquivo: telaArquivo }[T.rota] || telaHoje;
+  return (PV.erro ? `<div class="aviso">${esc(PV.erro)}</div>` : "") + tela();
+}
+
+"use strict";
+/* As folhas: paineis que sobem na tela para capturar, editar, triar e planejar.
+   Cada folha tem um estado proprio e se redesenha sozinha. */
+
+let folhaAtual = null; // { desenhar(): html, aoFechar?() }
+const Cap = { mcp: null, ditado: null, fotos: null, amostra: null };
+
+function abrirFolha(f) {
+  folhaAtual = f;
+  let veu = document.getElementById("veu");
+  if (!veu) { veu = document.createElement("div"); veu.id = "veu"; veu.innerHTML = '<div id="folha" role="dialog" aria-modal="true"></div>'; document.body.appendChild(veu); }
+  redesenharFolha();
+  document.getElementById("mais").setAttribute("aria-expanded", "true");
+}
+function redesenharFolha(focarEm) {
+  const el = document.getElementById("folha");
+  if (!el || !folhaAtual) return;
+  el.innerHTML = folhaAtual.desenhar();
+  const alvo = focarEm ? el.querySelector(focarEm) : el.querySelector("[data-foco]");
+  if (alvo) { alvo.focus({ preventScroll: true }); if (alvo.value && alvo.setSelectionRange) { try { alvo.setSelectionRange(alvo.value.length, alvo.value.length); } catch (e) { /* tipo sem selecao */ } } }
+}
+function fecharFolha() {
+  const f = folhaAtual; folhaAtual = null;
+  const veu = document.getElementById("veu"); if (veu) veu.remove();
+  document.getElementById("mais").setAttribute("aria-expanded", "false");
+  if (Cap.ditado && Cap.ditado.active()) Cap.ditado.stop().catch(() => {});
+  if (f && f.aoFechar) f.aoFechar();
+  desenhar();
+}
+const cabecalho = (titulo, chave) => `<header><div style="display:flex;gap:8px;align-items:center;min-width:0"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div><button class="fechar" data-acao="fechar-folha" aria-label="Fechar">×</button></header>`;
+const valor = sel => { const el = document.querySelector("#folha " + sel); return el ? el.value : ""; };
+const marcado = sel => { const el = document.querySelector("#folha " + sel); return !!(el && el.checked); };
+const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-rem="${acaoRemover}">${ids.map((id, k) => `<div class="foto"><img src="/_blob/${esc(id)}" alt="foto anexada">${acaoRemover === "nada" ? "" : `<button type="button" data-acao="${acaoRemover}" data-k="${k}" aria-label="Tirar esta foto">×</button>`}</div>`).join("")}</div>`;
+const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
+
+/* ---------- o "+": capturar ---------- */
+const C = { tipo: "entrada", texto: "", fotos: [], quando: "", naAgenda: true, enviando: false };
+const TIPOS = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
+  ["timer", "Timer", ICO.relogio], ["plano", "Plano de voo", ICO.planos], ["despejo", "Despejo mental", ICO.despejo], ["torre", "O que faço?", ICO.torre]];
+function guardarDigitado() { const t = document.querySelector("#folha #c-texto"); if (t) C.texto = t.value; const q = document.querySelector("#folha #c-quando"); if (q) C.quando = q.value; }
+const folhaCaptura = {
+  desenhar() {
+    const t = C.tipo;
+    const tipos = `<div class="tipos" role="group" aria-label="O que você quer criar">${TIPOS.map(([k, n, ico]) => `<button type="button" data-tipo="${k}" aria-pressed="${t === k}">${ico}<span>${n}</span></button>`).join("")}</div>`;
+    let corpo;
+    if (t === "timer") corpo = `<div class="rotulo">Quanto tempo de foco? ${ajuda("timer")}</div><div class="tipos">${[2, 10, 25, 50].map(m => `<button type="button" data-acao="timer-iniciar" data-min="${m}"><span class="mono" style="font-size:1.3rem">${m}</span><span>min</span></button>`).join("")}</div>
+      <label class="campo"><span class="rotulo">Em quê? (opcional)</span><input type="text" id="c-texto" value="${esc(C.texto)}" placeholder="Nome da tarefa"></label>`;
+    else if (t === "lembrete") corpo = `<label class="campo"><span class="rotulo">Lembrar de… ${ajuda("lembrete")}</span><input type="text" id="c-texto" data-foco value="${esc(C.texto)}" placeholder="O que não pode esquecer"></label>
+      <label class="campo"><span class="rotulo">Quando</span><input type="datetime-local" id="c-quando" value="${esc(C.quando)}"></label>
+      ${Cap.mcp ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="c-agenda" ${C.naAgenda ? "checked" : ""} style="width:20px;height:20px"> Pôr na Google Agenda, para o celular tocar na hora</label>` : ""}
+      <div class="rodape"><button class="bt forte" data-acao="capturar"${C.enviando ? " disabled" : ""}>${C.enviando ? "Guardando…" : "Criar lembrete"}</button></div>`;
+    else {
+      const dica = { entrada: "O que está na sua cabeça? Escreva ou dite, sem organizar.", tarefa: "Qual é a ação? Um passo concreto.", hoje: "O que você vai fazer hoje?", despejo: "Uma coisa por linha. Cada linha vira um item da caixa de entrada." }[t];
+      corpo = `<div class="rotulo">${{ entrada: "Caixa de entrada", tarefa: "Próxima ação", hoje: "Entra na lista de hoje", despejo: "Despejo mental" }[t]} ${ajuda(t === "despejo" ? "despejo" : t === "entrada" ? "entrada" : t === "hoje" ? "hoje" : "proximas")}</div>
+        <textarea id="c-texto" data-foco placeholder="${dica}" ${t === "despejo" ? 'style="min-height:190px"' : ""}>${esc(C.texto)}</textarea><div id="c-parcial" class="apagado" style="min-height:1.2em;font-size:.9rem"></div>
+        ${blocoFotos(C.fotos, "tirar-foto-captura")}
+        <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar">${t === "despejo" ? "Guardar tudo" : "Guardar"}</button></div>
+        <p class="sub">No PC, Ctrl+Enter guarda${Cap.fotos ? " e Ctrl+V cola um print" : ""}.</p>`;
+    }
+    return cabecalho("Novo") + tipos + corpo;
+  },
+};
+function abrirCaptura(tipo) {
+  C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.quando = ""; C.enviando = false;
+  abrirFolha(folhaCaptura);
+}
+async function capturar() {
+  guardarDigitado();
+  const texto = C.texto.trim(), t = C.tipo;
+  if (t === "despejo") {
+    const linhas = texto.split(/\n+/).map(s => s.trim()).filter(Boolean);
+    if (!linhas.length) return brinde("Escreva ou dite alguma coisa primeiro.");
+    linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
+    fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
+  }
+  if (!texto && !C.fotos.length) return brinde("Escreva alguma coisa primeiro.");
+  const [titulo, ...resto] = texto.split("\n");
+  const it = novoItem({ titulo: titulo.trim() || "Foto", nota: resto.join("\n").trim(), fotos: C.fotos.slice() });
+  if (t === "tarefa" || t === "hoje") { it.lista = "proximas"; if (t === "hoje") it.hoje = diaISO(); }
+  if (t === "lembrete") {
+    if (!C.quando) return brinde("Escolha o dia e a hora do lembrete.");
+    it.lista = "proximas"; it.quando = C.quando;
+    if (Cap.mcp && marcado("#c-agenda")) {
+      C.enviando = true; redesenharFolha();
+      try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); }
+      C.enviando = false;
+    }
+  }
+  Banco.item(it); fecharFolha();
+  brinde({ entrada: "Guardado na caixa de entrada.", tarefa: "Próxima ação criada.", hoje: "Entrou na lista de hoje.", lembrete: it.agenda ? "Lembrete criado e posto na Google Agenda." : "Lembrete criado." }[t], () => Banco.apagarItem(it.id));
+}
+
+/* ---------- editar um item ---------- */
+function abrirEdicao(id) {
+  const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
+  if (!it) return;
+  const E = { fotos: (it.fotos || []).slice() };
+  const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Referência"]];
+  abrirFolha({
+    E, id,
+    desenhar() {
+      const planos = planosVivos(), p = it.plano && PV.planos.get(it.plano);
+      const chk = (idc, rot, on, chave) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="${idc}" ${on ? "checked" : ""} style="width:20px;height:20px"> ${rot} ${chave ? ajuda(chave) : ""}</label>`;
+      return cabecalho("Ficha") + `
+        <label class="campo"><span class="rotulo">O quê</span><input type="text" id="e-titulo" value="${esc(it.titulo)}"></label>
+        <label class="campo"><span class="rotulo">Anotações</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
+        ${blocoFotos(E.fotos, "tirar-foto-edicao")}
+        <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listas.map(([k, n]) => `<option value="${k}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}${ATIVAS.includes(it.lista) ? "" : `<option value="${esc(it.lista)}" selected>${it.lista === "feito" ? "Concluídos" : "Lixo"}</option>`}</select></label>
+          <label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
+        <div class="linha2">${chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje")}${chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}${chk("e-urg", "Urgente", !!it.urgente)}${chk("e-imp", "Importante", !!it.importante, "matriz")}</div>
+        <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
+          <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
+        <label class="campo"><span class="rotulo">Dia e hora ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(it.quando || "")}"></label>
+        ${linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
+        <div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano"><option value="">Nenhum</option>${planos.map(x => `<option value="${x.id}"${it.plano === x.id ? " selected" : ""}>${esc(x.destino.slice(0, 40))}</option>`).join("")}</select></label>
+          <label class="campo"><span class="rotulo">Escala</span><select id="e-escala"><option value="">—</option>${p ? p.escalas.map(x => `<option value="${x.id}"${it.escala === x.id ? " selected" : ""}>${esc(x.nome.slice(0, 40))}</option>`).join("") : ""}</select></label></div>
+        <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto">${ICO.foto}</button>` : ""}<button class="bt perigo" data-acao="item-lixo" data-id="${it.id}">${ICO.lixo}${it.lista === "lixo" ? "Apagar de vez" : "Lixo"}</button></span>
+          <span style="display:flex;gap:6px"><button class="bt" data-acao="concluir" data-id="${it.id}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button><button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
+    },
+  });
+}
+async function salvarItem(id) {
+  const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
+  if (!it || !folhaAtual) return;
+  const hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), plano = valor("#e-plano") || null;
+  Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), lista: valor("#e-lista"), contexto: valor("#e-ctx"),
+    hoje: hoje || sapo ? (it.hoje || diaISO()) : null, sapo, urgente: marcado("#e-urg"), importante: marcado("#e-imp"),
+    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim(), quando: valor("#e-quando") || null,
+    plano, escala: plano && plano === it.plano ? (valor("#e-escala") || null) : null, fotos: folhaAtual.E.fotos.slice() });
+  if (sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
+  if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
+  Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
+  fecharFolha();
+}
+
+/* ---------- triagem da caixa de entrada ---------- */
+function abrirTriagem(idInicial) {
+  const Tr = { feitos: 0, passo: "raiz", ctx: "", atual: idInicial || null };
+  const proximo = () => { const fila = abertos("entrada").reverse(); return (Tr.atual && fila.find(i => i.id === Tr.atual)) || fila[0] || null; };
+  const esc2 = (ico, titulo, sub, acao, extra) => `<button class="escolha" data-acao="tri" data-o="${acao}"${extra || ""}>${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
+  abrirFolha({
+    Tr,
+    desenhar() {
+      const it = proximo(), resta = abertos("entrada").length;
+      if (!it) return cabecalho("Triagem") + `<div class="vazio"><b>Pista livre</b>${Tr.feitos ? `Você decidiu ${plural(Tr.feitos, "item", "itens")}. ` : ""}A caixa de entrada está vazia.</div><div class="rodape"><button class="bt forte" data-acao="fechar-folha">Fechar</button></div>`;
+      Tr.atual = it.id;
+      const topo = cabecalho("Triagem", "triagem") + `<div class="rotulo mono">falta${resta === 1 ? "" : "m"} ${resta}</div>
+        <input type="text" id="t-titulo" value="${esc(it.titulo)}" aria-label="Texto do item">${it.nota ? `<p class="sub">${esc(it.nota)}</p>` : ""}${blocoFotos(it.fotos || [], "nada")}`;
+      if (Tr.passo === "dois") return topo + `<div class="rotulo">Faça agora. O relógio está contando.</div><div class="relogio" id="t-relogio">2:00</div>
+        <div class="rodape"><button class="bt" data-acao="tri" data-o="nao-deu">Não deu: vira próxima ação</button><button class="bt forte" data-acao="tri" data-o="feito-ja">Feito</button></div>`;
+      if (Tr.passo === "aguardando") return topo + `<label class="campo"><span class="rotulo">Esperando de quem?</span><input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa"></label>
+        <div class="rodape"><button class="bt" data-acao="tri" data-o="voltar">Voltar</button><button class="bt forte" data-acao="tri" data-o="aguardando-ok">Confirmar</button></div>`;
+      if (Tr.passo === "agendar") return topo + `<label class="campo"><span class="rotulo">Dia e hora</span><input type="datetime-local" id="t-quando" data-foco></label>
+        ${Cap.mcp ? '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="t-agenda" checked style="width:20px;height:20px"> Pôr na Google Agenda</label>' : ""}
+        <div class="rodape"><button class="bt" data-acao="tri" data-o="voltar">Voltar</button><button class="bt forte" data-acao="tri" data-o="agendar-ok">Confirmar</button></div>`;
+      return topo + `<div class="rotulo">Isto pede uma ação?</div><div class="escolhas">
+        ${esc2(ICO.raio, "Faço em 2 minutos", "Então faça já, sem anotar", "dois")}
+        ${esc2(ICO.hoje, "É comigo, e é para hoje", "Vai para a lista de hoje", "hoje")}
+        ${esc2(ICO.acoes, "É comigo, sem pressa", "Vira próxima ação", "proximas")}
+        ${esc2(ICO.pessoa, "Depende de outra pessoa", "Fica em Aguardando", "aguardando")}
+        ${esc2(ICO.agenda, "Tem dia e hora", "Vira compromisso", "agendar")}
+        ${esc2(ICO.planos, "É um desejo com vários passos", "Vira plano de voo", "plano")}</div>
+        <div class="trilho" role="group" aria-label="Onde dá para fazer"><span class="rotulo" style="align-self:center">Onde:</span>${CONTEXTOS.map(([c, n]) => `<button class="pilula" data-acao="tri-ctx" data-c="${c}" aria-pressed="${Tr.ctx === c}">${n}</button>`).join("")}</div>
+        <div class="rotulo">Não pede ação</div><div class="linha2"><button class="bt" data-acao="tri" data-o="umdia">Um dia, talvez</button><button class="bt" data-acao="tri" data-o="referencia">Guardar</button></div>
+        <div class="rodape" style="justify-content:space-between"><button class="bt perigo" data-acao="tri" data-o="lixo">${ICO.lixo}Jogar fora</button><button class="bt leve" data-acao="tri" data-o="pular">Pular</button></div>`;
+    },
+  });
+}
+async function triar(o) {
+  const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
+  const it = PV.itens.get(Tr.atual); if (!it) return redesenharFolha();
+  const titulo = valor("#t-titulo").trim(); if (titulo) it.titulo = titulo;
+  const avancar = () => { Tr.feitos++; Tr.passo = "raiz"; Tr.ctx = ""; Tr.atual = null; redesenharFolha(); };
+  if (Tr.ctx) it.contexto = Tr.ctx;
+  if (o === "voltar") { Tr.passo = "raiz"; return redesenharFolha(); }
+  if (o === "pular") { const fila = abertos("entrada").reverse(), k = fila.findIndex(i => i.id === it.id); Tr.atual = (fila[k + 1] || fila[0] || {}).id || null; return redesenharFolha(); }
+  if (o === "dois") { Tr.passo = "dois"; iniciarTimer(2, it.titulo, it.id); return redesenharFolha(); }
+  if (o === "feito-ja") { pararTimer(); it.lista = "proximas"; it.feitoEm = agora(); Banco.item(it); return avancar(); }
+  if (o === "nao-deu") { pararTimer(); it.lista = "proximas"; Banco.item(it); return avancar(); }
+  if (o === "aguardando" || o === "agendar") { Tr.passo = o; return redesenharFolha(); }
+  if (o === "aguardando-ok") { it.lista = "aguardando"; it.quem = valor("#t-quem").trim(); Banco.item(it); return avancar(); }
+  if (o === "agendar-ok") {
+    const q = valor("#t-quando"); if (!q) return brinde("Escolha o dia e a hora.");
+    it.lista = "proximas"; it.quando = q;
+    if (Cap.mcp && marcado("#t-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
+    Banco.item(it); return avancar();
+  }
+  if (o === "plano") { Banco.item(it); return abrirAssistente({ destino: it.titulo, deItem: it.id }); }
+  if (o === "hoje") { it.lista = "proximas"; it.hoje = diaISO(); }
+  else it.lista = o; // proximas, umdia, referencia, lixo
+  Banco.item(it); avancar();
+}
+
+/* ---------- assistente: plano de tras para frente ---------- */
+function abrirAssistente(inicio) {
+  const W = Object.assign({ passo: 1, destino: "", porque: "", data: "", rumo: "", escalas: [], tempestades: [], primeira: "", hoje: true, deItem: null, pensando: false }, inicio);
+  const rumos = [...new Set([...PV.planos.values()].map(p => p.rumo).filter(Boolean))];
+  const guardar = () => { for (const k of ["destino", "porque", "data", "rumo", "primeira"]) { const el = document.querySelector("#folha #w-" + k); if (el) W[k] = el.value; } };
+  abrirFolha({
+    W, guardar,
+    desenhar() {
+      const barra = `<div class="passos" aria-label="Passo ${W.passo} de 4">${[1, 2, 3, 4].map(n => `<i class="${n <= W.passo ? "ok" : ""}"></i>`).join("")}</div>`;
+      const nav = (voltar, seguir, rot) => `<div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="${voltar ? "w-voltar" : "fechar-folha"}">${voltar ? "Voltar" : "Cancelar"}</button><button class="bt forte" data-acao="${seguir}">${rot}</button></div>`;
+      if (W.passo === 1) return cabecalho("Novo plano de voo", "planos") + barra + `
+        <label class="campo"><span class="rotulo">Destino: o que você deseja?</span><input type="text" id="w-destino" data-foco value="${esc(W.destino)}" placeholder="Ex.: loja própria vendendo sozinha"></label>
+        <label class="campo"><span class="rotulo">Por que isso importa?</span><input type="text" id="w-porque" value="${esc(W.porque)}" placeholder="O motivo é o combustível"></label>
+        <div class="linha2"><label class="campo"><span class="rotulo">Pouso previsto (opcional)</span><input type="date" id="w-data" value="${esc(W.data)}"></label>
+          <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="w-rumo" list="w-rumos" value="${esc(W.rumo)}" placeholder="Ex.: Crescer a empresa"><datalist id="w-rumos">${rumos.map(r => `<option value="${esc(r)}">`).join("")}</datalist></label></div>
+        ${nav(false, "w-seguir", "Traçar a rota")}`;
+      if (W.passo === 2) {
+        const alvo = W.escalas[0] || W.destino;
+        const cadeia = `<div class="cadeia"><div class="elo destino"><span class="rotulo">Destino</span><span style="overflow-wrap:anywhere">${esc(W.destino)}</span></div>${W.escalas.slice().reverse().map((e, k) => `<div class="seta">↑ logo antes</div><div class="elo"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(e)}</span><button class="bt leve" data-acao="w-tirar" data-k="${W.escalas.length - 1 - k}" aria-label="Tirar esta escala">×</button></div>`).join("")}</div>`;
+        return cabecalho("De trás para frente", "tras") + barra + cadeia + `
+          <form data-form="w-escala" autocomplete="off" style="display:flex;flex-direction:column;gap:8px"><label class="campo"><span class="rotulo">Para chegar em “${esc(alvo.slice(0, 50))}”, o que precisa estar pronto logo antes?</span><input type="text" name="t" id="w-escala" data-foco placeholder="Um resultado concreto"></label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" type="submit">Adicionar e voltar mais um passo</button>${Cap.amostra ? `<button type="button" class="bt ceu" data-acao="w-copiloto"${W.pensando ? " disabled" : ""}>${W.pensando ? "Copiloto pensando…" : "Copiloto: sugerir a rota"}</button>` : ""}</div></form>
+          <p class="sub">Pare quando chegar em algo que dá para começar hoje.</p>${nav(true, "w-seguir", "Daqui eu já começo")}`;
+      }
+      if (W.passo === 3) return cabecalho("Tempestades", "tempestades") + barra + `
+        <div class="fichas">${W.tempestades.map((s, k) => `<div class="tempestade"><div class="ico">${ICO.nuvem}</div><div class="txt"><b>${esc(s.nome)}</b>${s.planoB ? `<small>Desvio: ${esc(s.planoB)}</small>` : ""}</div><span class="lado" style="display:flex"><button class="bt leve" data-acao="w-tirar-temp" data-k="${k}" aria-label="Tirar">×</button></span></div>`).join("") || vazio("Céu limpo por enquanto", "O que pode dar errado no caminho?")}</div>
+        <form data-form="w-temp" autocomplete="off" style="display:flex;flex-direction:column;gap:8px"><input type="text" name="n" id="w-temp-n" placeholder="O que pode atrapalhar?" aria-label="Risco"><input type="text" name="b" id="w-temp-b" placeholder="Se acontecer, eu… (o desvio)" aria-label="Plano B"><div><button class="bt" type="submit">Anotar risco</button></div></form>
+        ${nav(true, "w-seguir", W.tempestades.length ? "Seguir" : "Sem riscos, seguir")}`;
+      return cabecalho("Decolagem") + barra + `<div class="cadeia"><div class="elo"><span class="rotulo">Hoje</span></div>${W.escalas.map(e => `<div class="seta">↓</div><div class="elo"><span style="overflow-wrap:anywhere">${esc(e)}</span></div>`).join("")}<div class="seta">↓</div><div class="elo destino"><span class="rotulo">Destino</span><span style="overflow-wrap:anywhere">${esc(W.destino)}</span></div></div>
+        <label class="campo"><span class="rotulo">Qual é a primeira ação, que dá para fazer já?</span><input type="text" id="w-primeira" data-foco value="${esc(W.primeira)}" placeholder="Um passo físico: ligar, escrever, pesquisar…"></label>
+        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="w-hoje" ${W.hoje ? "checked" : ""} style="width:20px;height:20px"> Pôr essa ação na lista de hoje</label>
+        ${nav(true, "w-decolar", "Decolar")}`;
+    },
+  });
+}
+function assistente(acao, d, form) {
+  const f = folhaAtual, W = f && f.W; if (!W) return;
+  f.guardar();
+  if (acao === "seguir") {
+    if (W.passo === 1 && !W.destino.trim()) return brinde("Diga qual é o destino.");
+    if (W.passo === 2 && !W.escalas.length) return brinde("Adicione pelo menos uma escala antes do destino.");
+    W.passo++;
+  } else if (acao === "voltar") W.passo = Math.max(1, W.passo - 1);
+  else if (acao === "escala") { const t = form.t.value.trim(); if (t) W.escalas.unshift(t); }
+  else if (acao === "tirar") W.escalas.splice(Number(d.k), 1);
+  else if (acao === "temp") { const n = form.n.value.trim(); if (n) W.tempestades.push({ nome: n, planoB: form.b.value.trim() }); }
+  else if (acao === "tirar-temp") W.tempestades.splice(Number(d.k), 1);
+  else if (acao === "decolar") {
+    W.hoje = marcado("#w-hoje");
+    const escalas = W.escalas.map(n => ({ id: novoId(), nome: n, feita: false }));
+    const p = novoPlano({ destino: W.destino.trim(), porque: W.porque.trim(), data: W.data || null, rumo: W.rumo.trim(), escalas,
+      tempestades: W.tempestades.map((s, k) => ({ id: novoId(), nome: s.nome, planoB: s.planoB, escala: (escalas[Math.min(escalas.length - 1, k + 1)] || escalas[0] || {}).id || null, resolvida: false })),
+      diario: [{ t: agora(), texto: "Plano traçado de trás para frente." }] });
+    Banco.plano(p);
+    if (W.primeira.trim()) Banco.item(novoItem({ titulo: W.primeira.trim(), lista: "proximas", plano: p.id, escala: escalas[0] ? escalas[0].id : null, hoje: W.hoje ? diaISO() : null, importante: true }));
+    if (W.deItem) Banco.apagarItem(W.deItem);
+    T.rota = "planos"; T.planoAberto = p.id; progAnterior.delete(p.id);
+    fecharFolha(); return brinde("Decolagem autorizada. Boa viagem.");
+  }
+  redesenharFolha(acao === "escala" ? "#w-escala" : acao === "temp" ? "#w-temp-n" : undefined);
+}
+async function pedirCopiloto(destino, porque, existentes) {
+  const pedido = `Você é o copiloto de um aplicativo pessoal de planejamento. O usuário quer chegar a este destino (objetivo): "${destino}".` +
+    (porque ? ` Motivo: "${porque}".` : "") + (existentes.length ? ` Etapas que ele já definiu, em ordem: ${JSON.stringify(existentes)}.` : "") +
+    ` Planeje DE TRÁS PARA FRENTE: parta do destino e pergunte o que precisa estar pronto logo antes, até chegar em algo que dá para começar hoje.` +
+    ` Responda SOMENTE com JSON neste formato: {"escalas": ["..."], "tempestades": [{"nome": "...", "planoB": "..."}], "primeira_acao": "..."}.` +
+    ` "escalas": de 3 a 6 etapas na ordem em que acontecem (da primeira até a última antes do destino), cada uma um resultado concreto com até 7 palavras, sem repetir as que ele já definiu.` +
+    ` "tempestades": 2 ou 3 riscos reais do caminho, cada um com um desvio prático em "planoB". "primeira_acao": uma ação física que cabe em 15 minutos. Português do Brasil.`;
+  const r = await Cap.amostra.json(pedido, { modelTier: "default" });
+  const txt = v => (typeof v === "string" ? v.trim().slice(0, 120) : "");
+  return {
+    escalas: (Array.isArray(r && r.escalas) ? r.escalas : []).map(txt).filter(Boolean).slice(0, 6),
+    tempestades: (Array.isArray(r && r.tempestades) ? r.tempestades : []).map(s => ({ nome: txt(s && s.nome), planoB: txt(s && s.planoB) })).filter(s => s.nome).slice(0, 3),
+    primeira: txt(r && r.primeira_acao),
+  };
+}
+async function copilotoNoAssistente() {
+  const W = folhaAtual && folhaAtual.W; if (!W || !Cap.amostra) return;
+  folhaAtual.guardar(); W.pensando = true; redesenharFolha();
+  try {
+    const s = await pedirCopiloto(W.destino, W.porque, W.escalas);
+    if (!folhaAtual || folhaAtual.W !== W) return;
+    W.escalas = s.escalas.concat(W.escalas); if (!W.tempestades.length) W.tempestades = s.tempestades; if (!W.primeira) W.primeira = s.primeira;
+    brinde("O copiloto sugeriu a rota. Tire o que não fizer sentido.");
+  } catch (e) { brinde(e && e.code === "rate_limited" ? "O copiloto está ocupado. Tente daqui a pouco." : "O copiloto não respondeu. Siga na mão."); }
+  W.pensando = false; if (folhaAtual && folhaAtual.W === W) redesenharFolha();
+}
+function abrirCopiloto(p) {
+  const S = { estado: "pensando", sug: null, marca: {} };
+  abrirFolha({
+    S,
+    desenhar() {
+      if (S.estado === "pensando") return cabecalho("Copiloto", "copiloto") + '<div class="vazio"><b>Calculando a rota</b>O copiloto está pensando no seu destino…</div>';
+      if (S.estado === "erro") return cabecalho("Copiloto", "copiloto") + '<div class="aviso">O copiloto não respondeu agora. Tente de novo em instantes.</div><div class="rodape"><button class="bt" data-acao="fechar-folha">Fechar</button></div>';
+      const linha = (k, texto, sub) => `<label class="escolha" style="grid-template-columns:28px minmax(0,1fr)"><input type="checkbox" data-marca="${k}" ${S.marca[k] ? "checked" : ""} style="width:22px;height:22px"><span><b style="text-transform:none;letter-spacing:0;font-family:var(--texto)">${esc(texto)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
+      return cabecalho("Copiloto", "copiloto") + `<div class="rotulo">Escalas sugeridas</div><div class="escolhas">${S.sug.escalas.map((e, k) => linha("e" + k, e)).join("") || '<span class="apagado">Nenhuma sugestão nova.</span>'}</div>
+        <div class="rotulo">Tempestades possíveis</div><div class="escolhas">${S.sug.tempestades.map((s, k) => linha("t" + k, s.nome, s.planoB ? "Desvio: " + s.planoB : "")).join("") || '<span class="apagado">Nenhuma.</span>'}</div>
+        <div class="rodape"><button class="bt" data-acao="fechar-folha">Descartar</button><button class="bt forte" data-acao="copiloto-aceitar">Adicionar as marcadas</button></div>`;
+    },
+  });
+  pedirCopiloto(p.destino, p.porque, p.escalas.map(e => e.nome)).then(s => {
+    S.sug = s; S.estado = "pronto"; s.escalas.forEach((_, k) => { S.marca["e" + k] = true; }); s.tempestades.forEach((_, k) => { S.marca["t" + k] = true; });
+  }).catch(() => { S.estado = "erro"; }).then(() => { if (folhaAtual && folhaAtual.S === S) redesenharFolha(); });
+}
+
+/* ---------- timer ---------- */
+let somCtx = null;
+function iniciarTimer(min, titulo, item) {
+  try { somCtx = somCtx || new (window.AudioContext || window.webkitAudioContext)(); if (somCtx.state === "suspended") somCtx.resume(); } catch (e) { somCtx = null; }
+  Banco.cfg({ timer: { fim: agora() + min * 60000, minutos: min, titulo: titulo || "", item: item || null } });
+}
+function pararTimer() { if (PV.cfg.timer) Banco.cfg({ timer: null }); }
+function apitar() {
+  if (!somCtx) return;
+  try { [0, 0.35, 0.7].forEach(t => { const o = somCtx.createOscillator(), g = somCtx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(somCtx.destination);
+    g.gain.setValueAtTime(0.0001, somCtx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.25, somCtx.currentTime + t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, somCtx.currentTime + t + 0.28);
+    o.start(somCtx.currentTime + t); o.stop(somCtx.currentTime + t + 0.3); }); } catch (e) { /* sem som */ }
+}
+function atualizarCronometro() {
+  const t = PV.cfg.timer; if (!t || !t.fim) return;
+  const resta = Math.max(0, t.fim - agora()), txt = `${Math.floor(resta / 60000)}:${dois(Math.floor(resta / 1000) % 60)}`;
+  for (const id of ["cronometro-t", "t-relogio"]) { const el = document.getElementById(id); if (el) el.textContent = txt; }
+  if (resta <= 0) { apitar(); const titulo = t.titulo; pararTimer(); brinde(titulo ? `Tempo! “${String(titulo).slice(0, 40)}”` : "Tempo!"); }
+}
+
+/* ---------- torre: o que faco agora ---------- */
+function abrirTorre() {
+  const S = { min: 0, k: 0 };
+  const candidatos = () => {
+    const pts = i => (i.sapo ? 100 : 0) + (i.hoje ? 50 : 0) + (i.urgente && i.importante ? 40 : 0) + (i.importante ? 20 : 0) + (i.urgente ? 15 : 0) + (i.plano ? 5 : 0) + (i.quando && String(i.quando).slice(0, 10) <= diaISO() ? 60 : 0);
+    return abertos("proximas").filter(i => !S.min || !i.minutos || i.minutos <= S.min).sort((a, b) => pts(b) - pts(a) || a.criado - b.criado);
+  };
+  abrirFolha({
+    S,
+    desenhar() {
+      const tempos = `<div class="rotulo">Quanto tempo você tem?</div><div class="trilho">${[[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hora"], [0, "Sem limite"]].map(([m, n]) => `<button class="pilula" data-acao="torre-min" data-min="${m}" aria-pressed="${S.min === m}">${n}</button>`).join("")}</div>`;
+      const lista = candidatos(), it = lista[S.k % Math.max(1, lista.length)];
+      if (!it) return cabecalho("Torre de controle", "torre") + tempos + vazio("Nenhuma missão", "Não há próxima ação que caiba nesse tempo. Faça a triagem da caixa de entrada ou aumente o tempo.");
+      return cabecalho("Torre de controle", "torre") + tempos + `<div class="rotulo">Sua missão agora</div>${ficha(it, "simples")}
+        <div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="torre-outra"${lista.length < 2 ? " disabled" : ""}>Outra</button><button class="bt forte" data-acao="torre-ir" data-id="${it.id}">${ICO.relogio}Começar com timer</button></div>`;
+    },
+  });
+}
+
+/* ---------- montar o dia 1-3-5 ---------- */
+function abrirDia135() {
+  const tam = i => (i.minutos >= 60 || (!i.minutos && i.importante && i.urgente) ? "g" : i.minutos && i.minutos <= 15 ? "p" : "m");
+  abrirFolha({
+    desenhar() {
+      const prox = abertos("proximas"), hoje = prox.filter(i => i.hoje), n = t => hoje.filter(i => tam(i) === t).length;
+      const grupo = (t, nome, teto) => { const l = prox.filter(i => tam(i) === t); return `<div class="rotulo">${nome} · <span class="mono">${n(t)}/${teto}</span></div><div class="fichas">${l.map(i => `<div class="ficha${i.sapo ? " sapo" : ""}"><button class="caixa" data-acao="dia-alternar" data-id="${i.id}" aria-label="Pôr ou tirar de hoje" aria-pressed="${!!i.hoje}" style="color:${i.hoje ? "var(--magenta)" : "var(--tinta-2)"}">${ICO.estrela}</button><button class="corpo" data-acao="dia-alternar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}</span></button><span class="lado"><button data-acao="dia-sapo" data-id="${i.id}" aria-pressed="${!!i.sapo}" title="Sapo do dia" style="width:58px;font:600 .7rem var(--mono)">SAPO</button></span></div>`).join("") || '<span class="apagado" style="font-size:.9rem">Nenhuma deste tamanho.</span>'}</div>`; };
+      return cabecalho("Montar o dia", "dia135") + `<p class="sub">Toque na estrela para escolher. O tamanho vem dos minutos estimados de cada ação.</p>
+        ${grupo("g", "1 grande (1 hora ou mais)", 1)}${grupo("m", "3 médias", 3)}${grupo("p", "5 pequenas (até 15 min)", 5)}
+        <div class="rodape">${ajuda("sapo")}<button class="bt forte" data-acao="fechar-folha">Pronto</button></div>`;
+    },
+  });
+}
+
+/* ---------- revisao semanal ---------- */
+function abrirRevisao() {
+  abrirFolha({
+    desenhar() {
+      const semAcao = planosVivos().filter(p => !acoesDoPlano(p.id).some(a => !a.feitoEm)).length;
+      const passo = (n, titulo, sub, botao) => `<div class="escolha" style="grid-template-columns:34px minmax(0,1fr) auto"><span class="mono" style="font-size:1.2rem;color:var(--ceu)">${n}</span><span><b>${titulo}</b><small>${sub}</small></span>${botao}</div>`;
+      const ir = (rota, sub, rot, acao) => `<button class="bt" ${acao ? `data-acao="${acao}"` : `data-ir="${rota}" data-sub="${sub || ""}" data-fecha="1"`}>${rot}</button>`;
+      return cabecalho("Revisão semanal", "revisao") + `<div class="escolhas">
+        ${passo(1, "Esvaziar a caixa de entrada", plural(abertos("entrada").length, "item esperando", "itens esperando"), ir("", "", "Triar", "triar"))}
+        ${passo(2, "Repassar as próximas ações", `${plural(abertos("proximas").length, "ação", "ações")}: alguma já foi feita ou perdeu o sentido?`, ir("acoes", "proximas", "Ver"))}
+        ${passo(3, "Cobrar o que está aguardando", plural(abertos("aguardando").length, "pendência com outra pessoa", "pendências com outras pessoas"), ir("acoes", "aguardando", "Ver"))}
+        ${passo(4, "Olhar cada plano em voo", semAcao ? `${plural(semAcao, "plano está", "planos estão")} sem próxima ação: avião parado no ar` : "Todos os planos têm próxima ação", ir("planos", "", "Ver"))}
+        ${passo(5, "Passear pelo Um dia", `${plural(abertos("umdia").length, "ideia guardada", "ideias guardadas")}: alguma amadureceu?`, ir("acoes", "umdia", "Ver"))}</div>
+        <div class="rodape"><button class="bt forte" data-acao="revisao-ok">Revisão concluída</button></div>`;
+    },
+  });
+}
+
+/* ---------- pequenas folhas ---------- */
+function confirmar(texto, rotulo, fn) {
+  abrirFolha({ fn, desenhar: () => cabecalho("Confirmar") + `<p>${esc(texto)}</p><div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="confirmar-ok">${esc(rotulo)}</button></div>` });
+}
+function abrirTempestade(p) {
+  abrirFolha({ desenhar: () => cabecalho("Anotar um risco", "tempestades") + `
+    <label class="campo"><span class="rotulo">O que pode atrapalhar?</span><input type="text" id="s-nome" data-foco></label>
+    <label class="campo"><span class="rotulo">Antes de qual escala?</span><select id="s-escala">${p.escalas.map(e => `<option value="${e.id}">${esc(e.nome.slice(0, 50))}</option>`).join("") || '<option value="">(plano sem escalas)</option>'}</select></label>
+    <label class="campo"><span class="rotulo">O desvio: se acontecer, eu…</span><input type="text" id="s-b"></label>
+    <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="tempestade-salvar">Anotar</button></div>` });
+}
+function abrirEdicaoDoPlano(p) {
+  abrirFolha({ desenhar: () => cabecalho("Editar plano") + `
+    <label class="campo"><span class="rotulo">Destino</span><input type="text" id="p-destino" value="${esc(p.destino)}"></label>
+    <label class="campo"><span class="rotulo">Por que importa</span><input type="text" id="p-porque" value="${esc(p.porque || "")}"></label>
+    <div class="linha2"><label class="campo"><span class="rotulo">Pouso previsto</span><input type="date" id="p-data" value="${esc(p.data || "")}"></label>
+      <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="p-rumo" value="${esc(p.rumo || "")}"></label></div>
+    <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="plano-salvar">Salvar</button></div>` });
+}
+
+"use strict";
+/* O motor da pagina: desenha a tela, ouve os toques e conversa com a Google
+   Agenda, o ditado e as fotos. */
+
+const $ = (s, r) => (r || document).querySelector(s);
+const progAnterior = new Map(); // ate onde o aviao de cada plano ja foi desenhado
+let mapa = null, varreuEm = "", agendaPedida = false;
+const SERVIDOR_AGENDA = "Google Calendar";
+
+/* ---------- desenhar ---------- */
+function desenhar() {
+  const palco = $("#palco"), ativo = document.activeElement;
+  const foco = ativo && palco.contains(ativo) && ativo.id ? { id: ativo.id, valor: ativo.value, ini: ativo.selectionStart, fim: ativo.selectionEnd } : null;
+  palco.innerHTML = telaAtual();
+  $("#abas").innerHTML = abas();
+  if (foco) {
+    const el = document.getElementById(foco.id);
+    if (el) { el.value = foco.valor; el.focus({ preventScroll: true }); try { el.setSelectionRange(foco.ini, foco.fim); } catch (e) { /* campo sem selecao */ } }
+  }
+  if (mapa) { mapa.parar(); mapa = null; }
+  const tela = $("#mapa"), p = T.rota === "planos" && T.planoAberto && PV.planos.get(T.planoAberto);
+  if (tela && p) {
+    mapa = ligarMapa(tela, id => { const el = document.getElementById("escala-" + id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); });
+    mapa.atualizar(p, progAnterior.has(p.id) ? progAnterior.get(p.id) : 0);
+    progAnterior.set(p.id, progressoDoPlano(p));
+  }
+  atualizarCronometro();
+}
+function navegar(rota, sub) {
+  T.rota = rota; if (sub) T.sub = sub;
+  if (rota !== "planos") T.planoAberto = null;
+  if (location.hash !== "#" + rota) { try { history.replaceState(null, "", "#" + rota); } catch (e) { location.hash = rota; } }
+  if (rota === "arquivo") Banco.buscarArquivo().then(desenhar);
+  if (rota === "hoje" && Agenda.estado === "ok" && agora() - (Agenda.quando || 0) > 10 * 60000) ligarAgenda();
+  desenhar(); window.scrollTo(0, 0);
+}
+
+/* ---------- avisos ---------- */
+let relogioBrinde = 0, desfazerAtual = null;
+function brinde(texto, desfazer) {
+  let b = $("#brinde"); if (!b) { b = document.createElement("div"); b.id = "brinde"; b.setAttribute("role", "status"); document.body.appendChild(b); }
+  b.textContent = texto; desfazerAtual = desfazer || null;
+  if (desfazer) { const bt = document.createElement("button"); bt.textContent = "Desfazer"; bt.dataset.acao = "desfazer"; b.appendChild(bt); }
+  clearTimeout(relogioBrinde); relogioBrinde = setTimeout(() => { b.remove(); desfazerAtual = null; }, desfazer ? 6000 : 3800);
+}
+function fecharBalao() { const b = $("#balao"); if (b) b.remove(); }
+function mostrarBalao(bt) {
+  const ja = $("#balao"), mesma = ja && ja.dataset.de === bt.dataset.ajuda; fecharBalao(); if (mesma) return;
+  const dado = AJUDA[bt.dataset.ajuda]; if (!dado) return;
+  const b = document.createElement("div"); b.id = "balao"; b.dataset.de = bt.dataset.ajuda; b.setAttribute("role", "tooltip");
+  const t = document.createElement("b"); t.textContent = dado[0]; b.appendChild(t); b.appendChild(document.createTextNode(dado[1]));
+  document.body.appendChild(b);
+  const r = bt.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight;
+  b.style.left = Math.max(16, Math.min(window.innerWidth - w - 16, r.left - 24)) + "px";
+  b.style.top = (r.bottom + 8 + h > window.innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8) + "px";
+}
+
+/* ---------- Google Agenda ---------- */
+function mensagemDaAgenda(e) {
+  const c = e && e.code;
+  if (c === "consent_required" || c === "not_granted") return "A Google Agenda não foi autorizada para esta página.";
+  if (c === "needs_reauth" || c === "server_not_connected" || c === "server_not_found") return "A Google Agenda precisa ser reconectada no Claude (Configurações, Conectores).";
+  if (c === "approval_required") return "A criação do compromisso não foi aprovada.";
+  if (c === "rate_limited") return "Muitas consultas à agenda. Tente daqui a pouco.";
+  return "Não consegui falar com a Google Agenda agora.";
+}
+function lerResposta(r) {
+  if (r && r.payload && typeof r.payload === "object") return r.payload;
+  if (r && r.structuredContent && typeof r.structuredContent === "object") return r.structuredContent;
+  try { const t = ((r && r.content) || []).find(b => b.type === "text"); return t ? JSON.parse(t.text) : {}; } catch (e) { return {}; }
+}
+async function ligarAgenda() {
+  if (!Cap.mcp) { Agenda.estado = "indisponivel"; return desenhar(); }
+  if (Agenda.estado !== "ok") { Agenda.estado = "carregando"; desenhar(); }
+  const dia = diaISO();
+  try {
+    const r = await Cap.mcp.callTool(SERVIDOR_AGENDA, "list_events", { startTime: dia + "T00:00:00", endTime: dia + "T23:59:59", orderBy: "startTime", pageSize: 30 });
+    const eventos = lerResposta(r).events;
+    Agenda.eventos = (Array.isArray(eventos) ? eventos : []).filter(e => e && e.status !== "cancelled").map(e => {
+      const ini = e.start && e.start.dateTime, fim = e.end && e.end.dateTime;
+      return { hora: ini ? String(ini).slice(11, 16) + (fim ? "–" + String(fim).slice(11, 16) : "") : "dia todo", titulo: String(e.summary || "(sem título)"), link: e.htmlLink || "" };
+    });
+    Agenda.estado = "ok"; Agenda.quando = agora();
+    if (!PV.cfg.agendaLigada) Banco.cfg({ agendaLigada: true });
+  } catch (e) {
+    Agenda.erro = mensagemDaAgenda(e);
+    Agenda.estado = e && (e.code === "consent_required" || e.code === "not_granted") ? "desligada" : "erro";
+  }
+  desenhar();
+}
+async function criarNaAgenda(it) {
+  const ini = new Date(it.quando), fim = new Date(ini.getTime() + 30 * 60000);
+  const local = d => `${diaISO(d)}T${dois(d.getHours())}:${dois(d.getMinutes())}:00`;
+  const r = await Cap.mcp.callTool(SERVIDOR_AGENDA, "create_event", { summary: it.titulo, startTime: local(ini), endTime: local(fim),
+    description: (it.nota ? it.nota + "\n\n" : "") + "Criado no Plano de Voo.", overrideReminders: [{ method: "popup", minutes: 0 }] });
+  return linkSeguro(lerResposta(r).htmlLink) || "";
+}
+
+/* ---------- fotos e ditado ---------- */
+function listaDeFotosDaFolha() { return folhaAtual === folhaCaptura ? C.fotos : folhaAtual && folhaAtual.E ? folhaAtual.E.fotos : null; }
+function redesenharFotos() {
+  const el = $("#f-fotos"), ids = listaDeFotosDaFolha(); if (!el || !ids) return;
+  el.outerHTML = blocoFotos(ids, el.dataset.rem);
+}
+async function anexar(arquivo) {
+  const ids = listaDeFotosDaFolha();
+  if (!ids || !Cap.fotos) return brinde("Fotos só funcionam com a página aberta dentro do Claude.");
+  brinde("Enviando a foto…");
+  try { const r = await Cap.fotos.upload(arquivo); ids.push(r.id); redesenharFotos(); brinde("Foto anexada."); }
+  catch (e) { brinde(e && e.code === "too_large" ? "A imagem é grande demais (máximo de 20 MB)." : e && e.code === "unsupported_type" ? "Esse tipo de arquivo não é aceito." : "Não consegui enviar a foto."); }
+}
+function ligarDitado() {
+  const d = Cap.ditado; if (!d) return;
+  d.onPartial(({ text }) => { const el = $("#c-parcial"); if (el) el.textContent = text; });
+  d.onFinal(({ text }) => {
+    const el = $("#folha #c-texto"), parcial = $("#c-parcial"); if (parcial) parcial.textContent = "";
+    if (!el || !text) return;
+    const junta = C.tipo === "despejo" ? "\n" : " ";
+    el.value = (el.value.trim() ? el.value.replace(/\s+$/, "") + junta : "") + text.trim(); C.texto = el.value;
+  });
+  d.onState(({ state }) => { const m = $("#mic"); if (m) m.classList.toggle("ouvindo", state === "listening" || state === "starting"); });
+}
+
+/* ---------- arrumacao diaria ---------- */
+function varrer() {
+  const dia = diaISO(); if (varreuEm === dia || !PV.pronto) return; varreuEm = dia;
+  const corte = inicioDoDia();
+  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia") { i.lista = "feito"; i.hoje = null; i.sapo = false; Banco.item(i); }
+}
+function aoMudarDados() {
+  varrer();
+  if (PV.pronto && PV.cfg.agendaLigada && Cap.mcp && !agendaPedida) { agendaPedida = true; ligarAgenda(); }
+  desenhar();
+}
+
+/* ---------- o que cada botao faz ---------- */
+const planoAberto = () => PV.planos.get(T.planoAberto);
+const item = id => PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
+const ACOES = {
+  "fechar-folha": fecharFolha,
+  desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); } },
+  capturar,
+  ditar() {
+    const d = Cap.ditado; if (!d) return;
+    if (d.active()) { d.stop().catch(() => {}); return; }
+    d.start({ language: "pt-BR" }).catch(e => { if (e && e.code === "not_granted") { Cap.ditado = null; guardarDigitado(); redesenharFolha("#c-texto"); } else if (!e || e.code !== "dismissed") brinde("Não consegui ligar o microfone agora."); });
+  },
+  "escolher-foto"() { $("#arquivo-foto").click(); },
+  "tirar-foto-captura"(d) { C.fotos.splice(Number(d.k), 1); redesenharFotos(); },
+  "tirar-foto-edicao"(d) { folhaAtual.E.fotos.splice(Number(d.k), 1); redesenharFotos(); },
+  nada() {},
+  "timer-iniciar"(d) { guardarDigitado(); iniciarTimer(Number(d.min), C.texto.trim()); fecharFolha(); navegar("hoje"); brinde(`Timer de ${d.min} min ligado.`); },
+  "timer-parar"() { pararTimer(); desenhar(); },
+  concluir(d) {
+    const it = item(d.id); if (!it) return;
+    it.feitoEm = it.feitoEm ? null : agora(); Banco.item(it);
+    if (d.fecha) fecharFolha(); else desenhar();
+    if (it.feitoEm) brinde("Concluída.", () => { it.feitoEm = null; Banco.item(it); });
+  },
+  hoje(d) { const it = item(d.id); if (!it) return; it.hoje = it.hoje ? null : diaISO(); if (!it.hoje) it.sapo = false; Banco.item(it); desenhar(); },
+  editar(d) { abrirEdicao(d.id); },
+  "salvar-item"(d) { salvarItem(d.id); },
+  "item-lixo"(d) {
+    const it = item(d.id); if (!it) return;
+    if (it.lista === "lixo") { Banco.apagarItem(it.id); fecharFolha(); return brinde("Apagado de vez."); }
+    const antes = it.lista; it.lista = "lixo"; Banco.item(it); fecharFolha();
+    brinde("Foi para o lixo.", () => { it.lista = antes; Banco.item(it); });
+  },
+  triar(d) { abrirTriagem(d.id); },
+  tri(d) { triar(d.o); },
+  "tri-ctx"(d, bt) { const Tr = folhaAtual.Tr; Tr.ctx = Tr.ctx === d.c ? "" : d.c; for (const b of bt.parentElement.querySelectorAll("[data-c]")) b.setAttribute("aria-pressed", String(b.dataset.c === Tr.ctx)); },
+  dia135: abrirDia135,
+  "dia-alternar"(d) { const it = item(d.id); if (!it) return; it.hoje = it.hoje ? null : diaISO(); if (!it.hoje) it.sapo = false; Banco.item(it); redesenharFolha(); },
+  "dia-sapo"(d) {
+    const it = item(d.id); if (!it) return; const vira = !it.sapo;
+    for (const o of PV.itens.values()) if (o.sapo && o.id !== it.id) { o.sapo = false; Banco.item(o); }
+    it.sapo = vira; if (vira) it.hoje = it.hoje || diaISO(); Banco.item(it); redesenharFolha();
+  },
+  torre: abrirTorre,
+  "torre-min"(d) { folhaAtual.S.min = Number(d.min); folhaAtual.S.k = 0; redesenharFolha(); },
+  "torre-outra"() { folhaAtual.S.k++; redesenharFolha(); },
+  "torre-ir"(d) {
+    const it = item(d.id), lim = folhaAtual.S.min; if (!it) return;
+    const min = Math.max(1, Math.min(it.minutos || 25, lim || 600));
+    it.hoje = it.hoje || diaISO(); Banco.item(it); iniciarTimer(min, it.titulo, it.id); fecharFolha(); navegar("hoje"); brinde(`Missão aceita: ${min} min de foco.`);
+  },
+  revisao: abrirRevisao,
+  "revisao-ok"() {
+    const r = PV.cfg.revisao || {}, emDia = r.ultima && agora() - r.ultima < 10 * 864e5;
+    Banco.cfg({ revisao: { ultima: agora(), sequencia: emDia ? (r.sequencia || 1) + 1 : 1 } }); fecharFolha(); brinde("Revisão feita. Sistema em dia.");
+  },
+  "novo-plano"() { abrirAssistente({}); },
+  "w-seguir"() { assistente("seguir"); }, "w-voltar"() { assistente("voltar"); }, "w-decolar"() { assistente("decolar"); },
+  "w-tirar"(d) { assistente("tirar", d); }, "w-tirar-temp"(d) { assistente("tirar-temp", d); }, "w-copiloto": copilotoNoAssistente,
+  "abrir-plano"(d) { T.planoAberto = d.id; navegarParaPlano(); },
+  "fechar-plano"() { T.planoAberto = null; desenhar(); window.scrollTo(0, 0); },
+  "editar-plano"() { const p = planoAberto(); if (p) abrirEdicaoDoPlano(p); },
+  "plano-salvar"() {
+    const p = planoAberto(); if (!p) return;
+    Object.assign(p, { destino: valor("#p-destino").trim() || p.destino, porque: valor("#p-porque").trim(), data: valor("#p-data") || null, rumo: valor("#p-rumo").trim() });
+    Banco.plano(p); fecharFolha();
+  },
+  copiloto() { const p = planoAberto(); if (!p) return; if (!Cap.amostra) return brinde("O copiloto só funciona com a página aberta dentro do Claude."); abrirCopiloto(p); },
+  "copiloto-aceitar"() {
+    const p = planoAberto(), S = folhaAtual && folhaAtual.S; if (!p || !S || !S.sug) return;
+    S.sug.escalas.forEach((n, k) => { if (S.marca["e" + k]) p.escalas.push({ id: novoId(), nome: n, feita: false }); });
+    S.sug.tempestades.forEach((s, k) => { if (S.marca["t" + k]) p.tempestades.push({ id: novoId(), nome: s.nome, planoB: s.planoB, escala: (p.escalas[p.escalas.length - 1] || {}).id || null, resolvida: false }); });
+    Banco.plano(p); fecharFolha(); brinde("Sugestões adicionadas ao plano.");
+  },
+  "escala-feita"(d) {
+    const p = planoAberto(), e = p && p.escalas.find(x => x.id === d.id); if (!e) return;
+    e.feita = !e.feita; Banco.plano(p); desenhar();
+    if (e.feita) brinde(p.escalas.every(x => x.feita) ? "Última escala feita. Pista de pouso à vista." : "Escala concluída. O avião avançou.");
+  },
+  "escala-apagar"(d) {
+    const p = planoAberto(); if (!p) return;
+    confirmar("Apagar esta escala? As ações dela continuam no plano.", "Apagar", () => { p.escalas = p.escalas.filter(x => x.id !== d.id); Banco.plano(p); desenhar(); });
+  },
+  "nova-tempestade"() { const p = planoAberto(); if (p) abrirTempestade(p); },
+  "tempestade-salvar"() {
+    const p = planoAberto(), nome = valor("#s-nome").trim(); if (!p) return; if (!nome) return brinde("Dê um nome ao risco.");
+    p.tempestades.push({ id: novoId(), nome, escala: valor("#s-escala") || null, planoB: valor("#s-b").trim(), resolvida: false }); Banco.plano(p); fecharFolha();
+  },
+  "tempestade-passou"(d) { const p = planoAberto(), s = p && p.tempestades.find(x => x.id === d.id); if (!s) return; s.resolvida = !s.resolvida; Banco.plano(p); desenhar(); if (s.resolvida) brinde("Tempestade ficou para trás."); },
+  "tempestade-apagar"(d) { const p = planoAberto(); if (!p) return; p.tempestades = p.tempestades.filter(x => x.id !== d.id); Banco.plano(p); desenhar(); },
+  pousar() { const p = planoAberto(); if (!p) return; p.estado = "pousou"; p.diario.push({ t: agora(), texto: "Pouso confirmado." }); Banco.plano(p); desenhar(); brinde("Pouso confirmado. Parabéns pelo voo."); },
+  "decolar-de-novo"() { const p = planoAberto(); if (!p) return; p.estado = "em_voo"; Banco.plano(p); desenhar(); },
+  "apagar-plano"() {
+    const p = planoAberto(); if (!p) return;
+    confirmar("Apagar este plano de voo? As ações ligadas a ele continuam nas suas listas.", "Apagar plano", () => { Banco.apagarPlano(p.id); T.planoAberto = null; desenhar(); });
+  },
+  "confirmar-ok"() { const fn = folhaAtual && folhaAtual.fn; fecharFolha(); if (fn) fn(); },
+  restaurar(d) { const it = item(d.id); if (!it) return; it.lista = "proximas"; it.feitoEm = null; Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id); desenhar(); brinde("Voltou para as próximas ações."); },
+  "esvaziar-lixo"() { confirmar("Apagar de vez tudo o que está no lixo?", "Esvaziar", () => { for (const i of PV.arquivo.filter(x => x.lista === "lixo")) Banco.apagarItem(i.id); desenhar(); }); },
+  "limpar-exemplos"() {
+    for (const i of [...PV.itens.values(), ...PV.arquivo]) if (i.exemplo) Banco.apagarItem(i.id);
+    for (const p of [...PV.planos.values()]) if (p.exemplo) Banco.apagarPlano(p.id);
+    desenhar(); brinde("Exemplos apagados. Agora é tudo seu.");
+  },
+  "ligar-agenda": ligarAgenda,
+};
+function navegarParaPlano() { T.rota = "planos"; try { history.replaceState(null, "", "#planos"); } catch (e) { /* sem historico */ } desenhar(); window.scrollTo(0, 0); }
+
+const novoDaLinha = (form, campos) => { const t = form.t.value.trim(); if (!t) return null; form.t.value = ""; const it = novoItem(Object.assign({ titulo: t }, campos)); Banco.item(it); return it; };
+const FORMS = {
+  hoje: f => novoDaLinha(f, { lista: "proximas", hoje: diaISO() }),
+  entrada: f => novoDaLinha(f, { lista: "entrada" }),
+  proximas: f => novoDaLinha(f, { lista: "proximas", contexto: T.ctx }),
+  aguardando: f => novoDaLinha(f, { lista: "aguardando" }),
+  umdia: f => novoDaLinha(f, { lista: "umdia" }),
+  "acao-escala"(f) { const p = planoAberto(); if (p) novoDaLinha(f, { lista: "proximas", plano: p.id, escala: f.dataset.escala }); },
+  escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },
+  diario(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.diario.push({ t: agora(), texto: t }); Banco.plano(p); },
+  "w-escala"(f) { assistente("escala", null, f); return "folha"; },
+  "w-temp"(f) { assistente("temp", null, f); return "folha"; },
+};
+
+/* ---------- ouvir a pagina ---------- */
+document.addEventListener("click", ev => {
+  const alvo = ev.target.closest ? ev.target : ev.target.parentElement; if (!alvo) return;
+  const aj = alvo.closest("[data-ajuda]"); if (aj) { ev.preventDefault(); return mostrarBalao(aj); }
+  fecharBalao();
+  if (alvo.id === "veu") return fecharFolha();
+  const tipo = alvo.closest("[data-tipo]");
+  if (tipo) {
+    guardarDigitado(); const t = tipo.dataset.tipo;
+    if (t === "plano") return abrirAssistente({ destino: C.texto.split("\n")[0].trim() });
+    if (t === "torre") return abrirTorre();
+    C.tipo = t; return redesenharFolha("#c-texto");
+  }
+  const ir = alvo.closest("[data-ir]");
+  if (ir && ir.dataset.ir) { if (ir.dataset.fecha) { folhaAtual = null; const v = $("#veu"); if (v) v.remove(); $("#mais").setAttribute("aria-expanded", "false"); } return navegar(ir.dataset.ir, ir.dataset.sub); }
+  const b = alvo.closest("[data-acao]");
+  if (b) { const f = ACOES[b.dataset.acao]; if (f) f(b.dataset, b, ev); return; }
+  const ctx = alvo.closest("[data-ctx]"); if (ctx) { T.ctx = ctx.dataset.ctx; return desenhar(); }
+  const sub = alvo.closest("[data-sub]"); if (sub) { T.sub = sub.dataset.sub; return desenhar(); }
+  const ps = alvo.closest("[data-psub]"); if (ps) { T.planosSub = ps.dataset.psub; return desenhar(); }
+  const as = alvo.closest("[data-asub]"); if (as) { T.arquivoSub = as.dataset.asub; return desenhar(); }
+});
+document.addEventListener("submit", ev => {
+  const f = ev.target.closest("form[data-form]"); if (!f) return;
+  ev.preventDefault(); const fn = FORMS[f.dataset.form]; if (!fn) return;
+  if (fn(f) !== "folha") desenhar();
+});
+document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } });
+document.addEventListener("change", ev => {
+  const el = ev.target;
+  if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
+  if (el.id === "e-plano") { const p = PV.planos.get(el.value), s = $("#e-escala"); if (s) s.innerHTML = '<option value="">—</option>' + (p ? p.escalas.map(x => `<option value="${x.id}">${esc(x.nome.slice(0, 40))}</option>`).join("") : ""); }
+  if (el.id === "arquivo-foto") { for (const a of el.files) anexar(a); el.value = ""; }
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape") { if ($("#balao")) return fecharBalao(); if (folhaAtual) return fecharFolha(); }
+  if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && ev.target.id === "c-texto") { ev.preventDefault(); capturar(); }
+  if (ev.key === "Enter" && !ev.shiftKey && ev.target.id === "c-texto" && ev.target.tagName === "INPUT" && C.tipo === "lembrete") { ev.preventDefault(); capturar(); }
+  if (!folhaAtual && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === "+" || ev.key === "n") && !/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) { ev.preventDefault(); abrirCaptura(); }
+});
+document.addEventListener("paste", ev => {
+  if (!listaDeFotosDaFolha() || !ev.clipboardData) return;
+  const imagens = [...ev.clipboardData.files].filter(a => a.type.startsWith("image/"));
+  if (imagens.length) { ev.preventDefault(); imagens.forEach(anexar); }
+});
+window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (["hoje", "entrada", "acoes", "planos", "arquivo"].includes(r) && r !== T.rota) navegar(r); });
+
+/* ---------- partida ---------- */
+(function iniciar() {
+  const r = location.hash.slice(1); if (["hoje", "entrada", "acoes", "planos", "arquivo"].includes(r)) T.rota = r;
+  $("#mais").addEventListener("click", () => (folhaAtual ? fecharFolha() : abrirCaptura()));
+  desenhar();
+  Banco.ligar(aoMudarDados);
+  (async () => {
+    const c = window.claude;
+    if (!c || typeof c.use !== "function") { Agenda.estado = "indisponivel"; return; }
+    const pegar = n => c.use(n).catch(() => null);
+    [Cap.mcp, Cap.ditado, Cap.fotos, Cap.amostra] = await Promise.all([pegar("mcp"), pegar("dictation"), pegar("assets"), pegar("sample")]);
+    if (!Cap.mcp) Agenda.estado = "indisponivel";
+    ligarDitado(); aoMudarDados();
+  })();
+  setInterval(atualizarCronometro, 500);
+  setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); desenhar(); } }, 60000);
+})();

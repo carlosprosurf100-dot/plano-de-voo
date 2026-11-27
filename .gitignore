@@ -1,0 +1,5 @@
+dist/v-*.html
+dist/c-*.html
+dist/*.png
+dist/semente/
+__pycache__/

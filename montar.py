@@ -1,0 +1,29 @@
+"""Junta os arquivos de src/ num arquivo so, pronto para publicar.
+
+    python montar.py
+
+Sai:
+  dist/plano-de-voo.html  a pagina que e publicada como artefato
+  dist/previa.html        a mesma pagina com cabecalho proprio, para abrir no navegador
+  dist/app.js             so o JavaScript, para conferir a sintaxe (node --check)
+"""
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent
+SRC, DIST = RAIZ / "src", RAIZ / "dist"
+ORDEM = ["dados.js", "ajuda.js", "voo.js", "telas.js", "folhas.js", "acoes.js"]
+
+js = "\n".join((SRC / nome).read_text(encoding="utf-8") for nome in ORDEM)
+assert "</script" not in js.lower(), "o JavaScript nao pode conter </script"
+css = (SRC / "estilo.css").read_text(encoding="utf-8")
+pagina = (SRC / "pagina.html").read_text(encoding="utf-8").replace("/*CSS*/", css).replace("/*JS*/", js)
+
+DIST.mkdir(exist_ok=True)
+(DIST / "plano-de-voo.html").write_text(pagina, encoding="utf-8")
+(DIST / "app.js").write_text(js, encoding="utf-8")
+(DIST / "previa.html").write_text(
+    '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
+    '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+    "<style>:root{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style>"
+    "</head><body>" + pagina + "</body></html>", encoding="utf-8")
+print(f"montado: {len(pagina) // 1024} KB")
