@@ -30,6 +30,8 @@ const AJUDA = {
   referencia: ["Referência", "Informação que não pede ação, mas que você quer guardar: um dado, um link, um print."],
   concluidos: ["Concluídos", "O que você já fez. Vai para cá sozinho no dia seguinte."],
   mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
+  programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo abre como um programa: janela e ícone próprios, ícone ao lado do relógio, avisos do Windows para timer e lembretes. Os dados são os mesmos do celular."],
+  voz: ["Caixa de entrada por voz", "Com o Ditado ligado, segure Ctrl direito + Shift direito em qualquer programa, fale e solte. A frase não é escrita onde o cursor está: vai direto para a caixa de entrada. O Plano de Voo precisa estar aberto para recolher; se estiver fechado, as frases esperam e entram quando ele abrir."],
   foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
 };
 

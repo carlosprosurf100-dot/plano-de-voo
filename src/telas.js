@@ -93,6 +93,7 @@ function telaEntrada() {
   return `<header class="topo"><div><div class="rotulo">${plural(lista.length, "item esperando decisão", "itens esperando decisão")}</div><h1>Caixa de entrada ${ajuda("entrada")}</h1></div>
       <div class="acoes-topo">${lista.length ? `<button class="bt forte" data-acao="triar">Fazer a triagem ${ICO.seta}</button>` : ""}${ajuda("triagem")}</div></header>
     ${rapido("entrada", "Tirar da cabeça: escreva e Enter…", "Guardar")}
+    ${dicaDeVoz()}
     ${lista.length ? fichas(lista, "triar") : vazio("Pista livre", "Nada esperando decisão. Use o + para capturar o que aparecer.")}`;
 }
 
@@ -205,6 +206,7 @@ function telaArquivo() {
     ${T.arquivoSub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}
     ${temExemplo ? '<div class="aviso"><span>Os itens marcados “Exemplo” são só para você ver como funciona.</span><button class="bt" data-acao="limpar-exemplos">Apagar os exemplos</button></div>' : ""}
     ${secao("Rotina", "revisao", `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" data-acao="revisao">Fazer a revisão semanal</button></div>${PV.cfg.revisao && PV.cfg.revisao.ultima ? `<p class="sub">Última revisão: ${new Date(PV.cfg.revisao.ultima).toLocaleDateString("pt-BR")} · sequência de ${plural(PV.cfg.revisao.sequencia || 1, "semana", "semanas")}.</p>` : ""}`)}
+    ${blocoPrograma()}
     ${PV.local ? '<p class="sub">Modo local: os dados estão só neste navegador. Aberto pelo Claude, eles ficam na sua conta e aparecem no PC e no celular.</p>' : ""}`;
 }
 

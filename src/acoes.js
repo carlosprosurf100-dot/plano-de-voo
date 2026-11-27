@@ -238,6 +238,12 @@ const ACOES = {
     desenhar(); brinde("Exemplos apagados. Agora é tudo seu.");
   },
   "ligar-agenda": ligarAgenda,
+  "ligar-voz": pedirPermissoes,
+  "permissoes-programa"() { if (Prog.instalado) Prog.d.permissions.manage().catch(() => {}).then(async () => { try { permissoes = await Prog.d.permissions.state(); } catch (e) { /* segue como estava */ } aplicarPermissoes(); desenhar(); }); },
+  "instalar-programa"(d, bt) {
+    if (!Prog.d || !Prog.d.install) return;
+    Prog.d.install.request().then(r => brinde(r === "installed" ? "Instalando. O Plano de Voo vai abrir como programa." : r === "cancelled" ? "Instalação cancelada." : "Não deu para instalar daqui. Use o menu da página no aplicativo do Claude.")).catch(() => brinde("Não deu para instalar daqui."));
+  },
 };
 function navegarParaPlano() { T.rota = "planos"; try { history.replaceState(null, "", "#planos"); } catch (e) { /* sem historico */ } desenhar(); window.scrollTo(0, 0); }
 
@@ -316,6 +322,8 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
     if (!Cap.mcp) Agenda.estado = "indisponivel";
     ligarDitado(); aoMudarDados();
   })();
+  ligarPrograma();
   setInterval(atualizarCronometro, 500);
+  setInterval(conferirLembretes, 20000);
   setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); desenhar(); } }, 60000);
 })();

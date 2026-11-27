@@ -153,6 +153,18 @@ const Banco = (() => {
       if (PV.local || ATIVAS.includes(it.lista)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
       escrever(base + "/itens/" + it.id, it);
     },
+    /* Usados pela caixa de entrada por voz: precisam saber se deu certo antes de apagar o arquivo. */
+    async existeItem(id) {
+      if (PV.itens.has(id)) return true;
+      if (!db) return false;
+      return (await db.doc(base + "/itens/" + id).get()).exists;
+    },
+    async gravarItem(it) {
+      it.mudado = agora();
+      if (db) await db.doc(base + "/itens/" + it.id).set(it);
+      PV.itens.set(it.id, it);
+      if (!db) gravarLocal();
+    },
     apagarItem(id) { PV.itens.delete(id); PV.arquivo = PV.arquivo.filter(i => i.id !== id); escrever(base + "/itens/" + id, null); },
     plano(p) { p.mudado = agora(); PV.planos.set(p.id, p); escrever(base + "/planos/" + p.id, p); },
     apagarPlano(id) { PV.planos.delete(id); escrever(base + "/planos/" + id, null); },

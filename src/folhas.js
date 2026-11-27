@@ -313,7 +313,7 @@ function atualizarCronometro() {
   const t = PV.cfg.timer; if (!t || !t.fim) return;
   const resta = Math.max(0, t.fim - agora()), txt = `${Math.floor(resta / 60000)}:${dois(Math.floor(resta / 1000) % 60)}`;
   for (const id of ["cronometro-t", "t-relogio"]) { const el = document.getElementById(id); if (el) el.textContent = txt; }
-  if (resta <= 0) { apitar(); const titulo = t.titulo; pararTimer(); brinde(titulo ? `Tempo! “${String(titulo).slice(0, 40)}”` : "Tempo!"); }
+  if (resta <= 0) { apitar(); const titulo = t.titulo; pararTimer(); brinde(titulo ? `Tempo! “${String(titulo).slice(0, 40)}”` : "Tempo!"); avisarNoSistema(titulo ? "Tempo! " + titulo : "Tempo do timer acabou."); }
 }
 
 /* ---------- torre: o que faco agora ---------- */

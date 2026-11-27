@@ -1,6 +1,7 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Plano de Voo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "menu-bar", "shortcuts", "notifications"]}</script>
 <style>
 /* Plano de Voo — carta aeronautica de dia, cabine noturna a noite.
    Layout: uma coluna de "fichas de voo" (tiras retas, como as tiras de papel
@@ -405,6 +406,18 @@ const Banco = (() => {
       if (PV.local || ATIVAS.includes(it.lista)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
       escrever(base + "/itens/" + it.id, it);
     },
+    /* Usados pela caixa de entrada por voz: precisam saber se deu certo antes de apagar o arquivo. */
+    async existeItem(id) {
+      if (PV.itens.has(id)) return true;
+      if (!db) return false;
+      return (await db.doc(base + "/itens/" + id).get()).exists;
+    },
+    async gravarItem(it) {
+      it.mudado = agora();
+      if (db) await db.doc(base + "/itens/" + it.id).set(it);
+      PV.itens.set(it.id, it);
+      if (!db) gravarLocal();
+    },
     apagarItem(id) { PV.itens.delete(id); PV.arquivo = PV.arquivo.filter(i => i.id !== id); escrever(base + "/itens/" + id, null); },
     plano(p) { p.mudado = agora(); PV.planos.set(p.id, p); escrever(base + "/planos/" + p.id, p); },
     apagarPlano(id) { PV.planos.delete(id); escrever(base + "/planos/" + id, null); },
@@ -477,6 +490,8 @@ const AJUDA = {
   referencia: ["Referência", "Informação que não pede ação, mas que você quer guardar: um dado, um link, um print."],
   concluidos: ["Concluídos", "O que você já fez. Vai para cá sozinho no dia seguinte."],
   mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
+  programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo abre como um programa: janela e ícone próprios, ícone ao lado do relógio, avisos do Windows para timer e lembretes. Os dados são os mesmos do celular."],
+  voz: ["Caixa de entrada por voz", "Com o Ditado ligado, segure Ctrl direito + Shift direito em qualquer programa, fale e solte. A frase não é escrita onde o cursor está: vai direto para a caixa de entrada. O Plano de Voo precisa estar aberto para recolher; se estiver fechado, as frases esperam e entram quando ele abrir."],
   foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
 };
 
@@ -766,6 +781,7 @@ function telaEntrada() {
   return `<header class="topo"><div><div class="rotulo">${plural(lista.length, "item esperando decisão", "itens esperando decisão")}</div><h1>Caixa de entrada ${ajuda("entrada")}</h1></div>
       <div class="acoes-topo">${lista.length ? `<button class="bt forte" data-acao="triar">Fazer a triagem ${ICO.seta}</button>` : ""}${ajuda("triagem")}</div></header>
     ${rapido("entrada", "Tirar da cabeça: escreva e Enter…", "Guardar")}
+    ${dicaDeVoz()}
     ${lista.length ? fichas(lista, "triar") : vazio("Pista livre", "Nada esperando decisão. Use o + para capturar o que aparecer.")}`;
 }
 
@@ -878,6 +894,7 @@ function telaArquivo() {
     ${T.arquivoSub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}
     ${temExemplo ? '<div class="aviso"><span>Os itens marcados “Exemplo” são só para você ver como funciona.</span><button class="bt" data-acao="limpar-exemplos">Apagar os exemplos</button></div>' : ""}
     ${secao("Rotina", "revisao", `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" data-acao="revisao">Fazer a revisão semanal</button></div>${PV.cfg.revisao && PV.cfg.revisao.ultima ? `<p class="sub">Última revisão: ${new Date(PV.cfg.revisao.ultima).toLocaleDateString("pt-BR")} · sequência de ${plural(PV.cfg.revisao.sequencia || 1, "semana", "semanas")}.</p>` : ""}`)}
+    ${blocoPrograma()}
     ${PV.local ? '<p class="sub">Modo local: os dados estão só neste navegador. Aberto pelo Claude, eles ficam na sua conta e aparecem no PC e no celular.</p>' : ""}`;
 }
 
@@ -1207,7 +1224,7 @@ function atualizarCronometro() {
   const t = PV.cfg.timer; if (!t || !t.fim) return;
   const resta = Math.max(0, t.fim - agora()), txt = `${Math.floor(resta / 60000)}:${dois(Math.floor(resta / 1000) % 60)}`;
   for (const id of ["cronometro-t", "t-relogio"]) { const el = document.getElementById(id); if (el) el.textContent = txt; }
-  if (resta <= 0) { apitar(); const titulo = t.titulo; pararTimer(); brinde(titulo ? `Tempo! “${String(titulo).slice(0, 40)}”` : "Tempo!"); }
+  if (resta <= 0) { apitar(); const titulo = t.titulo; pararTimer(); brinde(titulo ? `Tempo! “${String(titulo).slice(0, 40)}”` : "Tempo!"); avisarNoSistema(titulo ? "Tempo! " + titulo : "Tempo do timer acabou."); }
 }
 
 /* ---------- torre: o que faco agora ---------- */
@@ -1279,6 +1296,130 @@ function abrirEdicaoDoPlano(p) {
     <div class="linha2"><label class="campo"><span class="rotulo">Pouso previsto</span><input type="date" id="p-data" value="${esc(p.data || "")}"></label>
       <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="p-rumo" value="${esc(p.rumo || "")}"></label></div>
     <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="plano-salvar">Salvar</button></div>` });
+}
+
+"use strict";
+/* O Plano de Voo como programa do PC. Instalado pelo aplicativo do Claude
+   ("Instalar como app"), ele ganha janela e icone proprios, um icone ao lado do
+   relogio, um atalho global, avisos do Windows e - o principal - recolhe as frases
+   que o Ditado grava com Ctrl direito + Shift direito.
+
+   A ponte com o Ditado e uma pasta: ele grava um arquivo por frase em
+   ~/ditado/saida; aqui cada arquivo vira um item da caixa de entrada e e apagado
+   so depois de salvo no banco. Fora do programa instalado (navegador, celular)
+   nada disto existe e a pagina segue normal. */
+
+const Prog = { d: null, instalado: false, podeInstalar: false, voz: "fora", erro: "", recolhidas: 0 };
+const PASTA_DA_VOZ = "~/ditado/saida";
+const PERMISSOES = ["full-access", "menu-bar", "shortcuts", "notifications"];
+const ATALHO_CAPTURA = "Control+Alt+N";
+let recolhendo = false, permissoes = {}, lembretesAvisados = new Set();
+
+function desenharIcone() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const x = c.getContext("2d");
+  x.fillStyle = "#b0126b"; x.beginPath(); x.arc(128, 128, 122, 0, Math.PI * 2); x.fill();
+  x.translate(128, 132); x.rotate(-0.5); x.scale(8.2, 8.2); x.translate(-12, -12); x.fillStyle = "#ffffff";
+  x.fill(new Path2D("M22 12c0 .8-.9 1.4-2 1.4h-5.2L9.6 21H7.4l2.4-7.6H5.6L4 15.6H2.4L3.3 12l-.9-3.6H4l1.6 2.2h4.2L7.4 3h2.2l5.2 7.6H20c1.1 0 2 .6 2 1.4z"));
+  return c.toDataURL("image/png");
+}
+function avisarNoSistema(texto) {
+  if (Prog.instalado && permissoes.notifications === "granted") Prog.d.notification.show({ body: String(texto).slice(0, 290) }).catch(() => {});
+}
+function trazerParaFrente() { if (Prog.instalado) Prog.d.window.show().catch(() => {}); }
+
+function aplicarPermissoes() {
+  const d = Prog.d, voz = permissoes["full-access"];
+  Prog.voz = voz === "granted" ? "ligada" : voz === "denied" ? "negada" : voz === "prompt" ? "pedir" : "indisponivel";
+  if (permissoes["menu-bar"] === "granted") d.tray.set({ icon: desenharIcone(), iconIsTemplate: false, toolTip: "Plano de Voo",
+    menu: [{ label: "Abrir o Plano de Voo", click: trazerParaFrente }, { label: "Capturar…", click: () => { trazerParaFrente(); abrirCaptura(); } }] }).catch(() => {});
+  if (permissoes.shortcuts === "granted") d.globalShortcut.register(ATALHO_CAPTURA, () => { trazerParaFrente(); if (!folhaAtual) abrirCaptura(); }).catch(() => {});
+  if (Prog.voz === "ligada") recolherVoz();
+}
+async function ligarPrograma() {
+  const c = window.claude; if (!c || typeof c.use !== "function") return;
+  let d = null; try { d = await c.use("desktop"); } catch (e) { d = null; }
+  Prog.d = d; if (!d) return;
+  if (!d.fs) { // aberto no navegador ou no painel: so da para oferecer a instalacao
+    try { Prog.podeInstalar = (await d.install.state()) === "available"; } catch (e) { Prog.podeInstalar = false; }
+    return desenhar();
+  }
+  Prog.instalado = true;
+  d.app.dock.setIcon(desenharIcone()).catch(() => {});
+  d.window.setOptions({ width: 1080, height: 780, minWidth: 380, minHeight: 560 }).catch(() => {});
+  try { permissoes = await d.permissions.state(); } catch (e) { permissoes = {}; }
+  aplicarPermissoes(); desenhar();
+  setInterval(recolherVoz, 4000);
+  window.addEventListener("focus", recolherVoz);
+}
+/* Pede as permissoes de uma vez. So pode ser chamado a partir de um clique. */
+async function pedirPermissoes() {
+  if (!Prog.instalado) return;
+  try { permissoes = await Prog.d.permissions.request(PERMISSOES); } catch (e) { Prog.erro = String((e && e.message) || e).slice(0, 140); }
+  aplicarPermissoes(); desenhar();
+  brinde(Prog.voz === "ligada" ? "Caixa de entrada por voz ligada." : "Sem a permissão, a caixa por voz fica desligada.");
+}
+async function recolherVoz() {
+  if (recolhendo || Prog.voz !== "ligada" || !PV.pronto || PV.local) return;
+  recolhendo = true;
+  const d = Prog.d; let novas = 0;
+  try {
+    let nomes = [];
+    try { nomes = (await d.fs.readdir(PASTA_DA_VOZ)).filter(e => e.isFile && e.name.endsWith(".json")).map(e => e.name).sort(); }
+    catch (e) { if (!String(e && e.message).startsWith("ENOENT")) throw e; } // pasta ainda nao existe: nada falado
+    for (const nome of nomes.slice(0, 25)) {
+      const caminho = PASTA_DA_VOZ + "/" + nome;
+      let dado; try { dado = JSON.parse(await d.fs.readFile(caminho, "utf8")); } catch (e) { continue; }
+      const texto = dado && typeof dado.texto === "string" ? dado.texto.trim() : "";
+      const id = "voz-" + String((dado && dado.id) || nome.slice(0, -5)).replace(/[^A-Za-z0-9-]/g, "").slice(0, 60);
+      if (texto && !(await Banco.existeItem(id))) {
+        await Banco.gravarItem(novoItem({ id, titulo: texto.slice(0, 280), nota: texto.length > 280 ? texto : "", origem: "voz", criado: Date.parse(dado.quando) || agora() }));
+        novas++;
+      }
+      await d.fs.rm(caminho); // so depois de salvo: e a fila do proprio sistema, nao um arquivo do Carlos
+    }
+    Prog.erro = "";
+  } catch (e) {
+    Prog.erro = String((e && e.message) || e).slice(0, 140);
+    if (Prog.erro.startsWith("EPERM")) { permissoes["full-access"] = "prompt"; Prog.voz = "pedir"; }
+  }
+  recolhendo = false;
+  if (novas) { Prog.recolhidas += novas; desenhar(); }
+}
+/* Lembrete com dia e hora: avisa quando chega a hora, se a pagina estiver aberta. */
+function conferirLembretes() {
+  if (!PV.pronto) return;
+  const agoraMs = agora();
+  for (const i of PV.itens.values()) {
+    if (!i.quando || i.feitoEm || lembretesAvisados.has(i.id + i.quando)) continue;
+    const t = new Date(i.quando).getTime();
+    if (t <= agoraMs && agoraMs - t < 5 * 60000) {
+      lembretesAvisados.add(i.id + i.quando); brinde("Lembrete: " + i.titulo); avisarNoSistema("Lembrete: " + i.titulo);
+    } else if (t <= agoraMs) lembretesAvisados.add(i.id + i.quando);
+  }
+}
+
+function blocoPrograma() {
+  let corpo;
+  if (Prog.instalado) {
+    const estado = { ligada: "ligada", pedir: "aguardando a sua permissão", negada: "bloqueada nas permissões do programa", indisponivel: "indisponível nesta janela" }[Prog.voz] || "desligada";
+    corpo = `<p class="sub">Programa instalado. Caixa de entrada por voz: <b>${estado}</b>${Prog.recolhidas ? ` · ${plural(Prog.recolhidas, "frase recolhida", "frases recolhidas")} nesta sessão` : ""}.</p>
+      ${Prog.voz === "ligada" ? `<p class="sub">Em qualquer programa: segure <span class="mono">Ctrl direito + Shift direito</span>, fale e solte. <span class="mono">Ctrl+Alt+N</span> abre a captura por escrito.</p>` : ""}
+      ${Prog.voz === "pedir" ? '<div><button class="bt forte" data-acao="ligar-voz">Ligar a caixa de entrada por voz</button></div>' : ""}
+      ${Prog.voz === "negada" ? '<div><button class="bt" data-acao="permissoes-programa">Abrir as permissões</button></div>' : ""}
+      ${Prog.erro ? `<div class="aviso"><span>Detalhe técnico: ${esc(Prog.erro)}</span></div>` : ""}`;
+  } else if (Prog.podeInstalar) {
+    corpo = `<p class="sub">Instale o Plano de Voo como programa: janela e ícone próprios, e a caixa de entrada por voz.</p><div><button class="bt forte" data-acao="instalar-programa">Instalar como programa</button></div>`;
+  } else {
+    corpo = '<p class="sub">Para usar como programa no PC: abra esta página no aplicativo do Claude para computador e escolha “Instalar como app” no menu da página.</p>';
+  }
+  return secao("Programa no PC", "programa", corpo);
+}
+function dicaDeVoz() {
+  if (!Prog.instalado) return "";
+  if (Prog.voz === "ligada") return `<p class="sub">Por voz, de qualquer programa: segure <span class="mono">Ctrl direito + Shift direito</span>, fale e solte. ${ajuda("voz")}</p>`;
+  if (Prog.voz === "pedir") return `<div class="aviso"><span>A caixa de entrada por voz precisa da sua permissão.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("voz")}<button class="bt forte" data-acao="ligar-voz">Ligar</button></span></div>`;
+  return "";
 }
 
 "use strict";
@@ -1521,6 +1662,12 @@ const ACOES = {
     desenhar(); brinde("Exemplos apagados. Agora é tudo seu.");
   },
   "ligar-agenda": ligarAgenda,
+  "ligar-voz": pedirPermissoes,
+  "permissoes-programa"() { if (Prog.instalado) Prog.d.permissions.manage().catch(() => {}).then(async () => { try { permissoes = await Prog.d.permissions.state(); } catch (e) { /* segue como estava */ } aplicarPermissoes(); desenhar(); }); },
+  "instalar-programa"(d, bt) {
+    if (!Prog.d || !Prog.d.install) return;
+    Prog.d.install.request().then(r => brinde(r === "installed" ? "Instalando. O Plano de Voo vai abrir como programa." : r === "cancelled" ? "Instalação cancelada." : "Não deu para instalar daqui. Use o menu da página no aplicativo do Claude.")).catch(() => brinde("Não deu para instalar daqui."));
+  },
 };
 function navegarParaPlano() { T.rota = "planos"; try { history.replaceState(null, "", "#planos"); } catch (e) { /* sem historico */ } desenhar(); window.scrollTo(0, 0); }
 
@@ -1599,7 +1746,9 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
     if (!Cap.mcp) Agenda.estado = "indisponivel";
     ligarDitado(); aoMudarDados();
   })();
+  ligarPrograma();
   setInterval(atualizarCronometro, 500);
+  setInterval(conferirLembretes, 20000);
   setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); desenhar(); } }, 60000);
 })();
 
