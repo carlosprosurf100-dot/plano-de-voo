@@ -32,6 +32,8 @@ const AJUDA = {
   mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
   programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo é um programa: janela e ícone próprios, e um ícone de avião ao lado do relógio. Em segundo plano a janela some, mas ele continua recebendo o que você dita. Os dados são os mesmos do celular."],
   voz: ["Caixa de entrada por voz", "Com o Ditado ligado no PC, segure Ctrl direito + Shift direito em qualquer programa, fale e solte. A frase não é escrita onde o cursor está: vai direto para a caixa de entrada. A janela do Plano de Voo precisa estar aberta no PC (pode ficar atrás das outras; minimizada não recebe). Se estiver fechada, as frases esperam e entram quando você abrir."],
+  entrar: ["Entrar", "Você recebe um código de 6 números no e-mail e digita aqui. Não há senha para lembrar. Cada aparelho entra uma vez e depois lembra."],
+  fila: ["Mudanças esperando", "Sem internet, o que você cria ou muda fica guardado neste aparelho e sobe sozinho quando a conexão voltar, na mesma ordem."],
   foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
 };
 

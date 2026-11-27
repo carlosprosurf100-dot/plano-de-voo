@@ -12,6 +12,10 @@ function desenhar() {
   const palco = $("#palco"), ativo = document.activeElement;
   const foco = ativo && palco.contains(ativo) && ativo.id ? { id: ativo.id, valor: ativo.value, ini: ativo.selectionStart, fim: ativo.selectionEnd } : null;
   palco.innerHTML = telaAtual();
+  preencherFotos(palco);
+  const fora = !!PV.precisaEntrar;  // antes de entrar: sem abas e sem "+"
+  $("#abas").hidden = fora;
+  $("#mais").hidden = fora;
   $("#abas").innerHTML = abas();
   if (foco) {
     const el = document.getElementById(foco.id);
@@ -101,10 +105,11 @@ function listaDeFotosDaFolha() { return folhaAtual === folhaCaptura ? C.fotos : 
 function redesenharFotos() {
   const el = $("#f-fotos"), ids = listaDeFotosDaFolha(); if (!el || !ids) return;
   el.outerHTML = blocoFotos(ids, el.dataset.rem);
+  preencherFotos(document.getElementById("folha"));
 }
 async function anexar(arquivo) {
   const ids = listaDeFotosDaFolha();
-  if (!ids || !Cap.fotos) return brinde("Fotos só funcionam com a página aberta dentro do Claude.");
+  if (!ids || !Cap.fotos) return brinde("Entre na sua conta para anexar fotos.");
   brinde("Enviando a foto…");
   try { const r = await Cap.fotos.upload(arquivo); ids.push(r.id); redesenharFotos(); brinde("Foto anexada."); }
   catch (e) { brinde(e && e.code === "too_large" ? "A imagem é grande demais (máximo de 20 MB)." : e && e.code === "unsupported_type" ? "Esse tipo de arquivo não é aceito." : "Não consegui enviar a foto."); }
@@ -238,6 +243,8 @@ const ACOES = {
     desenhar(); brinde("Exemplos apagados. Agora é tudo seu.");
   },
   "ligar-agenda": ligarAgenda,
+  "entrar-voltar"() { Entrar.etapa = "email"; Entrar.erro = ""; desenhar(); },
+  sair() { confirmar("Sair deste aparelho? Seus dados continuam guardados; para voltar, você entra de novo com o código.", "Sair", () => Banco.sair()); },
   "ligar-voz": pedirPermissoes,
   "segundo-plano": irParaSegundoPlano,
   "permissoes-programa"() { if (Prog.instalado) Prog.d.permissions.manage().catch(() => {}).then(async () => { try { permissoes = await Prog.d.permissions.state(); } catch (e) { /* segue como estava */ } aplicarPermissoes(); desenhar(); }); },
@@ -259,6 +266,7 @@ const FORMS = {
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },
   diario(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.diario.push({ t: agora(), texto: t }); Banco.plano(p); },
   "w-escala"(f) { assistente("escala", null, f); return "folha"; },
+  ...FORMS_ENTRAR,
   "w-temp"(f) { assistente("temp", null, f); return "folha"; },
 };
 
@@ -324,6 +332,11 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
     ligarDitado(); aoMudarDados();
   })();
   ligarPrograma();
+  if (Banco.nuvem) {
+    Cap.fotos = Banco.fotos;
+    window.addEventListener("online", () => Banco.voltouRede());
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && PV.pronto) Banco.voltouRede(); });
+  }
   document.getElementById("voz-anotar").addEventListener("click", receberFraseDitada);
   setInterval(atualizarCronometro, 500);
   setInterval(conferirLembretes, 20000);

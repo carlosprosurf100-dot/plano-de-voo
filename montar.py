@@ -11,16 +11,25 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 SRC, DIST = RAIZ / "src", RAIZ / "dist"
-ORDEM = ["dados.js", "ajuda.js", "voo.js", "telas.js", "folhas.js", "programa.js", "acoes.js"]
+ORDEM = ["config.js", "dados.js", "ajuda.js", "voo.js", "telas.js", "folhas.js", "programa.js", "nuvem.js", "entrar.js", "acoes.js"]
 
 js = "\n".join((SRC / nome).read_text(encoding="utf-8") for nome in ORDEM)
 assert "</script" not in js.lower(), "o JavaScript nao pode conter </script"
 css = (SRC / "estilo.css").read_text(encoding="utf-8")
+# a biblioteca do Supabase vai como arquivo ao lado: embutida, ela quebra ("Automatic publicPath")
 pagina = (SRC / "pagina.html").read_text(encoding="utf-8").replace("/*CSS*/", css).replace("/*JS*/", js)
 
 DIST.mkdir(exist_ok=True)
+(DIST / "supabase.js").write_bytes((RAIZ / "vendor" / "supabase.js").read_bytes())
 (DIST / "plano-de-voo.html").write_text(pagina, encoding="utf-8")
 (DIST / "app.js").write_text(js, encoding="utf-8")
+documento = (
+    '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
+    '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+    '<meta name="theme-color" content="#b0126b"><link rel="icon" href="icone.png">'
+    "<style>:root{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style>"
+    "</head><body>" + pagina + "</body></html>")
+(DIST / "index.html").write_text(documento, encoding="utf-8")
 (DIST / "previa.html").write_text(
     '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'

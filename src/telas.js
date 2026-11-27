@@ -19,7 +19,7 @@ function etiquetas(i) {
   const p = i.plano && PV.planos.get(i.plano);
   if (p) e.push(`<span class="etq mag">${esc(p.destino.replace(/^Exemplo: /, "").slice(0, 22))}</span>`);
   if (i.urgente && i.importante) e.push('<span class="etq mag">urgente + importante</span>');
-  for (const f of (i.fotos || []).slice(0, 2)) e.push(`<img class="mini-foto" src="/_blob/${esc(f)}" alt="foto anexada" loading="lazy">`);
+  for (const f of (i.fotos || []).slice(0, 2)) e.push(imgFoto(f, "mini-foto"));
   if (i.nota) e.push('<span class="etq">nota</span>');
   return e.join("");
 }
@@ -179,7 +179,7 @@ function telaPlano(p) {
   const podePousar = p.estado === "em_voo" && n > 0 && feitas === n;
   return `<header class="topo"><div style="min-width:0"><button class="bt leve" data-acao="fechar-plano">${ICO.voltar}Planos</button>
       <h1 style="overflow-wrap:anywhere">${esc(p.destino)}</h1>${p.porque ? `<p class="sub">Porque: ${esc(p.porque)}</p>` : ""}</div>
-      <div class="acoes-topo"><button class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button><button class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}</div></header>
+      <div class="acoes-topo"><button class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button>${Cap.amostra ? `<button class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}` : ""}</div></header>
     <div class="mapa"><div class="ceu"><canvas id="mapa" aria-label="Mapa do plano de voo: ${pct}% do caminho, ${feitas} de ${n} escalas"></canvas></div>
       <div class="placa">${p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${atrasado ? " · TURBULÊNCIA: PRAZO PASSOU" : ""}`}<br>${prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS"}${p.data ? "<br>POUSO PREVISTO: " + esc(dataCurta(p.data).toUpperCase()) : ""}</div></div>
     ${podePousar ? `<div class="aviso"><span>Todas as escalas concluídas. Pista liberada.</span><button class="bt forte" data-acao="pousar">Pousar</button></div>` : ""}
@@ -207,6 +207,7 @@ function telaArquivo() {
     ${temExemplo ? '<div class="aviso"><span>Os itens marcados “Exemplo” são só para você ver como funciona.</span><button class="bt" data-acao="limpar-exemplos">Apagar os exemplos</button></div>' : ""}
     ${secao("Rotina", "revisao", `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" data-acao="revisao">Fazer a revisão semanal</button></div>${PV.cfg.revisao && PV.cfg.revisao.ultima ? `<p class="sub">Última revisão: ${new Date(PV.cfg.revisao.ultima).toLocaleDateString("pt-BR")} · sequência de ${plural(PV.cfg.revisao.sequencia || 1, "semana", "semanas")}.</p>` : ""}`)}
     ${blocoPrograma()}
+    ${PV.email ? secao("Conta", "", `<p class="sub">Você entrou como <b>${esc(PV.email)}</b>.</p><div><button class="bt" data-acao="sair">Sair deste aparelho</button></div>`) : ""}
     ${PV.local ? '<p class="sub">Modo local: os dados estão só neste navegador. Aberto pelo Claude, eles ficam na sua conta e aparecem no PC e no celular.</p>' : ""}`;
 }
 
@@ -216,7 +217,9 @@ function abas() {
   return `<div class="marca">PLANO<br>DE VOO</div>${aba("hoje", "Hoje", ICO.hoje)}${aba("entrada", "Entrada", ICO.entrada, n)}${aba("acoes", "Ações", ICO.acoes)}${aba("planos", "Planos", ICO.planos)}${aba("arquivo", "Arquivo", ICO.arquivo)}`;
 }
 function telaAtual() {
+  if (PV.precisaEntrar) return telaEntrar();
   if (!PV.pronto) return `<header class="topo"><h1>Plano de Voo</h1></header>${PV.erro ? `<div class="aviso">${esc(PV.erro)}</div>` : vazio("Preparando a cabine", "Buscando seus dados…")}`;
   const tela = { hoje: telaHoje, entrada: telaEntrada, acoes: telaAcoes, planos: telaPlanos, arquivo: telaArquivo }[T.rota] || telaHoje;
-  return (PV.erro ? `<div class="aviso">${esc(PV.erro)}</div>` : "") + tela();
+  const fila = PV.pendentes ? `<div class="aviso"><span>${plural(PV.pendentes, "mudança esperando", "mudanças esperando")} a internet voltar. Nada se perde.</span>${ajuda("fila")}</div>` : "";
+  return (PV.erro ? `<div class="aviso">${esc(PV.erro)}</div>` : "") + fila + tela();
 }

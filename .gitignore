@@ -6,3 +6,7 @@ dist/semente/
 dist/v-*.html
 node_modules/
 supabase/migracao/
+dist/v-*.html
+dist/c-*.html
+dist/*.png
+!dist/icone.png

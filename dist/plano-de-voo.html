@@ -1,7 +1,6 @@
 <title>Plano de Voo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "menu-bar", "shortcuts", "notifications"]}</script>
 <style>
 /* Plano de Voo — carta aeronautica de dia, cabine noturna a noite.
    Layout: uma coluna de "fichas de voo" (tiras retas, como as tiras de papel
@@ -254,14 +253,20 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
   <input type="text" id="voz-texto" aria-label="Plano de Voo: frase ditada" tabindex="-1" autocomplete="off">
   <button type="button" id="voz-anotar" aria-label="Plano de Voo: anotar frase ditada" tabindex="-1">Anotar frase ditada</button>
 </div>
+<script src="supabase.js"></script>
 <script>
+"use strict";
+/* Endereco do banco e chave PUBLICA (anon). Publica por desenho: quem protege os dados e a RLS. */
+const NUVEM = { url: "https://nuwspqbuemkwinrfwqri.supabase.co", chave: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im51d3NwcWJ1ZW1rd2lucmZ3cXJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTI5MTcsImV4cCI6MjExMTM4ODkxN30.GyPGE-08GCWXyU_Tho32nS_kdpGAg8v4WH22lT-ROJQ" };
+
 "use strict";
 /* Dados do Plano de Voo: o que existe, onde fica guardado e como muda.
    Guardado na parte PRIVADA do banco da pagina (data/users/<id>/pv), que so o
    proprio dono le; o PC e o celular enxergam os mesmos dados. Sem banco (pagina
    aberta fora do Claude) roda em modo local, no navegador. */
 
-const PV = { itens: new Map(), planos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "" };
+const PV = { itens: new Map(), planos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "",
+  precisaEntrar: false, email: "", pendentes: 0 };
 const ATIVAS = ["entrada", "proximas", "aguardando", "umdia", "referencia"];
 const CONTEXTOS = [["pc", "No PC"], ["celular", "No celular"], ["empresa", "Na empresa"], ["rua", "Na rua"], ["casa", "Em casa"]];
 
@@ -333,114 +338,6 @@ function progressoDoPlano(p) {
   return Math.min(1, (feitas + parcial) / (n + 1));
 }
 
-/* ---- banco ---- */
-const Banco = (() => {
-  let db = null, base = "", avisar = () => {};
-  const fila = new Map();
-  const CHAVE = "plano-de-voo:v1";
-
-  function gravarLocal() {
-    try {
-      localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg }));
-    } catch (e) { /* navegador sem armazenamento: segue so na memoria */ }
-  }
-  function lerLocal() {
-    try { return JSON.parse(localStorage.getItem(CHAVE) || "null"); } catch (e) { return null; }
-  }
-  /* Uma escrita por vez em cada documento; a mais nova substitui a que esperava. */
-  async function escrever(caminho, dados) {
-    if (!db) { gravarLocal(); return; }
-    let f = fila.get(caminho);
-    if (!f) { f = { enviando: false, espera: undefined }; fila.set(caminho, f); }
-    if (f.enviando) { f.espera = dados; return; }
-    f.enviando = true;
-    let atual = dados;
-    while (atual !== undefined) {
-      try {
-        if (atual === null) await db.doc(caminho).delete(); else await db.doc(caminho).set(atual);
-        if (PV.erro) { PV.erro = ""; avisar(); }
-      } catch (e) {
-        PV.erro = "Não consegui salvar a última mudança. Confira a internet e tente de novo.";
-        avisar();
-      }
-      atual = f.espera; f.espera = undefined;
-    }
-    f.enviando = false;
-  }
-  function falha() {
-    PV.erro = "Não consegui ler seus dados. Recarregue a página; se continuar, confira se você está logado no Claude.";
-    avisar();
-  }
-
-  return {
-    async ligar(aoMudar) {
-      avisar = aoMudar;
-      let user = null;
-      try {
-        if (window.claude && typeof window.claude.use === "function") {
-          [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
-        }
-      } catch (e) { db = null; }
-      let id = null;
-      try { id = user ? await user.id() : null; } catch (e) { id = null; }
-      if (!db || !id) {
-        db = null; PV.local = true;
-        const salvo = lerLocal();
-        const origem = salvo && (salvo.itens.length || salvo.planos.length) ? salvo : EXEMPLOS();
-        PV.itens = new Map(origem.itens.map(i => [i.id, i]));
-        PV.planos = new Map(origem.planos.map(p => [p.id, p]));
-        PV.cfg = origem.cfg || {};
-        PV.pronto = true; avisar(); return;
-      }
-      base = "data/users/" + id + "/pv";
-      const chegou = { itens: false, planos: false };
-      const relogio = setTimeout(() => {
-        if (!PV.pronto) { PV.erro = "Seus dados estão demorando para chegar. Confira a internet."; avisar(); }
-      }, 10000);
-      const conferir = () => {
-        if (chegou.itens && chegou.planos && !PV.pronto) { PV.pronto = true; clearTimeout(relogio); PV.erro = ""; }
-        avisar();
-      };
-      db.collection(base + "/itens").where("lista", "in", ATIVAS).limit(1000).onSnapshot(s => {
-        PV.itens = new Map(s.docs.map(d => [d.id, copia(d.data())])); chegou.itens = true; conferir();
-      }, falha);
-      db.collection(base + "/planos").limit(300).onSnapshot(s => {
-        PV.planos = new Map(s.docs.map(d => [d.id, copia(d.data())])); chegou.planos = true; conferir();
-      }, falha);
-      db.doc(base).onSnapshot(s => { PV.cfg = (s.exists && copia(s.data())) || {}; avisar(); }, falha);
-    },
-    item(it) {
-      it.mudado = agora();
-      if (PV.local || ATIVAS.includes(it.lista)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
-      escrever(base + "/itens/" + it.id, it);
-    },
-    /* Usados pela caixa de entrada por voz: precisam saber se deu certo antes de apagar o arquivo. */
-    async existeItem(id) {
-      if (PV.itens.has(id)) return true;
-      if (!db) return false;
-      return (await db.doc(base + "/itens/" + id).get()).exists;
-    },
-    async gravarItem(it) {
-      it.mudado = agora();
-      if (db) await db.doc(base + "/itens/" + it.id).set(it);
-      PV.itens.set(it.id, it);
-      if (!db) gravarLocal();
-    },
-    apagarItem(id) { PV.itens.delete(id); PV.arquivo = PV.arquivo.filter(i => i.id !== id); escrever(base + "/itens/" + id, null); },
-    plano(p) { p.mudado = agora(); PV.planos.set(p.id, p); escrever(base + "/planos/" + p.id, p); },
-    apagarPlano(id) { PV.planos.delete(id); escrever(base + "/planos/" + id, null); },
-    cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); escrever(base, PV.cfg); },
-    /* Concluidos e lixo ficam fora da leitura ao vivo; vem so quando o Arquivo abre. */
-    async buscarArquivo() {
-      if (PV.local) { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); return; }
-      try {
-        const s = await db.collection(base + "/itens").where("lista", "in", ["feito", "lixo"]).limit(500).get();
-        PV.arquivo = s.docs.map(d => copia(d.data()));
-      } catch (e) { PV.erro = "Não consegui abrir o arquivo agora."; }
-    },
-  };
-})();
-
 /* Dados de exemplo: so aparecem no modo local, quando ainda nao ha nada. */
 function EXEMPLOS() {
   const hoje = diaISO(), p = "ex-plano", e1 = "ex-e1", e2 = "ex-e2", e3 = "ex-e3";
@@ -500,6 +397,8 @@ const AJUDA = {
   mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
   programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo é um programa: janela e ícone próprios, e um ícone de avião ao lado do relógio. Em segundo plano a janela some, mas ele continua recebendo o que você dita. Os dados são os mesmos do celular."],
   voz: ["Caixa de entrada por voz", "Com o Ditado ligado no PC, segure Ctrl direito + Shift direito em qualquer programa, fale e solte. A frase não é escrita onde o cursor está: vai direto para a caixa de entrada. A janela do Plano de Voo precisa estar aberta no PC (pode ficar atrás das outras; minimizada não recebe). Se estiver fechada, as frases esperam e entram quando você abrir."],
+  entrar: ["Entrar", "Você recebe um código de 6 números no e-mail e digita aqui. Não há senha para lembrar. Cada aparelho entra uma vez e depois lembra."],
+  fila: ["Mudanças esperando", "Sem internet, o que você cria ou muda fica guardado neste aparelho e sobe sozinho quando a conexão voltar, na mesma ordem."],
   foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
 };
 
@@ -715,7 +614,7 @@ function etiquetas(i) {
   const p = i.plano && PV.planos.get(i.plano);
   if (p) e.push(`<span class="etq mag">${esc(p.destino.replace(/^Exemplo: /, "").slice(0, 22))}</span>`);
   if (i.urgente && i.importante) e.push('<span class="etq mag">urgente + importante</span>');
-  for (const f of (i.fotos || []).slice(0, 2)) e.push(`<img class="mini-foto" src="/_blob/${esc(f)}" alt="foto anexada" loading="lazy">`);
+  for (const f of (i.fotos || []).slice(0, 2)) e.push(imgFoto(f, "mini-foto"));
   if (i.nota) e.push('<span class="etq">nota</span>');
   return e.join("");
 }
@@ -875,7 +774,7 @@ function telaPlano(p) {
   const podePousar = p.estado === "em_voo" && n > 0 && feitas === n;
   return `<header class="topo"><div style="min-width:0"><button class="bt leve" data-acao="fechar-plano">${ICO.voltar}Planos</button>
       <h1 style="overflow-wrap:anywhere">${esc(p.destino)}</h1>${p.porque ? `<p class="sub">Porque: ${esc(p.porque)}</p>` : ""}</div>
-      <div class="acoes-topo"><button class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button><button class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}</div></header>
+      <div class="acoes-topo"><button class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button>${Cap.amostra ? `<button class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}` : ""}</div></header>
     <div class="mapa"><div class="ceu"><canvas id="mapa" aria-label="Mapa do plano de voo: ${pct}% do caminho, ${feitas} de ${n} escalas"></canvas></div>
       <div class="placa">${p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${atrasado ? " · TURBULÊNCIA: PRAZO PASSOU" : ""}`}<br>${prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS"}${p.data ? "<br>POUSO PREVISTO: " + esc(dataCurta(p.data).toUpperCase()) : ""}</div></div>
     ${podePousar ? `<div class="aviso"><span>Todas as escalas concluídas. Pista liberada.</span><button class="bt forte" data-acao="pousar">Pousar</button></div>` : ""}
@@ -903,6 +802,7 @@ function telaArquivo() {
     ${temExemplo ? '<div class="aviso"><span>Os itens marcados “Exemplo” são só para você ver como funciona.</span><button class="bt" data-acao="limpar-exemplos">Apagar os exemplos</button></div>' : ""}
     ${secao("Rotina", "revisao", `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" data-acao="revisao">Fazer a revisão semanal</button></div>${PV.cfg.revisao && PV.cfg.revisao.ultima ? `<p class="sub">Última revisão: ${new Date(PV.cfg.revisao.ultima).toLocaleDateString("pt-BR")} · sequência de ${plural(PV.cfg.revisao.sequencia || 1, "semana", "semanas")}.</p>` : ""}`)}
     ${blocoPrograma()}
+    ${PV.email ? secao("Conta", "", `<p class="sub">Você entrou como <b>${esc(PV.email)}</b>.</p><div><button class="bt" data-acao="sair">Sair deste aparelho</button></div>`) : ""}
     ${PV.local ? '<p class="sub">Modo local: os dados estão só neste navegador. Aberto pelo Claude, eles ficam na sua conta e aparecem no PC e no celular.</p>' : ""}`;
 }
 
@@ -912,9 +812,11 @@ function abas() {
   return `<div class="marca">PLANO<br>DE VOO</div>${aba("hoje", "Hoje", ICO.hoje)}${aba("entrada", "Entrada", ICO.entrada, n)}${aba("acoes", "Ações", ICO.acoes)}${aba("planos", "Planos", ICO.planos)}${aba("arquivo", "Arquivo", ICO.arquivo)}`;
 }
 function telaAtual() {
+  if (PV.precisaEntrar) return telaEntrar();
   if (!PV.pronto) return `<header class="topo"><h1>Plano de Voo</h1></header>${PV.erro ? `<div class="aviso">${esc(PV.erro)}</div>` : vazio("Preparando a cabine", "Buscando seus dados…")}`;
   const tela = { hoje: telaHoje, entrada: telaEntrada, acoes: telaAcoes, planos: telaPlanos, arquivo: telaArquivo }[T.rota] || telaHoje;
-  return (PV.erro ? `<div class="aviso">${esc(PV.erro)}</div>` : "") + tela();
+  const fila = PV.pendentes ? `<div class="aviso"><span>${plural(PV.pendentes, "mudança esperando", "mudanças esperando")} a internet voltar. Nada se perde.</span>${ajuda("fila")}</div>` : "";
+  return (PV.erro ? `<div class="aviso">${esc(PV.erro)}</div>` : "") + fila + tela();
 }
 
 "use strict";
@@ -935,6 +837,7 @@ function redesenharFolha(focarEm) {
   const el = document.getElementById("folha");
   if (!el || !folhaAtual) return;
   el.innerHTML = folhaAtual.desenhar();
+  preencherFotos(el);
   const alvo = focarEm ? el.querySelector(focarEm) : el.querySelector("[data-foco]");
   if (alvo) { alvo.focus({ preventScroll: true }); if (alvo.value && alvo.setSelectionRange) { try { alvo.setSelectionRange(alvo.value.length, alvo.value.length); } catch (e) { /* tipo sem selecao */ } } }
 }
@@ -949,7 +852,7 @@ function fecharFolha() {
 const cabecalho = (titulo, chave) => `<header><div style="display:flex;gap:8px;align-items:center;min-width:0"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div><button class="fechar" data-acao="fechar-folha" aria-label="Fechar">×</button></header>`;
 const valor = sel => { const el = document.querySelector("#folha " + sel); return el ? el.value : ""; };
 const marcado = sel => { const el = document.querySelector("#folha " + sel); return !!(el && el.checked); };
-const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-rem="${acaoRemover}">${ids.map((id, k) => `<div class="foto"><img src="/_blob/${esc(id)}" alt="foto anexada">${acaoRemover === "nada" ? "" : `<button type="button" data-acao="${acaoRemover}" data-k="${k}" aria-label="Tirar esta foto">×</button>`}</div>`).join("")}</div>`;
+const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-rem="${acaoRemover}">${ids.map((id, k) => `<div class="foto">${imgFoto(id, "")}${acaoRemover === "nada" ? "" : `<button type="button" data-acao="${acaoRemover}" data-k="${k}" aria-label="Tirar esta foto">×</button>`}</div>`).join("")}</div>`;
 const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
 
 /* ---------- o "+": capturar ---------- */
@@ -1525,6 +1428,325 @@ async function receberFraseDitada() {
 }
 
 "use strict";
+/* O banco na nuvem (Supabase). Mesma interface do Banco antigo (que morava dentro do Claude):
+   ligar, item, apagarItem, plano, apagarPlano, cfg, buscarArquivo, existeItem, gravarItem.
+
+   Regras:
+   - tudo o que vem do banco passa por copia(): os dados chegam congelados;
+   - toda mudanca aparece na hora na tela e entra numa FILA guardada no aparelho; a fila sobe em
+     ordem e, sem internet, espera a rede voltar (sobrevive a fechar o app);
+   - duas mudancas do mesmo item na fila viram uma (vale a mais nova);
+   - mudanca ao vivo de outro aparelho entra, a nao ser que seja mais antiga que a copia local ou
+     que este aparelho tenha uma mudanca do mesmo item ainda na fila. */
+
+const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
+
+function criarBanco(cliente, guarda, opcoes) {
+  opcoes = opcoes || {};
+  let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
+  const ler = (k, padrao) => { try { const v = guarda.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
+  const gravar = (k, v) => { try { guarda.setItem(k, JSON.stringify(v)); } catch (e) { /* aparelho sem espaco: segue na memoria */ } };
+  let fila = ler(CHAVE_FILA, []);
+  const chave = op => op.tabela + ":" + op.id;
+  const pendente = (tabela, id) => fila.some(op => op.tabela === tabela && op.id === id);
+
+  function salvarCache() {
+    gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg });
+  }
+  /* aplica a fila sobre o que veio do banco: o que este aparelho mudou e ainda nao subiu vale */
+  function aplicarFila() {
+    for (const op of fila) {
+      if (op.tabela === "config") { PV.cfg = copia(op.dados); continue; }
+      const mapa = op.tabela === "itens" ? PV.itens : PV.planos;
+      if (op.apagar || (op.tabela === "itens" && !ATIVAS.includes(op.dados.lista))) mapa.delete(op.id);
+      else mapa.set(op.id, copia(op.dados));
+    }
+  }
+  function enfileirar(op) {
+    fila = fila.filter(o => chave(o) !== chave(op));
+    fila.push(op);
+    PV.pendentes = fila.length;
+    gravar(CHAVE_FILA, fila);
+    salvarCache();
+    enviar();
+  }
+  async function executar(op) {
+    if (op.tabela === "config") return cliente.from("config").upsert({ dono, dados: op.dados });
+    if (op.apagar) return cliente.from(op.tabela).delete().eq("id", op.id);
+    const linha = { id: op.id, dono, dados: op.dados, mudado: new Date(op.dados.mudado || Date.now()).toISOString() };
+    if (op.tabela === "itens") linha.lista = op.dados.lista;
+    return cliente.from(op.tabela).upsert(linha);
+  }
+  async function enviar() {
+    if (enviando || !dono) return;
+    enviando = true;
+    try {
+      while (fila.length) {
+        const op = fila[0];
+        let r;
+        try { r = await executar(op); } catch (e) { r = { error: e }; }
+        if (r && r.error) {
+          if (!novaTentativa) novaTentativa = setTimeout(() => { novaTentativa = null; enviar(); }, opcoes.espera || 20000);
+          if (novaTentativa && novaTentativa.unref) novaTentativa.unref();  // no teste (Node) nao segura o programa aberto
+          break;
+        }
+        fila = fila.filter(o => o !== op);  // se o mesmo item mudou de novo no meio, a versao nova fica
+        gravar(CHAVE_FILA, fila);
+      }
+    } finally {
+      enviando = false;
+      const antes = PV.pendentes;
+      PV.pendentes = fila.length;
+      if (antes !== PV.pendentes) avisar();
+    }
+  }
+  function aoVivo(tabela, evento) {
+    const mapa = tabela === "itens" ? PV.itens : PV.planos;
+    if (tabela === "config") { if (!pendente("config", dono) && evento.new) { PV.cfg = copia(evento.new.dados || {}); avisar(); } return; }
+    const id = (evento.new && evento.new.id) || (evento.old && evento.old.id);
+    if (!id || pendente(tabela, id)) return;
+    if (evento.eventType === "DELETE") { mapa.delete(id); avisar(); return; }
+    const novo = copia(evento.new.dados), atual = mapa.get(id);
+    if (atual && (atual.mudado || 0) > (novo.mudado || 0)) return;
+    if (tabela === "itens" && !ATIVAS.includes(novo.lista)) mapa.delete(id); else mapa.set(id, novo);
+    salvarCache();
+    avisar();
+  }
+  function escutar() {
+    if (!cliente.channel) return;
+    canal = cliente.channel("plano-de-voo");
+    for (const tabela of ["itens", "planos", "config"]) {
+      canal.on("postgres_changes", { event: "*", schema: "public", table: tabela, filter: "dono=eq." + dono }, ev => aoVivo(tabela, ev));
+    }
+    canal.subscribe();
+  }
+  async function recarregar() {
+    const [a, b, c] = await Promise.all([
+      cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
+      cliente.from("planos").select("id,dados").limit(300),
+      cliente.from("config").select("dados").maybeSingle(),
+    ]);
+    if (a.error || b.error || c.error) {
+      if (!PV.pronto) PV.erro = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
+      avisar();
+      return false;
+    }
+    PV.itens = new Map(a.data.map(l => [l.id, copia(l.dados)]));
+    PV.planos = new Map(b.data.map(l => [l.id, copia(l.dados)]));
+    PV.cfg = c.data ? copia(c.data.dados) : {};
+    aplicarFila();
+    PV.pronto = true;
+    PV.erro = "";
+    salvarCache();
+    avisar();
+    return true;
+  }
+
+  return {
+    nuvem: true,
+    async ligar(aoMudar) {
+      avisar = aoMudar || avisar;
+      let sessao = null;
+      try { sessao = (await cliente.auth.getSession()).data.session; } catch (e) { sessao = null; }
+      if (!sessao) { PV.precisaEntrar = true; PV.pronto = false; avisar(); return; }
+      dono = sessao.user.id;
+      PV.precisaEntrar = false;
+      PV.email = sessao.user.email || "";
+      const guardado = ler(CHAVE_CACHE, null);
+      if (guardado && guardado.dono === dono) {  // abre na hora com o que tinha; o banco atualiza logo depois
+        PV.itens = new Map(guardado.itens.map(i => [i.id, i]));
+        PV.planos = new Map(guardado.planos.map(p => [p.id, p]));
+        PV.cfg = guardado.cfg || {};
+        aplicarFila();
+        PV.pronto = true;
+        avisar();
+      }
+      PV.pendentes = fila.length;
+      await recarregar();
+      escutar();
+      await enviar();
+    },
+    async voltouRede() { await enviar(); await recarregar(); },
+    item(it) {
+      it.mudado = agora();
+      if (ATIVAS.includes(it.lista)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
+      PV.arquivo = PV.arquivo.map(i => (i.id === it.id ? it : i));
+      enfileirar({ tabela: "itens", id: it.id, dados: copia(it) });
+    },
+    async existeItem(id) {
+      if (PV.itens.has(id)) return true;
+      const r = await cliente.from("itens").select("id").eq("id", id).limit(1);
+      return !!(r.data && r.data.length);
+    },
+    async gravarItem(it) { this.item(it); },
+    apagarItem(id) {
+      PV.itens.delete(id);
+      PV.arquivo = PV.arquivo.filter(i => i.id !== id);
+      enfileirar({ tabela: "itens", id, apagar: true });
+    },
+    plano(p) {
+      p.mudado = agora();
+      PV.planos.set(p.id, p);
+      enfileirar({ tabela: "planos", id: p.id, dados: copia(p) });
+    },
+    apagarPlano(id) { PV.planos.delete(id); enfileirar({ tabela: "planos", id, apagar: true }); },
+    cfg(parcial) {
+      PV.cfg = Object.assign({}, PV.cfg, parcial);
+      enfileirar({ tabela: "config", id: dono, dados: copia(PV.cfg) });
+    },
+    async buscarArquivo() {
+      const r = await cliente.from("itens").select("id,dados").in("lista", ["feito", "lixo"]).limit(500);
+      if (r.error) { PV.erro = "Não consegui abrir o arquivo agora (sem conexão?)."; return; }
+      PV.arquivo = r.data.map(l => copia(l.dados));
+    },
+    /* ---- entrar e sair ---- */
+    async enviarCodigo(email) {
+      const r = await cliente.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+      if (r.error) throw r.error;
+    },
+    async confirmarCodigo(email, codigo) {
+      const r = await cliente.auth.verifyOtp({ email, token: codigo, type: "email" });
+      if (r.error) throw r.error;
+      await this.ligar();
+    },
+    async sair() {
+      if (canal && cliente.removeChannel) cliente.removeChannel(canal);
+      await cliente.auth.signOut();
+      fila = [];
+      gravar(CHAVE_FILA, fila);
+      gravar(CHAVE_CACHE, null);
+      dono = null;
+      PV.itens = new Map(); PV.planos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
+      avisar();
+    },
+    /* ---- fotos (bucket privado "fotos", pasta do dono) ---- */
+    fotos: {
+      async upload(blob) {
+        const tipo = blob.type || "image/png", ext = (tipo.split("/")[1] || "png").replace("jpeg", "jpg").replace("+xml", "");
+        const caminho = `${dono}/${novoId()}.${ext}`;
+        const r = await cliente.storage.from("fotos").upload(caminho, blob, { contentType: tipo, upsert: false });
+        if (r.error) throw r.error;
+        return { id: caminho };
+      },
+      async url(caminho) {
+        const guardada = URLS_DE_FOTO.get(caminho);
+        if (guardada && guardada.vale > Date.now()) return guardada.url;
+        const r = await cliente.storage.from("fotos").createSignedUrl(caminho, 3600);
+        if (r.error) throw r.error;
+        URLS_DE_FOTO.set(caminho, { url: r.data.signedUrl, vale: Date.now() + 50 * 60000 });
+        return r.data.signedUrl;
+      },
+    },
+  };
+}
+const URLS_DE_FOTO = new Map();
+
+/* Sem banco (previa aberta direto do disco): roda so no navegador, com os exemplos. */
+function criarBancoLocal() {
+  const CHAVE = "plano-de-voo:v1";
+  let avisar = () => {};
+  const gravarLocal = () => {
+    try { localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg })); } catch (e) { /* sem armazenamento */ }
+  };
+  return {
+    nuvem: false,
+    async ligar(aoMudar) {
+      avisar = aoMudar || avisar;
+      PV.local = true;
+      let salvo = null;
+      try { salvo = JSON.parse(localStorage.getItem(CHAVE) || "null"); } catch (e) { salvo = null; }
+      const origem = salvo && (salvo.itens.length || salvo.planos.length) ? salvo : EXEMPLOS();
+      PV.itens = new Map(origem.itens.map(i => [i.id, i]));
+      PV.planos = new Map(origem.planos.map(p => [p.id, p]));
+      PV.cfg = origem.cfg || {};
+      PV.pronto = true;
+      avisar();
+    },
+    async voltouRede() {},
+    item(it) { it.mudado = agora(); PV.itens.set(it.id, it); gravarLocal(); },
+    async existeItem(id) { return PV.itens.has(id); },
+    async gravarItem(it) { this.item(it); },
+    apagarItem(id) { PV.itens.delete(id); PV.arquivo = PV.arquivo.filter(i => i.id !== id); gravarLocal(); },
+    plano(p) { p.mudado = agora(); PV.planos.set(p.id, p); gravarLocal(); },
+    apagarPlano(id) { PV.planos.delete(id); gravarLocal(); },
+    cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
+    async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); },
+    async enviarCodigo() {}, async confirmarCodigo() {}, async sair() {},
+    fotos: null,
+  };
+}
+
+const Banco = (typeof window !== "undefined" && window.supabase && typeof NUVEM !== "undefined")
+  ? criarBanco(window.supabase.createClient(NUVEM.url, NUVEM.chave, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "pv-sessao" },
+    }), window.localStorage)
+  : criarBancoLocal();
+
+"use strict";
+/* Entrar na conta (e-mail -> codigo de 6 digitos) e as fotos que vem do banco. */
+
+const Entrar = { email: "", etapa: "email", enviando: false, erro: "" };
+
+function telaEntrar() {
+  const passo = Entrar.etapa === "email"
+    ? `<form data-form="entrar-email" class="secao" autocomplete="on">
+         <label class="rotulo" for="entrar-email">Seu e-mail</label>
+         <input type="email" id="entrar-email" name="email" inputmode="email" autocomplete="email" required value="${esc(Entrar.email)}" placeholder="voce@exemplo.com">
+         <button class="bt forte" type="submit"${Entrar.enviando ? " disabled" : ""}>${Entrar.enviando ? "Enviando…" : "Enviar o código"}</button>
+       </form>`
+    : `<form data-form="entrar-codigo" class="secao" autocomplete="one-time-code">
+         <p class="sub">Mandamos um código de 6 números para <b>${esc(Entrar.email)}</b>. Ele vale por 10 minutos.</p>
+         <label class="rotulo" for="entrar-codigo">Código</label>
+         <input type="text" id="entrar-codigo" name="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" class="mono" style="font-size:1.6rem;letter-spacing:.4em">
+         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt forte" type="submit"${Entrar.enviando ? " disabled" : ""}>${Entrar.enviando ? "Conferindo…" : "Entrar"}</button>
+         <button class="bt leve" type="button" data-acao="entrar-voltar">Trocar o e-mail</button></div>
+       </form>`;
+  return `<header class="topo"><div><div class="rotulo">Plano de Voo</div><h1>Entrar ${ajuda("entrar")}</h1></div></header>
+    <div class="voo-do-dia"><div class="pista"></div><div class="aviao" style="left:8%">${ICO.aviao}</div><div class="txt">pista liberada</div></div>
+    ${Entrar.erro ? `<div class="aviso">${esc(Entrar.erro)}</div>` : ""}${passo}
+    <p class="sub">Você entra uma vez em cada aparelho. Depois ele lembra.</p>`;
+}
+
+function mensagemDeLogin(e) {
+  const m = String((e && (e.message || e.msg)) || "").toLowerCase();
+  if (m.includes("expired") || m.includes("invalid") || m.includes("token")) return "Código errado ou vencido. Confira e tente de novo, ou peça outro.";
+  if (m.includes("rate") || m.includes("too many") || m.includes("security purposes")) return "Muitos pedidos de código em pouco tempo. Espere um minuto e tente de novo.";
+  if (m.includes("signups not allowed") || m.includes("not allowed")) return "Este e-mail não tem acesso a este Plano de Voo.";
+  if (m.includes("fetch") || m.includes("network")) return "Sem conexão. Confira a internet e tente de novo.";
+  return "Não deu certo agora. Tente de novo em instantes.";
+}
+
+const FORMS_ENTRAR = {
+  async "entrar-email"(f) {
+    Entrar.email = f.email.value.trim().toLowerCase();
+    Entrar.enviando = true; Entrar.erro = ""; desenhar();
+    try { await Banco.enviarCodigo(Entrar.email); Entrar.etapa = "codigo"; }
+    catch (e) { Entrar.erro = mensagemDeLogin(e); }
+    Entrar.enviando = false; desenhar();
+    return "folha";
+  },
+  async "entrar-codigo"(f) {
+    Entrar.enviando = true; Entrar.erro = ""; desenhar();
+    try { await Banco.confirmarCodigo(Entrar.email, f.codigo.value.trim()); Entrar.etapa = "email"; Cap.fotos = Banco.fotos; }
+    catch (e) { Entrar.erro = mensagemDeLogin(e); }
+    Entrar.enviando = false; desenhar();
+    return "folha";
+  },
+};
+
+/* ---- fotos guardadas no banco: a imagem nasce vazia e ganha o endereco assinado depois ---- */
+const FOTO_VAZIA = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const imgFoto = (caminho, classe, alt) => `<img class="${classe}" data-foto="${esc(caminho)}" src="${FOTO_VAZIA}" alt="${alt || "foto anexada"}" loading="lazy">`;
+function preencherFotos(raiz) {
+  if (!Banco.fotos) return;
+  for (const img of (raiz || document).querySelectorAll("img[data-foto]")) {
+    if (img.dataset.pronta) continue;
+    img.dataset.pronta = "1";
+    Banco.fotos.url(img.dataset.foto).then(u => { if (u.startsWith("https://")) img.src = u; }).catch(() => { img.alt = "foto indisponível"; });
+  }
+}
+
+"use strict";
 /* O motor da pagina: desenha a tela, ouve os toques e conversa com a Google
    Agenda, o ditado e as fotos. */
 
@@ -1538,6 +1760,10 @@ function desenhar() {
   const palco = $("#palco"), ativo = document.activeElement;
   const foco = ativo && palco.contains(ativo) && ativo.id ? { id: ativo.id, valor: ativo.value, ini: ativo.selectionStart, fim: ativo.selectionEnd } : null;
   palco.innerHTML = telaAtual();
+  preencherFotos(palco);
+  const fora = !!PV.precisaEntrar;  // antes de entrar: sem abas e sem "+"
+  $("#abas").hidden = fora;
+  $("#mais").hidden = fora;
   $("#abas").innerHTML = abas();
   if (foco) {
     const el = document.getElementById(foco.id);
@@ -1627,10 +1853,11 @@ function listaDeFotosDaFolha() { return folhaAtual === folhaCaptura ? C.fotos : 
 function redesenharFotos() {
   const el = $("#f-fotos"), ids = listaDeFotosDaFolha(); if (!el || !ids) return;
   el.outerHTML = blocoFotos(ids, el.dataset.rem);
+  preencherFotos(document.getElementById("folha"));
 }
 async function anexar(arquivo) {
   const ids = listaDeFotosDaFolha();
-  if (!ids || !Cap.fotos) return brinde("Fotos só funcionam com a página aberta dentro do Claude.");
+  if (!ids || !Cap.fotos) return brinde("Entre na sua conta para anexar fotos.");
   brinde("Enviando a foto…");
   try { const r = await Cap.fotos.upload(arquivo); ids.push(r.id); redesenharFotos(); brinde("Foto anexada."); }
   catch (e) { brinde(e && e.code === "too_large" ? "A imagem é grande demais (máximo de 20 MB)." : e && e.code === "unsupported_type" ? "Esse tipo de arquivo não é aceito." : "Não consegui enviar a foto."); }
@@ -1764,6 +1991,8 @@ const ACOES = {
     desenhar(); brinde("Exemplos apagados. Agora é tudo seu.");
   },
   "ligar-agenda": ligarAgenda,
+  "entrar-voltar"() { Entrar.etapa = "email"; Entrar.erro = ""; desenhar(); },
+  sair() { confirmar("Sair deste aparelho? Seus dados continuam guardados; para voltar, você entra de novo com o código.", "Sair", () => Banco.sair()); },
   "ligar-voz": pedirPermissoes,
   "segundo-plano": irParaSegundoPlano,
   "permissoes-programa"() { if (Prog.instalado) Prog.d.permissions.manage().catch(() => {}).then(async () => { try { permissoes = await Prog.d.permissions.state(); } catch (e) { /* segue como estava */ } aplicarPermissoes(); desenhar(); }); },
@@ -1785,6 +2014,7 @@ const FORMS = {
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },
   diario(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.diario.push({ t: agora(), texto: t }); Banco.plano(p); },
   "w-escala"(f) { assistente("escala", null, f); return "folha"; },
+  ...FORMS_ENTRAR,
   "w-temp"(f) { assistente("temp", null, f); return "folha"; },
 };
 
@@ -1850,6 +2080,11 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
     ligarDitado(); aoMudarDados();
   })();
   ligarPrograma();
+  if (Banco.nuvem) {
+    Cap.fotos = Banco.fotos;
+    window.addEventListener("online", () => Banco.voltouRede());
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && PV.pronto) Banco.voltouRede(); });
+  }
   document.getElementById("voz-anotar").addEventListener("click", receberFraseDitada);
   setInterval(atualizarCronometro, 500);
   setInterval(conferirLembretes, 20000);
