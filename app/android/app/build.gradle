@@ -52,6 +52,7 @@ dependencies {
     implementation project(':capacitor-android')
     implementation "androidx.work:work-runtime:2.10.0"  // conferencia de lembretes a cada 15 min, com o app fechado
     testImplementation "junit:junit:$junitVersion"
+    testImplementation "org.json:json:20240303"  // no teste fora do celular, o org.json do Android e so casca
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')

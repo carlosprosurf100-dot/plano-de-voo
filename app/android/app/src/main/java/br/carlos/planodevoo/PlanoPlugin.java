@@ -8,7 +8,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
-import android.util.Base64;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -23,9 +22,14 @@ import com.getcapacitor.annotation.PermissionCallback;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Ponte entre a pagina e o Android: sessao (dona do login no app), alarmes, widget, ajustes do
@@ -36,13 +40,17 @@ import java.util.ArrayList;
 })
 public class PlanoPlugin extends Plugin {
     static final long MAIOR_IMAGEM = 15L * 1024 * 1024;
-    private JSObject compartilhadoPendente = null;
+    static final long VIDA_DO_COMPARTILHADO = 30L * 24 * 3600 * 1000;  // print offline espera ate 30 dias
+    /** A atividade foi recriada (o Android matou o app e o reabriu): a intencao de compartilhar e a velha. */
+    static volatile boolean recriada = false;
+    private final ExecutorService fundo = Executors.newSingleThreadExecutor();
 
     @Override
     public void load() {
         Agenda.criarCanal(getContext());
         ConferirWorker.agendarPeriodico(getContext());
-        tratarIntent(getActivity().getIntent());
+        fundo.execute(this::limparCompartilhadosVelhos);
+        if (!recriada) tratarIntent(getActivity().getIntent());
     }
 
     @Override
@@ -104,6 +112,7 @@ public class PlanoPlugin extends Plugin {
     @PluginMethod
     public void agendar(PluginCall call) {
         JSArray lista = call.getArray("lembretes", new JSArray());
+        Agenda.guardarDaPagina(getContext(), lista, call.getArray("pendentes", new JSArray()));
         Agenda.reagendar(getContext(), lista);
         if (call.getData().has("paraHoje")) PlanoWidget.atualizar(getContext(), call.getInt("paraHoje", 0));
         call.resolve();
@@ -157,17 +166,14 @@ public class PlanoPlugin extends Plugin {
     }
 
     // ---- compartilhar -> Plano de Voo -------------------------------------------------
-    @PluginMethod
-    public void pegarCompartilhado(PluginCall call) {
-        JSObject r = compartilhadoPendente != null ? compartilhadoPendente : new JSObject();
-        compartilhadoPendente = null;
-        call.resolve(r);
-    }
-
+    /* As imagens sao copiadas para o cache do app numa linha de fundo e a pagina recebe so o caminho:
+       5 fotos grandes em texto pela ponte travavam a tela (achado da revisao de 28/11). Um caminho so
+       de entrega: o evento fica guardado ate a pagina ouvir (retainUntilConsumed). */
     private void tratarIntent(Intent in) {
         if (in == null) return;
         String acao = in.getAction();
         if (!Intent.ACTION_SEND.equals(acao) && !Intent.ACTION_SEND_MULTIPLE.equals(acao)) return;
+        if ((in.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;  // reaberto pelos Recentes
         ArrayList<Uri> uris = new ArrayList<>();
         if (Intent.ACTION_SEND.equals(acao)) {
             Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM);
@@ -178,43 +184,59 @@ public class PlanoPlugin extends Plugin {
         }
         ClipData clip = in.getClipData();
         if (uris.isEmpty() && clip != null) for (int k = 0; k < clip.getItemCount(); k++) if (clip.getItemAt(k).getUri() != null) uris.add(clip.getItemAt(k).getUri());
+        CharSequence cTexto = in.getCharSequenceExtra(Intent.EXTRA_TEXT), cAssunto = in.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+        String texto = cTexto != null ? cTexto.toString() : null, assunto = cAssunto != null ? cAssunto.toString() : null;
+        String tudo = (assunto != null && texto != null && !texto.contains(assunto) ? assunto + "\n" : "") + (texto != null ? texto : "");
+        in.setAction(Intent.ACTION_MAIN);  // nao trata de novo ao girar a tela
+        fundo.execute(() -> copiarEEntregar(tudo, uris));
+    }
+
+    private void copiarEEntregar(String texto, ArrayList<Uri> uris) {
         JSObject r = new JSObject();
-        String texto = in.getStringExtra(Intent.EXTRA_TEXT), assunto = in.getStringExtra(Intent.EXTRA_SUBJECT);
-        r.put("texto", (assunto != null && texto != null && !texto.contains(assunto) ? assunto + "\n" : "") + (texto != null ? texto : ""));
+        r.put("texto", texto);
         JSArray imagens = new JSArray();
         int grandes = 0;
+        File pasta = new File(getContext().getCacheDir(), "compartilhados");
+        pasta.mkdirs();
         for (Uri u : uris.subList(0, Math.min(uris.size(), 5))) {
             try {
                 String tipo = getContext().getContentResolver().getType(u);
                 if (tipo == null || !tipo.startsWith("image/")) continue;
-                byte[] dados = ler(u);
-                if (dados == null) { grandes++; continue; }
+                String ext = tipo.substring(6).replace("jpeg", "jpg").replaceAll("[^a-z0-9]", "");
+                File destino = new File(pasta, UUID.randomUUID() + "." + (ext.isEmpty() ? "png" : ext));
+                if (!copiar(u, destino)) { grandes++; continue; }
                 JSObject img = new JSObject();
                 img.put("tipo", tipo);
-                img.put("base64", Base64.encodeToString(dados, Base64.NO_WRAP));
+                img.put("caminho", destino.getAbsolutePath());
                 imagens.put(img);
             } catch (Exception ignorado) { /* imagem que nao abre: pula */ }
         }
         r.put("imagens", imagens);
         r.put("grandes", grandes);
         r.put("excedentes", Math.max(0, uris.size() - 5));
-        in.setAction(Intent.ACTION_MAIN);  // nao trata de novo ao girar a tela
-        compartilhadoPendente = r;
         notifyListeners("compartilhado", r, true);
     }
 
-    private byte[] ler(Uri u) throws Exception {
-        try (InputStream in = getContext().getContentResolver().openInputStream(u); ByteArrayOutputStream b = new ByteArrayOutputStream()) {
-            if (in == null) return null;
+    /** Copia ate 15 MB; maior que isso apaga o pedaco e devolve false. */
+    private boolean copiar(Uri u, File destino) throws Exception {
+        try (InputStream in = getContext().getContentResolver().openInputStream(u); OutputStream out = new FileOutputStream(destino)) {
+            if (in == null) return false;
             byte[] buf = new byte[65536];
             int n;
             long total = 0;
             while ((n = in.read(buf)) > 0) {
                 total += n;
-                if (total > MAIOR_IMAGEM) return null;
-                b.write(buf, 0, n);
+                if (total > MAIOR_IMAGEM) { out.close(); destino.delete(); return false; }
+                out.write(buf, 0, n);
             }
-            return b.toByteArray();
+            return true;
         }
+    }
+
+    private void limparCompartilhadosVelhos() {
+        File[] arquivos = new File(getContext().getCacheDir(), "compartilhados").listFiles();
+        if (arquivos == null) return;
+        long agora = System.currentTimeMillis();
+        for (File f : arquivos) if (agora - f.lastModified() > VIDA_DO_COMPARTILHADO) f.delete();
     }
 }

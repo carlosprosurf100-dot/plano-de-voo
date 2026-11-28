@@ -30,7 +30,7 @@ public class ConferirWorker extends Worker {
         try {
             JSONArray itens = Nuvem.itensAtivos(ctx);
             if (itens == null) return Result.success();  // ninguem entrou: nada a fazer
-            Agenda.reagendar(ctx, Agenda.lembretesDosItens(itens));
+            Agenda.reagendar(ctx, Agenda.paraOConferidor(ctx, Agenda.lembretesDosItens(itens)));
             PlanoWidget.atualizar(ctx, Agenda.paraHoje(itens));
             return Result.success();
         } catch (Exception e) {

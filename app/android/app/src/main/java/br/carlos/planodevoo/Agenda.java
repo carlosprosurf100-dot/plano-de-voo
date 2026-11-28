@@ -105,6 +105,43 @@ public final class Agenda {
         sp.edit().putString("lista", guardar.toString()).apply();
     }
 
+    /** Junta o que o banco diz com o que a pagina planejou: para os itens com mudanca ainda na fila
+     *  do celular (sem internet), vale a pagina; para o resto, o banco. Achado da revisao de 28/11. */
+    static JSONArray mesclar(JSONArray doBanco, JSONArray daPagina, java.util.Set<String> pendentes) {
+        java.util.List<JSONObject> lista = new java.util.ArrayList<>();
+        for (int i = 0; doBanco != null && i < doBanco.length(); i++) {
+            JSONObject l = doBanco.optJSONObject(i);
+            if (l != null && !pendentes.contains(l.optString("id"))) lista.add(l);
+        }
+        for (int i = 0; daPagina != null && i < daPagina.length(); i++) {
+            JSONObject l = daPagina.optJSONObject(i);
+            if (l != null && pendentes.contains(l.optString("id"))) lista.add(l);
+        }
+        java.util.Collections.sort(lista, (a, b) -> Long.compare(a.optLong("quando"), b.optLong("quando")));
+        JSONArray saida = new JSONArray();
+        for (int i = 0; i < Math.min(lista.size(), 200); i++) saida.put(lista.get(i));
+        return saida;
+    }
+
+    /** O plano da pagina e os ids que ainda estao na fila dela; o conferidor de fundo usa os dois. */
+    static void guardarDaPagina(Context ctx, JSONArray lembretes, JSONArray pendentes) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("pagina", lembretes == null ? "[]" : lembretes.toString())
+            .putString("pendentes", pendentes == null ? "[]" : pendentes.toString()).commit();
+    }
+
+    static JSONArray paraOConferidor(Context ctx, JSONArray doBanco) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        java.util.Set<String> pend = new java.util.HashSet<>();
+        JSONArray pagina = new JSONArray();
+        try {
+            JSONArray p = new JSONArray(sp.getString("pendentes", "[]"));
+            for (int i = 0; i < p.length(); i++) pend.add(p.optString(i));
+            pagina = new JSONArray(sp.getString("pagina", "[]"));
+        } catch (Exception ignorado) { /* nada guardado: vale o banco */ }
+        return mesclar(doBanco, pagina, pend);
+    }
+
     static void reagendarDoGuardado(Context ctx) {
         try {
             reagendar(ctx, new JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lista", "[]")));

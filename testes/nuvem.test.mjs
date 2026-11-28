@@ -74,7 +74,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
 }
 
 function carregar(cliente, guarda = guardaFalsa()) {
-  const ctx = vm.createContext({ console, setTimeout, clearTimeout });
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, setInterval, clearInterval });
   for (const arq of ["dados.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext("var B = criarBanco(__cliente, __guarda, { espera: 3600000 });", Object.assign(ctx, { __cliente: cliente, __guarda: guarda }));
   const r = codigo => vm.runInContext(codigo, ctx);
@@ -263,4 +263,68 @@ test("duas janelas abertas nao apagam a fila uma da outra", async () => {
   await b.B.voltouRede();
   assert.equal(sb.tabelas.itens.has("da-janela-a"), true);
   assert.equal(sb.tabelas.itens.has("da-janela-b"), true);
+});
+
+/* ---- achados da revisao da fase 2 (28/11/2026) ---- */
+function carregarNoApp(cliente, sessaoApp) {
+  const b = carregar(cliente);
+  b.ctx.__op = { espera: 3600000, sessao: sessaoApp };
+  b.r("var B2 = criarBanco(__cliente, __guarda, __op);");
+  return Object.assign(b, { B: b.r("B2") });
+}
+function sessaoDoApp(tokens) {
+  return { obter: async () => ({ usuario: "u1", email: "c@x.com" }), enviarCodigo: async () => {}, confirmarCodigo: async () => {}, sair: async () => {},
+    token: async () => { const t = tokens.shift(); if (t instanceof Error) throw t; return t; } };
+}
+
+test("no app, o ao vivo entra com o login do celular (nao com a chave anonima)", async () => {
+  const sb = supabaseFalso(), auth = [];
+  sb.realtime = { setAuth: t => auth.push(t) };
+  const { B } = carregarNoApp(sb, sessaoDoApp(["tok1", "tok2"]));
+  await B.ligar(() => {});
+  assert.deepEqual(auth, ["tok1"]);
+  await B.voltouRede();  // ao voltar ao app, renova o login do ao vivo
+  assert.deepEqual(auth, ["tok1", "tok2"]);
+});
+
+test("no app, se o celular perdeu o login, pede para entrar de novo sem perder a fila", async () => {
+  const sb = supabaseFalso();
+  sb.realtime = { setAuth() {} };
+  const semSessao = Object.assign(new Error("sem sessão no celular"), { semSessao: true });
+  const { B, PV, r } = carregarNoApp(sb, sessaoDoApp(["tok1", semSessao]));
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  B.item(r("novoItem({ titulo: 'na fila' })"));
+  await B.voltouRede();
+  assert.equal(PV.precisaEntrar, true);
+  assert.equal(B.idsPendentes().length, 1);
+});
+
+test("no app, falta de rede ao pedir o token NAO desloga", async () => {
+  const sb = supabaseFalso();
+  sb.realtime = { setAuth() {} };
+  const { B, PV } = carregarNoApp(sb, sessaoDoApp(["tok1", new Error("Unable to resolve host")]));
+  await B.ligar(() => {});
+  await B.voltouRede();
+  assert.equal(PV.precisaEntrar, false);
+});
+
+test("sair no PC desliga so este aparelho (o celular continua logado)", async () => {
+  const sb = supabaseFalso(), escopos = [];
+  sb.auth.signOut = async o => { escopos.push(o && o.scope); return { error: null }; };
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  await B.sair();
+  assert.deepEqual(escopos, ["local"]);
+});
+
+test("lista os itens com mudanca ainda na fila (o celular protege os alarmes deles)", async () => {
+  const sb = supabaseFalso();
+  const { B, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  B.item(r("novoItem({ id: 'x1', titulo: 'a' })"));
+  B.plano({ id: "p1", destino: "d", escalas: [] });
+  await esperar();
+  assert.deepEqual([...B.idsPendentes()], ["x1"]);
 });

@@ -6,10 +6,11 @@ import vm from "node:vm";
 
 const RAIZ = new URL("../src/", import.meta.url);
 function carregar() {
-  const ctx = vm.createContext({ console, setTimeout, clearTimeout, Date, URLSearchParams });
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, setInterval, clearInterval, Date, URLSearchParams, localStorage: guardaDeTeste() });
   for (const arq of ["dados.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   return codigo => { const v = vm.runInContext(codigo, ctx); return Array.isArray(v) ? JSON.parse(JSON.stringify(v)) : v; };
 }
+function guardaDeTeste() { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; }
 const AGORA = new Date("2026-11-28T10:00").getTime();
 
 test("so entram lembretes futuros, abertos e de lista ativa", () => {
@@ -74,4 +75,62 @@ test("links do widget e dos atalhos viram a tela certa", () => {
     "abrirCaptura = t => __ab.push('captura:' + t); navegar = x => __ab.push('ir:' + x);");
   r("abrirLinkDoApp('planodevoo://captura?tipo=lembrete'); abrirLinkDoApp('planodevoo://captura?tipo=xyz'); abrirLinkDoApp('planodevoo://hoje'); abrirLinkDoApp('https://malicia.com/hoje')");
   assert.deepEqual(r("__ab"), ["captura:lembrete", "captura:entrada", "ir:hoje"]);
+});
+
+function comPluginFalso(r) {
+  r("var __ag = []; paraHoje = () => []; desenhar = () => {}; var Cap = { fotos: null }; Banco.idsPendentes = () => ['x1'];" +
+    "Nativo.P = { agendar: async o => __ag.push(o), timer: async () => {}, estado: async () => ({}) }; PV.pronto = true; PV.cfg = {};" +
+    `PV.itens = new Map([['x1', { id: 'x1', titulo: 'boleto', lista: 'proximas', quando: '2099-01-01T10:00' }]]);`);
+}
+
+test("ao sair do app, avisa o Android na hora (sem esperar os 2 s) e diz o que esta na fila", () => {
+  const r = carregar();
+  comPluginFalso(r);
+  aoMudarVisibilidadeNoApp(r, "hidden");
+  const ag = r("__ag");
+  assert.equal(ag.length, 1);
+  assert.deepEqual(ag[0].pendentes, ["x1"]);
+  assert.deepEqual(ag[0].lembretes.map(l => l.id), ["x1"]);
+});
+
+test("ao voltar ao app, reafirma o plano mesmo sem mudanca", () => {
+  const r = carregar();
+  comPluginFalso(r);
+  aoMudarVisibilidadeNoApp(r, "hidden");
+  aoMudarVisibilidadeNoApp(r, "visible");
+  aoMudarVisibilidadeNoApp(r, "hidden");
+  assert.equal(r("__ag").length, 2);
+});
+function aoMudarVisibilidadeNoApp(r, estado) { r(`aoMudarVisibilidade(${JSON.stringify(estado)})`); }
+
+function comFotoPendente(r, upload) {
+  r("localStorage.setItem('pv:fotos-pendentes', JSON.stringify([{ item: 'x1', caminho: '/cache/compartilhados/a.png' }]));" +
+    "var __salvos = []; Banco.item = it => __salvos.push(it); lerArquivoDoCelular = async c => ({ caminho: c });" +
+    "PV.itens = new Map([['x1', { id: 'x1', titulo: 'print', lista: 'entrada', fotos: [] }]]); PV.pronto = true;");
+  r("var Cap = { fotos: { upload: " + upload + " } }");
+}
+
+test("print compartilhado sem internet sobe quando a rede volta e entra no item", async () => {
+  const r = carregar();
+  comFotoPendente(r, "async b => ({ id: 'u1/f.png' })");
+  await r("subirFotosPendentes()");
+  assert.deepEqual(r("PV.itens.get('x1').fotos"), ["u1/f.png"]);
+  assert.equal(r("__salvos.length"), 1);
+  assert.equal(r("localStorage.getItem('pv:fotos-pendentes')"), "[]");
+});
+
+test("ainda sem internet, o print continua esperando", async () => {
+  const r = carregar();
+  comFotoPendente(r, "async () => { throw new Error('sem rede'); }");
+  await r("subirFotosPendentes()");
+  assert.equal(JSON.parse(r("localStorage.getItem('pv:fotos-pendentes')")).length, 1);
+  assert.equal(r("__salvos.length"), 0);
+});
+
+test("item apagado antes de a foto subir: a pendencia some", async () => {
+  const r = carregar();
+  comFotoPendente(r, "async b => ({ id: 'u1/f.png' })");
+  r("PV.itens = new Map()");
+  await r("subirFotosPendentes()");
+  assert.equal(r("localStorage.getItem('pv:fotos-pendentes')"), "[]");
 });

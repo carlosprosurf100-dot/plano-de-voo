@@ -9,7 +9,7 @@
    barra, atalhos do icone) e o "Compartilhar -> Plano de Voo". */
 
 const MAX_ALARMES = 200;  // o Android recusa app com alarmes demais; os 200 mais proximos bastam
-const DISPENSA_AJUSTES = "pv:ajustes-dispensado";
+const DISPENSA_AJUSTES = "pv:ajustes-dispensado", FOTOS_PENDENTES = "pv:fotos-pendentes";
 
 /* ---------- funcoes puras (testadas) ---------- */
 function msDoQuando(quando) {
@@ -42,7 +42,7 @@ function sessaoNativa(P, cfg) {
     async token() {
       await pronto;
       const r = await P.token();
-      if (!r || !r.token) throw new Error("sem sessão no celular");
+      if (!r || !r.token) throw Object.assign(new Error("sem sessão no celular"), { semSessao: true });  // falha de rede chega como rejeicao, sem a marca
       return r.token;
     },
   };
@@ -63,10 +63,15 @@ function ligarNativo() {
     Nativo.App.addListener("appUrlOpen", ev => { Nativo.link = ev && ev.url; tentarPendentes(); });
     Nativo.App.getLaunchUrl().then(r => { if (r && r.url) { Nativo.link = r.url; tentarPendentes(); } }).catch(() => {});
   }
+  /* um caminho so: o Android guarda o evento ate a pagina ouvir (achado da revisao de 28/11) */
   P.addListener("compartilhado", d => { Nativo.compartilhado = d; tentarPendentes(); });
-  P.pegarCompartilhado().then(d => { if (d && (d.texto || (d.imagens || []).length)) { Nativo.compartilhado = d; tentarPendentes(); } }).catch(() => {});
   lerEstado();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lerEstado(); });
+  document.addEventListener("visibilitychange", () => aoMudarVisibilidade(document.visibilityState));
+  window.addEventListener("online", () => subirFotosPendentes());
+}
+function aoMudarVisibilidade(estado) {
+  if (estado === "hidden") { clearTimeout(Nativo.espera); enviarAoAndroid(); return; }  // o Android pode congelar a pagina logo
+  if (estado === "visible") { Nativo.ultimo = ""; lerEstado(); subirFotosPendentes(); }    // o conferidor pode ter mexido nos alarmes
 }
 async function lerEstado() {
   try { Nativo.estado = await Nativo.P.estado(); } catch (e) { Nativo.estado = null; }
@@ -86,10 +91,11 @@ function enviarAoAndroid() {
   const lembretes = planejarLembretes(PV.itens.values(), Date.now());
   const paraHojeN = paraHoje().filter(i => !i.feitoEm).length;
   const t = PV.cfg.timer, timer = t && t.fim > Date.now() ? { quando: t.fim, titulo: String(t.titulo || "") } : { quando: 0, titulo: "" };
-  const marca = JSON.stringify([lembretes, paraHojeN, timer]);
+  const pendentes = Banco.idsPendentes();  // sem internet: o conferidor de fundo respeita a pagina nesses
+  const marca = JSON.stringify([lembretes, paraHojeN, timer, pendentes]);
   if (marca === Nativo.ultimo) return;
   Nativo.ultimo = marca;
-  Nativo.P.agendar({ lembretes, paraHoje: paraHojeN }).catch(() => { Nativo.ultimo = ""; });
+  Nativo.P.agendar({ lembretes, paraHoje: paraHojeN, pendentes }).catch(() => { Nativo.ultimo = ""; });
   Nativo.P.timer(timer).catch(() => { Nativo.ultimo = ""; });
 }
 
@@ -113,18 +119,53 @@ function abrirLinkDoApp(url) {
   if (rota === "hoje") { if (folhaAtual) fecharFolha(); navegar("hoje"); return; }
   if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
 }
+/* O Android copia as imagens para o cache dele e manda so o caminho (imagem grande pela ponte
+   travava a tela). A pagina le o arquivo e sobe; sem internet, a foto espera e sobe depois. */
+async function lerArquivoDoCelular(caminho) {
+  const r = await fetch(window.Capacitor.convertFileSrc("file://" + caminho));
+  if (!r.ok) throw new Error("arquivo sumiu");
+  return r.blob();
+}
+async function anexarDoCelular(caminho) {
+  let blob;
+  try { blob = await lerArquivoDoCelular(caminho); } catch (e) { brinde("Uma das imagens não abriu."); return; }
+  try {
+    const r = await Cap.fotos.upload(blob);
+    const ids = listaDeFotosDaFolha(); if (ids) { ids.push(r.id); redesenharFotos(); }
+  } catch (e) {
+    if (folhaAtual === folhaCaptura) { C.fotosLocais.push(caminho); redesenharFolha(); }
+  }
+}
+function lerFotosPendentes() { try { return JSON.parse(localStorage.getItem(FOTOS_PENDENTES) || "[]"); } catch (e) { return []; } }
+function guardarFotosPendentes(item, caminhos) {
+  const lista = lerFotosPendentes().concat(caminhos.map(caminho => ({ item, caminho })));
+  try { localStorage.setItem(FOTOS_PENDENTES, JSON.stringify(lista)); } catch (e) { /* sem espaco */ }
+}
+let subindoFotos = false;
+async function subirFotosPendentes() {
+  if (subindoFotos || !PV.pronto || !Cap.fotos) return;
+  subindoFotos = true;
+  try {
+    for (const p of lerFotosPendentes()) {
+      const tirar = () => { try { localStorage.setItem(FOTOS_PENDENTES, JSON.stringify(lerFotosPendentes().filter(x => !(x.item === p.item && x.caminho === p.caminho)))); } catch (e) { /* sem espaco */ } };
+      const it = PV.itens.get(p.item);
+      if (!it) { tirar(); continue; }  // item apagado ou concluido antes de a foto subir
+      let blob;
+      try { blob = await lerArquivoDoCelular(p.caminho); } catch (e) { tirar(); continue; }
+      let r;
+      try { r = await Cap.fotos.upload(blob); } catch (e) { break; }  // ainda sem rede: tenta na proxima
+      it.fotos = (it.fotos || []).concat(r.id);
+      Banco.item(it);
+      tirar();
+    }
+  } finally { subindoFotos = false; }
+}
 function receberCompartilhado(d) {
   const imagens = Array.isArray(d.imagens) ? d.imagens : [];
   abrirCaptura("entrada");
   C.texto = String(d.texto || "").trim();
   redesenharFolha();
-  for (const img of imagens) {
-    try {
-      const bin = atob(img.base64), bytes = new Uint8Array(bin.length);
-      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
-      anexar(new Blob([bytes], { type: img.tipo || "image/png" }));
-    } catch (e) { brinde("Uma das imagens não abriu."); }
-  }
+  for (const img of imagens) if (img && img.caminho) anexarDoCelular(img.caminho);
   const fora = [];
   if (d.grandes) fora.push(`${d.grandes} ${d.grandes === 1 ? "imagem passou" : "imagens passaram"} de 15 MB`);
   if (d.excedentes) fora.push(`só as 5 primeiras imagens entram (${d.excedentes} ficaram de fora)`);

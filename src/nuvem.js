@@ -30,8 +30,17 @@ function criarBanco(cliente, guarda, opcoes) {
       const r = await cliente.auth.verifyOtp({ email, token: codigo, type: "email" });
       if (r.error) throw r.error;
     },
-    async sair() { await cliente.auth.signOut(); },
+    async sair() { await cliente.auth.signOut({ scope: "local" }); },  // "deste aparelho": o celular continua logado
   };
+  /* No app, o ao vivo precisa do login do celular: a biblioteca (2.45) nao repassa o accessToken a ele
+     e, com a chave anonima, o banco nao manda evento nenhum (achado da revisao de 28/11). */
+  let relogioAoVivo = null;
+  function perdeuSessao() { PV.precisaEntrar = true; PV.pronto = false; avisar(); }
+  async function autenticarAoVivo() {
+    if (!sessao.token || !cliente.realtime) return true;
+    try { cliente.realtime.setAuth(await sessao.token()); return true; }
+    catch (e) { if (e && e.semSessao) { perdeuSessao(); return false; } return true; }  // sem rede: segue com o que tem
+  }
   const ler = (k, padrao) => { try { const v = guarda.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { guarda.setItem(k, JSON.stringify(v)); } catch (e) { /* aparelho sem espaco: segue na memoria */ } };
   /* A fila mora no aparelho e e relida antes de cada mudanca: duas janelas abertas nao apagam
@@ -166,10 +175,13 @@ function criarBanco(cliente, guarda, opcoes) {
       }
       PV.pendentes = lerFila().length;
       await recarregar();
+      if (!(await autenticarAoVivo())) return;
+      if (sessao.token && !relogioAoVivo) { relogioAoVivo = setInterval(autenticarAoVivo, 10 * 60000); if (relogioAoVivo.unref) relogioAoVivo.unref(); }
       escutar();
       await enviar();
     },
-    async voltouRede() { await enviar(); await recarregar(); },
+    async voltouRede() { if (!(await autenticarAoVivo())) return; await enviar(); await recarregar(); },
+    idsPendentes() { return lerFila().filter(op => op.tabela === "itens").map(op => op.id); },
     item(it) {
       it.mudado = agora();
       if (ATIVAS.includes(it.lista)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
@@ -270,6 +282,7 @@ function criarBancoLocal() {
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
     async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); },
     async enviarCodigo() {}, async confirmarCodigo() {}, async sair() {},
+    idsPendentes() { return []; },
     fotos: null,
   };
 }

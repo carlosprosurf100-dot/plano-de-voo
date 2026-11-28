@@ -89,7 +89,7 @@ public final class Nuvem {
             .putString("refresh", s.getString("refresh_token"))
             .putLong("expira", System.currentTimeMillis() / 1000 + s.optLong("expires_in", 3600));
         if (u != null) e.putString("usuario", u.optString("id")).putString("email", u.optString("email"));
-        e.apply();
+        e.commit();  // grava ja: a chave nova so vale uma vez, e o processo pode morrer logo depois
     }
 
     static void enviarCodigo(Context ctx, String email) throws Exception {
