@@ -1,0 +1,9 @@
+{
+  "appId": "br.carlos.planodevoo",
+  "appName": "Plano de Voo",
+  "webDir": "../dist-app",
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "LocalNotifications": { "smallIcon": "ic_stat_aviao", "iconColor": "#B0126B" }
+  }
+}

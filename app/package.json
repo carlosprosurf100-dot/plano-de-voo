@@ -1,0 +1,19 @@
+{
+  "name": "plano-de-voo-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "App Android do Plano de Voo (Capacitor): as mesmas telas do site, com atalhos, compartilhar, widget e lembretes nativos.",
+  "scripts": {
+    "sincronizar": "cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/preferences": "8.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}

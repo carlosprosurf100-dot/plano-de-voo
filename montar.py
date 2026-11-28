@@ -38,3 +38,10 @@ documento = (
     "<style>:root{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style>"
     "</head><body>" + pagina + "</body></html>", encoding="utf-8")
 print(f"montado: {len(pagina) // 1024} KB")
+
+# Fase 2: o mesmo site, empacotado dentro do app Android (Capacitor le daqui)
+APP = RAIZ / "dist-app"
+APP.mkdir(exist_ok=True)
+for nome in ("index.html", "supabase.js", "icone.png"):
+    if (DIST / nome).exists():
+        (APP / nome).write_bytes((DIST / nome).read_bytes())

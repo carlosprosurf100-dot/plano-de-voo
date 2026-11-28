@@ -10,3 +10,8 @@ dist/v-*.html
 dist/c-*.html
 dist/*.png
 !dist/icone.png
+app/node_modules/
+app/android/.gradle/
+app/android/app/build/
+app/android/build/
+.chaves/
