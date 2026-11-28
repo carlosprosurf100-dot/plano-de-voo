@@ -234,3 +234,33 @@ test("o arquivo (feitos e lixo) vem do banco quando pedido", async () => {
   assert.deepEqual(PV.arquivo.map(i => i.id).sort(), ["f", "l"]);
   assert.doesNotThrow(() => r("PV.arquivo[0].lista = 'proximas'"));
 });
+
+test("erro permanente (ex.: foto grande demais) nao trava a fila: sai dela e avisa", async () => {
+  const sb = supabaseFalso();
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  const upsertOriginal = sb.from;
+  sb.from = nome => { const q = upsertOriginal.call(sb, nome); const up = q.upsert; q.upsert = async l => (l.id === "ruim" ? { error: { message: "Payload too large", status: 413, code: "413" } } : up(l)); return q; };
+  r("B.item(novoItem({ id: 'ruim', titulo: 'x' })); B.item(novoItem({ id: 'bom', titulo: 'y' }));");
+  await esperar(); await esperar(); await esperar();
+  assert.equal(sb.tabelas.itens.has("bom"), true);
+  assert.equal(PV.pendentes, 0);
+  assert.match(PV.erro, /não foi salva/);
+});
+
+test("duas janelas abertas nao apagam a fila uma da outra", async () => {
+  const sb = supabaseFalso();
+  const guarda = guardaFalsa();
+  const a = carregar(sb, guarda), b = carregar(sb, guarda);
+  await a.B.ligar(() => {}); await b.B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  a.r("B.item(novoItem({ id: 'da-janela-a', titulo: 'A' }));");
+  b.r("B.item(novoItem({ id: 'da-janela-b', titulo: 'B' }));");
+  await esperar();
+  const fila = JSON.parse(guarda.getItem("pv:fila")).map(o => o.id).sort();
+  assert.deepEqual(fila, ["da-janela-a", "da-janela-b"]);
+  sb.estado.foraDoAr = false;
+  await b.B.voltouRede();
+  assert.equal(sb.tabelas.itens.has("da-janela-a"), true);
+  assert.equal(sb.tabelas.itens.has("da-janela-b"), true);
+});

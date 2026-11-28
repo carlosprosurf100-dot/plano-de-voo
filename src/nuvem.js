@@ -17,16 +17,19 @@ function criarBanco(cliente, guarda, opcoes) {
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
   const ler = (k, padrao) => { try { const v = guarda.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { guarda.setItem(k, JSON.stringify(v)); } catch (e) { /* aparelho sem espaco: segue na memoria */ } };
-  let fila = ler(CHAVE_FILA, []);
+  /* A fila mora no aparelho e e relida antes de cada mudanca: duas janelas abertas nao apagam
+     a fila uma da outra (achado da revisao de 28/11/2026). */
+  const lerFila = () => ler(CHAVE_FILA, []);
+  const gravarFila = f => { gravar(CHAVE_FILA, f); PV.pendentes = f.length; };
   const chave = op => op.tabela + ":" + op.id;
-  const pendente = (tabela, id) => fila.some(op => op.tabela === tabela && op.id === id);
+  const pendente = (tabela, id) => lerFila().some(op => op.tabela === tabela && op.id === id);
 
   function salvarCache() {
     gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg });
   }
   /* aplica a fila sobre o que veio do banco: o que este aparelho mudou e ainda nao subiu vale */
   function aplicarFila() {
-    for (const op of fila) {
+    for (const op of lerFila()) {
       if (op.tabela === "config") { PV.cfg = copia(op.dados); continue; }
       const mapa = op.tabela === "itens" ? PV.itens : PV.planos;
       if (op.apagar || (op.tabela === "itens" && !ATIVAS.includes(op.dados.lista))) mapa.delete(op.id);
@@ -34,12 +37,19 @@ function criarBanco(cliente, guarda, opcoes) {
     }
   }
   function enfileirar(op) {
-    fila = fila.filter(o => chave(o) !== chave(op));
+    op.uid = novoId();
+    const fila = lerFila().filter(o => chave(o) !== chave(op));
     fila.push(op);
-    PV.pendentes = fila.length;
-    gravar(CHAVE_FILA, fila);
+    gravarFila(fila);
     salvarCache();
     enviar();
+  }
+  /* 4xx que nao e falta de login, tempo esgotado nem excesso de pedidos: tentar de novo nao adianta. */
+  function permanente(r) {
+    const e = r && r.error;
+    if (!e) return false;
+    const st = Number(r.status || e.status || e.statusCode || (/^\d{3}$/.test(String(e.code)) ? e.code : 0));
+    return st >= 400 && st < 500 && ![401, 403, 408, 429].includes(st);
   }
   async function executar(op) {
     if (op.tabela === "config") return cliente.from("config").upsert({ dono, dados: op.dados });
@@ -52,23 +62,28 @@ function criarBanco(cliente, guarda, opcoes) {
     if (enviando || !dono) return;
     enviando = true;
     try {
-      while (fila.length) {
-        const op = fila[0];
+      for (;;) {
+        const op = lerFila()[0];
+        if (!op) break;
         let r;
         try { r = await executar(op); } catch (e) { r = { error: e }; }
+        if (permanente(r)) {
+          PV.erro = "Uma mudança não foi salva e foi descartada (" + String(r.error.message || "recusada pelo banco").slice(0, 80) + "). As outras seguiram.";
+          gravarFila(lerFila().filter(o => o.uid !== op.uid));
+          continue;
+        }
         if (r && r.error) {
           if (!novaTentativa) novaTentativa = setTimeout(() => { novaTentativa = null; enviar(); }, opcoes.espera || 20000);
           if (novaTentativa && novaTentativa.unref) novaTentativa.unref();  // no teste (Node) nao segura o programa aberto
           break;
         }
-        fila = fila.filter(o => o !== op);  // se o mesmo item mudou de novo no meio, a versao nova fica
-        gravar(CHAVE_FILA, fila);
+        gravarFila(lerFila().filter(o => o.uid !== op.uid));  // se o mesmo item mudou de novo no meio, a versao nova fica
       }
     } finally {
       enviando = false;
       const antes = PV.pendentes;
-      PV.pendentes = fila.length;
-      if (antes !== PV.pendentes) avisar();
+      PV.pendentes = lerFila().length;
+      if (antes !== PV.pendentes || PV.erro) avisar();
     }
   }
   function aoVivo(tabela, evento) {
@@ -132,7 +147,7 @@ function criarBanco(cliente, guarda, opcoes) {
         PV.pronto = true;
         avisar();
       }
-      PV.pendentes = fila.length;
+      PV.pendentes = lerFila().length;
       await recarregar();
       escutar();
       await enviar();
@@ -172,7 +187,7 @@ function criarBanco(cliente, guarda, opcoes) {
     },
     /* ---- entrar e sair ---- */
     async enviarCodigo(email) {
-      const r = await cliente.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+      const r = await cliente.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });  // conta nova so pelo agente
       if (r.error) throw r.error;
     },
     async confirmarCodigo(email, codigo) {
@@ -183,8 +198,7 @@ function criarBanco(cliente, guarda, opcoes) {
     async sair() {
       if (canal && cliente.removeChannel) cliente.removeChannel(canal);
       await cliente.auth.signOut();
-      fila = [];
-      gravar(CHAVE_FILA, fila);
+      gravarFila([]);
       gravar(CHAVE_CACHE, null);
       dono = null;
       PV.itens = new Map(); PV.planos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;

@@ -72,3 +72,19 @@ create policy "fotos do dono: mudar" on storage.objects for update to authentica
   using (bucket_id = 'fotos' and (storage.foldername(name))[1] = auth.uid()::text);
 create policy "fotos do dono: apagar" on storage.objects for delete to authenticated
   using (bucket_id = 'fotos' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- A gravacao mais velha nunca sobrescreve a mais nova (aparelho que volta da falta de internet
+-- com uma versao antiga na fila). Achado da revisao de 28/11/2026.
+create or replace function public.manter_mais_novo() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.mudado < old.mudado then
+    return null;  -- descarta em silencio: a versao do banco e mais nova
+  end if;
+  return new;
+end $$;
+revoke all on function public.manter_mais_novo() from public, anon, authenticated;
+drop trigger if exists manter_mais_novo on public.itens;
+create trigger manter_mais_novo before update on public.itens for each row execute function public.manter_mais_novo();
+drop trigger if exists manter_mais_novo on public.planos;
+create trigger manter_mais_novo before update on public.planos for each row execute function public.manter_mais_novo();

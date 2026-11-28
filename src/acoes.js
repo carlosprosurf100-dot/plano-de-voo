@@ -244,7 +244,7 @@ const ACOES = {
   },
   "ligar-agenda": ligarAgenda,
   "entrar-voltar"() { Entrar.etapa = "email"; Entrar.erro = ""; desenhar(); },
-  sair() { confirmar("Sair deste aparelho? Seus dados continuam guardados; para voltar, você entra de novo com o código.", "Sair", () => Banco.sair()); },
+  sair() { confirmar(PV.pendentes ? `Há ${PV.pendentes} mudança(s) deste aparelho que ainda não subiram e serão perdidas se você sair agora. Sair mesmo assim?` : "Sair deste aparelho? Seus dados continuam guardados; para voltar, você entra de novo com o código.", "Sair", () => Banco.sair()); },
   "ligar-voz": pedirPermissoes,
   "segundo-plano": irParaSegundoPlano,
   "permissoes-programa"() { if (Prog.instalado) Prog.d.permissions.manage().catch(() => {}).then(async () => { try { permissoes = await Prog.d.permissions.state(); } catch (e) { /* segue como estava */ } aplicarPermissoes(); desenhar(); }); },
