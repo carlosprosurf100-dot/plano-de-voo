@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Atalhos ao segurar o icone do app. Cada um abre a captura certa pelo link interno. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="entrada" android:enabled="true" android:icon="@drawable/atalho_entrada"
+        android:shortcutShortLabel="@string/atalho_entrada" android:shortcutLongLabel="@string/atalho_entrada_longo">
+        <intent android:action="android.intent.action.VIEW" android:data="planodevoo://captura?tipo=entrada"
+            android:targetPackage="br.carlos.planodevoo" android:targetClass="br.carlos.planodevoo.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="hoje" android:enabled="true" android:icon="@drawable/atalho_hoje"
+        android:shortcutShortLabel="@string/atalho_hoje" android:shortcutLongLabel="@string/atalho_hoje">
+        <intent android:action="android.intent.action.VIEW" android:data="planodevoo://captura?tipo=hoje"
+            android:targetPackage="br.carlos.planodevoo" android:targetClass="br.carlos.planodevoo.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="lembrete" android:enabled="true" android:icon="@drawable/atalho_lembrete"
+        android:shortcutShortLabel="@string/atalho_lembrete" android:shortcutLongLabel="@string/atalho_lembrete">
+        <intent android:action="android.intent.action.VIEW" android:data="planodevoo://captura?tipo=lembrete"
+            android:targetPackage="br.carlos.planodevoo" android:targetClass="br.carlos.planodevoo.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="timer" android:enabled="true" android:icon="@drawable/atalho_timer"
+        android:shortcutShortLabel="@string/atalho_timer" android:shortcutLongLabel="@string/atalho_timer">
+        <intent android:action="android.intent.action.VIEW" android:data="planodevoo://captura?tipo=timer"
+            android:targetPackage="br.carlos.planodevoo" android:targetClass="br.carlos.planodevoo.MainActivity" />
+    </shortcut>
+</shortcuts>

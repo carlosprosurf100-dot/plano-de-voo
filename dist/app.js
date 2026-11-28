@@ -130,6 +130,7 @@ const AJUDA = {
   rumo: ["Rumo", "O objetivo maior ou a área da vida a que este plano serve. Exemplo: \"Crescer a empresa\", \"Saúde\", \"Família\". Planos com o mesmo rumo aparecem juntos no mapa."],
   agenda: ["Google Agenda", "Mostra os compromissos de hoje direto da sua agenda. Você autoriza uma vez. Nada é alterado na agenda sem você clicar."],
   lembrete: ["Lembrete", "Uma ação com dia e hora. Marcando \"pôr na Google Agenda\", vira um compromisso com aviso, e o celular toca na hora."],
+  celular: ["Ajustes do celular", "O lembrete é um alarme do próprio Android: toca com o app fechado e a tela bloqueada. Para isso o celular precisa deixar o app mostrar avisos, marcar alarme na hora certa e não ser posto para dormir pela economia de bateria. Cada botão abre o ajuste certo; é só ligar e voltar."],
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
   despejo: ["Despejo mental", "Fale ou escreva tudo o que está na cabeça, uma coisa por linha. Cada linha vira um item separado na caixa de entrada."],
   torre: ["Torre, o que faço agora?", "Você diz quanto tempo tem e a torre escolhe a melhor ação: primeiro o sapo, depois o que é de hoje, depois o urgente e importante que caiba no tempo."],
@@ -419,6 +420,7 @@ function telaHoje() {
     </div>
     <div class="voo-do-dia" title="O avião anda conforme você conclui as ações de hoje"><div class="pista"></div>
       <div class="aviao" style="left:${(5 + frac * 78).toFixed(1)}%">${ICO.aviao}</div><div class="txt">${total ? `${feitas} de ${total}` : "dia livre"}</div></div>
+    ${blocoAjustesDoCelular()}
     ${blocoTimer()}
     ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
     ${secao("Para hoje", "hoje", (lista.length ? fichas(lista) : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}
@@ -1171,6 +1173,161 @@ async function receberFraseDitada() {
 }
 
 "use strict";
+/* O Plano de Voo dentro do app Android. Fora do app (PC, navegador) nada daqui roda.
+
+   Quem manda no login, no app, e o lado Android (Plano.token): assim a pagina e o conferidor de
+   fundo nao giram a chave de acesso um contra o outro. A pagina so pede o token quando precisa.
+
+   Daqui a pagina conta ao Android, a cada mudanca (juntando 2 s), quais lembretes armar, quantos
+   itens sao para hoje (widget) e quando o timer acaba. E recebe dele os atalhos (widget, botao da
+   barra, atalhos do icone) e o "Compartilhar -> Plano de Voo". */
+
+const MAX_ALARMES = 200;  // o Android recusa app com alarmes demais; os 200 mais proximos bastam
+const DISPENSA_AJUSTES = "pv:ajustes-dispensado";
+
+/* ---------- funcoes puras (testadas) ---------- */
+function msDoQuando(quando) {
+  if (!quando) return -1;
+  const s = String(quando), t = s.length >= 16 ? s.slice(0, 16) : s.slice(0, 10) + "T09:00";  // so a data: vale 9h
+  const ms = new Date(t).getTime();  // sem fuso no texto = hora do celular
+  return isNaN(ms) ? -1 : ms;
+}
+function planejarLembretes(itens, agoraMs) {
+  return [...itens].filter(i => i && !i.feitoEm && ATIVAS.includes(i.lista))
+    .map(i => ({ id: String(i.id), titulo: String(i.titulo || "Lembrete").slice(0, 120), quando: msDoQuando(i.quando) }))
+    .filter(l => l.quando > agoraMs)
+    .sort((a, b) => a.quando - b.quando)
+    .slice(0, MAX_ALARMES);
+}
+
+/* A sessao que o banco usa quando a pagina roda no app: tudo passa pelo Android. */
+function sessaoNativa(P, cfg) {
+  const pronto = cfg ? Promise.resolve(P.configurar(cfg)).catch(() => {}) : Promise.resolve();
+  return {
+    async obter() {
+      await pronto;
+      const s = await P.sessao();
+      return s && s.entrou ? { usuario: s.usuario, email: s.email || "" } : null;
+    },
+    async enviarCodigo(email) { await pronto; await P.enviarCodigo({ email }); },
+    async confirmarCodigo(email, codigo) { await pronto; await P.entrar({ email, codigo }); },
+    async sair() { await P.sair(); },
+    /* sem token, o pedido FALHA (vira "sem conexao") em vez de ir sem login e voltar vazio */
+    async token() {
+      await pronto;
+      const r = await P.token();
+      if (!r || !r.token) throw new Error("sem sessão no celular");
+      return r.token;
+    },
+  };
+}
+
+/* ---------- o app ---------- */
+function pluginDoApp() {
+  const c = typeof window !== "undefined" && window.Capacitor;
+  return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.Plano ? c.Plugins.Plano : null;
+}
+const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, compartilhado: null, estado: null };
+
+function ligarNativo() {
+  const P = pluginDoApp(); if (!P) return;
+  Nativo.P = P; Nativo.App = window.Capacitor.Plugins.App || null;
+  document.documentElement.classList.add("no-app");
+  if (Nativo.App) {
+    Nativo.App.addListener("appUrlOpen", ev => { Nativo.link = ev && ev.url; tentarPendentes(); });
+    Nativo.App.getLaunchUrl().then(r => { if (r && r.url) { Nativo.link = r.url; tentarPendentes(); } }).catch(() => {});
+  }
+  P.addListener("compartilhado", d => { Nativo.compartilhado = d; tentarPendentes(); });
+  P.pegarCompartilhado().then(d => { if (d && (d.texto || (d.imagens || []).length)) { Nativo.compartilhado = d; tentarPendentes(); } }).catch(() => {});
+  lerEstado();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") lerEstado(); });
+}
+async function lerEstado() {
+  try { Nativo.estado = await Nativo.P.estado(); } catch (e) { Nativo.estado = null; }
+  desenhar();
+}
+
+/* Chamado a cada desenho da tela. */
+function avisarAndroid() {
+  if (!Nativo.P) return;
+  tentarPendentes();
+  if (!PV.pronto) return;
+  clearTimeout(Nativo.espera);
+  Nativo.espera = setTimeout(enviarAoAndroid, 2000);
+}
+function enviarAoAndroid() {
+  if (!PV.pronto) return;
+  const lembretes = planejarLembretes(PV.itens.values(), Date.now());
+  const paraHojeN = paraHoje().filter(i => !i.feitoEm).length;
+  const t = PV.cfg.timer, timer = t && t.fim > Date.now() ? { quando: t.fim, titulo: String(t.titulo || "") } : { quando: 0, titulo: "" };
+  const marca = JSON.stringify([lembretes, paraHojeN, timer]);
+  if (marca === Nativo.ultimo) return;
+  Nativo.ultimo = marca;
+  Nativo.P.agendar({ lembretes, paraHoje: paraHojeN }).catch(() => { Nativo.ultimo = ""; });
+  Nativo.P.timer(timer).catch(() => { Nativo.ultimo = ""; });
+}
+
+/* Links e compartilhados esperam a conta abrir; sem conta, avisa e descarta. */
+function tentarPendentes() {
+  if (!Nativo.link && !Nativo.compartilhado) return;
+  if (PV.precisaEntrar) {
+    if (Nativo.compartilhado) brinde("Entre na sua conta primeiro; depois compartilhe de novo.");
+    Nativo.link = null; Nativo.compartilhado = null; return;
+  }
+  if (!PV.pronto) return;
+  const link = Nativo.link, comp = Nativo.compartilhado;
+  Nativo.link = null; Nativo.compartilhado = null;
+  if (link) abrirLinkDoApp(link);
+  if (comp) receberCompartilhado(comp);
+}
+function abrirLinkDoApp(url) {
+  const m = /^planodevoo:\/\/([a-z]+)\/?(?:\?(.*))?$/i.exec(String(url || ""));
+  if (!m) return;
+  const rota = m[1].toLowerCase(), tipo = new URLSearchParams(m[2] || "").get("tipo");
+  if (rota === "hoje") { if (folhaAtual) fecharFolha(); navegar("hoje"); return; }
+  if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
+}
+function receberCompartilhado(d) {
+  const imagens = Array.isArray(d.imagens) ? d.imagens : [];
+  abrirCaptura("entrada");
+  C.texto = String(d.texto || "").trim();
+  redesenharFolha();
+  for (const img of imagens) {
+    try {
+      const bin = atob(img.base64), bytes = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      anexar(new Blob([bytes], { type: img.tipo || "image/png" }));
+    } catch (e) { brinde("Uma das imagens não abriu."); }
+  }
+  const fora = [];
+  if (d.grandes) fora.push(`${d.grandes} ${d.grandes === 1 ? "imagem passou" : "imagens passaram"} de 15 MB`);
+  if (d.excedentes) fora.push(`só as 5 primeiras imagens entram (${d.excedentes} ficaram de fora)`);
+  if (fora.length) setTimeout(() => brinde("Atenção: " + fora.join("; ") + "."), 2500);
+}
+
+/* ---------- ajustes do celular: sem eles o lembrete nao toca com o app fechado ---------- */
+function blocoAjustesDoCelular() {
+  const e = Nativo.estado;
+  if (!Nativo.P || !e || PV.precisaEntrar) return "";
+  const falta = [];
+  if (!e.notificacoes) falta.push(["Permitir avisos", "nativo-notificacoes", "", "sem isso nenhum lembrete aparece"]);
+  if (!e.alarmesExatos) falta.push(["Permitir alarmes na hora certa", "nativo-ajuste", "alarmes", "sem isso o aviso pode atrasar alguns minutos"]);
+  if (!e.bateriaLivre) falta.push(["Tirar a economia de bateria", "nativo-ajuste", "bateria", "sem isso o celular pode calar o app quando está bloqueado"]);
+  if (!falta.length) return "";
+  let dispensado = 0; try { dispensado = Number(localStorage.getItem(DISPENSA_AJUSTES) || 0); } catch (x) { dispensado = 0; }
+  if (e.notificacoes && Date.now() - dispensado < 7 * 86400000) return "";  // avisos sao essenciais: esses nunca somem
+  const samsung = /samsung/i.test(e.fabricante || "") ? `<p class="sub">No Samsung, confira também: Configurações &gt; Aplicativos &gt; Plano de Voo &gt; Bateria &gt; <b>Sem restrições</b>.</p>` : "";
+  return `<div class="aviso" style="flex-direction:column;align-items:stretch;gap:8px"><span style="display:flex;justify-content:space-between;align-items:center"><b>Para os lembretes tocarem com o app fechado</b>${ajuda("celular")}</span>
+    ${falta.map(([rot, acao, qual, porque]) => `<span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub" style="margin:0">${porque}</span><button class="bt" data-acao="${acao}" data-qual="${qual}">${rot}</button></span>`).join("")}
+    ${samsung}${e.notificacoes ? '<span style="text-align:right"><button class="bt" data-acao="nativo-dispensar">Agora não</button></span>' : ""}</div>`;
+}
+const ACOES_NATIVAS = {
+  async "nativo-notificacoes"() { try { Nativo.estado = await Nativo.P.pedirNotificacoes(); } catch (e) { /* recusou */ } desenhar(); },
+  "nativo-ajuste"(d) { Nativo.P.abrirAjuste({ qual: d.qual }).catch(() => brinde("Não consegui abrir os ajustes do celular.")); },
+  "nativo-dispensar"() { try { localStorage.setItem(DISPENSA_AJUSTES, String(Date.now())); } catch (e) { /* sem armazenamento */ } desenhar(); },
+};
+
+"use strict";
 /* O banco na nuvem (Supabase). Mesma interface do Banco antigo (que morava dentro do Claude):
    ligar, item, apagarItem, plano, apagarPlano, cfg, buscarArquivo, existeItem, gravarItem.
 
@@ -1187,6 +1344,23 @@ const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
 function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
+  /* Quem cuida do login: no PC/navegador, a propria biblioteca; no app Android, o Android
+     (opcoes.sessao, ver nativo.js) - ai cliente.auth nem pode ser tocado. */
+  const sessao = opcoes.sessao || {
+    async obter() {
+      const s = (await cliente.auth.getSession()).data.session;
+      return s ? { usuario: s.user.id, email: s.user.email || "" } : null;
+    },
+    async enviarCodigo(email) {
+      const r = await cliente.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });  // conta nova so pelo agente
+      if (r.error) throw r.error;
+    },
+    async confirmarCodigo(email, codigo) {
+      const r = await cliente.auth.verifyOtp({ email, token: codigo, type: "email" });
+      if (r.error) throw r.error;
+    },
+    async sair() { await cliente.auth.signOut(); },
+  };
   const ler = (k, padrao) => { try { const v = guarda.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { guarda.setItem(k, JSON.stringify(v)); } catch (e) { /* aparelho sem espaco: segue na memoria */ } };
   /* A fila mora no aparelho e e relida antes de cada mudanca: duas janelas abertas nao apagam
@@ -1304,12 +1478,12 @@ function criarBanco(cliente, guarda, opcoes) {
     nuvem: true,
     async ligar(aoMudar) {
       avisar = aoMudar || avisar;
-      let sessao = null;
-      try { sessao = (await cliente.auth.getSession()).data.session; } catch (e) { sessao = null; }
-      if (!sessao) { PV.precisaEntrar = true; PV.pronto = false; avisar(); return; }
-      dono = sessao.user.id;
+      let quem = null;
+      try { quem = await sessao.obter(); } catch (e) { quem = null; }
+      if (!quem) { PV.precisaEntrar = true; PV.pronto = false; avisar(); return; }
+      dono = quem.usuario;
       PV.precisaEntrar = false;
-      PV.email = sessao.user.email || "";
+      PV.email = quem.email;
       const guardado = ler(CHAVE_CACHE, null);
       if (guardado && guardado.dono === dono) {  // abre na hora com o que tinha; o banco atualiza logo depois
         PV.itens = new Map(guardado.itens.map(i => [i.id, i]));
@@ -1358,18 +1532,14 @@ function criarBanco(cliente, guarda, opcoes) {
       PV.arquivo = r.data.map(l => copia(l.dados));
     },
     /* ---- entrar e sair ---- */
-    async enviarCodigo(email) {
-      const r = await cliente.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });  // conta nova so pelo agente
-      if (r.error) throw r.error;
-    },
+    async enviarCodigo(email) { await sessao.enviarCodigo(email); },
     async confirmarCodigo(email, codigo) {
-      const r = await cliente.auth.verifyOtp({ email, token: codigo, type: "email" });
-      if (r.error) throw r.error;
+      await sessao.confirmarCodigo(email, codigo);
       await this.ligar();
     },
     async sair() {
       if (canal && cliente.removeChannel) cliente.removeChannel(canal);
-      await cliente.auth.signOut();
+      await sessao.sair();
       gravarFila([]);
       gravar(CHAVE_CACHE, null);
       dono = null;
@@ -1433,10 +1603,12 @@ function criarBancoLocal() {
   };
 }
 
+const SESSAO_DO_APP = pluginDoApp() && typeof NUVEM !== "undefined" ? sessaoNativa(pluginDoApp(), { url: NUVEM.url, chave: NUVEM.chave }) : null;
 const Banco = (typeof window !== "undefined" && window.supabase && typeof NUVEM !== "undefined")
-  ? criarBanco(window.supabase.createClient(NUVEM.url, NUVEM.chave, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "pv-sessao" },
-    }), window.localStorage)
+  ? criarBanco(window.supabase.createClient(NUVEM.url, NUVEM.chave, SESSAO_DO_APP
+      ? { accessToken: () => SESSAO_DO_APP.token() }  // no app, o token vem do Android
+      : { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "pv-sessao" } }),
+    window.localStorage, SESSAO_DO_APP ? { sessao: SESSAO_DO_APP } : {})
   : criarBancoLocal();
 
 "use strict";
@@ -1534,6 +1706,7 @@ function desenhar() {
     progAnterior.set(p.id, progressoDoPlano(p));
   }
   atualizarCronometro();
+  avisarAndroid();
 }
 function navegar(rota, sub) {
   T.rota = rota; if (sub) T.sub = sub;
@@ -1647,6 +1820,7 @@ function aoMudarDados() {
 const planoAberto = () => PV.planos.get(T.planoAberto);
 const item = id => PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
 const ACOES = {
+  ...ACOES_NATIVAS,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); } },
   capturar,
@@ -1837,6 +2011,7 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
     ligarDitado(); aoMudarDados();
   })();
   ligarPrograma();
+  ligarNativo();
   if (Banco.nuvem) {
     Cap.fotos = Banco.fotos;
     window.addEventListener("online", () => Banco.voltouRede());

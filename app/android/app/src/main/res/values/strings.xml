@@ -4,4 +4,11 @@
     <string name="title_activity_main">Plano de Voo</string>
     <string name="package_name">br.carlos.planodevoo</string>
     <string name="custom_url_scheme">br.carlos.planodevoo</string>
+    <string name="atalho_entrada">Caixa de entrada</string>
+    <string name="atalho_entrada_longo">Anotar na caixa de entrada</string>
+    <string name="atalho_hoje">Para hoje</string>
+    <string name="atalho_lembrete">Lembrete</string>
+    <string name="atalho_timer">Timer</string>
+    <string name="widget_descricao">Anote rápido e veja quantas coisas são para hoje</string>
+    <string name="bloco_rotulo">Plano de Voo</string>
 </resources>

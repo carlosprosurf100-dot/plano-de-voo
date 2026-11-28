@@ -1,0 +1,14 @@
+package br.carlos.planodevoo;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+/** Depois de reiniciar o celular (ou atualizar o app), os alarmes do Android somem: rearma tudo. */
+public class InicioReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context ctx, Intent in) {
+        Agenda.reagendarDoGuardado(ctx);
+        ConferirWorker.agendarPeriodico(ctx);
+    }
+}

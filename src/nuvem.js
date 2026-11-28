@@ -15,6 +15,23 @@ const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
 function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
+  /* Quem cuida do login: no PC/navegador, a propria biblioteca; no app Android, o Android
+     (opcoes.sessao, ver nativo.js) - ai cliente.auth nem pode ser tocado. */
+  const sessao = opcoes.sessao || {
+    async obter() {
+      const s = (await cliente.auth.getSession()).data.session;
+      return s ? { usuario: s.user.id, email: s.user.email || "" } : null;
+    },
+    async enviarCodigo(email) {
+      const r = await cliente.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });  // conta nova so pelo agente
+      if (r.error) throw r.error;
+    },
+    async confirmarCodigo(email, codigo) {
+      const r = await cliente.auth.verifyOtp({ email, token: codigo, type: "email" });
+      if (r.error) throw r.error;
+    },
+    async sair() { await cliente.auth.signOut(); },
+  };
   const ler = (k, padrao) => { try { const v = guarda.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { guarda.setItem(k, JSON.stringify(v)); } catch (e) { /* aparelho sem espaco: segue na memoria */ } };
   /* A fila mora no aparelho e e relida antes de cada mudanca: duas janelas abertas nao apagam
@@ -132,12 +149,12 @@ function criarBanco(cliente, guarda, opcoes) {
     nuvem: true,
     async ligar(aoMudar) {
       avisar = aoMudar || avisar;
-      let sessao = null;
-      try { sessao = (await cliente.auth.getSession()).data.session; } catch (e) { sessao = null; }
-      if (!sessao) { PV.precisaEntrar = true; PV.pronto = false; avisar(); return; }
-      dono = sessao.user.id;
+      let quem = null;
+      try { quem = await sessao.obter(); } catch (e) { quem = null; }
+      if (!quem) { PV.precisaEntrar = true; PV.pronto = false; avisar(); return; }
+      dono = quem.usuario;
       PV.precisaEntrar = false;
-      PV.email = sessao.user.email || "";
+      PV.email = quem.email;
       const guardado = ler(CHAVE_CACHE, null);
       if (guardado && guardado.dono === dono) {  // abre na hora com o que tinha; o banco atualiza logo depois
         PV.itens = new Map(guardado.itens.map(i => [i.id, i]));
@@ -186,18 +203,14 @@ function criarBanco(cliente, guarda, opcoes) {
       PV.arquivo = r.data.map(l => copia(l.dados));
     },
     /* ---- entrar e sair ---- */
-    async enviarCodigo(email) {
-      const r = await cliente.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });  // conta nova so pelo agente
-      if (r.error) throw r.error;
-    },
+    async enviarCodigo(email) { await sessao.enviarCodigo(email); },
     async confirmarCodigo(email, codigo) {
-      const r = await cliente.auth.verifyOtp({ email, token: codigo, type: "email" });
-      if (r.error) throw r.error;
+      await sessao.confirmarCodigo(email, codigo);
       await this.ligar();
     },
     async sair() {
       if (canal && cliente.removeChannel) cliente.removeChannel(canal);
-      await cliente.auth.signOut();
+      await sessao.sair();
       gravarFila([]);
       gravar(CHAVE_CACHE, null);
       dono = null;
@@ -261,8 +274,10 @@ function criarBancoLocal() {
   };
 }
 
+const SESSAO_DO_APP = pluginDoApp() && typeof NUVEM !== "undefined" ? sessaoNativa(pluginDoApp(), { url: NUVEM.url, chave: NUVEM.chave }) : null;
 const Banco = (typeof window !== "undefined" && window.supabase && typeof NUVEM !== "undefined")
-  ? criarBanco(window.supabase.createClient(NUVEM.url, NUVEM.chave, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "pv-sessao" },
-    }), window.localStorage)
+  ? criarBanco(window.supabase.createClient(NUVEM.url, NUVEM.chave, SESSAO_DO_APP
+      ? { accessToken: () => SESSAO_DO_APP.token() }  // no app, o token vem do Android
+      : { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "pv-sessao" } }),
+    window.localStorage, SESSAO_DO_APP ? { sessao: SESSAO_DO_APP } : {})
   : criarBancoLocal();

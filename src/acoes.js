@@ -29,6 +29,7 @@ function desenhar() {
     progAnterior.set(p.id, progressoDoPlano(p));
   }
   atualizarCronometro();
+  avisarAndroid();
 }
 function navegar(rota, sub) {
   T.rota = rota; if (sub) T.sub = sub;
@@ -142,6 +143,7 @@ function aoMudarDados() {
 const planoAberto = () => PV.planos.get(T.planoAberto);
 const item = id => PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
 const ACOES = {
+  ...ACOES_NATIVAS,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); } },
   capturar,
@@ -332,6 +334,7 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
     ligarDitado(); aoMudarDados();
   })();
   ligarPrograma();
+  ligarNativo();
   if (Banco.nuvem) {
     Cap.fotos = Banco.fotos;
     window.addEventListener("online", () => Banco.voltouRede());

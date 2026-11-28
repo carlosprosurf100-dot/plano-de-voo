@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Circulo magenta com "+" branco (vetor: nitido em qualquer tela). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp" android:height="44dp" android:viewportWidth="44" android:viewportHeight="44">
+    <path android:fillColor="#B0126B" android:pathData="M22,2a20,20 0 1,0 0.01,0z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M20.5,13h3v7.5h7.5v3h-7.5v7.5h-3v-7.5h-7.5v-3h7.5z" />
+</vector>

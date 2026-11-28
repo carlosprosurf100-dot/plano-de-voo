@@ -11,7 +11,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 SRC, DIST = RAIZ / "src", RAIZ / "dist"
-ORDEM = ["config.js", "dados.js", "ajuda.js", "voo.js", "telas.js", "folhas.js", "programa.js", "nuvem.js", "entrar.js", "acoes.js"]
+ORDEM = ["config.js", "dados.js", "ajuda.js", "voo.js", "telas.js", "folhas.js", "programa.js", "nativo.js", "nuvem.js", "entrar.js", "acoes.js"]
 
 js = "\n".join((SRC / nome).read_text(encoding="utf-8") for nome in ORDEM)
 assert "</script" not in js.lower(), "o JavaScript nao pode conter </script"
