@@ -141,9 +141,10 @@ function aoMudarDados() {
 
 /* ---------- o que cada botao faz ---------- */
 const planoAberto = () => PV.planos.get(T.planoAberto);
-const item = id => PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
+const item = acharItem;
 const ACOES = {
   ...ACOES_NATIVAS,
+  ...ACOES_AVISOS,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); } },
   capturar,
@@ -159,10 +160,8 @@ const ACOES = {
   "timer-iniciar"(d) { guardarDigitado(); iniciarTimer(Number(d.min), C.texto.trim()); fecharFolha(); navegar("hoje"); brinde(`Timer de ${d.min} min ligado.`); },
   "timer-parar"() { pararTimer(); desenhar(); },
   concluir(d) {
-    const it = item(d.id); if (!it) return;
-    it.feitoEm = it.feitoEm ? null : agora(); Banco.item(it);
+    if (!alternarConclusao(d.id)) return;
     if (d.fecha) fecharFolha(); else desenhar();
-    if (it.feitoEm) brinde("Concluída.", () => { it.feitoEm = null; Banco.item(it); });
   },
   hoje(d) { const it = item(d.id); if (!it) return; it.hoje = it.hoje ? null : diaISO(); if (!it.hoje) it.sapo = false; Banco.item(it); desenhar(); },
   editar(d) { abrirEdicao(d.id); },
@@ -170,8 +169,7 @@ const ACOES = {
   "item-lixo"(d) {
     const it = item(d.id); if (!it) return;
     if (it.lista === "lixo") { Banco.apagarItem(it.id); fecharFolha(); return brinde("Apagado de vez."); }
-    const antes = it.lista; it.lista = "lixo"; Banco.item(it); fecharFolha();
-    brinde("Foi para o lixo.", () => { it.lista = antes; Banco.item(it); });
+    mandarParaOLixo(it.id); fecharFolha();
   },
   triar(d) { abrirTriagem(d.id); },
   tri(d) { triar(d.o); },
@@ -299,11 +297,12 @@ document.addEventListener("submit", ev => {
   ev.preventDefault(); const fn = FORMS[f.dataset.form]; if (!fn) return;
   if (fn(f) !== "folha") desenhar();
 });
-document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } });
+document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); });
 document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
-  if (el.id === "e-plano") { const p = PV.planos.get(el.value), s = $("#e-escala"); if (s) s.innerHTML = '<option value="">—</option>' + (p ? p.escalas.map(x => `<option value="${x.id}">${esc(x.nome.slice(0, 40))}</option>`).join("") : ""); }
+  if (el.id === "e-plano") mostrarEscalas(el.value);
+  mudouNoAviso(el, "change");
   if (el.id === "arquivo-foto") { for (const a of el.files) anexar(a); el.value = ""; }
 });
 document.addEventListener("keydown", ev => {

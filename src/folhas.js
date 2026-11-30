@@ -35,7 +35,7 @@ const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-r
 const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
 
 /* ---------- o "+": capturar ---------- */
-const C = { tipo: "entrada", texto: "", fotos: [], quando: "", naAgenda: true, enviando: false };
+const C = { tipo: "entrada", texto: "", fotos: [], quando: "", alarme: "lembrete", naAgenda: true, enviando: false };
 const TIPOS = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
   ["timer", "Timer", ICO.relogio], ["plano", "Plano de voo", ICO.planos], ["despejo", "Despejo mental", ICO.despejo], ["torre", "O que faço?", ICO.torre]];
 function guardarDigitado() { const t = document.querySelector("#folha #c-texto"); if (t) C.texto = t.value; const q = document.querySelector("#folha #c-quando"); if (q) C.quando = q.value; }
@@ -48,6 +48,7 @@ const folhaCaptura = {
       <label class="campo"><span class="rotulo">Em quê? (opcional)</span><input type="text" id="c-texto" value="${esc(C.texto)}" placeholder="Nome da tarefa"></label>`;
     else if (t === "lembrete") corpo = `<label class="campo"><span class="rotulo">Lembrar de… ${ajuda("lembrete")}</span><input type="text" id="c-texto" data-foco value="${esc(C.texto)}" placeholder="O que não pode esquecer"></label>
       <label class="campo"><span class="rotulo">Quando</span><input type="datetime-local" id="c-quando" value="${esc(C.quando)}"></label>
+      ${caixaTipo("c", C.alarme)}
       ${Cap.mcp ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="c-agenda" ${C.naAgenda ? "checked" : ""} style="width:20px;height:20px"> Pôr na Google Agenda, para o celular tocar na hora</label>` : ""}
       ${blocoFotos(C.fotos, "tirar-foto-captura")}
       <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar"${C.enviando ? " disabled" : ""}>${C.enviando ? "Guardando…" : "Criar lembrete"}</button></div>
@@ -64,7 +65,7 @@ const folhaCaptura = {
   },
 };
 function abrirCaptura(tipo) {
-  C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.quando = ""; C.enviando = false;
+  C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.quando = ""; C.alarme = "lembrete"; C.enviando = false;
   abrirFolha(folhaCaptura);
 }
 async function capturar() {
@@ -82,7 +83,7 @@ async function capturar() {
   if (t === "tarefa" || t === "hoje") { it.lista = "proximas"; if (t === "hoje") it.hoje = diaISO(); }
   if (t === "lembrete") {
     if (!C.quando) return brinde("Escolha o dia e a hora do lembrete.");
-    it.lista = "proximas"; it.quando = C.quando;
+    it.lista = "proximas"; it.quando = C.quando; it.alarme = C.alarme;
     if (Cap.mcp && marcado("#c-agenda")) {
       C.enviando = true; redesenharFolha();
       try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); }
@@ -98,7 +99,9 @@ async function capturar() {
 function abrirEdicao(id) {
   const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
   if (!it) return;
-  const E = { fotos: (it.fotos || []).slice() };
+  /* data e tipo como estavam ao abrir: salvar so muda o que ele mudou (outro aparelho pode ter adiado) */
+  const E = { fotos: (it.fotos || []).slice(), quando: quandoNoCampo(it.quando), alarme: alarmeInicial(it) };
+  E.alarmeAoAbrir = E.alarme;
   const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Referência"]];
   abrirFolha({
     E, id,
@@ -114,7 +117,8 @@ function abrirEdicao(id) {
         <div class="linha2">${chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje")}${chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}${chk("e-urg", "Urgente", !!it.urgente)}${chk("e-imp", "Importante", !!it.importante, "matriz")}</div>
         <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
           <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
-        <label class="campo"><span class="rotulo">Dia e hora ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(it.quando || "")}"></label>
+        <label class="campo"><span class="rotulo">Dia e hora ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
+        ${caixaTipo("e", E.alarme, !E.quando)}
         ${linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
         <div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano"><option value="">Nenhum</option>${planos.map(x => `<option value="${x.id}"${it.plano === x.id ? " selected" : ""}>${esc(x.destino.slice(0, 40))}</option>`).join("")}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala"><option value="">—</option>${p ? p.escalas.map(x => `<option value="${x.id}"${it.escala === x.id ? " selected" : ""}>${esc(x.nome.slice(0, 40))}</option>`).join("") : ""}</select></label></div>
@@ -123,14 +127,37 @@ function abrirEdicao(id) {
     },
   });
 }
+function mostrarEscalas(planoId) {
+  const p = PV.planos.get(planoId), s = document.querySelector("#e-escala");
+  if (s) s.innerHTML = '<option value="">—</option>' + (p ? p.escalas.map(x => `<option value="${x.id}">${esc(x.nome.slice(0, 40))}</option>`).join("") : "");
+}
+/* Concluir e jogar no lixo, com Desfazer. O Desfazer busca a tarefa de novo: entre um toque e outro
+   ela pode ter mudado em outro aparelho, e a copia antiga desfaria essa mudanca. */
+const acharItem = id => PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
+function alternarConclusao(id) {
+  const it = acharItem(id); if (!it) return null;
+  it.feitoEm = it.feitoEm ? null : agora();
+  Banco.item(it);
+  if (it.feitoEm) brinde("Concluída.", () => { const x = acharItem(id) || it; x.feitoEm = null; Banco.item(x); });
+  return it;
+}
+function mandarParaOLixo(id) {
+  const it = acharItem(id); if (!it) return;
+  const antes = it.lista;
+  it.lista = "lixo"; Banco.item(it);
+  brinde("Foi para o lixo.", () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); });
+}
 async function salvarItem(id) {
   const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
   if (!it || !folhaAtual) return;
   const hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), plano = valor("#e-plano") || null;
   Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), lista: valor("#e-lista"), contexto: valor("#e-ctx"),
     hoje: hoje || sapo ? (it.hoje || diaISO()) : null, sapo, urgente: marcado("#e-urg"), importante: marcado("#e-imp"),
-    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim(), quando: valor("#e-quando") || null,
+    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim(),
     plano, escala: plano && plano === it.plano ? (valor("#e-escala") || null) : null, fotos: folhaAtual.E.fotos.slice() });
+  const E = folhaAtual.E, quando = valor("#e-quando");
+  if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
+  if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
   if (sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
   if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
@@ -155,6 +182,7 @@ function abrirTriagem(idInicial) {
       if (Tr.passo === "aguardando") return topo + `<label class="campo"><span class="rotulo">Esperando de quem?</span><input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa"></label>
         <div class="rodape"><button class="bt" data-acao="tri" data-o="voltar">Voltar</button><button class="bt forte" data-acao="tri" data-o="aguardando-ok">Confirmar</button></div>`;
       if (Tr.passo === "agendar") return topo + `<label class="campo"><span class="rotulo">Dia e hora</span><input type="datetime-local" id="t-quando" data-foco></label>
+        ${caixaTipo("t", Tr.alarme)}
         ${Cap.mcp ? '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="t-agenda" checked style="width:20px;height:20px"> Pôr na Google Agenda</label>' : ""}
         <div class="rodape"><button class="bt" data-acao="tri" data-o="voltar">Voltar</button><button class="bt forte" data-acao="tri" data-o="agendar-ok">Confirmar</button></div>`;
       return topo + `<div class="rotulo">Isto pede uma ação?</div><div class="escolhas">
@@ -181,11 +209,13 @@ async function triar(o) {
   if (o === "dois") { Tr.passo = "dois"; iniciarTimer(2, it.titulo, it.id); return redesenharFolha(); }
   if (o === "feito-ja") { pararTimer(); it.lista = "proximas"; it.feitoEm = agora(); Banco.item(it); return avancar(); }
   if (o === "nao-deu") { pararTimer(); it.lista = "proximas"; Banco.item(it); return avancar(); }
+  if (o === "agendar") Tr.alarme = Tr.alarmeAoAbrir = alarmeInicial(it);
   if (o === "aguardando" || o === "agendar") { Tr.passo = o; return redesenharFolha(); }
   if (o === "aguardando-ok") { it.lista = "aguardando"; it.quem = valor("#t-quem").trim(); Banco.item(it); return avancar(); }
   if (o === "agendar-ok") {
     const q = valor("#t-quando"); if (!q) return brinde("Escolha o dia e a hora.");
     it.lista = "proximas"; it.quando = q;
+    if (Tr.alarme !== Tr.alarmeAoAbrir) it.alarme = Tr.alarme;
     if (Cap.mcp && marcado("#t-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
     Banco.item(it); return avancar();
   }

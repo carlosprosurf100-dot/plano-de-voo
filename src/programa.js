@@ -163,6 +163,7 @@ function conferirLembretes() {
     const t = new Date(i.quando).getTime();
     if (t <= agoraMs && agoraMs - t < 5 * 60000) {
       lembretesAvisados.add(i.id + i.quando); brinde("Lembrete: " + i.titulo); avisarNoSistema("Lembrete: " + i.titulo);
+      desenhar();  // a tela Hoje passa a mostrar "Nao confirmada"
     } else if (t <= agoraMs) lembretesAvisados.add(i.id + i.quando);
   }
 }

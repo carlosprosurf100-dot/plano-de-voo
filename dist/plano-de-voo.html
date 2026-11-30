@@ -244,6 +244,36 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .fotos:empty { display: none; }
 @media (min-width: 900px) { .abas { height: 100dvh; align-self: flex-start; } }
 
+/* ---------- avisos insistentes ---------- */
+.campo-alarme { display: grid; gap: 4px; }
+.campo-alarme[hidden] { display: none; }
+.av-resumo { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.av-botoes { display: flex; gap: 6px; flex-wrap: wrap; }
+.av-pendente { background: var(--folha); border: 1px solid var(--ambar); border-left-width: 4px; padding: 10px; display: grid; gap: 8px; }
+.av-pendente .corpo { border: 0; background: none; padding: 0; text-align: left; display: grid; gap: 4px; min-width: 0; min-height: 44px; align-content: center; }
+.av-pendente .titulo { overflow-wrap: anywhere; }
+.av-pendente .av-botoes .bt { flex: 1 1 90px; justify-content: center; min-height: 44px; }
+.escolha.parada:hover { border-color: var(--linha); }
+.escolha b { overflow-wrap: anywhere; }
+.av-valor { display: flex; justify-content: space-between; gap: 8px; line-height: 1.25; text-transform: none; letter-spacing: .02em; font-size: .9rem; }
+.av-valor b { color: var(--tinta); white-space: nowrap; }
+#folha .linha2 label.campo { justify-content: space-between; }
+input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--magenta); }
+.av-seq { display: flex; align-items: flex-end; gap: 2px; min-height: 160px; padding: 10px 8px 6px; background: var(--folha); border: 1px solid var(--linha); overflow: hidden; }
+.av-col { flex: 1 1 0; max-width: 44px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.av-col i { display: block; height: var(--bloco, 8px); background: var(--ceu); }
+.av-col.furar i { background: var(--magenta); }
+.av-col.vibrar i, .av-legenda .vibrar i { height: 8px; background: repeating-linear-gradient(90deg, var(--tinta-2) 0 3px, transparent 3px 6px); }
+.av-col b { font: 500 .72rem/1.6 var(--mono); text-align: center; border-top: 1px solid var(--linha); letter-spacing: -.05em; }
+.av-legenda { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: .85rem; }
+.av-legenda i { display: inline-block; width: 16px; height: 8px; margin-right: 5px; background: var(--ceu); }
+.av-legenda .furar i { background: var(--magenta); }
+.av-linhas { display: grid; gap: 6px; }
+.av-linha { display: grid; grid-template-columns: 26px 52px minmax(0, 1fr) 48px 40px; gap: 4px; align-items: center; }
+.av-linha input, .av-linha select { padding: 8px 3px 8px 6px; font-size: .95rem; }
+.av-linha .bt { padding: 0; justify-content: center; min-height: 44px; }
+.av-cab { font-size: .78rem; color: var(--tinta-2); }
+
 </style>
 <div id="app">
   <nav class="abas" id="abas" aria-label="Seções"></nav>
@@ -596,6 +626,10 @@ const AJUDA = {
   agenda: ["Google Agenda", "Mostra os compromissos de hoje direto da sua agenda. Você autoriza uma vez. Nada é alterado na agenda sem você clicar."],
   lembrete: ["Lembrete", "Uma ação com dia e hora. Marcando \"pôr na Google Agenda\", vira um compromisso com aviso, e o celular toca na hora."],
   celular: ["Ajustes do celular", "O lembrete é um alarme do próprio Android: toca com o app fechado e a tela bloqueada. Para isso o celular precisa deixar o app mostrar avisos, marcar alarme na hora certa e não ser posto para dormir pela economia de bateria. Cada botão abre o ajuste certo; é só ligar e voltar."],
+  tipoaviso: ["Tipo de aviso", "Diz como o lembrete insiste: quantas vezes avisa, de quanto em quanto tempo e quando passa a tocar mesmo no silencioso. Só para com Feito, Adiar ou Visto. Dá para mudar os tipos em Arquivo ou montar uma sequência só para uma tarefa."],
+  naoconfirmada: ["Não confirmada", "A hora passou e você ainda não respondeu. Feito conclui a tarefa. Adiar muda a hora e recomeça os avisos. Visto para os avisos e deixa a tarefa aberta."],
+  jeitos: ["Como cada aviso toca", "Os avisos que respeitam o silencioso vibram ou bipam conforme o modo do celular e ficam mais fortes aos poucos. Os que furam o silencioso tocam como despertador. Só o Silêncio total, e um Não Perturbe que bloqueia alarmes, ainda calam o som."],
+  repetir: ["Se ninguém responder", "Depois do último aviso, espera esse tempo e recomeça a sequência. Nada toca mais de 12 horas depois da hora marcada: a partir daí, a tarefa só fica como Não confirmada na tela Hoje."],
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
   despejo: ["Despejo mental", "Fale ou escreva tudo o que está na cabeça, uma coisa por linha. Cada linha vira um item separado na caixa de entrada."],
   torre: ["Torre, o que faço agora?", "Você diz quanto tempo tem e a torre escolhe a melhor ação: primeiro o sapo, depois o que é de hoje, depois o urgente e importante que caiba no tempo."],
@@ -624,6 +658,7 @@ const ICO = {
   mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>'),
   foto: svg('<rect x="3" y="6" width="18" height="14"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>'),
   relogio: svg('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'),
+  sirene: svg('<path d="M7 17v-5a5 5 0 0110 0v5M5 17h14v3H5zM12 3V1.500M4.500 6L3.400 4.900M19.500 6l1.100-1.100M12 11v3"/>'),
   sino: svg('<path d="M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4"/>'),
   torre: svg('<path d="M9 21V10h6v11M7 10h10l-1-5H8zM12 5V2M5 21h14"/>'),
   nuvem: svg('<path d="M7 17a4 4 0 010-8 5 5 0 019.6-1.2A4.5 4.5 0 0117 17z"/><path d="M12 13l-2 4h3l-2 4"/>'),
@@ -817,6 +852,7 @@ function etiquetas(i) {
   if (i.sapo && !i.feitoEm) e.push('<span class="etq ver">SAPO</span>');
   if (i.hoje && i.hoje < diaISO() && !i.feitoEm) e.push(`<span class="etq amb">de ${esc(dataCurta(i.hoje))}</span>`);
   if (i.quando) e.push(`<span class="etq ceu">${esc(quandoCurto(i.quando))}${i.agenda ? " · agenda" : ""}</span>`);
+  if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
   if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
   if (i.contexto) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
   if (i.minutos) e.push(`<span class="etq">${Number(i.minutos)} min</span>`);
@@ -885,6 +921,7 @@ function telaHoje() {
     </div>
     <div class="voo-do-dia" title="O avião anda conforme você conclui as ações de hoje"><div class="pista"></div>
       <div class="aviao" style="left:${(5 + frac * 78).toFixed(1)}%">${ICO.aviao}</div><div class="txt">${total ? `${feitas} de ${total}` : "dia livre"}</div></div>
+    ${blocoNaoConfirmados()}
     ${blocoAjustesDoCelular()}
     ${blocoTimer()}
     ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
@@ -1011,6 +1048,7 @@ function telaArquivo() {
     ${T.arquivoSub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}
     ${temExemplo ? '<div class="aviso"><span>Os itens marcados “Exemplo” são só para você ver como funciona.</span><button class="bt" data-acao="limpar-exemplos">Apagar os exemplos</button></div>' : ""}
     ${secao("Rotina", "revisao", `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" data-acao="revisao">Fazer a revisão semanal</button></div>${PV.cfg.revisao && PV.cfg.revisao.ultima ? `<p class="sub">Última revisão: ${new Date(PV.cfg.revisao.ultima).toLocaleDateString("pt-BR")} · sequência de ${plural(PV.cfg.revisao.sequencia || 1, "semana", "semanas")}.</p>` : ""}`)}
+    ${secao("Avisos", "tipoaviso", '<p class="sub">Como os lembretes insistem até você responder.</p><div><button class="bt" data-acao="av-tipos">Tipos de aviso</button></div>')}
     ${blocoPrograma()}
     ${PV.email ? secao("Conta", "", `<p class="sub">Você entrou como <b>${esc(PV.email)}</b>.</p><div><button class="bt" data-acao="sair">Sair deste aparelho</button></div>`) : ""}
     ${PV.local ? '<p class="sub">Modo local: os dados estão só neste navegador. Aberto pelo Claude, eles ficam na sua conta e aparecem no PC e no celular.</p>' : ""}`;
@@ -1066,7 +1104,7 @@ const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-r
 const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
 
 /* ---------- o "+": capturar ---------- */
-const C = { tipo: "entrada", texto: "", fotos: [], quando: "", naAgenda: true, enviando: false };
+const C = { tipo: "entrada", texto: "", fotos: [], quando: "", alarme: "lembrete", naAgenda: true, enviando: false };
 const TIPOS = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
   ["timer", "Timer", ICO.relogio], ["plano", "Plano de voo", ICO.planos], ["despejo", "Despejo mental", ICO.despejo], ["torre", "O que faço?", ICO.torre]];
 function guardarDigitado() { const t = document.querySelector("#folha #c-texto"); if (t) C.texto = t.value; const q = document.querySelector("#folha #c-quando"); if (q) C.quando = q.value; }
@@ -1079,6 +1117,7 @@ const folhaCaptura = {
       <label class="campo"><span class="rotulo">Em quê? (opcional)</span><input type="text" id="c-texto" value="${esc(C.texto)}" placeholder="Nome da tarefa"></label>`;
     else if (t === "lembrete") corpo = `<label class="campo"><span class="rotulo">Lembrar de… ${ajuda("lembrete")}</span><input type="text" id="c-texto" data-foco value="${esc(C.texto)}" placeholder="O que não pode esquecer"></label>
       <label class="campo"><span class="rotulo">Quando</span><input type="datetime-local" id="c-quando" value="${esc(C.quando)}"></label>
+      ${caixaTipo("c", C.alarme)}
       ${Cap.mcp ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="c-agenda" ${C.naAgenda ? "checked" : ""} style="width:20px;height:20px"> Pôr na Google Agenda, para o celular tocar na hora</label>` : ""}
       ${blocoFotos(C.fotos, "tirar-foto-captura")}
       <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar"${C.enviando ? " disabled" : ""}>${C.enviando ? "Guardando…" : "Criar lembrete"}</button></div>
@@ -1095,7 +1134,7 @@ const folhaCaptura = {
   },
 };
 function abrirCaptura(tipo) {
-  C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.quando = ""; C.enviando = false;
+  C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.quando = ""; C.alarme = "lembrete"; C.enviando = false;
   abrirFolha(folhaCaptura);
 }
 async function capturar() {
@@ -1113,7 +1152,7 @@ async function capturar() {
   if (t === "tarefa" || t === "hoje") { it.lista = "proximas"; if (t === "hoje") it.hoje = diaISO(); }
   if (t === "lembrete") {
     if (!C.quando) return brinde("Escolha o dia e a hora do lembrete.");
-    it.lista = "proximas"; it.quando = C.quando;
+    it.lista = "proximas"; it.quando = C.quando; it.alarme = C.alarme;
     if (Cap.mcp && marcado("#c-agenda")) {
       C.enviando = true; redesenharFolha();
       try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); }
@@ -1129,7 +1168,9 @@ async function capturar() {
 function abrirEdicao(id) {
   const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
   if (!it) return;
-  const E = { fotos: (it.fotos || []).slice() };
+  /* data e tipo como estavam ao abrir: salvar so muda o que ele mudou (outro aparelho pode ter adiado) */
+  const E = { fotos: (it.fotos || []).slice(), quando: quandoNoCampo(it.quando), alarme: alarmeInicial(it) };
+  E.alarmeAoAbrir = E.alarme;
   const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Referência"]];
   abrirFolha({
     E, id,
@@ -1145,7 +1186,8 @@ function abrirEdicao(id) {
         <div class="linha2">${chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje")}${chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}${chk("e-urg", "Urgente", !!it.urgente)}${chk("e-imp", "Importante", !!it.importante, "matriz")}</div>
         <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
           <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
-        <label class="campo"><span class="rotulo">Dia e hora ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(it.quando || "")}"></label>
+        <label class="campo"><span class="rotulo">Dia e hora ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
+        ${caixaTipo("e", E.alarme, !E.quando)}
         ${linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
         <div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano"><option value="">Nenhum</option>${planos.map(x => `<option value="${x.id}"${it.plano === x.id ? " selected" : ""}>${esc(x.destino.slice(0, 40))}</option>`).join("")}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala"><option value="">—</option>${p ? p.escalas.map(x => `<option value="${x.id}"${it.escala === x.id ? " selected" : ""}>${esc(x.nome.slice(0, 40))}</option>`).join("") : ""}</select></label></div>
@@ -1154,14 +1196,37 @@ function abrirEdicao(id) {
     },
   });
 }
+function mostrarEscalas(planoId) {
+  const p = PV.planos.get(planoId), s = document.querySelector("#e-escala");
+  if (s) s.innerHTML = '<option value="">—</option>' + (p ? p.escalas.map(x => `<option value="${x.id}">${esc(x.nome.slice(0, 40))}</option>`).join("") : "");
+}
+/* Concluir e jogar no lixo, com Desfazer. O Desfazer busca a tarefa de novo: entre um toque e outro
+   ela pode ter mudado em outro aparelho, e a copia antiga desfaria essa mudanca. */
+const acharItem = id => PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
+function alternarConclusao(id) {
+  const it = acharItem(id); if (!it) return null;
+  it.feitoEm = it.feitoEm ? null : agora();
+  Banco.item(it);
+  if (it.feitoEm) brinde("Concluída.", () => { const x = acharItem(id) || it; x.feitoEm = null; Banco.item(x); });
+  return it;
+}
+function mandarParaOLixo(id) {
+  const it = acharItem(id); if (!it) return;
+  const antes = it.lista;
+  it.lista = "lixo"; Banco.item(it);
+  brinde("Foi para o lixo.", () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); });
+}
 async function salvarItem(id) {
   const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
   if (!it || !folhaAtual) return;
   const hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), plano = valor("#e-plano") || null;
   Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), lista: valor("#e-lista"), contexto: valor("#e-ctx"),
     hoje: hoje || sapo ? (it.hoje || diaISO()) : null, sapo, urgente: marcado("#e-urg"), importante: marcado("#e-imp"),
-    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim(), quando: valor("#e-quando") || null,
+    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim(),
     plano, escala: plano && plano === it.plano ? (valor("#e-escala") || null) : null, fotos: folhaAtual.E.fotos.slice() });
+  const E = folhaAtual.E, quando = valor("#e-quando");
+  if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
+  if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
   if (sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
   if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
@@ -1186,6 +1251,7 @@ function abrirTriagem(idInicial) {
       if (Tr.passo === "aguardando") return topo + `<label class="campo"><span class="rotulo">Esperando de quem?</span><input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa"></label>
         <div class="rodape"><button class="bt" data-acao="tri" data-o="voltar">Voltar</button><button class="bt forte" data-acao="tri" data-o="aguardando-ok">Confirmar</button></div>`;
       if (Tr.passo === "agendar") return topo + `<label class="campo"><span class="rotulo">Dia e hora</span><input type="datetime-local" id="t-quando" data-foco></label>
+        ${caixaTipo("t", Tr.alarme)}
         ${Cap.mcp ? '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="t-agenda" checked style="width:20px;height:20px"> Pôr na Google Agenda</label>' : ""}
         <div class="rodape"><button class="bt" data-acao="tri" data-o="voltar">Voltar</button><button class="bt forte" data-acao="tri" data-o="agendar-ok">Confirmar</button></div>`;
       return topo + `<div class="rotulo">Isto pede uma ação?</div><div class="escolhas">
@@ -1212,11 +1278,13 @@ async function triar(o) {
   if (o === "dois") { Tr.passo = "dois"; iniciarTimer(2, it.titulo, it.id); return redesenharFolha(); }
   if (o === "feito-ja") { pararTimer(); it.lista = "proximas"; it.feitoEm = agora(); Banco.item(it); return avancar(); }
   if (o === "nao-deu") { pararTimer(); it.lista = "proximas"; Banco.item(it); return avancar(); }
+  if (o === "agendar") Tr.alarme = Tr.alarmeAoAbrir = alarmeInicial(it);
   if (o === "aguardando" || o === "agendar") { Tr.passo = o; return redesenharFolha(); }
   if (o === "aguardando-ok") { it.lista = "aguardando"; it.quem = valor("#t-quem").trim(); Banco.item(it); return avancar(); }
   if (o === "agendar-ok") {
     const q = valor("#t-quando"); if (!q) return brinde("Escolha o dia e a hora.");
     it.lista = "proximas"; it.quando = q;
+    if (Tr.alarme !== Tr.alarmeAoAbrir) it.alarme = Tr.alarme;
     if (Cap.mcp && marcado("#t-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
     Banco.item(it); return avancar();
   }
@@ -1423,6 +1491,279 @@ function abrirEdicaoDoPlano(p) {
 }
 
 "use strict";
+/* As telas dos avisos insistentes: o campo "Tipo de aviso", a lista e o editor de tipos, e o bloco
+   "Nao confirmada" da tela Hoje. As regras moram em avisos.js; aqui so se desenha e se responde aos toques.
+
+   A folha que tem o campo guarda a escolha em `alarme`: C (criar), E (ficha) ou Tr (triagem). */
+
+const SO_NESTA = "__so";
+const DE_FABRICA = ["lembrete", "urgente"];  // mudam e voltam ao padrao, mas nao se apagam
+const NOME_DO_JEITO = { vibrar: "Só vibra", bipar: "Vibra e bipa", furar: "Fura o silencioso" };
+let adiandoAviso = null;  // a tarefa que esta mostrando as opcoes de adiar
+
+const temProprio = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
+/* O que a ficha mostra para uma tarefa: com hora e sem escolha, um aviso so; sem hora, vai nascer Lembrete. */
+const alarmeInicial = it => (it.alarme !== undefined && it.alarme !== null ? it.alarme : it.quando ? "um" : "lembrete");
+const quandoNoCampo = q => (q && String(q).length < 16 ? String(q).slice(0, 10) + "T09:00" : String(q || "").slice(0, 16));
+function ondeFicaOAlarme() {
+  if (!folhaAtual) return null;
+  if (folhaAtual === folhaCaptura) return { dono: C, prefixo: "c" };
+  if (folhaAtual.E) return { dono: folhaAtual.E, prefixo: "e" };
+  return folhaAtual.Tr ? { dono: folhaAtual.Tr, prefixo: "t" } : null;
+}
+
+/* ---------- o campo ---------- */
+function campoTipo(prefixo, alarme) {
+  const tipos = todosOsTipos(PV.tipos), so = !!alarme && typeof alarme === "object";
+  const atual = so ? SO_NESTA : alarme === undefined || alarme === null ? "um" : temProprio(tipos, alarme) ? alarme : "lembrete";
+  const plano = so ? planoDoItem({ alarme }, PV.tipos) : tipos[atual];
+  const opcao = (v, nome) => `<option value="${esc(v)}"${v === atual ? " selected" : ""}>${esc(nome)}</option>`;
+  return `<label class="campo"><span class="rotulo">Tipo de aviso ${ajuda("tipoaviso")}</span><select id="${prefixo}-alarme" data-av-campo="${prefixo}">${
+    Object.entries(tipos).map(([id, p]) => opcao(id, p.nome)).join("")}${opcao(SO_NESTA, "Só nesta tarefa…")}</select></label>
+    <p class="sub av-resumo"><span>${esc(resumoDoPlano(plano))}</span>${so ? '<button type="button" class="bt leve" data-acao="av-mudar-so">Mudar</button>' : ""}</p>`;
+}
+const caixaTipo = (prefixo, alarme, escondida) => `<div id="${prefixo}-campo-alarme" class="campo-alarme"${escondida ? " hidden" : ""}>${campoTipo(prefixo, alarme)}</div>`;
+function refazerCampoTipo() {
+  const f = ondeFicaOAlarme(), el = f && document.getElementById(f.prefixo + "-campo-alarme");
+  if (el) el.innerHTML = campoTipo(f.prefixo, f.dono.alarme);
+}
+/* Na ficha, o tipo so faz sentido com dia e hora. */
+function acertarCampoTipo() {
+  const el = document.getElementById("e-campo-alarme");
+  if (el && folhaAtual && folhaAtual.E) el.hidden = !valor("#e-quando");
+}
+
+/* Ao abrir o editor por cima de uma ficha, o que estava digitado volta depois. */
+const camposDaFolha = () => [...document.querySelectorAll("#folha input[id], #folha select[id], #folha textarea[id]")].filter(el => !/-alarme$/.test(el.id));
+function abrirSoNesta() {
+  const f = ondeFicaOAlarme(); if (!f) return;
+  const folha = folhaAtual, digitado = camposDaFolha().map(el => [el.id, el.value, el.checked]);
+  const atual = planoDoItem({ alarme: f.dono.alarme }, PV.tipos) || copia(TIPOS_PADRAO.um);
+  abrirEditorDeTipo({
+    so: true, plano: Object.assign(atual, { nome: "Só nesta tarefa" }),
+    aoSalvar(plano) { f.dono.alarme = plano; },
+    voltar() {
+      abrirFolha(folha);
+      const agoraNaTela = new Map(camposDaFolha().map(el => [el.id, el]));
+      for (const [id, v, marcadoAntes] of digitado) {
+        const el = agoraNaTela.get(id); if (!el) continue;
+        el.value = v; el.checked = marcadoAntes;
+        if (id === "e-plano") mostrarEscalas(v);
+      }
+      acertarCampoTipo();
+    },
+  });
+}
+
+/* ---------- tela Hoje: o que ficou sem resposta ---------- */
+function blocoNaoConfirmados() {
+  const lista = naoConfirmados(PV.itens.values(), PV.respostas, PV.tipos, agora());
+  if (!lista.length) return "";
+  const bt = (it, r, rotulo, extra, forte) => `<button class="bt${forte ? " forte" : ""}" data-acao="aviso-resp" data-id="${esc(it.id)}" data-r="${r}"${extra || ""}>${rotulo}</button>`;
+  return secao(lista.length === 1 ? "Não confirmada" : "Não confirmadas", "naoconfirmada", `<div class="fichas">${lista.map(it => `<div class="av-pendente">
+      <button class="corpo" data-acao="editar" data-id="${esc(it.id)}"><span class="titulo">${esc(it.titulo)}</span><span class="meta"><span class="etq amb">${esc(quandoCurto(it.quando))}</span></span></button>
+      <div class="av-botoes">${adiandoAviso === it.id
+        ? bt(it, "adiado", "10 min", ' data-o="10"') + bt(it, "adiado", "1 hora", ' data-o="60"') + bt(it, "adiado", "Amanhã", ' data-o="amanha"')
+        : bt(it, "feito", "Feito", "", true) + `<button class="bt" data-acao="aviso-adiar" data-id="${esc(it.id)}">Adiar</button>` + bt(it, "visto", "Visto")}</div></div>`).join("")}</div>`);
+}
+function responderAviso(id, resposta, opcao) {
+  const it = PV.itens.get(id);
+  if (!it || !it.quando) return;
+  adiandoAviso = null;
+  if (typeof pararNoAparelho === "function") pararNoAparelho(chaveDoLembrete({ id: it.id, quando: it.quando }));  // cala ja
+  if (resposta === "feito") { if (!it.feitoEm) alternarConclusao(id); }
+  else if (resposta === "adiado") {
+    it.quando = adiarPara(it.quando, opcao, agora());
+    Banco.item(it, { porAdiar: true });
+    brinde(`Adiada para ${quandoCurto(it.quando)}.`);
+  } else {
+    Banco.resposta({ item: it.id, quando: it.quando, resposta: "visto" });
+    brinde("Visto. A tarefa continua aberta.");
+  }
+  desenhar();
+}
+
+/* ---------- lista de tipos ---------- */
+const ORDEM_DOS_TIPOS = { lembrete: 0, urgente: 1, um: 3 };
+function abrirTipos() {
+  abrirFolha({
+    desenhar() {
+      const lista = Object.entries(todosOsTipos(PV.tipos)).sort(([a, p], [b, q]) =>
+        (ORDEM_DOS_TIPOS[a] ?? 2) - (ORDEM_DOS_TIPOS[b] ?? 2) || p.nome.localeCompare(q.nome, "pt-BR"));
+      const linha = ([id, p]) => {
+        const dentro = `${p.simbolo === "sirene" ? ICO.sirene : ICO.sino}<span><b>${esc(p.nome)}</b><small>${esc(resumoDoPlano(p))}</small></span>`;
+        return id === "um" ? `<div class="escolha parada">${dentro}</div>` : `<button class="escolha" data-acao="av-editar" data-id="${esc(id)}">${dentro}</button>`;
+      };
+      return cabecalho("Tipos de aviso", "tipoaviso") + `<div class="escolhas">${lista.map(linha).join("")}</div>
+        <p class="sub">Mudar um tipo vale para os próximos avisos. O que já está tocando continua como começou.</p>
+        <div class="rodape"><button class="bt forte" data-acao="av-novo">Criar um tipo</button></div>`;
+    },
+  });
+}
+
+/* ---------- editor ---------- */
+function graficoDoPlano(p) {
+  let minuto = 0;
+  const bloco = Math.min(22, Math.floor(120 / Math.max(1, ...p.passos.map(a => a.bipes))) - 2);
+  return `<div class="av-seq" style="--bloco:${Math.max(3, bloco)}px" role="img" aria-label="${esc(resumoDoPlano(p))}">${p.passos.map((a, k) => {
+    minuto += k ? a.espera : 0;
+    return `<span class="av-col ${a.jeito}">${"<i></i>".repeat(a.jeito === "vibrar" ? 1 : a.bipes)}<b>${minuto}</b></span>`;
+  }).join("")}</div>
+    <p class="sub av-legenda"><span class="vibrar"><i></i>só vibra</span><span class="bipar"><i></i>respeita o silencioso</span><span class="furar"><i></i>fura o silencioso</span></p>`;
+}
+/* { id?, plano, aoSalvar(plano), voltar?(), so?, apagavel? } */
+function abrirEditorDeTipo({ id, plano, aoSalvar, voltar, so }) {
+  const Av = { id, so: !!so, plano: copia(plano), aberto: false, pergunta: null, erro: "", testando: false, aoSalvar };
+  abrirFolha({
+    Av,
+    desenhar() {
+      const p = Av.plano, fortes = p.passos.filter(a => a.jeito === "furar").length, leves = p.passos.length - fortes;
+      const intervalo = p.passos.length > 1 ? p.passos[p.passos.length - 1].espera : 1;
+      const faixa = (grupo, campo, rotulo, min, max, v, unidade) => `<label class="campo"><span class="rotulo av-valor">${rotulo}<b id="av-v-${campo}" data-unidade="${unidade}">${v}${unidade}</b></span>
+        <input type="range" id="av-${campo}" data-av-${grupo}="${campo.replace("rep-", "")}" data-av-mostra="av-v-${campo}" min="${min}" max="${max}" value="${v}"></label>`;
+      const passo = (a, k) => `<div class="av-linha"><b>${k + 1}º</b>
+        <input type="number" id="av-e${k}" data-av-k="${k}" data-av-c="espera" inputmode="numeric" min="${k ? 1 : 0}" max="${LIMITES.espera}" value="${a.espera}" aria-label="Espera do ${k + 1}º aviso, em minutos"${k ? "" : " disabled"}>
+        <select id="av-j${k}" data-av-k="${k}" data-av-c="jeito" aria-label="Jeito do ${k + 1}º aviso">${JEITOS.map(v => `<option value="${v}"${v === a.jeito ? " selected" : ""}>${NOME_DO_JEITO[v]}</option>`).join("")}</select>
+        <input type="number" id="av-b${k}" data-av-k="${k}" data-av-c="bipes" inputmode="numeric" min="1" max="${LIMITES.bipes}" value="${a.bipes || ""}" aria-label="Bipes do ${k + 1}º aviso"${a.jeito === "vibrar" ? " disabled" : ""}>
+        <button type="button" class="bt" data-acao="av-tirar" data-k="${k}" aria-label="Tirar o ${k + 1}º aviso"${p.passos.length === 1 ? " disabled" : ""}>×</button></div>`;
+      const erro = Av.erro || (Av.so ? erroDoPlano(p) : "");
+      return cabecalho(Av.so ? "Só nesta tarefa" : "Tipo de aviso", "tipoaviso") + `
+        ${Av.so ? "" : `<label class="campo"><span class="rotulo">Nome</span><input type="text" id="av-nome" maxlength="${LIMITES.nome}" value="${esc(p.nome || "")}" placeholder="Ex.: Remédio"></label>`}
+        <div><div class="rotulo">Desenho no PC</div><div class="trilho">${[["sino", "Sino"], ["sirene", "Sirene"]].map(([s, n]) =>
+          `<button type="button" class="pilula" data-acao="av-simbolo" data-s="${s}" aria-pressed="${p.simbolo === s}">${n}</button>`).join("")}</div></div>
+        <p class="av-total"><b>${esc(resumoDoPlano(p))}</b>${p.repetir.vezes ? `<br>Sem resposta: ${totalDeAvisos(p)} avisos em ${tempoCurto(duracaoTotal(p))}` : ""}</p>
+        ${graficoDoPlano(p)}
+        ${Av.pergunta ? `<div class="aviso" role="alert"><span>${Av.pergunta.texto}</span><span class="av-botoes"><button class="bt" data-acao="av-nao">Manter</button><button class="bt forte" data-acao="av-sim">${Av.pergunta.sim}</button></span></div>` : ""}
+        <div class="rotulo">Ajuste rápido ${ajuda("jeitos")}</div>
+        <div class="linha2">${faixa("rapido", "intervalo", "Intervalo", 1, Math.max(30, intervalo), intervalo, " min")}
+          ${faixa("rapido", "suaves", "Respeitam o silencioso", fortes ? 0 : 1, Math.max(leves, Math.min(10, LIMITES.avisos - fortes)), leves, "")}
+          ${faixa("rapido", "bipes", "Bipes ao furar o silencioso, até", leves ? 0 : 1, Math.max(fortes, Math.min(10, LIMITES.avisos - leves)), fortes, "")}</div>
+        <button type="button" class="bt" data-acao="av-detalhes" aria-expanded="${Av.aberto}">${Av.aberto ? "Fechar o aviso por aviso" : "Ajustar aviso por aviso"}</button>
+        ${Av.aberto ? `<div class="av-linhas"><div class="av-linha av-cab"><span></span><span>Espera (min)</span><span>Jeito</span><span>Bipes</span><span></span></div>${p.passos.map(passo).join("")}
+          <button type="button" class="bt" data-acao="av-mais"${p.passos.length >= LIMITES.avisos ? " disabled" : ""}>Adicionar aviso</button></div>` : ""}
+        <div class="rotulo">Se ninguém responder ${ajuda("repetir")}</div>
+        <div class="linha2">${faixa("repetir", "rep-vezes", "Repetir", 0, LIMITES.vezes, p.repetir.vezes, "×")}
+          ${faixa("repetir", "rep-espera", "Depois de esperar", 1, Math.max(60, p.repetir.espera), p.repetir.espera, " min")}</div>
+        ${erro ? `<div class="aviso" role="alert"><span>${esc(erro)}</span></div>` : ""}
+        ${Nativo.P ? `<div class="av-botoes"><button class="bt" data-acao="av-testar">Testar</button><button class="bt" data-acao="av-parar">Parar o teste</button></div>
+          <p class="sub">O teste toca a sequência de verdade, com 3 segundos entre os avisos.</p>` : ""}
+        <div class="rodape" style="justify-content:space-between"><span>${Av.so || !Av.id ? "" : DE_FABRICA.includes(Av.id)
+          ? '<button class="bt" data-acao="av-padrao">Voltar ao padrão</button>' : `<button class="bt perigo" data-acao="av-apagar">${ICO.lixo}Apagar</button>`}</span>
+          <button class="bt forte" data-acao="av-salvar">Salvar</button></div>`;
+    },
+    aoFechar() {
+      if (Av.testando && Nativo.P) Nativo.P.pararTeste().catch(() => {});
+      if (voltar) voltar();
+    },
+  });
+}
+const editor = () => (folhaAtual && folhaAtual.Av) || null;
+function guardarNomeDoTipo() {
+  const Av = editor(), el = document.querySelector("#folha #av-nome");
+  if (Av && !Av.so && el) Av.plano.nome = el.value;
+}
+function redesenharEditor(foco) { guardarNomeDoTipo(); redesenharFolha(foco || "#nenhum"); }
+const ajeitarEsperas = passos => passos.forEach((a, k) => { a.espera = k ? a.espera || 1 : 0; });
+
+/* Chamada pelos ouvintes da pagina (acoes.js) em "input" e "change". */
+function mudouNoAviso(el, evento) {
+  const d = el.dataset || {};
+  if (el.id === "e-quando") return acertarCampoTipo();
+  if (d.avCampo !== undefined) {
+    const f = ondeFicaOAlarme();
+    if (evento !== "change" || !f) return;
+    if (el.value === SO_NESTA) return abrirSoNesta();
+    f.dono.alarme = el.value;
+    return refazerCampoTipo();
+  }
+  const Av = editor(); if (!Av) return;
+  if (d.avMostra && evento === "input") {  // arrastando: so mostra o numero
+    const v = document.getElementById(d.avMostra);
+    if (v) v.textContent = el.value + (v.dataset.unidade || "");
+    return;
+  }
+  if (evento !== "change") return;
+  const foco = el.id ? "#" + el.id : "", n = el.value === "" ? NaN : Number(el.value);
+  if (d.avRapido) {
+    const x = ajusteRapido(Av.plano.passos, d.avRapido, n);
+    Av.pergunta = x.apaga ? { texto: "Isso apaga ajustes que você fez aviso por aviso.", sim: "Mudar mesmo assim", fazer() { Av.plano.passos = x.passos; } } : null;
+    if (!x.apaga) Av.plano.passos = x.passos;
+  } else if (d.avRepetir) {
+    if (Number.isInteger(n)) Av.plano.repetir[d.avRepetir] = n;
+  } else if (d.avK !== undefined) {
+    const a = Av.plano.passos[Number(d.avK)]; if (!a) return;
+    if (d.avC === "jeito" && JEITOS.includes(el.value)) { a.jeito = el.value; a.bipes = a.jeito === "vibrar" ? 0 : Math.max(1, a.bipes); }
+    else if (d.avC !== "jeito" && Number.isInteger(n)) a[d.avC] = n;
+    Av.pergunta = null;
+  } else return;
+  Av.erro = "";
+  redesenharEditor(foco);
+}
+
+const ACOES_AVISOS = {
+  "aviso-resp"(d) { responderAviso(d.id, d.r, d.o); },
+  "aviso-adiar"(d) { adiandoAviso = d.id; desenhar(); },
+  "av-tipos"() { abrirTipos(); },
+  "av-mudar-so"() { abrirSoNesta(); },
+  "av-novo"() {
+    const id = "t" + novoId();
+    abrirEditorDeTipo({ plano: Object.assign(copia(TIPOS_PADRAO.lembrete), { nome: "" }), aoSalvar: p => Banco.tipo(id, p), voltar: abrirTipos });
+  },
+  "av-editar"(d) {
+    const tipos = todosOsTipos(PV.tipos);
+    if (d.id === "um" || !temProprio(tipos, d.id)) return;
+    abrirEditorDeTipo({ id: d.id, plano: tipos[d.id], aoSalvar: p => Banco.tipo(d.id, p), voltar: abrirTipos });
+  },
+  "av-simbolo"(d) { const Av = editor(); if (Av) { Av.plano.simbolo = d.s; redesenharEditor(); } },
+  "av-detalhes"() { const Av = editor(); if (Av) { Av.aberto = !Av.aberto; redesenharEditor(); } },
+  "av-mais"() {
+    const Av = editor(); if (!Av || Av.plano.passos.length >= LIMITES.avisos) return;
+    const ultimo = Av.plano.passos[Av.plano.passos.length - 1];
+    Av.plano.passos.push(Object.assign(copia(ultimo), { espera: ultimo.espera || 1 }));
+    Av.erro = ""; redesenharEditor();
+  },
+  "av-tirar"(d) {
+    const Av = editor(); if (!Av || Av.plano.passos.length <= 1) return;
+    Av.plano.passos.splice(Number(d.k), 1);
+    ajeitarEsperas(Av.plano.passos);
+    Av.erro = ""; redesenharEditor();
+  },
+  "av-sim"() { const Av = editor(); if (!Av || !Av.pergunta) return; const q = Av.pergunta; Av.pergunta = null; q.fazer(); if (editor() === Av) redesenharEditor(); },
+  "av-nao"() { const Av = editor(); if (Av) { Av.pergunta = null; redesenharEditor(); } },
+  "av-padrao"() {
+    const Av = editor(); if (!Av) return;
+    Av.plano = copia(TIPOS_PADRAO[Av.id]); Av.pergunta = null; Av.erro = "";
+    redesenharFolha("#nenhum");
+    brinde("Voltou ao padrão. Toque em Salvar para valer.");
+  },
+  "av-apagar"() {
+    const Av = editor(); if (!Av) return;
+    Av.pergunta = { texto: "Quem usa este tipo passa a usar o Lembrete.", sim: "Apagar",
+      fazer() { Banco.tipo(Av.id, Object.assign(copia(PV.tipos.get(Av.id) || Av.plano), { apagado: true })); fecharFolha(); } };
+    redesenharEditor();
+  },
+  "av-salvar"() {
+    const Av = editor(); if (!Av) return;
+    guardarNomeDoTipo();
+    const p = copia(Av.plano);
+    if (typeof p.nome === "string") p.nome = p.nome.trim();
+    delete p.mudado; delete p.apagado;
+    Av.erro = validarPlano(p);
+    if (Av.erro) return redesenharFolha("#nenhum");
+    Av.aoSalvar(p);
+    fecharFolha();
+  },
+  "av-testar"() {
+    const Av = editor(); if (!Av || !Nativo.P) return;
+    const erro = erroDoPlano(Av.plano);
+    if (erro) { Av.erro = erro; return redesenharEditor(); }
+    Av.testando = true;
+    Nativo.P.testar({ plano: copia(Av.plano) }).catch(() => brinde("Não consegui tocar o teste agora."));
+  },
+  "av-parar"() { const Av = editor(); if (Av && Nativo.P) { Av.testando = false; Nativo.P.pararTeste().catch(() => {}); } },
+};
+
+"use strict";
 /* O Plano de Voo como programa do PC. Instalado pelo aplicativo do Claude
    ("Instalar como app"), ele ganha janela e icone proprios, um icone ao lado do
    relogio, um atalho global, avisos do Windows e - o principal - recolhe as frases
@@ -1587,6 +1928,7 @@ function conferirLembretes() {
     const t = new Date(i.quando).getTime();
     if (t <= agoraMs && agoraMs - t < 5 * 60000) {
       lembretesAvisados.add(i.id + i.quando); brinde("Lembrete: " + i.titulo); avisarNoSistema("Lembrete: " + i.titulo);
+      desenhar();  // a tela Hoje passa a mostrar "Nao confirmada"
     } else if (t <= agoraMs) lembretesAvisados.add(i.id + i.quando);
   }
 }
@@ -2467,9 +2809,10 @@ function aoMudarDados() {
 
 /* ---------- o que cada botao faz ---------- */
 const planoAberto = () => PV.planos.get(T.planoAberto);
-const item = id => PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
+const item = acharItem;
 const ACOES = {
   ...ACOES_NATIVAS,
+  ...ACOES_AVISOS,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); } },
   capturar,
@@ -2485,10 +2828,8 @@ const ACOES = {
   "timer-iniciar"(d) { guardarDigitado(); iniciarTimer(Number(d.min), C.texto.trim()); fecharFolha(); navegar("hoje"); brinde(`Timer de ${d.min} min ligado.`); },
   "timer-parar"() { pararTimer(); desenhar(); },
   concluir(d) {
-    const it = item(d.id); if (!it) return;
-    it.feitoEm = it.feitoEm ? null : agora(); Banco.item(it);
+    if (!alternarConclusao(d.id)) return;
     if (d.fecha) fecharFolha(); else desenhar();
-    if (it.feitoEm) brinde("Concluída.", () => { it.feitoEm = null; Banco.item(it); });
   },
   hoje(d) { const it = item(d.id); if (!it) return; it.hoje = it.hoje ? null : diaISO(); if (!it.hoje) it.sapo = false; Banco.item(it); desenhar(); },
   editar(d) { abrirEdicao(d.id); },
@@ -2496,8 +2837,7 @@ const ACOES = {
   "item-lixo"(d) {
     const it = item(d.id); if (!it) return;
     if (it.lista === "lixo") { Banco.apagarItem(it.id); fecharFolha(); return brinde("Apagado de vez."); }
-    const antes = it.lista; it.lista = "lixo"; Banco.item(it); fecharFolha();
-    brinde("Foi para o lixo.", () => { it.lista = antes; Banco.item(it); });
+    mandarParaOLixo(it.id); fecharFolha();
   },
   triar(d) { abrirTriagem(d.id); },
   tri(d) { triar(d.o); },
@@ -2625,11 +2965,12 @@ document.addEventListener("submit", ev => {
   ev.preventDefault(); const fn = FORMS[f.dataset.form]; if (!fn) return;
   if (fn(f) !== "folha") desenhar();
 });
-document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } });
+document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); });
 document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
-  if (el.id === "e-plano") { const p = PV.planos.get(el.value), s = $("#e-escala"); if (s) s.innerHTML = '<option value="">—</option>' + (p ? p.escalas.map(x => `<option value="${x.id}">${esc(x.nome.slice(0, 40))}</option>`).join("") : ""); }
+  if (el.id === "e-plano") mostrarEscalas(el.value);
+  mudouNoAviso(el, "change");
   if (el.id === "arquivo-foto") { for (const a of el.files) anexar(a); el.value = ""; }
 });
 document.addEventListener("keydown", ev => {
