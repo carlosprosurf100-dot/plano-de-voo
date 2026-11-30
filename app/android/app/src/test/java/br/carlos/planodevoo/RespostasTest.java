@@ -139,6 +139,29 @@ public class RespostasTest {
     }
 
     @Test
+    public void respostaDadaComOLoginPerdidoValeESobeQuandoEleEntraDeNovo() throws Exception {
+        Respostas.guardar(pasta, linha("a", "feito", 1000).put("dono", ""));
+        assertFalse("toque repetido depois de entrar", Respostas.guardar(pasta, linha("a", "visto", 1001)));
+        assertEquals(1, Respostas.daConta(Respostas.pendentes(pasta), "u1").size());
+        EnvioFalso e = new EnvioFalso();
+        assertTrue(Respostas.esvaziar(pasta, "u1", e));
+        assertEquals("u1", e.mandadas.get(0).getString("dono"));  // o banco so aceita linha com dono
+        assertEquals(0, Respostas.pendentes(pasta).size());
+    }
+
+    @Test
+    public void respostaQueSobeNoMeioDaLeituraNaoEscapa() throws Exception {
+        // recentes() le duas pastas. Se lesse as enviadas primeiro, uma resposta movida no meio escaparia das duas.
+        long agora = System.currentTimeMillis();
+        for (int k = 0; k < 40; k++) Respostas.guardar(pasta, linha("i" + k, "visto", agora + k));
+        Thread envio = new Thread(() -> Respostas.esvaziar(pasta, "u1", new EnvioFalso()));
+        envio.start();
+        while (envio.isAlive()) assertEquals(40, Respostas.chaves(Respostas.recentes(pasta, agora + 100)).size());
+        envio.join();
+        assertEquals("sem repetir", 40, Respostas.recentes(pasta, agora + 100).size());
+    }
+
+    @Test
     public void respostaPendenteAntigaNuncaSome() throws Exception {
         Respostas.guardar(pasta, linha("a", "feito", 1000));
         assertEquals(1, Respostas.recentes(pasta, System.currentTimeMillis()).size());

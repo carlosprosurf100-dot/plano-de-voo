@@ -138,7 +138,7 @@ public class PlanoPlugin extends Plugin {
     public void agendar(PluginCall call) {
         JSArray lista = call.getArray("lembretes", new JSArray());
         Agenda.guardarDaPagina(getContext(), lista, call.getArray("pendentes", new JSArray()));
-        Agenda.reagendar(getContext(), lista);
+        Agenda.reagendarDaPagina(getContext(), lista, Boolean.TRUE.equals(call.getBoolean("leuBanco", false)));
         Insistencia.comecarAtrasados(getContext(), call.getArray("vencidos", new JSArray()),
             Respostas.chaves(Insistencia.respostasLocais(getContext())), Collections.<String>emptySet());
         if (call.getData().has("paraHoje")) PlanoWidget.atualizar(getContext(), call.getInt("paraHoje", 0));

@@ -1,11 +1,15 @@
 package br.carlos.planodevoo;
 
 import android.content.Context;
+import android.os.Build;
 
 import androidx.annotation.NonNull;
 import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
+import androidx.work.OneTimeWorkRequest;
+import androidx.work.OutOfQuotaPolicy;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
@@ -56,6 +60,14 @@ public class ConferirWorker extends Worker {
         } catch (Exception e) {
             return Result.retry();
         }
+    }
+
+    /** Uma conferencia extra, assim que houver internet. */
+    static void agora(Context ctx) {
+        OneTimeWorkRequest.Builder b = new OneTimeWorkRequest.Builder(ConferirWorker.class)
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build());
+        if (Build.VERSION.SDK_INT >= 31) b.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST);
+        WorkManager.getInstance(ctx).enqueueUniqueWork("conferir-agora", ExistingWorkPolicy.REPLACE, b.build());
     }
 
     static void agendarPeriodico(Context ctx) {

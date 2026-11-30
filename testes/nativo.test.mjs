@@ -311,3 +311,48 @@ test("cartao de ajustes explica o que impede o aviso de tocar", () => {
   assert.match(h, /Forçar parada/);
   assert.match(h, /data-acao="nativo-dispensar"/);
 });
+
+/* ---- achados da revisao de 30/11 ---- */
+test("sem internet e com aviso tocando: tenta ler o banco no maximo uma vez a cada 30 s", async () => {
+  const r = carregar();
+  comAviso(r, base("a"), { leu: false });
+  for (let k = 0; k < 6; k++) await r("conciliarNoAparelho()");
+  assert.equal(r("__ch").filter(c => c[0] === "leu").length, 1);
+  r("Nativo.tentouLerEm -= 31000");
+  await r("conciliarNoAparelho()");
+  assert.equal(r("__ch").filter(c => c[0] === "leu").length, 2);
+  r("subirFotosPendentes = () => {}; aoMudarVisibilidade('visible');");  // voltou ao app: vale tentar ja
+  await r("conciliarNoAparelho()");
+  assert.equal(r("__ch").filter(c => c[0] === "leu").length, 3);
+});
+
+test("o ciclo completo sem internet (le, redesenha, agenda, confere) nao vira repeticao sem fim", async () => {
+  const r = carregar();
+  comAviso(r, base("a"), { leu: false });
+  // leitura que falha redesenha a tela, e cada desenho agenda outra conferencia (aqui, sem os 2 s de espera)
+  r("var setTimeoutReal = setTimeout; setTimeout = (f) => setTimeoutReal(f, 0); var __n = 0;" +
+    "Banco.atualizar = async () => { __n++; if (__n < 50) avisarAndroid(); return false; }; avisarAndroid();");
+  await varias(60);
+  assert.equal(r("__n"), 1);
+});
+
+test("a pagina diz ao Android se ja leu o banco desde que o app abriu ou voltou", async () => {
+  const r = carregar();
+  comAviso(r, base("a"), { fresco: true });
+  r("var __leu = []; Nativo.P.agendar = async o => __leu.push(o.leuBanco); Nativo.voltouEm = 5000; PV.leuEm = 4000; enviarAoAndroid();");
+  r("PV.leuEm = 6000; enviarAoAndroid();");
+  assert.deepEqual(r("__leu"), [false, true]);
+  r("subirFotosPendentes = () => {}; aoMudarVisibilidade('visible');");
+  await varias();
+  r("enviarAoAndroid()");
+  assert.equal(r("__leu").at(-1), false);
+});
+
+test("canal dos avisos desligado: o cartao nao pode ser dispensado", () => {
+  const r = carregar();
+  r("var ajuda = () => ''; Nativo.P = {}; ACOES_NATIVAS['nativo-dispensar'] && localStorage.setItem('pv:ajustes-dispensado', String(Date.now()));");
+  const com = mudanca => r(`(() => { Nativo.estado = Object.assign({ notificacoes: true, alarmesExatos: true, bateriaLivre: true, canalAvisos: true }, ${JSON.stringify(mudanca)}); return blocoAjustesDoCelular(); })()`);
+  assert.equal(com({ bateriaLivre: false }), "");  // dispensado ha pouco
+  assert.match(com({ canalAvisos: false }), /data-qual="canal"/);
+  assert.doesNotMatch(com({ canalAvisos: false }), /nativo-dispensar/);
+});

@@ -745,3 +745,17 @@ test("qualquer resposta registrada pela pagina cala o aviso neste celular na hor
   B.resposta({ item: "b", quando: passou, resposta: "visto" });
   assert.deepEqual(JSON.parse(JSON.stringify(r("__calou"))), ["a@" + passou, "b@" + passou]);
 });
+
+test("guarda quando leu o banco pela ultima vez; erro nao apaga nem renova", async () => {
+  const sb = supabaseFalso();
+  const { B, PV } = carregar(sb);
+  assert.equal(PV.leuEm, 0);
+  await B.ligar(() => {});
+  const lido = PV.leuEm;
+  assert.ok(lido > 0);
+  sb.estado.foraDoAr = true;
+  await B.atualizar();
+  assert.equal(PV.leuEm, lido);
+  await B.sair();
+  assert.equal(PV.leuEm, 0);
+});

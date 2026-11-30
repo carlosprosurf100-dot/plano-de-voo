@@ -123,7 +123,7 @@ function abrirEdicao(id) {
         <div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano"><option value="">Nenhum</option>${planos.map(x => `<option value="${x.id}"${it.plano === x.id ? " selected" : ""}>${esc(x.destino.slice(0, 40))}</option>`).join("")}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala"><option value="">—</option>${p ? p.escalas.map(x => `<option value="${x.id}"${it.escala === x.id ? " selected" : ""}>${esc(x.nome.slice(0, 40))}</option>`).join("") : ""}</select></label></div>
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto">${ICO.foto}</button>` : ""}<button class="bt perigo" data-acao="item-lixo" data-id="${it.id}">${ICO.lixo}${it.lista === "lixo" ? "Apagar de vez" : "Lixo"}</button></span>
-          <span style="display:flex;gap:6px"><button class="bt" data-acao="concluir" data-id="${it.id}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button><button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
+          <span style="display:flex;gap:6px"><button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button><button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
     },
   });
 }
@@ -134,8 +134,11 @@ function mostrarEscalas(planoId) {
 /* Concluir e jogar no lixo, com Desfazer. O Desfazer busca a tarefa de novo: entre um toque e outro
    ela pode ter mudado em outro aparelho, e a copia antiga desfaria essa mudanca. */
 const acharItem = id => PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
-function alternarConclusao(id) {
+/* `para` = "feita" ou "aberta": o que o botao dizia quando a ficha abriu. Se a tarefa ja ficou assim
+   em outro aparelho, nao muda nada (senao, "Concluir" numa ficha velha reabriria a tarefa). */
+function alternarConclusao(id, para) {
   const it = acharItem(id); if (!it) return null;
+  if (para && (para === "feita") === !!it.feitoEm) { brinde(it.feitoEm ? "Já estava concluída." : "Já estava aberta."); return it; }
   it.feitoEm = it.feitoEm ? null : agora();
   Banco.item(it);
   if (it.feitoEm) brinde("Concluída.", () => { const x = acharItem(id) || it; x.feitoEm = null; Banco.item(x); });

@@ -300,7 +300,7 @@ const TIPOS_PADRAO = {"lembrete": {"nome": "Lembrete", "simbolo": "sino", "passo
 
 const PV = { itens: new Map(), planos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "",
   precisaEntrar: false, email: "", pendentes: 0,
-  tipos: new Map(), respostas: new Map(), frescoEm: 0 };  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
+  tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0 };  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
 const ATIVAS = ["entrada", "proximas", "aguardando", "umdia", "referencia"];
 const CONTEXTOS = [["pc", "No PC"], ["celular", "No celular"], ["empresa", "Na empresa"], ["rua", "Na rua"], ["casa", "Em casa"]];
 
@@ -1192,7 +1192,7 @@ function abrirEdicao(id) {
         <div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano"><option value="">Nenhum</option>${planos.map(x => `<option value="${x.id}"${it.plano === x.id ? " selected" : ""}>${esc(x.destino.slice(0, 40))}</option>`).join("")}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala"><option value="">—</option>${p ? p.escalas.map(x => `<option value="${x.id}"${it.escala === x.id ? " selected" : ""}>${esc(x.nome.slice(0, 40))}</option>`).join("") : ""}</select></label></div>
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto">${ICO.foto}</button>` : ""}<button class="bt perigo" data-acao="item-lixo" data-id="${it.id}">${ICO.lixo}${it.lista === "lixo" ? "Apagar de vez" : "Lixo"}</button></span>
-          <span style="display:flex;gap:6px"><button class="bt" data-acao="concluir" data-id="${it.id}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button><button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
+          <span style="display:flex;gap:6px"><button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button><button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
     },
   });
 }
@@ -1203,8 +1203,11 @@ function mostrarEscalas(planoId) {
 /* Concluir e jogar no lixo, com Desfazer. O Desfazer busca a tarefa de novo: entre um toque e outro
    ela pode ter mudado em outro aparelho, e a copia antiga desfaria essa mudanca. */
 const acharItem = id => PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
-function alternarConclusao(id) {
+/* `para` = "feita" ou "aberta": o que o botao dizia quando a ficha abriu. Se a tarefa ja ficou assim
+   em outro aparelho, nao muda nada (senao, "Concluir" numa ficha velha reabriria a tarefa). */
+function alternarConclusao(id, para) {
   const it = acharItem(id); if (!it) return null;
+  if (para && (para === "feita") === !!it.feitoEm) { brinde(it.feitoEm ? "Já estava concluída." : "Já estava aberta."); return it; }
   it.feitoEm = it.feitoEm ? null : agora();
   Banco.item(it);
   if (it.feitoEm) brinde("Concluída.", () => { const x = acharItem(id) || it; x.feitoEm = null; Banco.item(x); });
@@ -1500,6 +1503,11 @@ const SO_NESTA = "__so";
 const DE_FABRICA = ["lembrete", "urgente"];  // mudam e voltam ao padrao, mas nao se apagam
 const NOME_DO_JEITO = { vibrar: "Só vibra", bipar: "Vibra e bipa", furar: "Fura o silencioso" };
 let adiandoAviso = null;  // a tarefa que esta mostrando as opcoes de adiar
+/* Toque duplo: depois de uma resposta, outra tarefa (ou outra opcao) aparece no mesmo lugar, e o
+   segundo toque valeria para ela. Por isso, logo depois de os botoes mudarem, os toques nao contam. */
+const ESPERA_DO_TOQUE = 500;
+let botoesNaTela = "", botoesMudaramEm = 0;
+const toqueRepetido = () => agora() - botoesMudaramEm < ESPERA_DO_TOQUE;
 
 const temProprio = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
 /* O que a ficha mostra para uma tarefa: com hora e sem escolha, um aviso so; sem hora, vai nascer Lembrete. */
@@ -1558,6 +1566,8 @@ function abrirSoNesta() {
 /* ---------- tela Hoje: o que ficou sem resposta ---------- */
 function blocoNaoConfirmados() {
   const lista = naoConfirmados(PV.itens.values(), PV.respostas, PV.tipos, agora());
+  const botoes = lista.map(i => chaveDoLembrete({ id: i.id, quando: i.quando }) + (adiandoAviso === i.id ? "+" : "")).join("|");
+  if (botoes !== botoesNaTela) { if (botoesNaTela) botoesMudaramEm = agora(); botoesNaTela = botoes; }
   if (!lista.length) return "";
   const bt = (it, r, rotulo, extra, forte) => `<button class="bt${forte ? " forte" : ""}" data-acao="aviso-resp" data-id="${esc(it.id)}" data-r="${r}"${extra || ""}>${rotulo}</button>`;
   return secao(lista.length === 1 ? "Não confirmada" : "Não confirmadas", "naoconfirmada", `<div class="fichas">${lista.map(it => `<div class="av-pendente">
@@ -1663,6 +1673,7 @@ function guardarNomeDoTipo() {
   if (Av && !Av.so && el) Av.plano.nome = el.value;
 }
 function redesenharEditor(foco) { guardarNomeDoTipo(); redesenharFolha(foco || "#nenhum"); }
+const entre = (v, min, max) => Math.min(max, Math.max(min, v));  // um numero enorme travava o app ao desenhar o grafico
 const ajeitarEsperas = passos => passos.forEach((a, k) => { a.espera = k ? a.espera || 1 : 0; });
 
 /* Chamada pelos ouvintes da pagina (acoes.js) em "input" e "change". */
@@ -1689,11 +1700,12 @@ function mudouNoAviso(el, evento) {
     Av.pergunta = x.apaga ? { texto: "Isso apaga ajustes que você fez aviso por aviso.", sim: "Mudar mesmo assim", fazer() { Av.plano.passos = x.passos; } } : null;
     if (!x.apaga) Av.plano.passos = x.passos;
   } else if (d.avRepetir) {
-    if (Number.isInteger(n)) Av.plano.repetir[d.avRepetir] = n;
+    if (Number.isInteger(n)) Av.plano.repetir[d.avRepetir] = d.avRepetir === "vezes" ? entre(n, 0, LIMITES.vezes) : entre(n, 1, LIMITES.esperaRepetir);
   } else if (d.avK !== undefined) {
     const a = Av.plano.passos[Number(d.avK)]; if (!a) return;
     if (d.avC === "jeito" && JEITOS.includes(el.value)) { a.jeito = el.value; a.bipes = a.jeito === "vibrar" ? 0 : Math.max(1, a.bipes); }
-    else if (d.avC !== "jeito" && Number.isInteger(n)) a[d.avC] = n;
+    else if (d.avC === "espera" && Number.isInteger(n)) a.espera = Number(d.avK) ? entre(n, 1, LIMITES.espera) : 0;
+    else if (d.avC === "bipes" && Number.isInteger(n)) a.bipes = a.jeito === "vibrar" ? 0 : entre(n, 1, LIMITES.bipes);
     Av.pergunta = null;
   } else return;
   Av.erro = "";
@@ -1701,8 +1713,8 @@ function mudouNoAviso(el, evento) {
 }
 
 const ACOES_AVISOS = {
-  "aviso-resp"(d) { responderAviso(d.id, d.r, d.o); },
-  "aviso-adiar"(d) { adiandoAviso = d.id; desenhar(); },
+  "aviso-resp"(d) { if (!toqueRepetido()) responderAviso(d.id, d.r, d.o); },
+  "aviso-adiar"(d) { if (!toqueRepetido()) { adiandoAviso = d.id; desenhar(); } },
   "av-tipos"() { abrirTipos(); },
   "av-mudar-so"() { abrirSoNesta(); },
   "av-novo"() {
@@ -2041,11 +2053,14 @@ function pluginDoApp() {
   return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.Plano ? c.Plugins.Plano : null;
 }
 const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, estado: null,
+  tentouLerEm: 0,   // a ultima leitura do banco pedida por um aviso tocando: no maximo uma a cada 30 s
+  voltouEm: 0,      // quando o app abriu ou voltou para a frente
   respostasLidas: false };  // nada e agendado antes de saber o que foi respondido na notificacao
 
 function ligarNativo() {
   const P = pluginDoApp(); if (!P) return;
   Nativo.P = P; Nativo.App = window.Capacitor.Plugins.App || null;
+  Nativo.voltouEm = Date.now();
   document.documentElement.classList.add("no-app");
   if (Nativo.App) {
     Nativo.App.addListener("appUrlOpen", ev => { Nativo.link = ev && ev.url; tentarPendentes(); });
@@ -2061,7 +2076,9 @@ function ligarNativo() {
 function aoChegarCompartilhado() { if (PV.pronto) Banco.voltouRede(); }
 function aoMudarVisibilidade(estado) {
   if (estado === "hidden") { clearTimeout(Nativo.espera); enviarAoAndroid(); return; }  // o Android pode congelar a pagina logo
-  if (estado === "visible") { Nativo.ultimo = ""; Nativo.respostasLidas = false; lerRespostasDoAparelho(); lerEstado(); subirFotosPendentes(); }    // o conferidor pode ter mexido nos alarmes
+  if (estado === "visible") {
+    Nativo.ultimo = ""; Nativo.tentouLerEm = 0; Nativo.voltouEm = Date.now(); Nativo.respostasLidas = false;
+    lerRespostasDoAparelho(); lerEstado(); subirFotosPendentes(); }    // o conferidor pode ter mexido nos alarmes
 }
 /* As respostas dadas na notificacao (as que esperam para subir e as das ultimas 24 h). */
 async function lerRespostasDoAparelho() {
@@ -2089,7 +2106,12 @@ async function conciliarNoAparelho() {
   try {
     const tocando = ((await P.tocando()) || {}).avisos || [];
     if (!tocando.length) return;
-    if (!Banco.dadosFrescos()) await Banco.atualizar();
+    /* Sem internet, a leitura falha e redesenha a tela, e cada desenho chama esta funcao de novo: sem
+       este limite, viraria uma repeticao sem fim enquanto o aviso tocasse (achado da revisao de 30/11). */
+    if (!Banco.dadosFrescos() && Date.now() - Nativo.tentouLerEm >= VALIDADE_DOS_DADOS) {
+      Nativo.tentouLerEm = Date.now();
+      await Banco.atualizar();
+    }
     const decisoes = provaDeFim(tocando, PV.itens, PV.respostas, Banco.dadosFrescos(), Banco.idsPendentes());
     const parar = tocando.filter((t, k) => decisoes[k] === "para").map(chaveDoLembrete);
     if (parar.length) await P.parar({ chaves: parar });
@@ -2117,10 +2139,12 @@ function enviarAoAndroid() {
   const paraHojeN = paraHoje().filter(i => !i.feitoEm).length;
   const t = PV.cfg.timer, timer = t && t.fim > Date.now() ? { quando: t.fim, titulo: String(t.titulo || "") } : { quando: 0, titulo: "" };
   const pendentes = Banco.idsPendentes();  // sem internet: o conferidor de fundo respeita a pagina nesses
-  const marca = JSON.stringify([lembretes, vencidos, paraHojeN, timer, pendentes]);
+  /* sem ter lido o banco desde que abriu, a copia daqui pode ser velha: o Android nao troca a lista inteira */
+  const leuBanco = PV.leuEm >= Nativo.voltouEm;
+  const marca = JSON.stringify([lembretes, vencidos, paraHojeN, timer, pendentes, leuBanco]);
   if (marca === Nativo.ultimo) return;
   Nativo.ultimo = marca;
-  Nativo.P.agendar({ lembretes, vencidos, paraHoje: paraHojeN, pendentes }).catch(() => { Nativo.ultimo = ""; });
+  Nativo.P.agendar({ lembretes, vencidos, paraHoje: paraHojeN, pendentes, leuBanco }).catch(() => { Nativo.ultimo = ""; });
   Nativo.P.timer(timer).catch(() => { Nativo.ultimo = ""; });
 }
 
@@ -2187,7 +2211,8 @@ function blocoAjustesDoCelular() {
   else if (e.alarmesNoNaoPerturbe === false) falta.push(["Permitir alarmes", "nativo-ajuste", "naoperturbe", "o Não Perturbe está ligado e bloqueia alarmes: os avisos não vão tocar"]);
   if (!falta.length) return "";
   let dispensado = 0; try { dispensado = Number(localStorage.getItem(DISPENSA_AJUSTES) || 0); } catch (x) { dispensado = 0; }
-  if (e.notificacoes && Date.now() - dispensado < 7 * 86400000) return "";  // avisos sao essenciais: esses nunca somem
+  const essencial = !e.notificacoes || e.canalAvisos === false;
+  if (!essencial && Date.now() - dispensado < 7 * 86400000) return "";  // avisos sao essenciais: esses nunca somem
   const samsung = /samsung/i.test(e.fabricante || "") ? `<p class="sub">No Samsung, confira também: Configurações &gt; Aplicativos &gt; Plano de Voo &gt; Bateria &gt; <b>Sem restrições</b>.</p>` : "";
   return `<div class="aviso" style="flex-direction:column;align-items:stretch;gap:8px"><span style="display:flex;justify-content:space-between;align-items:center"><b>Para os lembretes tocarem com o app fechado</b>${ajuda("celular")}</span>
     ${falta.map(([rot, acao, qual, porque]) => `<span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub" style="margin:0">${porque}</span><button class="bt" data-acao="${acao}" data-qual="${qual}">${rot}</button></span>`).join("")}
@@ -2195,7 +2220,7 @@ function blocoAjustesDoCelular() {
     <p class="sub">Para ver os botões com a tela bloqueada, deixe as notificações dela em modo detalhado.</p>
     <span style="text-align:right"><button class="bt" data-acao="nativo-ajuste" data-qual="telabloqueada">Ver notificações</button></span>
     <p class="sub">Se você usar “Forçar parada” nas configurações, os avisos só voltam quando abrir o app.</p>
-    ${e.notificacoes ? '<span style="text-align:right"><button class="bt" data-acao="nativo-dispensar">Agora não</button></span>' : ""}</div>`;
+    ${!essencial ? '<span style="text-align:right"><button class="bt" data-acao="nativo-dispensar">Agora não</button></span>' : ""}</div>`;
 }
 const ACOES_NATIVAS = {
   async "nativo-notificacoes"() { try { Nativo.estado = await Nativo.P.pedirNotificacoes(); } catch (e) { /* recusou */ } desenhar(); },
@@ -2456,6 +2481,7 @@ function criarBanco(cliente, guarda, opcoes) {
     for (const l of resp.data) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
     aplicarFila();
     PV.frescoEm = a.data.length < 1000 ? agora() : 0;  // lista cortada nao prova que uma tarefa sumiu
+    PV.leuEm = agora();
     PV.pronto = true;
     PV.erro = "";
     salvarCache();
@@ -2579,7 +2605,7 @@ function criarBanco(cliente, guarda, opcoes) {
       retratos.limpar();
       toques.clear();
       PV.itens = new Map(); PV.planos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
-      PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0;
+      PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
       avisar();
     },
     /* ---- fotos (bucket privado "fotos", pasta do dono) ---- */
@@ -2891,7 +2917,7 @@ const ACOES = {
   "timer-iniciar"(d) { guardarDigitado(); iniciarTimer(Number(d.min), C.texto.trim()); fecharFolha(); navegar("hoje"); brinde(`Timer de ${d.min} min ligado.`); },
   "timer-parar"() { pararTimer(); desenhar(); },
   concluir(d) {
-    if (!alternarConclusao(d.id)) return;
+    if (!alternarConclusao(d.id, d.para)) return;
     if (d.fecha) fecharFolha(); else desenhar();
   },
   hoje(d) { const it = item(d.id); if (!it) return; it.hoje = it.hoje ? null : diaISO(); if (!it.hoje) it.sapo = false; Banco.item(it); desenhar(); },

@@ -294,3 +294,62 @@ test("todos os '?' dos avisos tem explicacao", () => {
   const { r } = carregar();
   for (const k of ["tipoaviso", "naoconfirmada", "jeitos", "repetir"]) assert.equal(r(`Array.isArray(AJUDA["${k}"]) && AJUDA["${k}"][1].length > 20`), true, k);
 });
+
+/* ---- achados da revisao de 30/11 ---- */
+test("toque duplo: o segundo nao vale para a tarefa que subiu para o mesmo lugar", () => {
+  for (const resposta of ["feito", "visto"]) {
+    const { r } = carregar();
+    r(`PV.itens.set("a", ${tarefa()}); PV.itens.set("b", ${tarefa({ id: "b" })}); desenhar = () => { __html = blocoNaoConfirmados(); }; var __html = ""; desenhar(); botoesMudaramEm = 0;`);
+    r(`Banco.resposta = x => { __ch.push(["resposta", x]); PV.respostas.set(x.item + "@" + x.quando, x); };`);
+    r(`ACOES_AVISOS["aviso-resp"]({ id: "a", r: "${resposta}" }); ACOES_AVISOS["aviso-resp"]({ id: "b", r: "${resposta}" });`);
+    assert.equal(r("__ch.filter(c => c[0] === 'item' || c[0] === 'resposta').length"), 1, resposta);
+    r(`botoesMudaramEm -= 600; ACOES_AVISOS["aviso-resp"]({ id: "b", r: "${resposta}" });`);
+    assert.equal(r("__ch.filter(c => c[0] === 'item' || c[0] === 'resposta').length"), 2, resposta);
+  }
+});
+
+test("toque duplo em Adiar nao escolhe '1 hora' sem querer", () => {
+  const { r } = carregar();
+  r(`PV.itens.set("a", ${tarefa()}); desenhar = () => blocoNaoConfirmados(); desenhar(); botoesMudaramEm = 0;`);
+  r(`ACOES_AVISOS["aviso-adiar"]({ id: "a" }); ACOES_AVISOS["aviso-resp"]({ id: "a", r: "adiado", o: "60" });`);
+  assert.equal(r("__ch.filter(c => c[0] === 'item').length"), 0);
+  r(`botoesMudaramEm -= 600; ACOES_AVISOS["aviso-resp"]({ id: "a", r: "adiado", o: "60" });`);
+  assert.equal(r("__ch.filter(c => c[0] === 'item').length"), 1);
+});
+
+test("a lista que muda sozinha (resposta em outro aparelho) tambem protege o toque; redesenhar igual, nao", () => {
+  const { r } = carregar();
+  r(`PV.itens.set("a", ${tarefa()}); PV.itens.set("b", ${tarefa({ id: "b" })}); blocoNaoConfirmados(); botoesMudaramEm = 0; blocoNaoConfirmados();`);
+  assert.equal(r("botoesMudaramEm"), 0);
+  r(`PV.respostas.set("a@${PASSOU}", {}); blocoNaoConfirmados();`);
+  assert.ok(r("botoesMudaramEm") > 0);
+});
+
+test("Concluir numa ficha velha nao reabre a tarefa concluida em outro aparelho (e o contrario)", () => {
+  const { r, html } = carregar();
+  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
+  assert.match(html(), /data-acao="concluir"[^>]*data-para="feita"/);
+  r(`PV.itens.set("a", ${tarefa({ feitoEm: 9 })}); alternarConclusao("a", "feita");`);
+  assert.equal(r("PV.itens.get('a').feitoEm"), 9);
+  assert.deepEqual(r("__ch.filter(c => c[0] === 'item')"), []);
+  r(`abrirEdicao("a")`);
+  assert.match(html(), /data-acao="concluir"[^>]*data-para="aberta"/);
+  r(`alternarConclusao("a", "aberta")`);
+  assert.equal(r("PV.itens.get('a').feitoEm"), null);
+  r(`alternarConclusao("a", "feita")`);
+  assert.ok(r("PV.itens.get('a').feitoEm") > 0);
+});
+
+test("numeros fora do limite sao ajustados (um numero enorme travava o app)", () => {
+  const { r } = carregar();
+  r(`abrirEditorDeTipo({ id: "lembrete", plano: copia(TIPOS_PADRAO.lembrete), aoSalvar() {} })`);
+  const muda = (dados, v) => r(`mudouNoAviso({ dataset: ${JSON.stringify(dados)}, value: "${v}" }, "change")`);
+  muda({ avK: "1", avC: "bipes" }, 99999999); muda({ avK: "1", avC: "espera" }, 99999999);
+  assert.deepEqual(r("folhaAtual.Av.plano.passos[1]"), { espera: 120, jeito: "bipar", bipes: 20 });
+  muda({ avK: "1", avC: "bipes" }, -5); muda({ avK: "1", avC: "espera" }, 0); muda({ avK: "0", avC: "espera" }, 9);
+  assert.deepEqual(r("folhaAtual.Av.plano.passos.slice(0, 2)"), [{ espera: 0, jeito: "bipar", bipes: 1 }, { espera: 1, jeito: "bipar", bipes: 1 }]);
+  muda({ avK: "1", avC: "jeito" }, "vibrar"); muda({ avK: "1", avC: "bipes" }, 7);
+  assert.equal(r("folhaAtual.Av.plano.passos[1].bipes"), 0);
+  muda({ avRepetir: "vezes" }, 500); muda({ avRepetir: "espera" }, 0);
+  assert.deepEqual(r("folhaAtual.Av.plano.repetir"), { espera: 1, vezes: 10 });
+});

@@ -283,6 +283,7 @@ final class Insistencia {
         List<JSONObject> respostas = respostasLocais(ctx);  // lidas DEPOIS do banco: nenhuma escapa no meio
         Set<String> respondidos = Respostas.chaves(respostas), mudadosNaPagina = Agenda.mudadosNaPagina(ctx), jaVistos = new HashSet<>();
         List<JSONObject> tocam = new ArrayList<>(), passos = new ArrayList<>();
+        boolean mudouFora = false;
         for (JSONObject e : lote) {
             String chave = Sequencia.chave(e);
             if (!jaVistos.add(chave) || encerrada(ctx, chave)) continue;
@@ -294,6 +295,7 @@ final class Insistencia {
                     respondidos.contains(chave) || (veio && s.respondido));
                 if (d != Sequencia.Decisao.SEGUE) {
                     agir(ctx, e, d, item, veio ? s.tipos : null);
+                    mudouFora |= d == Sequencia.Decisao.PARA && veio;
                     continue;
                 }
                 Avisos.mostrar(ctx, lembreteDoEstado(e), detalhe(e), false);
@@ -305,6 +307,9 @@ final class Insistencia {
                 passos.add(e.getJSONObject("plano").getJSONArray("passos").getJSONObject(e.getInt("passo")));
             } catch (JSONException estragado) { /* pula este e segue com os outros */ }
         }
+        // terminou por causa de outro aparelho: se foi um Adiar, a hora nova precisa ser armada aqui ja,
+        // e nao so na proxima conferencia (ate 15 min depois)
+        if (mudouFora) ConferirWorker.agora(ctx);
         int k = Sequencia.maisForte(passos);
         if (k < 0 || !Avisos.aparecem(ctx, Avisos.CANAL)) return;
         JSONObject e = tocam.get(k);

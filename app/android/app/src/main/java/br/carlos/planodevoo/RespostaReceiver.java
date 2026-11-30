@@ -14,6 +14,7 @@ import java.util.TimeZone;
  */
 public class RespostaReceiver extends BroadcastReceiver {
     static final String ACAO = "br.carlos.planodevoo.RESPONDER";
+    private static long ultimoToque = 0;
 
     @Override
     public void onReceive(Context ctx, Intent in) {
@@ -21,6 +22,10 @@ public class RespostaReceiver extends BroadcastReceiver {
             JSONObject lembrete = new JSONObject(in.getStringExtra("lembrete"));
             String opcao = in.getStringExtra("opcao"), chave = Sequencia.chaveDoLembrete(lembrete);
             if (opcao == null) return;
+            // toque duplo: o segundo cairia nas opcoes de adiar, ou na notificacao que subiu para o lugar desta
+            long agora = System.currentTimeMillis();
+            if (Sequencia.toqueRepetido(agora, ultimoToque)) return;
+            ultimoToque = agora;
             if ("adiar".equals(opcao)) {
                 // so mostra as opcoes: sem escolha, o proximo aviso volta com os botoes normais
                 Tocador.parar(ctx, chave);

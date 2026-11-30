@@ -160,7 +160,7 @@ const ACOES = {
   "timer-iniciar"(d) { guardarDigitado(); iniciarTimer(Number(d.min), C.texto.trim()); fecharFolha(); navegar("hoje"); brinde(`Timer de ${d.min} min ligado.`); },
   "timer-parar"() { pararTimer(); desenhar(); },
   concluir(d) {
-    if (!alternarConclusao(d.id)) return;
+    if (!alternarConclusao(d.id, d.para)) return;
     if (d.fecha) fecharFolha(); else desenhar();
   },
   hoje(d) { const it = item(d.id); if (!it) return; it.hoje = it.hoje ? null : diaISO(); if (!it.hoje) it.sapo = false; Banco.item(it); desenhar(); },

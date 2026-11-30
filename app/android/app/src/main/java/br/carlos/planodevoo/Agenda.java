@@ -17,9 +17,11 @@ import java.util.Calendar;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -126,6 +128,29 @@ public final class Agenda {
         return saida;
     }
 
+    /**
+     * A lista da pagina quando ela ainda NAO leu o banco (aberta sem internet): a copia dela pode ser
+     * velha e apagaria um alarme que o conferidor de fundo descobriu. Vale o que ja esta armado, menos
+     * nas tarefas mudadas neste celular (`pendentes`), em que vale a pagina. Alarme guardado pela
+     * versao 1.1 (sem quandoTexto) ganha os dados novos da pagina.
+     */
+    static JSONArray paginaSemBanco(JSONArray guardados, JSONArray daPagina, Set<String> pendentes) {
+        Map<String, JSONObject> pagina = new HashMap<>();
+        for (int i = 0; daPagina != null && i < daPagina.length(); i++) {
+            JSONObject l = daPagina.optJSONObject(i);
+            if (l != null) pagina.put(l.optString("id"), l);
+        }
+        List<JSONObject> saida = new ArrayList<>();
+        for (int i = 0; guardados != null && i < guardados.length(); i++) {
+            JSONObject l = guardados.optJSONObject(i);
+            if (l == null || pendentes.contains(l.optString("id"))) continue;
+            JSONObject nova = pagina.get(l.optString("id"));
+            saida.add(nova != null && l.optString("quandoTexto").isEmpty() ? nova : l);
+        }
+        for (String id : pendentes) if (pagina.containsKey(id)) saida.add(pagina.get(id));
+        return emOrdem(saida);
+    }
+
     /** Tira os lembretes ja respondidos aqui e poe os adiados que ainda nao chegaram ao banco. */
     static JSONArray comLocais(JSONArray lembretes, List<JSONObject> naoEnviadas, long agora) {
         Set<String> respondidos = Respostas.chaves(naoEnviadas), vistos = new HashSet<>();
@@ -167,6 +192,10 @@ public final class Agenda {
     private static JSONArray guardados(Context ctx) {
         try { return new JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lista", "[]")); }
         catch (Exception nadaGuardado) { return new JSONArray(); }
+    }
+
+    static synchronized void reagendarDaPagina(Context ctx, JSONArray lista, boolean leuBanco) {
+        reagendar(ctx, leuBanco ? lista : paginaSemBanco(guardados(ctx), lista, mudadosNaPagina(ctx)));
     }
 
     /** Arma um lembrete novo (Adiar na notificacao), sem mexer nos outros. */

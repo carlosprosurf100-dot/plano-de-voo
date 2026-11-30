@@ -251,6 +251,7 @@ function criarBanco(cliente, guarda, opcoes) {
     for (const l of resp.data) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
     aplicarFila();
     PV.frescoEm = a.data.length < 1000 ? agora() : 0;  // lista cortada nao prova que uma tarefa sumiu
+    PV.leuEm = agora();
     PV.pronto = true;
     PV.erro = "";
     salvarCache();
@@ -374,7 +375,7 @@ function criarBanco(cliente, guarda, opcoes) {
       retratos.limpar();
       toques.clear();
       PV.itens = new Map(); PV.planos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
-      PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0;
+      PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
       avisar();
     },
     /* ---- fotos (bucket privado "fotos", pasta do dono) ---- */

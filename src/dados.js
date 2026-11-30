@@ -6,7 +6,7 @@
 
 const PV = { itens: new Map(), planos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "",
   precisaEntrar: false, email: "", pendentes: 0,
-  tipos: new Map(), respostas: new Map(), frescoEm: 0 };  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
+  tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0 };  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
 const ATIVAS = ["entrada", "proximas", "aguardando", "umdia", "referencia"];
 const CONTEXTOS = [["pc", "No PC"], ["celular", "No celular"], ["empresa", "Na empresa"], ["rua", "Na rua"], ["casa", "Em casa"]];
 

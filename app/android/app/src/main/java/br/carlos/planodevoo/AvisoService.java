@@ -44,11 +44,22 @@ public class AvisoService extends Service {
         if (acordado != null && acordado.isHeld()) acordado.release();
     }
 
+    /** Solta o processador, se nao chegou outro aviso. false = chegou, e quem chamou deve continuar. */
+    private static boolean soltarSeVazia() {
+        synchronized (FILA) {
+            if (!FILA.isEmpty()) return false;
+            soltar();
+            return true;
+        }
+    }
+
     /** Chamar de dentro de um alarme. `estado` = o aviso que sai agora (null: nada a fazer). */
     static void tocar(Context ctx, JSONObject estado, @Nullable BroadcastReceiver receptor) {
         if (estado == null) return;
-        FILA.add(estado);        // antes de segurar acordado: se o aviso anterior estiver terminando agora,
-        segurarAcordado(ctx);    // ele solta o processador ANTES deste pedido, e nao depois
+        synchronized (FILA) {  // junto com soltarSeVazia: um aviso que termina nunca solta o processador que este segurou
+            FILA.add(estado);
+            segurarAcordado(ctx);
+        }
         try {
             ContextCompat.startForegroundService(ctx, new Intent(ctx, AvisoService.class));
         } catch (RuntimeException negado) {
@@ -65,7 +76,7 @@ public class AvisoService extends Service {
                 FILA.drainTo(lote);
                 if (!lote.isEmpty()) Insistencia.processar(ctx, lote, 1500, 6000);
             } finally {
-                soltar();
+                soltarSeVazia();
                 if (espera != null) espera.finish();
             }
         }, "plano-aviso-direto").start();
@@ -98,11 +109,10 @@ public class AvisoService extends Service {
                 // um aviso com problema nao pode prender os outros
             }
             synchronized (this) {
-                if (!FILA.isEmpty()) continue;
+                if (!soltarSeVazia()) continue;
                 trabalhando = false;
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
                 stopSelf(ultimo);
-                soltar();
                 return;
             }
         }

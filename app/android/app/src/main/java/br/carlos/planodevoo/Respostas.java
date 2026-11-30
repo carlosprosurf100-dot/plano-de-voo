@@ -42,10 +42,19 @@ final class Respostas {
         return s;
     }
 
+    /**
+     * Resposta sem dono = dada quando o celular tinha perdido o login (quem SAI da conta nao tem mais
+     * notificacoes para responder). Vale para quem estiver na conta; senao, nunca subiria.
+     */
+    private static boolean eDa(JSONObject linha, String usuario) {
+        String dono = linha.optString("dono");
+        return dono.isEmpty() || dono.equals(usuario);
+    }
+
     /** So as respostas desta conta. */
     static List<JSONObject> daConta(List<JSONObject> linhas, String usuario) {
         List<JSONObject> saida = new ArrayList<>();
-        for (JSONObject l : linhas) if (l.optString("dono").equals(usuario)) saida.add(l);
+        for (JSONObject l : linhas) if (eDa(l, usuario)) saida.add(l);
         return saida;
     }
 
@@ -54,16 +63,29 @@ final class Respostas {
         synchronized (TRAVA) {
             if (!pasta.isDirectory() && !pasta.mkdirs()) throw new IOException("sem pasta para as respostas");
             for (JSONObject outra : recentes(pasta, linha.getLong("em"))) {
-                if (chave(outra).equals(chave(linha)) && outra.optString("dono").equals(linha.optString("dono"))) return false;
+                if (chave(outra).equals(chave(linha)) && (eDa(outra, linha.optString("dono")) || linha.optString("dono").isEmpty())) return false;
             }
             JSONObject x = new JSONObject(linha.toString());
             if (x.optString("id").isEmpty()) x.put("id", UUID.randomUUID().toString());
-            File pronto = new File(pasta, String.format(Locale.US, "%013d-%s.json", x.getLong("em"), x.getString("id")));
-            File provisorio = new File(pasta, pronto.getName() + ".tmp");  // a fila so le .json: nunca ve uma pela metade
-            try (OutputStream o = new FileOutputStream(provisorio)) { o.write(x.toString().getBytes(StandardCharsets.UTF_8)); }
-            if (!provisorio.renameTo(pronto)) throw new IOException("nao consegui guardar a resposta");
+            gravar(new File(pasta, String.format(Locale.US, "%013d-%s.json", x.getLong("em"), x.getString("id"))), x);
             return true;
         }
+    }
+
+    private static void gravar(File pronto, JSONObject linha) throws IOException {
+        File provisorio = new File(pronto.getParentFile(), pronto.getName() + ".tmp");  // a fila so le .json: nunca ve uma pela metade
+        try (OutputStream o = new FileOutputStream(provisorio)) { o.write(linha.toString().getBytes(StandardCharsets.UTF_8)); }
+        if (!provisorio.renameTo(pronto)) throw new IOException("nao consegui guardar a resposta");
+    }
+
+    /** Copia para enviadas/ e so entao apaga da fila: a resposta esta sempre em pelo menos um dos lugares. */
+    private static void moverParaEnviadas(File pasta, File f, JSONObject linha) {
+        File destino = new File(enviadas(pasta), f.getName());
+        try {
+            destino.getParentFile().mkdirs();
+            if (!destino.exists()) gravar(destino, linha);
+        } catch (IOException semEspaco) { /* ja esta no banco; so falta a lembranca no celular */ }
+        f.delete();
     }
 
     private static JSONObject abrir(File arquivo) {
@@ -93,13 +115,17 @@ final class Respostas {
 
     /** As que ainda nao subiram e as que subiram ha menos de 24 h (as mais velhas sao apagadas). */
     static List<JSONObject> recentes(File pasta, long agora) {
-        List<JSONObject> saida = new ArrayList<>();
+        // as pendentes PRIMEIRO: uma resposta que sobe no meio vai para enviadas/, que e lida depois. Na
+        // ordem contraria, ela escaparia das duas, e um Adiar recem-enviado poderia calar o proprio aviso
+        List<JSONObject> saida = pendentes(pasta);
+        Set<String> ids = new HashSet<>();
+        for (JSONObject l : saida) ids.add(l.optString("id"));
         for (File f : Entrada.pedidos(enviadas(pasta))) {
             JSONObject l = abrir(f);
-            if (l == null || agora - l.optLong("em") > GUARDA_DAS_ENVIADAS) f.delete();
-            else saida.add(l);
+            if (agora - (l == null ? f.lastModified() : l.optLong("em")) > GUARDA_DAS_ENVIADAS) f.delete();
+            else if (l == null) continue;  // sem conseguir ler agora
+            else if (ids.add(l.optString("id"))) saida.add(l);
         }
-        saida.addAll(pendentes(pasta));
         return saida;
     }
 
@@ -112,14 +138,13 @@ final class Respostas {
                     Entrada.paraQuarentena(pasta, f);
                     continue;
                 }
-                if (!l.optString("dono").equals(usuario)) continue;  // de outra conta: espera ela voltar
+                if (!eDa(l, usuario)) continue;  // de outra conta: espera ela voltar
                 try {
                     JSONObject linha = new JSONObject(l.toString());
                     linha.remove("lembrete");  // so serve aqui no celular
+                    linha.put("dono", usuario);
                     envio.mandar(linha);
-                    File destino = enviadas(pasta);
-                    destino.mkdirs();
-                    if (!f.renameTo(new File(destino, f.getName()))) f.delete();
+                    moverParaEnviadas(pasta, f, l);
                 } catch (Entrada.Recusado e) {
                     Entrada.paraQuarentena(pasta, f);
                 } catch (Exception e) {

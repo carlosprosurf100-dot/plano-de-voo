@@ -235,6 +235,15 @@ public class SequenciaTest {
     }
 
     @Test
+    public void toqueDuploNaNotificacaoNaoValeParaOBotaoQueApareceuNoLugar() {
+        assertFalse(Sequencia.toqueRepetido(1000, 0));
+        assertTrue(Sequencia.toqueRepetido(1000, 1000));
+        assertTrue(Sequencia.toqueRepetido(1599, 1000));
+        assertFalse(Sequencia.toqueRepetido(1600, 1000));
+        assertFalse("relogio voltou", Sequencia.toqueRepetido(500, 1000));
+    }
+
+    @Test
     public void adiarComAsMesmasContasDaPagina() {
         assertEquals("2026-12-01T10:16", Sequencia.adiarPara(HORA, "10", ms("2026-12-01T10:05:30"), SP));
         assertEquals("2026-12-01T11:06", Sequencia.adiarPara(HORA, "60", ms("2026-12-01T10:05:30"), SP));

@@ -142,6 +142,12 @@ final class Sequencia {
         return posto < 0 || antes < 0 || atual != posto ? -1 : antes;
     }
 
+    /**
+     * Segundo toque de um toque duplo: logo depois de uma resposta, outro botao (ou outra notificacao)
+     * aparece no mesmo lugar, e o toque valeria para ele.
+     */
+    static boolean toqueRepetido(long agora, long ultimo) { return agora >= ultimo && agora - ultimo < 600; }
+
     /** As mesmas contas da pagina (adiarPara, em src/avisos.js): "10", "60" ou "amanha". */
     static String adiarPara(String quando, String opcao, long agora, TimeZone fuso) {
         Calendar c = Calendar.getInstance(fuso, Locale.US);

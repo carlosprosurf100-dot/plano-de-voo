@@ -131,4 +131,23 @@ public class AgendaTest {
         assertEquals("adiada,", ids(g.getJSONArray("lembretes")));
         assertEquals("outra,", ids(g.getJSONArray("vencidos")));
     }
+
+    @Test
+    public void paginaAbertaSemInternetNaoApagaAlarmeQueOConferidorDescobriu() throws Exception {
+        JSONArray guardados = new JSONArray().put(lembrete("novo-do-pc", 10)).put(lembrete("editado", 20)).put(lembrete("mudou-no-pc", 30));
+        JSONArray pagina = new JSONArray().put(lembrete("editado", 25)).put(lembrete("mudou-no-pc", 5)).put(lembrete("criado-aqui", 40)).put(lembrete("ja-feito-no-pc", 50));
+        Set<String> pendentes = new HashSet<>(Arrays.asList("editado", "criado-aqui", "concluido-aqui"));
+        JSONArray r = Agenda.paginaSemBanco(guardados.put(lembrete("concluido-aqui", 15)), pagina, pendentes);
+        assertEquals("novo-do-pc,editado,mudou-no-pc,criado-aqui,", ids(r));
+        assertEquals(em(25), r.getJSONObject(1).getString("quandoTexto"));  // mudanca feita aqui vale
+        assertEquals(em(30), r.getJSONObject(2).getString("quandoTexto"));  // a copia velha da pagina, nao
+    }
+
+    @Test
+    public void alarmeGuardadoPelaVersao11GanhaOsDadosNovosDaPagina() throws Exception {
+        JSONArray guardados = new JSONArray().put(l("a", AGORA + 600000)).put(l("b", AGORA + 900000));
+        JSONArray r = Agenda.paginaSemBanco(guardados, new JSONArray().put(lembrete("a", 10)), NINGUEM);
+        assertEquals("a,b,", ids(r));
+        assertEquals(em(10), r.getJSONObject(0).getString("quandoTexto"));
+    }
 }

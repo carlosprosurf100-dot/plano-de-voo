@@ -8,6 +8,11 @@ const SO_NESTA = "__so";
 const DE_FABRICA = ["lembrete", "urgente"];  // mudam e voltam ao padrao, mas nao se apagam
 const NOME_DO_JEITO = { vibrar: "Só vibra", bipar: "Vibra e bipa", furar: "Fura o silencioso" };
 let adiandoAviso = null;  // a tarefa que esta mostrando as opcoes de adiar
+/* Toque duplo: depois de uma resposta, outra tarefa (ou outra opcao) aparece no mesmo lugar, e o
+   segundo toque valeria para ela. Por isso, logo depois de os botoes mudarem, os toques nao contam. */
+const ESPERA_DO_TOQUE = 500;
+let botoesNaTela = "", botoesMudaramEm = 0;
+const toqueRepetido = () => agora() - botoesMudaramEm < ESPERA_DO_TOQUE;
 
 const temProprio = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
 /* O que a ficha mostra para uma tarefa: com hora e sem escolha, um aviso so; sem hora, vai nascer Lembrete. */
@@ -66,6 +71,8 @@ function abrirSoNesta() {
 /* ---------- tela Hoje: o que ficou sem resposta ---------- */
 function blocoNaoConfirmados() {
   const lista = naoConfirmados(PV.itens.values(), PV.respostas, PV.tipos, agora());
+  const botoes = lista.map(i => chaveDoLembrete({ id: i.id, quando: i.quando }) + (adiandoAviso === i.id ? "+" : "")).join("|");
+  if (botoes !== botoesNaTela) { if (botoesNaTela) botoesMudaramEm = agora(); botoesNaTela = botoes; }
   if (!lista.length) return "";
   const bt = (it, r, rotulo, extra, forte) => `<button class="bt${forte ? " forte" : ""}" data-acao="aviso-resp" data-id="${esc(it.id)}" data-r="${r}"${extra || ""}>${rotulo}</button>`;
   return secao(lista.length === 1 ? "Não confirmada" : "Não confirmadas", "naoconfirmada", `<div class="fichas">${lista.map(it => `<div class="av-pendente">
@@ -171,6 +178,7 @@ function guardarNomeDoTipo() {
   if (Av && !Av.so && el) Av.plano.nome = el.value;
 }
 function redesenharEditor(foco) { guardarNomeDoTipo(); redesenharFolha(foco || "#nenhum"); }
+const entre = (v, min, max) => Math.min(max, Math.max(min, v));  // um numero enorme travava o app ao desenhar o grafico
 const ajeitarEsperas = passos => passos.forEach((a, k) => { a.espera = k ? a.espera || 1 : 0; });
 
 /* Chamada pelos ouvintes da pagina (acoes.js) em "input" e "change". */
@@ -197,11 +205,12 @@ function mudouNoAviso(el, evento) {
     Av.pergunta = x.apaga ? { texto: "Isso apaga ajustes que você fez aviso por aviso.", sim: "Mudar mesmo assim", fazer() { Av.plano.passos = x.passos; } } : null;
     if (!x.apaga) Av.plano.passos = x.passos;
   } else if (d.avRepetir) {
-    if (Number.isInteger(n)) Av.plano.repetir[d.avRepetir] = n;
+    if (Number.isInteger(n)) Av.plano.repetir[d.avRepetir] = d.avRepetir === "vezes" ? entre(n, 0, LIMITES.vezes) : entre(n, 1, LIMITES.esperaRepetir);
   } else if (d.avK !== undefined) {
     const a = Av.plano.passos[Number(d.avK)]; if (!a) return;
     if (d.avC === "jeito" && JEITOS.includes(el.value)) { a.jeito = el.value; a.bipes = a.jeito === "vibrar" ? 0 : Math.max(1, a.bipes); }
-    else if (d.avC !== "jeito" && Number.isInteger(n)) a[d.avC] = n;
+    else if (d.avC === "espera" && Number.isInteger(n)) a.espera = Number(d.avK) ? entre(n, 1, LIMITES.espera) : 0;
+    else if (d.avC === "bipes" && Number.isInteger(n)) a.bipes = a.jeito === "vibrar" ? 0 : entre(n, 1, LIMITES.bipes);
     Av.pergunta = null;
   } else return;
   Av.erro = "";
@@ -209,8 +218,8 @@ function mudouNoAviso(el, evento) {
 }
 
 const ACOES_AVISOS = {
-  "aviso-resp"(d) { responderAviso(d.id, d.r, d.o); },
-  "aviso-adiar"(d) { adiandoAviso = d.id; desenhar(); },
+  "aviso-resp"(d) { if (!toqueRepetido()) responderAviso(d.id, d.r, d.o); },
+  "aviso-adiar"(d) { if (!toqueRepetido()) { adiandoAviso = d.id; desenhar(); } },
   "av-tipos"() { abrirTipos(); },
   "av-mudar-so"() { abrirSoNesta(); },
   "av-novo"() {

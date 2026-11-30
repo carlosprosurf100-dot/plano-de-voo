@@ -1,6 +1,7 @@
 """Aplica o esquema (opcional) e PROVA que estranhos nao chegam aos dados.
 
     python supabase/conferir.py            so confere
+    python supabase/conferir.py --esquema  aplica so o esquema.sql antes (tudo ou nada)
     python supabase/conferir.py --aplicar  aplica esquema.sql e configura o login antes
 
 Usa a chave PUBLICA (anon), sem login, como faria qualquer pessoa na internet.
@@ -41,8 +42,15 @@ def publico(metodo: str, caminho: str, corpo=None) -> tuple[int, str]:
         return e.code, e.read().decode()
 
 
+def aplicar_esquema() -> None:
+    """Numa transacao so (se algo falhar, nada fica pela metade) e sem esperar mais de 5 s por uma tabela em uso."""
+    sql("begin;\nset local lock_timeout = '5s';\nset local statement_timeout = '40s';\n"
+        + (RAIZ / "supabase" / "esquema.sql").read_text(encoding="utf-8") + "\ncommit;")
+    print("esquema aplicado")
+
+
 def aplicar() -> None:
-    sql((RAIZ / "supabase" / "esquema.sql").read_text(encoding="utf-8"))
+    aplicar_esquema()
     chamar("PATCH", f"/projects/{REF}/config/auth", {
         "site_url": SITE, "uri_allow_list": SITE + "**",
         "mailer_otp_exp": 600, "mailer_otp_length": 6,
@@ -52,7 +60,7 @@ def aplicar() -> None:
         "mailer_templates_confirmation_content": MODELO_EMAIL,
         "external_email_enabled": True,
     })
-    print("esquema e login aplicados")
+    print("login configurado")
 
 
 def conferir() -> bool:
@@ -88,4 +96,6 @@ def conferir() -> bool:
 if __name__ == "__main__":
     if "--aplicar" in sys.argv:
         aplicar()
+    elif "--esquema" in sys.argv:
+        aplicar_esquema()
     sys.exit(0 if conferir() else 1)
