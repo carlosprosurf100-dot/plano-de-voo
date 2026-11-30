@@ -49,7 +49,7 @@ test("no app, o login e do Android: o banco usa a sessao que ele entrega", async
   r("var PlanoFalso = { sessao: async () => ({ entrou: true, usuario: 'u9', email: 'c@x.com' }), " +
     "enviarCodigo: async o => __ch.push(['codigo', o.email]), entrar: async o => __ch.push(['entrar', o.codigo]), sair: async () => __ch.push(['sair']) };");
   r("var __ch = []");
-  const cliente = { from: () => ({ select() { return this; }, in() { return this; }, limit() { return this; }, maybeSingle() { this.um = true; return this; }, then(ok) { return ok({ data: this.um ? null : [], error: null }); } }) };
+  const cliente = { from: () => ({ select() { return this; }, in() { return this; }, limit() { return this; }, order() { return this; }, maybeSingle() { this.um = true; return this; }, then(ok) { return ok({ data: this.um ? null : [], error: null }); } }) };
   r("var __cl = null");
   const ctx = r("this");
   ctx.__cl = cliente;

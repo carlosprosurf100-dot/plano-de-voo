@@ -15,21 +15,24 @@ function guardaFalsa(inicial = {}) {
 /* Supabase de mentira: guarda tabelas em memoria, devolve dados CONGELADOS (como o real),
    pode ficar "fora do ar" e deixa o teste simular um evento ao vivo de outro aparelho. */
 function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {}) {
-  const tabelas = { itens: new Map(), planos: new Map(), config: new Map() };
-  const estado = { foraDoAr: false, chamadas: [], ouvintes: [] };
+  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map() };
+  const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, aoSubir: null, semRetorno: false };
   const congela = o => { if (o === null || typeof o !== "object") return o; Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") congela(v); return o; };
   const resposta = data => (estado.foraDoAr ? { data: null, error: { message: "sem rede" } } : { data: congela(JSON.parse(JSON.stringify(data))), error: null });
   function consulta(nome) {
     const filtros = [];
-    let lim = 1000, unico = false;
+    let lim = 1000, unico = false, ordem = null;
     const q = {
       select() { return q; },
       in(campo, valores) { filtros.push(l => valores.includes(l[campo])); return q; },
       eq(campo, valor) { filtros.push(l => l[campo] === valor); return q; },
       limit(n) { lim = n; return q; },
+      order(campo, { ascending = true } = {}) { ordem = [campo, ascending]; return q; },
       maybeSingle() { unico = true; return q; },
       then(ok, erro) {
-        const linhas = [...tabelas[nome].values()].filter(l => filtros.every(f => f(l))).slice(0, lim);
+        const todas = [...tabelas[nome].values()].filter(l => filtros.every(f => f(l)));
+        if (ordem) todas.sort((a, b) => (a[ordem[0]] - b[ordem[0]]) * (ordem[1] ? 1 : -1));
+        const linhas = todas.slice(0, lim);
         return Promise.resolve(resposta(unico ? linhas[0] || null : linhas)).then(ok, erro);
       },
     };
@@ -44,11 +47,20 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
     },
     from(nome) {
       const q = consulta(nome);
-      q.upsert = async linha => {
-        estado.chamadas.push(["upsert", nome, linha.id || linha.dono]);
-        if (estado.foraDoAr) return { error: { message: "sem rede" } };
-        tabelas[nome].set(linha.id || linha.dono, JSON.parse(JSON.stringify(linha)));
-        return { error: null };
+      q.upsert = (linha, opcoes = {}) => {
+        const id = linha.id || linha.dono;
+        const fazer = async querLinha => {
+          estado.chamadas.push(["upsert", nome, id]);
+          estado.opcoes.push([nome, opcoes]);
+          if (estado.aoSubir) estado.aoSubir(nome, linha);
+          if (estado.foraDoAr) return { data: null, error: { message: "sem rede" } };
+          if (opcoes.ignoreDuplicates && tabelas[nome].has(id)) return { data: querLinha ? [] : null, error: null };
+          const nova = JSON.parse(JSON.stringify(linha));
+          if (nome === "itens" && estado.juntar) nova.dados = estado.juntar(nova.dados);
+          tabelas[nome].set(id, nova);
+          return { data: querLinha ? (estado.semRetorno ? [] : congela([{ dados: JSON.parse(JSON.stringify(nova.dados)) }])) : null, error: null };
+        };
+        return { select: () => fazer(true), then: (ok, erro) => fazer(false).then(ok, erro) };
       };
       q.delete = () => ({
         eq: async (campo, valor) => {
@@ -241,7 +253,7 @@ test("erro permanente (ex.: foto grande demais) nao trava a fila: sai dela e avi
   const { B, PV, r } = carregar(sb);
   await B.ligar(() => {});
   const upsertOriginal = sb.from;
-  sb.from = nome => { const q = upsertOriginal.call(sb, nome); const up = q.upsert; q.upsert = async l => (l.id === "ruim" ? { error: { message: "Payload too large", status: 413, code: "413" } } : up(l)); return q; };
+  sb.from = nome => { const q = upsertOriginal.call(sb, nome); const up = q.upsert; q.upsert = (l, o) => (l.id === "ruim" ? { select: async () => ({ error: { message: "Payload too large", status: 413, code: "413" } }) } : up(l, o)); return q; };
   r("B.item(novoItem({ id: 'ruim', titulo: 'x' })); B.item(novoItem({ id: 'bom', titulo: 'y' }));");
   await esperar(); await esperar(); await esperar();
   assert.equal(sb.tabelas.itens.has("bom"), true);
@@ -328,4 +340,384 @@ test("lista os itens com mudanca ainda na fila (o celular protege os alarmes del
   B.plano({ id: "p1", destino: "d", escalas: [] });
   await esperar();
   assert.deepEqual([...B.idsPendentes()], ["x1"]);
+});
+
+/* ---- avisos insistentes (30/11/2026): tipos, respostas e marcas ---- */
+const passou = "2020-01-01T10:00", futuro = "2099-01-01T10:00";
+const varias = async (n = 6) => { for (let k = 0; k < n; k++) await esperar(); };
+const doBanco = sb => [...sb.tabelas.respostas.values()];
+const linhaResposta = (item, quando, mais = {}) => Object.assign({ id: "r-" + item, dono: "u1", item, quando, resposta: "visto", ate: null, aplicar: false, em: 5000 }, mais);
+
+test("concluir depois da hora manda a tarefa e o registro do lembrete antigo; antes da hora, so a tarefa", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  sb.tabelas.itens.set("b", linhaItem("b", { quando: futuro }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("for (const id of ['a', 'b']) { const it = PV.itens.get(id); it.feitoEm = agora(); B.item(it); }");
+  await varias();
+  assert.deepEqual(doBanco(sb).map(x => [x.item, x.quando, x.resposta, x.aplicar, x.dono]), [["a", passou, "encerrado", false, "u1"]]);
+  assert.equal(PV.respostas.has("a@" + passou), true);
+  assert.ok(sb.tabelas.itens.get("a").dados.marcas.feito > 0);
+  assert.deepEqual(sb.estado.opcoes.filter(o => o[0] === "respostas").map(o => [o[1].onConflict, o[1].ignoreDuplicates]), [["id", true]]);
+});
+
+test("a tarefa sobe avisando que manda as marcas (formato 2)", async () => {
+  const sb = supabaseFalso();
+  const { B, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("B.item(novoItem({ id: 'n', quando: '2099-01-01T10:00' }));");
+  await varias();
+  const linha = sb.tabelas.itens.get("n");
+  assert.equal(linha.formato, 2);
+  assert.equal(linha.dados.alarme, "lembrete");
+  assert.ok(linha.dados.marcas.quando > 0 && linha.dados.marcas.quandoMao > 0);
+});
+
+test("adiar pela pagina nao conta como data trocada a mao; trocar a data conta", async () => {
+  const sb = supabaseFalso();
+  for (const id of ["a", "b"]) sb.tabelas.itens.set(id, linhaItem(id, { quando: passou }));
+  const { B, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("var a = PV.itens.get('a'); a.quando = '2099-01-01T10:10'; B.item(a, { porAdiar: true }); var b = PV.itens.get('b'); b.quando = '2099-01-01T10:10'; B.item(b);");
+  await varias();
+  const m = id => sb.tabelas.itens.get(id).dados.marcas;
+  assert.ok(m("a").quando > 0); assert.equal(m("a").quandoMao, 0);
+  assert.ok(m("b").quandoMao > 0);
+  assert.deepEqual(doBanco(sb).map(x => x.item).sort(), ["a", "b"]);  // os dois encerram o lembrete antigo
+});
+
+test("apagar de vez depois da hora tambem registra o fim do lembrete", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  B.apagarItem("a");
+  await varias();
+  assert.equal(sb.tabelas.itens.has("a"), false);
+  assert.deepEqual(doBanco(sb).map(x => [x.item, x.resposta]), [["a", "encerrado"]]);
+});
+
+test("lembrete ja respondido nao ganha outro registro", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  sb.tabelas.respostas.set("r-a", linhaResposta("a", passou));
+  const { B, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("var a = PV.itens.get('a'); a.feitoEm = agora(); B.item(a);");
+  await varias();
+  assert.equal(doBanco(sb).length, 1);
+});
+
+test("reabrir uma tarefa do arquivo marca a conclusao", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("f", linhaItem("f", { lista: "feito", feitoEm: 900 }));
+  const { B, r } = carregar(sb);
+  await B.ligar(() => {});
+  await B.buscarArquivo();
+  r("var f = PV.arquivo[0]; f.lista = 'proximas'; f.feitoEm = null; B.item(f);");
+  await varias();
+  assert.ok(sb.tabelas.itens.get("f").dados.marcas.feito > 0);
+});
+
+test("depois de subir, a pagina mostra o que o banco juntou", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.juntar = d => ({ ...d, quando: futuro, marcas: { quando: 9e12, feito: 0, quandoMao: 0 } });
+  r("var a = PV.itens.get('a'); a.titulo = 'texto novo'; B.item(a);");
+  await varias();
+  assert.equal(PV.itens.get("a").titulo, "texto novo");
+  assert.equal(PV.itens.get("a").quando, futuro);
+  // e o que veio do banco nao conta como mudanca feita aqui
+  sb.estado.juntar = null;
+  r("var a2 = PV.itens.get('a'); a2.titulo = 'outro'; B.item(a2);");
+  await varias();
+  assert.equal(sb.tabelas.itens.get("a").dados.marcas.quandoMao, 0);
+});
+
+test("se a tarefa mudou de novo durante o envio, a versao nova fica e sobe na vez dela", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  let vez = 0;
+  sb.estado.aoSubir = nome => { if (nome === "itens" && !vez++) r("var m = PV.itens.get('a'); m.titulo = 'segunda'; B.item(m);"); };
+  r("var a = PV.itens.get('a'); a.titulo = 'primeira'; B.item(a);");
+  await varias(10);
+  assert.equal(PV.itens.get("a").titulo, "segunda");
+  assert.equal(sb.tabelas.itens.get("a").dados.titulo, "segunda");
+  assert.equal(PV.pendentes, 0);
+});
+
+test("banco que nao devolve a linha (nada mudou nele): busca e junta, sem erro", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.semRetorno = true;
+  sb.estado.juntar = d => ({ ...d, feitoEm: 77, marcas: { quando: 0, feito: 9e12, quandoMao: 0 } });
+  r("var a = PV.itens.get('a'); a.titulo = 'x'; B.item(a);");
+  await varias(8);
+  assert.equal(PV.itens.get("a").feitoEm, 77);
+  assert.equal(PV.pendentes, 0);
+  assert.equal(PV.erro, "");
+});
+
+test("texto na fila e data nova no banco: ao recarregar, ficam os dois", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  r("var a = PV.itens.get('a'); a.titulo = 'meu texto'; B.item(a);");
+  await varias();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: futuro, marcas: { quando: 2000 } }));
+  sb.estado.foraDoAr = false;
+  sb.estado.aoSubir = nome => { if (nome === "itens") sb.estado.foraDoAr = true; };  // le, mas ainda nao consegue gravar
+  assert.equal(await B.atualizar(), true);
+  assert.equal(PV.itens.get("a").titulo, "meu texto");
+  assert.equal(PV.itens.get("a").quando, futuro);
+});
+
+test("ao vivo: marca mais nova muda a data mesmo com o mesmo 'mudado', e com texto meu na fila", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou, mudado: 5000 }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.aoVivo("itens", linhaItem("a", { quando: futuro, mudado: 5000, marcas: { quando: 6000 } }));
+  assert.equal(PV.itens.get("a").quando, futuro);
+  sb.aoVivo("itens", linhaItem("a", { quando: passou, mudado: 5000 }));  // eco atrasado
+  assert.equal(PV.itens.get("a").quando, futuro);
+  sb.estado.foraDoAr = true;
+  r("var a = PV.itens.get('a'); a.titulo = 'meu, offline'; B.item(a);");
+  await varias();
+  sb.aoVivo("itens", linhaItem("a", { quando: futuro, feitoEm: 7000, mudado: 5000, marcas: { quando: 6000, feito: 7000 } }));
+  assert.equal(PV.itens.get("a").titulo, "meu, offline");
+  assert.equal(PV.itens.get("a").feitoEm, 7000);
+});
+
+test("ao vivo nao traz de volta o que eu apaguei e ainda nao subiu", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  B.apagarItem("a");
+  await varias();
+  sb.aoVivo("itens", linhaItem("a", { mudado: 9e12 }));
+  assert.equal(PV.itens.has("a"), false);
+});
+
+test("visto sem internet vale na hora, sobrevive a fechar o app e sobe uma vez so", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  const um = carregar(sb, guarda);
+  await um.B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  um.B.resposta({ item: "a", quando: passou, resposta: "visto" });
+  await varias();
+  assert.equal(um.PV.respostas.get("a@" + passou).resposta, "visto");
+  assert.deepEqual([...um.B.idsPendentes()], []);  // resposta nao e tarefa pendente
+  const dois = carregar(sb, guarda);
+  await dois.B.ligar(() => {});
+  assert.equal(dois.PV.respostas.has("a@" + passou), true);
+  sb.estado.foraDoAr = false;
+  await dois.B.voltouRede();
+  await dois.B.voltouRede();
+  assert.equal(doBanco(sb).length, 1);
+  assert.equal(dois.PV.pendentes, 0);
+  assert.equal(dois.PV.respostas.has("a@" + passou), true);
+});
+
+test("respostas de outro aparelho chegam ao abrir e ao vivo", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  sb.tabelas.respostas.set("r-a", linhaResposta("a", passou));
+  const { B, PV } = carregar(sb);
+  let avisos = 0;
+  await B.ligar(() => { avisos++; });
+  assert.equal(PV.respostas.has("a@" + passou), true);
+  avisos = 0;
+  sb.aoVivo("respostas", linhaResposta("b", passou), "INSERT");
+  assert.equal(PV.respostas.has("b@" + passou), true);
+  assert.ok(avisos > 0);
+});
+
+test("tipos: criar, ver ao vivo, o mais velho nao apaga o novo, e apagado continua apagado", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  const { B, PV } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  B.tipo("meu", { nome: "Meu", passos: [] });
+  await varias();
+  assert.equal(sb.tabelas.tipos_aviso.get("meu").dados.nome, "Meu");
+  assert.equal(sb.tabelas.tipos_aviso.get("meu").dono, "u1");
+  assert.deepEqual(sb.estado.opcoes.filter(o => o[0] === "tipos_aviso").map(o => o[1].onConflict), ["dono,id"]);
+  const linha = (nome, mudado, mais = {}) => ({ id: "outro", dono: "u1", dados: { nome, mudado, ...mais } });
+  sb.aoVivo("tipos_aviso", linha("novo", 200), "INSERT");
+  sb.aoVivo("tipos_aviso", linha("velho", 100));
+  assert.equal(PV.tipos.get("outro").nome, "novo");
+  sb.estado.foraDoAr = true;
+  B.tipo("meu", { nome: "Meu", passos: [], apagado: true });
+  await varias();
+  const dois = carregar(sb, guarda);
+  await dois.B.ligar(() => {});
+  assert.equal(dois.PV.tipos.get("meu").apagado, true);  // veio do aparelho, sem internet
+  sb.estado.foraDoAr = false;
+  await dois.B.voltouRede();
+  assert.equal(sb.tabelas.tipos_aviso.get("meu").dados.apagado, true);
+});
+
+test("resposta dada na notificacao aparece ja, nao entra na fila e continua depois de recarregar", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  const feito = linhaResposta("a", passou, { resposta: "feito", aplicar: true, em: 8000 });
+  sb.estado.chamadas.length = 0;
+  B.respostasDoAparelho([feito]);
+  await varias();
+  assert.equal(PV.itens.get("a").feitoEm, 8000);
+  assert.equal(PV.respostas.has("a@" + passou), true);
+  assert.equal(PV.pendentes, 0);
+  assert.equal(sb.estado.chamadas.length, 0);
+  await B.atualizar();
+  assert.equal(PV.itens.get("a").feitoEm, 8000);
+  // editar o texto agora nao pode parecer que a conclusao foi feita por esta pagina
+  r("var a = PV.itens.get('a'); a.titulo = 'x'; B.item(a);");
+  await varias();
+  assert.equal(doBanco(sb).length, 0);
+  assert.equal(sb.tabelas.itens.get("a").dados.marcas.feito, 8000);
+});
+
+test("quando o aparelho ja mandou tudo, vale o que esta no banco", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  B.respostasDoAparelho([linhaResposta("a", passou, { aplicar: false })]);
+  assert.equal(PV.respostas.has("a@" + passou), true);
+  B.respostasDoAparelho([]);
+  await B.atualizar();
+  assert.equal(PV.respostas.has("a@" + passou), false);  // ex.: recusada pelo banco
+});
+
+test("dados frescos: so ate 30 s depois de ler o banco; cache e erro nao contam", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  const um = carregar(sb, guarda);
+  assert.equal(um.B.dadosFrescos(), false);
+  await um.B.ligar(() => {});
+  assert.equal(um.B.dadosFrescos(), true);
+  um.r("PV.frescoEm -= 31000");
+  assert.equal(um.B.dadosFrescos(), false);
+  assert.equal(await um.B.atualizar(), true);
+  assert.equal(um.B.dadosFrescos(), true);
+  sb.estado.foraDoAr = true;
+  assert.equal(await um.B.atualizar(), false);
+  assert.equal(um.B.dadosFrescos(), false);
+  const dois = carregar(sb, guarda);
+  await dois.B.ligar(() => {});
+  assert.equal(dois.PV.pronto, true);
+  assert.equal(dois.B.dadosFrescos(), false);
+});
+
+test("sair da conta limpa tipos, respostas e o que veio do aparelho", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  B.tipo("meu", { nome: "Meu" });
+  B.respostasDoAparelho([linhaResposta("a", passou, { resposta: "feito", aplicar: true })]);
+  await varias();
+  await B.sair();
+  assert.deepEqual([PV.tipos.size, PV.respostas.size, B.dadosFrescos()], [0, 0, false]);
+  await B.ligar(() => {});
+  assert.equal(PV.itens.get("a").feitoEm, null);
+});
+
+test("sem banco (modo local), a pagina tem as mesmas funcoes", async () => {
+  const { r } = carregar(supabaseFalso());
+  r("var L = criarBancoLocal(); var localStorage = { getItem: () => null, setItem() {} };");
+  await r("L.ligar(() => {})");
+  r("var li = novoItem({ id: 'l1', quando: '2020-01-01T10:00' }); L.item(li); li.feitoEm = 5; L.item(li); L.tipo('t', { nome: 'T' }); L.respostasDoAparelho([]);");
+  assert.equal(r("PV.respostas.get('l1@2020-01-01T10:00').resposta"), "encerrado");
+  assert.equal(r("PV.itens.get('l1').alarme"), "lembrete");
+  assert.equal(r("PV.tipos.get('t').nome"), "T");
+  assert.equal(r("L.dadosFrescos()"), true);
+  assert.equal(await r("L.atualizar()"), true);
+});
+
+test("mudanca recusada pelo banco nao fica na tela como se tivesse sido salva", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { titulo: "do banco", quando: futuro }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  const original = sb.from;
+  sb.from = nome => { const q = original.call(sb, nome); if (nome === "itens") q.upsert = () => ({ select: async () => ({ error: { message: "recusada", status: 400 } }) }); return q; };
+  r("var a = PV.itens.get('a'); a.titulo = 'recusado'; a.quando = '2098-01-01T10:00'; B.item(a);");
+  await varias();
+  assert.equal(PV.pendentes, 0);
+  await B.atualizar();
+  assert.equal(PV.itens.get("a").titulo, "do banco");
+  assert.equal(PV.itens.get("a").quando, futuro);
+  r("a = PV.itens.get('a'); a.nota = 'x'; B.item(a);");
+  assert.equal(PV.itens.get("a").marcas, undefined);  // a data recusada nao volta escondida
+});
+
+test("o que subiu enquanto o banco era lido continua na tela (leitura antiga nao apaga)", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { titulo: "antigo" }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  let soltar;
+  const trava = new Promise(ok => { soltar = ok; });
+  const original = sb.from;
+  let lendo = true;
+  sb.from = nome => {
+    const q = original.call(sb, nome);
+    if (nome !== "itens" || !lendo) return q;
+    lendo = false;
+    const foto = [...sb.tabelas.itens.values()].map(l => JSON.parse(JSON.stringify(l)));  // o banco ja respondeu isto...
+    return { select() { return this; }, in() { return this; }, limit: () => trava.then(() => ({ data: foto, error: null })) };  // ...mas so chega depois
+  };
+  const leitura = B.atualizar();
+  r("var a = PV.itens.get('a'); a.titulo = 'novo'; B.item(a); B.item(novoItem({ id: 'n', titulo: 'criado agora' }));");
+  B.resposta({ item: "a", quando: passou, resposta: "visto" });
+  B.tipo("meu", { nome: "Meu" });
+  sb.tabelas.respostas.clear();  // a leitura antiga ainda nao tinha a resposta nem o tipo
+  await varias(10);
+  sb.tabelas.respostas.clear();
+  sb.tabelas.tipos_aviso.clear();
+  assert.equal(PV.pendentes, 0);
+  soltar();
+  await leitura;
+  assert.equal(PV.itens.get("a").titulo, "novo");
+  assert.equal(PV.itens.has("n"), true);
+  assert.equal(PV.respostas.has("a@" + passou), true);
+  assert.equal(PV.tipos.has("meu"), true);
+});
+
+test("tarefa jogada no lixo enquanto o banco era lido nao volta", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  let soltar;
+  const trava = new Promise(ok => { soltar = ok; });
+  const original = sb.from;
+  let lendo = true;
+  sb.from = nome => {
+    const q = original.call(sb, nome);
+    if (nome !== "itens" || !lendo) return q;
+    lendo = false;
+    const foto = [...sb.tabelas.itens.values()].map(l => JSON.parse(JSON.stringify(l)));
+    return { select() { return this; }, in() { return this; }, limit: () => trava.then(() => ({ data: foto, error: null })) };
+  };
+  const leitura = B.atualizar();
+  r("var a = PV.itens.get('a'); a.lista = 'lixo'; B.item(a);");
+  await varias(10);
+  soltar();
+  await leitura;
+  assert.equal(PV.itens.has("a"), false);
 });

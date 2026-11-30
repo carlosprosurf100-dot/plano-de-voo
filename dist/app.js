@@ -10,7 +10,8 @@ const TIPOS_PADRAO = {"lembrete": {"nome": "Lembrete", "simbolo": "sino", "passo
    aberta fora do Claude) roda em modo local, no navegador. */
 
 const PV = { itens: new Map(), planos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "",
-  precisaEntrar: false, email: "", pendentes: 0 };
+  precisaEntrar: false, email: "", pendentes: 0,
+  tipos: new Map(), respostas: new Map(), frescoEm: 0 };  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
 const ATIVAS = ["entrada", "proximas", "aguardando", "umdia", "referencia"];
 const CONTEXTOS = [["pc", "No PC"], ["celular", "No celular"], ["empresa", "Na empresa"], ["rua", "Na rua"], ["casa", "Em casa"]];
 
@@ -1549,14 +1550,47 @@ const ACOES_NATIVAS = {
    - toda mudanca aparece na hora na tela e entra numa FILA guardada no aparelho; a fila sobe em
      ordem e, sem internet, espera a rede voltar (sobrevive a fechar o app);
    - duas mudancas do mesmo item na fila viram uma (vale a mais nova);
-   - mudanca ao vivo de outro aparelho entra, a nao ser que seja mais antiga que a copia local ou
-     que este aparelho tenha uma mudanca do mesmo item ainda na fila. */
+   - tarefa nunca e trocada as cegas: o que chega e o que ja esta aqui passam por juntarItem
+     (avisos.js), igual ao que o banco faz. Depois de subir, a pagina adota o que o banco guardou;
+   - respostas aos lembretes so se acrescentam; tipos de aviso valem pela gravacao mais nova. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
+const VALIDADE_DOS_DADOS = 30000;  // depois disso, o que veio do banco nao serve de prova para calar um aviso
+
+/* A pagina altera as tarefas no lugar; para saber o que mudou de proposito, guarda-se a parte como
+   cada uma estava (retrato). Serve aos dois bancos: o da nuvem e o local. */
+function criarRetratos() {
+  const m = new Map();
+  return {
+    guardar(it) { m.set(it.id, { id: it.id, quando: it.quando, feitoEm: it.feitoEm, lista: it.lista }); },
+    limpar() { m.clear(); },
+    /* marca as mudancas em `it`; devolve o lembrete que terminou ({ item, quando }) ou null */
+    antesDeGravar(it, porAdiar) {
+      const antes = m.get(it.id) || null, t = agora();
+      marcarMudancas(antes, it, t, porAdiar);
+      this.guardar(it);
+      return this.semRegistro(encerraLembrete(antes, it, t));
+    },
+    antesDeApagar(id) {
+      const antes = m.get(id) || null;
+      m.delete(id);
+      return this.semRegistro(encerraLembrete(antes, null, agora()));
+    },
+    semRegistro(fim) { return fim && !PV.respostas.has(chaveDoLembrete(fim)) ? fim : null; },
+  };
+}
+const novaResposta = (dono, r) => Object.assign({ id: "pg-" + novoId(), dono, ate: null, aplicar: false, em: agora() }, r);
 
 function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
+  let doAparelho = [];  // respostas dadas na notificacao e ainda na fila do Android
+  const retratos = criarRetratos();
+  /* O que mudou ENQUANTO o banco era lido: a resposta dele ja chega velha e nao pode apagar isso.
+     O que mudou antes nao conta: uma mudanca recusada tem de dar lugar ao que esta no banco. */
+  const toques = new Map();
+  let nToques = 0;
+  const tocar = chaveDoQue => toques.set(chaveDoQue, ++nToques);
   /* Quem cuida do login: no PC/navegador, a propria biblioteca; no app Android, o Android
      (opcoes.sessao, ver nativo.js) - ai cliente.auth nem pode ser tocado. */
   const sessao = opcoes.sessao || {
@@ -1577,7 +1611,7 @@ function criarBanco(cliente, guarda, opcoes) {
   /* No app, o ao vivo precisa do login do celular: a biblioteca (2.45) nao repassa o accessToken a ele
      e, com a chave anonima, o banco nao manda evento nenhum (achado da revisao de 28/11). */
   let relogioAoVivo = null;
-  function perdeuSessao() { PV.precisaEntrar = true; PV.pronto = false; avisar(); }
+  function perdeuSessao() { PV.precisaEntrar = true; PV.pronto = false; PV.frescoEm = 0; avisar(); }
   async function autenticarAoVivo() {
     if (!sessao.token || !cliente.realtime) return true;
     try { cliente.realtime.setAuth(await sessao.token()); return true; }
@@ -1593,16 +1627,37 @@ function criarBanco(cliente, guarda, opcoes) {
   const pendente = (tabela, id) => lerFila().some(op => op.tabela === tabela && op.id === id);
 
   function salvarCache() {
-    gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg });
+    gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg,
+      tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => PV.itens.has(x.item)) });
+  }
+  /* poe na tela uma versao que NAO e mudanca desta pagina (veio do banco, do cache ou da notificacao) */
+  function adotar(it) {
+    let x = it;
+    for (const resp of doAparelho) if (resp.item === x.id) x = aplicarRespostaLocal(x, resp);
+    retratos.guardar(x);
+    if (ATIVAS.includes(x.lista)) PV.itens.set(x.id, x); else PV.itens.delete(x.id);
+    PV.arquivo = PV.arquivo.map(i => (i.id === x.id ? x : i));
+  }
+  function porResposta(linha) {
+    const k = chaveDoLembrete(linha);
+    if (!PV.respostas.has(k)) PV.respostas.set(k, linha);
+  }
+  function porTipo(id, dados) {
+    const atual = PV.tipos.get(id);
+    if (!atual || (atual.mudado || 0) <= (dados.mudado || 0)) PV.tipos.set(id, copia(dados));
   }
   /* aplica a fila sobre o que veio do banco: o que este aparelho mudou e ainda nao subiu vale */
   function aplicarFila() {
     for (const op of lerFila()) {
       if (op.tabela === "config") { PV.cfg = copia(op.dados); continue; }
-      const mapa = op.tabela === "itens" ? PV.itens : PV.planos;
-      if (op.apagar || (op.tabela === "itens" && !ATIVAS.includes(op.dados.lista))) mapa.delete(op.id);
-      else mapa.set(op.id, copia(op.dados));
+      if (op.tabela === "respostas") { porResposta(op.dados); continue; }
+      if (op.tabela === "tipos_aviso") { porTipo(op.id, op.dados); continue; }
+      if (op.tabela === "planos") { if (op.apagar) PV.planos.delete(op.id); else PV.planos.set(op.id, copia(op.dados)); continue; }
+      if (op.apagar) { PV.itens.delete(op.id); continue; }
+      const doBanco = PV.itens.get(op.id);
+      adotar(doBanco ? juntarItem(doBanco, op.dados) : copia(op.dados));
     }
+    for (const resp of doAparelho) porResposta(resp);
   }
   function enfileirar(op) {
     op.uid = novoId();
@@ -1621,10 +1676,30 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   async function executar(op) {
     if (op.tabela === "config") return cliente.from("config").upsert({ dono, dados: op.dados });
+    if (op.tabela === "respostas") return cliente.from("respostas").upsert(op.dados, { onConflict: "id", ignoreDuplicates: true });
     if (op.apagar) return cliente.from(op.tabela).delete().eq("id", op.id);
     const linha = { id: op.id, dono, dados: op.dados, mudado: new Date(op.dados.mudado || Date.now()).toISOString() };
-    if (op.tabela === "itens") linha.lista = op.dados.lista;
-    return cliente.from(op.tabela).upsert(linha);
+    if (op.tabela === "tipos_aviso") return cliente.from("tipos_aviso").upsert(linha, { onConflict: "dono,id" });
+    if (op.tabela !== "itens") return cliente.from(op.tabela).upsert(linha);
+    linha.lista = op.dados.lista;
+    linha.formato = 2;  // avisa o banco que esta gravacao traz as marcas
+    return cliente.from("itens").upsert(linha).select("dados");
+  }
+  /* O banco pode ter juntado a tarefa com uma resposta ou com outro aparelho: mostra o que ficou la. */
+  async function adotarOGravado(id, linhas) {
+    if (pendente("itens", id)) return;  // mudou de novo: a versao nova sobe na vez dela
+    if (!linhas || !linhas.length) {    // nada mudou no banco (ele nao devolve a linha): busca
+      let busca;
+      try { busca = await cliente.from("itens").select("id,dados").eq("id", id).limit(1); } catch (e) { return; }
+      if (busca.error || !busca.data || !busca.data.length || pendente("itens", id)) return;
+      linhas = busca.data;
+    }
+    const daqui = PV.itens.get(id), gravado = copia(linhas[0].dados);
+    const x = daqui ? juntarItem(daqui, gravado) : gravado, antes = JSON.stringify(daqui);
+    if (!daqui && ATIVAS.includes(x.lista)) return;  // saiu da tela no meio do caminho: nao traz de volta
+    adotar(x);
+    tocar("i:" + id);
+    if (JSON.stringify(PV.itens.get(id)) !== antes) { salvarCache(); avisar(); }
   }
   async function enviar() {
     if (enviando || !dono) return;
@@ -1641,11 +1716,13 @@ function criarBanco(cliente, guarda, opcoes) {
           continue;
         }
         if (r && r.error) {
+          PV.frescoEm = 0;
           if (!novaTentativa) novaTentativa = setTimeout(() => { novaTentativa = null; enviar(); }, opcoes.espera || 20000);
           if (novaTentativa && novaTentativa.unref) novaTentativa.unref();  // no teste (Node) nao segura o programa aberto
           break;
         }
         gravarFila(lerFila().filter(o => o.uid !== op.uid));  // se o mesmo item mudou de novo no meio, a versao nova fica
+        if (op.tabela === "itens" && !op.apagar) await adotarOGravado(op.id, r && r.data);
       }
     } finally {
       enviando = false;
@@ -1658,37 +1735,65 @@ function criarBanco(cliente, guarda, opcoes) {
     const mapa = tabela === "itens" ? PV.itens : PV.planos;
     if (tabela === "config") { if (!pendente("config", dono) && evento.new) { PV.cfg = copia(evento.new.dados || {}); avisar(); } return; }
     const id = (evento.new && evento.new.id) || (evento.old && evento.old.id);
-    if (!id || pendente(tabela, id)) return;
+    if (!id) return;
+    if (tabela === "respostas") { if (evento.new && evento.new.item) { porResposta(copia(evento.new)); tocar("r:" + chaveDoLembrete(evento.new)); salvarCache(); avisar(); } return; }
+    if (tabela === "tipos_aviso") { if (evento.new && evento.new.dados) { porTipo(id, evento.new.dados); tocar("t:" + id); salvarCache(); avisar(); } return; }
+    const naFila = pendente(tabela, id), atual = mapa.get(id);
+    if (naFila && (tabela !== "itens" || evento.eventType === "DELETE" || !atual)) return;
+    if (tabela === "itens") tocar("i:" + id);
     if (evento.eventType === "DELETE") { mapa.delete(id); avisar(); return; }
-    const novo = copia(evento.new.dados), atual = mapa.get(id);
-    if (atual && (atual.mudado || 0) > (novo.mudado || 0)) return;
-    if (tabela === "itens" && !ATIVAS.includes(novo.lista)) mapa.delete(id); else mapa.set(id, novo);
+    const novo = copia(evento.new.dados);
+    if (tabela === "itens") {
+      // no empate, vale o que esta na fila daqui; sem fila, vale o banco
+      adotar(!atual ? novo : naFila ? juntarItem(novo, atual) : juntarItem(atual, novo));
+    } else {
+      if (atual && (atual.mudado || 0) > (novo.mudado || 0)) return;
+      mapa.set(id, novo);
+    }
     salvarCache();
     avisar();
   }
   function escutar() {
     if (!cliente.channel) return;
     canal = cliente.channel("plano-de-voo");
-    for (const tabela of ["itens", "planos", "config"]) {
+    for (const tabela of ["itens", "planos", "config", "tipos_aviso", "respostas"]) {
       canal.on("postgres_changes", { event: "*", schema: "public", table: tabela, filter: "dono=eq." + dono }, ev => aoVivo(tabela, ev));
     }
     canal.subscribe();
   }
   async function recarregar() {
-    const [a, b, c] = await Promise.all([
+    const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
+    const [a, b, c, t, resp] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").limit(300),
       cliente.from("config").select("dados").maybeSingle(),
+      cliente.from("tipos_aviso").select("id,dados").limit(300),
+      cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").order("em", { ascending: false }).limit(1000),
     ]);
-    if (a.error || b.error || c.error) {
+    if (a.error || b.error || c.error || t.error || resp.error) {
+      PV.frescoEm = 0;
       if (!PV.pronto) PV.erro = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
       avisar();
       return false;
     }
-    PV.itens = new Map(a.data.map(l => [l.id, copia(l.dados)]));
+    const aqui = PV.itens, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
+    PV.itens = new Map();
+    for (const l of a.data) {
+      const x = copia(l.dados);
+      if (!mexeu("i:" + l.id)) adotar(x);
+      else if (aqui.has(l.id)) adotar(juntarItem(x, aqui.get(l.id)));
+    }
+    for (const [id, it] of aqui) if (mexeu("i:" + id) && !PV.itens.has(id)) PV.itens.set(id, it);
     PV.planos = new Map(b.data.map(l => [l.id, copia(l.dados)]));
     PV.cfg = c.data ? copia(c.data.dados) : {};
+    PV.tipos = new Map();
+    for (const l of t.data) porTipo(l.id, l.dados);
+    for (const [id, dados] of tiposDaqui) if (mexeu("t:" + id)) porTipo(id, dados);
+    PV.respostas = new Map();
+    for (const [k, linha] of respostasDaqui) if (mexeu("r:" + k)) porResposta(linha);
+    for (const l of resp.data) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
     aplicarFila();
+    PV.frescoEm = agora();
     PV.pronto = true;
     PV.erro = "";
     salvarCache();
@@ -1708,7 +1813,11 @@ function criarBanco(cliente, guarda, opcoes) {
       PV.email = quem.email;
       const guardado = ler(CHAVE_CACHE, null);
       if (guardado && guardado.dono === dono) {  // abre na hora com o que tinha; o banco atualiza logo depois
-        PV.itens = new Map(guardado.itens.map(i => [i.id, i]));
+        PV.itens = new Map();
+        PV.tipos = new Map(guardado.tipos || []);
+        PV.respostas = new Map();
+        for (const x of guardado.respostas || []) porResposta(x);
+        for (const i of guardado.itens) adotar(i);
         PV.planos = new Map(guardado.planos.map(p => [p.id, p]));
         PV.cfg = guardado.cfg || {};
         aplicarFila();
@@ -1723,12 +1832,42 @@ function criarBanco(cliente, guarda, opcoes) {
       await enviar();
     },
     async voltouRede() { if (!(await autenticarAoVivo())) return; await enviar(); await recarregar(); },
+    /* Le o banco de novo. true = deu certo, e por 30 s os dados servem de prova para parar um aviso. */
+    async atualizar() { if (!dono) return false; try { return await recarregar(); } catch (e) { PV.frescoEm = 0; return false; } },
+    dadosFrescos() { return PV.frescoEm > 0 && agora() - PV.frescoEm <= VALIDADE_DOS_DADOS; },
     idsPendentes() { return lerFila().filter(op => op.tabela === "itens").map(op => op.id); },
-    item(it) {
+    /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao */
+    item(it, { porAdiar = false } = {}) {
+      const fim = retratos.antesDeGravar(it, porAdiar);
+      tocar("i:" + it.id);
       it.mudado = agora();
       if (ATIVAS.includes(it.lista)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
       PV.arquivo = PV.arquivo.map(i => (i.id === it.id ? it : i));
       enfileirar({ tabela: "itens", id: it.id, dados: copia(it) });
+      if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
+    },
+    resposta(r) {
+      const linha = novaResposta(dono, r);
+      porResposta(linha);
+      tocar("r:" + chaveDoLembrete(linha));
+      enfileirar({ tabela: "respostas", id: linha.id, dados: linha });
+    },
+    tipo(id, plano) {
+      const dados = Object.assign(copia(plano), { mudado: Math.max(agora(), ((PV.tipos.get(id) || {}).mudado || 0) + 1) });
+      PV.tipos.set(id, dados);
+      tocar("t:" + id);
+      enfileirar({ tabela: "tipos_aviso", id, dados: copia(dados) });
+    },
+    /* As respostas que ainda estao na fila do Android: aparecem na tela, mas quem manda para o banco e ele. */
+    respostasDoAparelho(linhas) {
+      doAparelho = copia(linhas) || [];
+      for (const resp of doAparelho) {
+        porResposta(resp);
+        const it = PV.itens.get(resp.item);
+        if (it) adotar(it);
+      }
+      salvarCache();
+      avisar();
     },
     async existeItem(id) {
       if (PV.itens.has(id)) return true;
@@ -1737,9 +1876,12 @@ function criarBanco(cliente, guarda, opcoes) {
     },
     async gravarItem(it) { this.item(it); },
     apagarItem(id) {
+      const fim = retratos.antesDeApagar(id);
+      tocar("i:" + id);
       PV.itens.delete(id);
       PV.arquivo = PV.arquivo.filter(i => i.id !== id);
       enfileirar({ tabela: "itens", id, apagar: true });
+      if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
     },
     plano(p) {
       p.mudado = agora();
@@ -1755,6 +1897,7 @@ function criarBanco(cliente, guarda, opcoes) {
       const r = await cliente.from("itens").select("id,dados").in("lista", ["feito", "lixo"]).limit(500);
       if (r.error) { PV.erro = "Não consegui abrir o arquivo agora (sem conexão?)."; return; }
       PV.arquivo = r.data.map(l => copia(l.dados));
+      for (const i of PV.arquivo) retratos.guardar(i);
     },
     /* ---- entrar e sair ---- */
     async enviarCodigo(email) { await sessao.enviarCodigo(email); },
@@ -1768,7 +1911,11 @@ function criarBanco(cliente, guarda, opcoes) {
       gravarFila([]);
       gravar(CHAVE_CACHE, null);
       dono = null;
+      doAparelho = [];
+      retratos.limpar();
+      toques.clear();
       PV.itens = new Map(); PV.planos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
+      PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0;
       avisar();
     },
     /* ---- fotos (bucket privado "fotos", pasta do dono) ---- */
@@ -1797,8 +1944,9 @@ const URLS_DE_FOTO = new Map();
 function criarBancoLocal() {
   const CHAVE = "plano-de-voo:v1";
   let avisar = () => {};
+  const retratos = criarRetratos();
   const gravarLocal = () => {
-    try { localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg })); } catch (e) { /* sem armazenamento */ }
+    try { localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg, tipos: [...PV.tipos], respostas: [...PV.respostas] })); } catch (e) { /* sem armazenamento */ }
   };
   return {
     nuvem: false,
@@ -1811,14 +1959,30 @@ function criarBancoLocal() {
       PV.itens = new Map(origem.itens.map(i => [i.id, i]));
       PV.planos = new Map(origem.planos.map(p => [p.id, p]));
       PV.cfg = origem.cfg || {};
+      PV.tipos = new Map(origem.tipos || []);
+      PV.respostas = new Map(origem.respostas || []);
+      for (const i of PV.itens.values()) retratos.guardar(i);
       PV.pronto = true;
       avisar();
     },
     async voltouRede() {},
-    item(it) { it.mudado = agora(); PV.itens.set(it.id, it); gravarLocal(); },
+    async atualizar() { return true; },
+    dadosFrescos() { return true; },
+    item(it, { porAdiar = false } = {}) {
+      const fim = retratos.antesDeGravar(it, porAdiar);
+      it.mudado = agora(); PV.itens.set(it.id, it); gravarLocal();
+      if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
+    },
+    resposta(r) { PV.respostas.set(chaveDoLembrete(r), novaResposta("local", r)); gravarLocal(); },
+    tipo(id, plano) { PV.tipos.set(id, Object.assign(copia(plano), { mudado: agora() })); gravarLocal(); },
+    respostasDoAparelho() {},
     async existeItem(id) { return PV.itens.has(id); },
     async gravarItem(it) { this.item(it); },
-    apagarItem(id) { PV.itens.delete(id); PV.arquivo = PV.arquivo.filter(i => i.id !== id); gravarLocal(); },
+    apagarItem(id) {
+      const fim = retratos.antesDeApagar(id);
+      PV.itens.delete(id); PV.arquivo = PV.arquivo.filter(i => i.id !== id); gravarLocal();
+      if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
+    },
     plano(p) { p.mudado = agora(); PV.planos.set(p.id, p); gravarLocal(); },
     apagarPlano(id) { PV.planos.delete(id); gravarLocal(); },
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
