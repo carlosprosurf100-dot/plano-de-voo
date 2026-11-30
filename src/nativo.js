@@ -6,7 +6,8 @@
 
    Daqui a pagina conta ao Android, a cada mudanca (juntando 2 s), quais lembretes armar, quantos
    itens sao para hoje (widget) e quando o timer acaba. E recebe dele os atalhos (widget, botao da
-   barra, atalhos do icone) e o "Compartilhar -> Plano de Voo". */
+   barra, atalhos do icone). O "Compartilhar -> Caixa de entrada" e todo do Android (Entrada.java):
+   ele grava direto no banco e so avisa a pagina para buscar de novo. */
 
 const MAX_ALARMES = 200;  // o Android recusa app com alarmes demais; os 200 mais proximos bastam
 const DISPENSA_AJUSTES = "pv:ajustes-dispensado", FOTOS_PENDENTES = "pv:fotos-pendentes";
@@ -53,7 +54,7 @@ function pluginDoApp() {
   const c = typeof window !== "undefined" && window.Capacitor;
   return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.Plano ? c.Plugins.Plano : null;
 }
-const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, compartilhado: null, estado: null };
+const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, estado: null };
 
 function ligarNativo() {
   const P = pluginDoApp(); if (!P) return;
@@ -63,8 +64,6 @@ function ligarNativo() {
     Nativo.App.addListener("appUrlOpen", ev => { Nativo.link = ev && ev.url; tentarPendentes(); });
     Nativo.App.getLaunchUrl().then(r => { if (r && r.url) { Nativo.link = r.url; tentarPendentes(); } }).catch(() => {});
   }
-  /* um caminho so: o Android guarda o evento ate a pagina ouvir (achado da revisao de 28/11) */
-  P.addListener("compartilhado", d => { Nativo.compartilhado = d; tentarPendentes(); });
   P.addListener("entrou", aoChegarCompartilhado);  // o icone "Caixa de entrada" gravou um item por fora da pagina
   lerEstado();
   document.addEventListener("visibilitychange", () => aoMudarVisibilidade(document.visibilityState));
@@ -101,18 +100,14 @@ function enviarAoAndroid() {
   Nativo.P.timer(timer).catch(() => { Nativo.ultimo = ""; });
 }
 
-/* Links e compartilhados esperam a conta abrir; sem conta, avisa e descarta. */
+/* O link espera a conta abrir; sem conta, e descartado. */
 function tentarPendentes() {
-  if (!Nativo.link && !Nativo.compartilhado) return;
-  if (PV.precisaEntrar) {
-    if (Nativo.compartilhado) brinde("Entre na sua conta primeiro; depois compartilhe de novo.");
-    Nativo.link = null; Nativo.compartilhado = null; return;
-  }
+  if (!Nativo.link) return;
+  if (PV.precisaEntrar) { Nativo.link = null; return; }
   if (!PV.pronto) return;
-  const link = Nativo.link, comp = Nativo.compartilhado;
-  Nativo.link = null; Nativo.compartilhado = null;
-  if (link) abrirLinkDoApp(link);
-  if (comp) receberCompartilhado(comp);
+  const link = Nativo.link;
+  Nativo.link = null;
+  abrirLinkDoApp(link);
 }
 function abrirLinkDoApp(url) {
   const m = /^planodevoo:\/\/([a-z]+)\/?(?:\?(.*))?$/i.exec(String(url || ""));
@@ -121,28 +116,14 @@ function abrirLinkDoApp(url) {
   if (rota === "hoje" || rota === "entrada") { if (folhaAtual) fecharFolha(); navegar(rota); return; }
   if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
 }
-/* O Android copia as imagens para o cache dele e manda so o caminho (imagem grande pela ponte
-   travava a tela). A pagina le o arquivo e sobe; sem internet, a foto espera e sobe depois. */
+/* Sobra da versao 1.0: print compartilhado sem internet que ainda espera para subir. Na 1.1 quem
+   cuida disso e a fila do Android; isto so termina o que ficou. */
 async function lerArquivoDoCelular(caminho) {
   const r = await fetch(window.Capacitor.convertFileSrc("file://" + caminho));
   if (!r.ok) throw new Error("arquivo sumiu");
   return r.blob();
 }
-async function anexarDoCelular(caminho) {
-  let blob;
-  try { blob = await lerArquivoDoCelular(caminho); } catch (e) { brinde("Uma das imagens não abriu."); return; }
-  try {
-    const r = await Cap.fotos.upload(blob);
-    const ids = listaDeFotosDaFolha(); if (ids) { ids.push(r.id); redesenharFotos(); }
-  } catch (e) {
-    if (folhaAtual === folhaCaptura) { C.fotosLocais.push(caminho); redesenharFolha(); }
-  }
-}
 function lerFotosPendentes() { try { return JSON.parse(localStorage.getItem(FOTOS_PENDENTES) || "[]"); } catch (e) { return []; } }
-function guardarFotosPendentes(item, caminhos) {
-  const lista = lerFotosPendentes().concat(caminhos.map(caminho => ({ item, caminho })));
-  try { localStorage.setItem(FOTOS_PENDENTES, JSON.stringify(lista)); } catch (e) { /* sem espaco */ }
-}
 let subindoFotos = false;
 async function subirFotosPendentes() {
   if (subindoFotos || !PV.pronto || !Cap.fotos) return;
@@ -161,17 +142,6 @@ async function subirFotosPendentes() {
       tirar();
     }
   } finally { subindoFotos = false; }
-}
-function receberCompartilhado(d) {
-  const imagens = Array.isArray(d.imagens) ? d.imagens : [];
-  abrirCaptura("entrada");
-  C.texto = String(d.texto || "").trim();
-  redesenharFolha();
-  for (const img of imagens) if (img && img.caminho) anexarDoCelular(img.caminho);
-  const fora = [];
-  if (d.grandes) fora.push(`${d.grandes} ${d.grandes === 1 ? "imagem passou" : "imagens passaram"} de 15 MB`);
-  if (d.excedentes) fora.push(`só as 5 primeiras imagens entram (${d.excedentes} ficaram de fora)`);
-  if (fora.length) setTimeout(() => brinde("Atenção: " + fora.join("; ") + "."), 2500);
 }
 
 /* ---------- ajustes do celular: sem eles o lembrete nao toca com o app fechado ---------- */

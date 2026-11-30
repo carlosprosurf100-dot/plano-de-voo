@@ -35,7 +35,7 @@ const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-r
 const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
 
 /* ---------- o "+": capturar ---------- */
-const C = { tipo: "entrada", texto: "", fotos: [], fotosLocais: [], quando: "", naAgenda: true, enviando: false };  // fotosLocais: prints do celular que esperam a internet
+const C = { tipo: "entrada", texto: "", fotos: [], quando: "", naAgenda: true, enviando: false };
 const TIPOS = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
   ["timer", "Timer", ICO.relogio], ["plano", "Plano de voo", ICO.planos], ["despejo", "Despejo mental", ICO.despejo], ["torre", "O que faço?", ICO.torre]];
 function guardarDigitado() { const t = document.querySelector("#folha #c-texto"); if (t) C.texto = t.value; const q = document.querySelector("#folha #c-quando"); if (q) C.quando = q.value; }
@@ -57,7 +57,6 @@ const folhaCaptura = {
       corpo = `<div class="rotulo">${{ entrada: "Caixa de entrada", tarefa: "Próxima ação", hoje: "Entra na lista de hoje", despejo: "Despejo mental" }[t]} ${ajuda(t === "despejo" ? "despejo" : t === "entrada" ? "entrada" : t === "hoje" ? "hoje" : "proximas")}</div>
         <textarea id="c-texto" data-foco placeholder="${dica}" ${t === "despejo" ? 'style="min-height:190px"' : ""}>${esc(C.texto)}</textarea><div id="c-parcial" class="apagado" style="min-height:1.2em;font-size:.9rem"></div>
         ${blocoFotos(C.fotos, "tirar-foto-captura")}
-        ${C.fotosLocais.length ? `<p class="sub">${C.fotosLocais.length === 1 ? "1 foto está" : C.fotosLocais.length + " fotos estão"} sem internet: ${C.fotosLocais.length === 1 ? "sobe sozinha" : "sobem sozinhas"} quando a conexão voltar.</p>` : ""}
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar">${t === "despejo" ? "Guardar tudo" : "Guardar"}</button></div>
         <p class="sub">No PC, Ctrl+Enter guarda${Cap.fotos ? " e Ctrl+V cola um print" : ""}.</p>`;
     }
@@ -65,7 +64,7 @@ const folhaCaptura = {
   },
 };
 function abrirCaptura(tipo) {
-  C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.fotosLocais = []; C.quando = ""; C.enviando = false;
+  C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.quando = ""; C.enviando = false;
   abrirFolha(folhaCaptura);
 }
 async function capturar() {
@@ -77,7 +76,7 @@ async function capturar() {
     linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
     fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
   }
-  if (!texto && !C.fotos.length && !C.fotosLocais.length) return brinde("Escreva alguma coisa primeiro.");
+  if (!texto && !C.fotos.length) return brinde("Escreva alguma coisa primeiro.");
   const [titulo, ...resto] = texto.split("\n");
   const it = novoItem({ titulo: titulo.trim() || "Foto", nota: resto.join("\n").trim(), fotos: C.fotos.slice() });
   if (t === "tarefa" || t === "hoje") { it.lista = "proximas"; if (t === "hoje") it.hoje = diaISO(); }
@@ -91,7 +90,6 @@ async function capturar() {
     }
   }
   Banco.item(it);
-  if (C.fotosLocais.length) { guardarFotosPendentes(it.id, C.fotosLocais); C.fotosLocais = []; }
   fecharFolha();
   brinde({ entrada: "Guardado na caixa de entrada.", tarefa: "Próxima ação criada.", hoje: "Entrou na lista de hoje.", lembrete: it.agenda ? "Lembrete criado e posto na Google Agenda." : "Lembrete criado." }[t], () => Banco.apagarItem(it.id));
 }

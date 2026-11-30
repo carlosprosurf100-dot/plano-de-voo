@@ -611,7 +611,7 @@ const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-r
 const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
 
 /* ---------- o "+": capturar ---------- */
-const C = { tipo: "entrada", texto: "", fotos: [], fotosLocais: [], quando: "", naAgenda: true, enviando: false };  // fotosLocais: prints do celular que esperam a internet
+const C = { tipo: "entrada", texto: "", fotos: [], quando: "", naAgenda: true, enviando: false };
 const TIPOS = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
   ["timer", "Timer", ICO.relogio], ["plano", "Plano de voo", ICO.planos], ["despejo", "Despejo mental", ICO.despejo], ["torre", "O que faço?", ICO.torre]];
 function guardarDigitado() { const t = document.querySelector("#folha #c-texto"); if (t) C.texto = t.value; const q = document.querySelector("#folha #c-quando"); if (q) C.quando = q.value; }
@@ -633,7 +633,6 @@ const folhaCaptura = {
       corpo = `<div class="rotulo">${{ entrada: "Caixa de entrada", tarefa: "Próxima ação", hoje: "Entra na lista de hoje", despejo: "Despejo mental" }[t]} ${ajuda(t === "despejo" ? "despejo" : t === "entrada" ? "entrada" : t === "hoje" ? "hoje" : "proximas")}</div>
         <textarea id="c-texto" data-foco placeholder="${dica}" ${t === "despejo" ? 'style="min-height:190px"' : ""}>${esc(C.texto)}</textarea><div id="c-parcial" class="apagado" style="min-height:1.2em;font-size:.9rem"></div>
         ${blocoFotos(C.fotos, "tirar-foto-captura")}
-        ${C.fotosLocais.length ? `<p class="sub">${C.fotosLocais.length === 1 ? "1 foto está" : C.fotosLocais.length + " fotos estão"} sem internet: ${C.fotosLocais.length === 1 ? "sobe sozinha" : "sobem sozinhas"} quando a conexão voltar.</p>` : ""}
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar">${t === "despejo" ? "Guardar tudo" : "Guardar"}</button></div>
         <p class="sub">No PC, Ctrl+Enter guarda${Cap.fotos ? " e Ctrl+V cola um print" : ""}.</p>`;
     }
@@ -641,7 +640,7 @@ const folhaCaptura = {
   },
 };
 function abrirCaptura(tipo) {
-  C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.fotosLocais = []; C.quando = ""; C.enviando = false;
+  C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.quando = ""; C.enviando = false;
   abrirFolha(folhaCaptura);
 }
 async function capturar() {
@@ -653,7 +652,7 @@ async function capturar() {
     linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
     fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
   }
-  if (!texto && !C.fotos.length && !C.fotosLocais.length) return brinde("Escreva alguma coisa primeiro.");
+  if (!texto && !C.fotos.length) return brinde("Escreva alguma coisa primeiro.");
   const [titulo, ...resto] = texto.split("\n");
   const it = novoItem({ titulo: titulo.trim() || "Foto", nota: resto.join("\n").trim(), fotos: C.fotos.slice() });
   if (t === "tarefa" || t === "hoje") { it.lista = "proximas"; if (t === "hoje") it.hoje = diaISO(); }
@@ -667,7 +666,6 @@ async function capturar() {
     }
   }
   Banco.item(it);
-  if (C.fotosLocais.length) { guardarFotosPendentes(it.id, C.fotosLocais); C.fotosLocais = []; }
   fecharFolha();
   brinde({ entrada: "Guardado na caixa de entrada.", tarefa: "Próxima ação criada.", hoje: "Entrou na lista de hoje.", lembrete: it.agenda ? "Lembrete criado e posto na Google Agenda." : "Lembrete criado." }[t], () => Banco.apagarItem(it.id));
 }
@@ -1193,7 +1191,8 @@ async function receberFraseDitada() {
 
    Daqui a pagina conta ao Android, a cada mudanca (juntando 2 s), quais lembretes armar, quantos
    itens sao para hoje (widget) e quando o timer acaba. E recebe dele os atalhos (widget, botao da
-   barra, atalhos do icone) e o "Compartilhar -> Plano de Voo". */
+   barra, atalhos do icone). O "Compartilhar -> Caixa de entrada" e todo do Android (Entrada.java):
+   ele grava direto no banco e so avisa a pagina para buscar de novo. */
 
 const MAX_ALARMES = 200;  // o Android recusa app com alarmes demais; os 200 mais proximos bastam
 const DISPENSA_AJUSTES = "pv:ajustes-dispensado", FOTOS_PENDENTES = "pv:fotos-pendentes";
@@ -1240,7 +1239,7 @@ function pluginDoApp() {
   const c = typeof window !== "undefined" && window.Capacitor;
   return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.Plano ? c.Plugins.Plano : null;
 }
-const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, compartilhado: null, estado: null };
+const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, estado: null };
 
 function ligarNativo() {
   const P = pluginDoApp(); if (!P) return;
@@ -1250,8 +1249,6 @@ function ligarNativo() {
     Nativo.App.addListener("appUrlOpen", ev => { Nativo.link = ev && ev.url; tentarPendentes(); });
     Nativo.App.getLaunchUrl().then(r => { if (r && r.url) { Nativo.link = r.url; tentarPendentes(); } }).catch(() => {});
   }
-  /* um caminho so: o Android guarda o evento ate a pagina ouvir (achado da revisao de 28/11) */
-  P.addListener("compartilhado", d => { Nativo.compartilhado = d; tentarPendentes(); });
   P.addListener("entrou", aoChegarCompartilhado);  // o icone "Caixa de entrada" gravou um item por fora da pagina
   lerEstado();
   document.addEventListener("visibilitychange", () => aoMudarVisibilidade(document.visibilityState));
@@ -1288,18 +1285,14 @@ function enviarAoAndroid() {
   Nativo.P.timer(timer).catch(() => { Nativo.ultimo = ""; });
 }
 
-/* Links e compartilhados esperam a conta abrir; sem conta, avisa e descarta. */
+/* O link espera a conta abrir; sem conta, e descartado. */
 function tentarPendentes() {
-  if (!Nativo.link && !Nativo.compartilhado) return;
-  if (PV.precisaEntrar) {
-    if (Nativo.compartilhado) brinde("Entre na sua conta primeiro; depois compartilhe de novo.");
-    Nativo.link = null; Nativo.compartilhado = null; return;
-  }
+  if (!Nativo.link) return;
+  if (PV.precisaEntrar) { Nativo.link = null; return; }
   if (!PV.pronto) return;
-  const link = Nativo.link, comp = Nativo.compartilhado;
-  Nativo.link = null; Nativo.compartilhado = null;
-  if (link) abrirLinkDoApp(link);
-  if (comp) receberCompartilhado(comp);
+  const link = Nativo.link;
+  Nativo.link = null;
+  abrirLinkDoApp(link);
 }
 function abrirLinkDoApp(url) {
   const m = /^planodevoo:\/\/([a-z]+)\/?(?:\?(.*))?$/i.exec(String(url || ""));
@@ -1308,28 +1301,14 @@ function abrirLinkDoApp(url) {
   if (rota === "hoje" || rota === "entrada") { if (folhaAtual) fecharFolha(); navegar(rota); return; }
   if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
 }
-/* O Android copia as imagens para o cache dele e manda so o caminho (imagem grande pela ponte
-   travava a tela). A pagina le o arquivo e sobe; sem internet, a foto espera e sobe depois. */
+/* Sobra da versao 1.0: print compartilhado sem internet que ainda espera para subir. Na 1.1 quem
+   cuida disso e a fila do Android; isto so termina o que ficou. */
 async function lerArquivoDoCelular(caminho) {
   const r = await fetch(window.Capacitor.convertFileSrc("file://" + caminho));
   if (!r.ok) throw new Error("arquivo sumiu");
   return r.blob();
 }
-async function anexarDoCelular(caminho) {
-  let blob;
-  try { blob = await lerArquivoDoCelular(caminho); } catch (e) { brinde("Uma das imagens não abriu."); return; }
-  try {
-    const r = await Cap.fotos.upload(blob);
-    const ids = listaDeFotosDaFolha(); if (ids) { ids.push(r.id); redesenharFotos(); }
-  } catch (e) {
-    if (folhaAtual === folhaCaptura) { C.fotosLocais.push(caminho); redesenharFolha(); }
-  }
-}
 function lerFotosPendentes() { try { return JSON.parse(localStorage.getItem(FOTOS_PENDENTES) || "[]"); } catch (e) { return []; } }
-function guardarFotosPendentes(item, caminhos) {
-  const lista = lerFotosPendentes().concat(caminhos.map(caminho => ({ item, caminho })));
-  try { localStorage.setItem(FOTOS_PENDENTES, JSON.stringify(lista)); } catch (e) { /* sem espaco */ }
-}
 let subindoFotos = false;
 async function subirFotosPendentes() {
   if (subindoFotos || !PV.pronto || !Cap.fotos) return;
@@ -1348,17 +1327,6 @@ async function subirFotosPendentes() {
       tirar();
     }
   } finally { subindoFotos = false; }
-}
-function receberCompartilhado(d) {
-  const imagens = Array.isArray(d.imagens) ? d.imagens : [];
-  abrirCaptura("entrada");
-  C.texto = String(d.texto || "").trim();
-  redesenharFolha();
-  for (const img of imagens) if (img && img.caminho) anexarDoCelular(img.caminho);
-  const fora = [];
-  if (d.grandes) fora.push(`${d.grandes} ${d.grandes === 1 ? "imagem passou" : "imagens passaram"} de 15 MB`);
-  if (d.excedentes) fora.push(`só as 5 primeiras imagens entram (${d.excedentes} ficaram de fora)`);
-  if (fora.length) setTimeout(() => brinde("Atenção: " + fora.join("; ") + "."), 2500);
 }
 
 /* ---------- ajustes do celular: sem eles o lembrete nao toca com o app fechado ---------- */
