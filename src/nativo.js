@@ -13,12 +13,6 @@ const MAX_ALARMES = 200;  // o Android recusa app com alarmes demais; os 200 mai
 const DISPENSA_AJUSTES = "pv:ajustes-dispensado", FOTOS_PENDENTES = "pv:fotos-pendentes";
 
 /* ---------- funcoes puras (testadas) ---------- */
-function msDoQuando(quando) {
-  if (!quando) return -1;
-  const s = String(quando), t = s.length >= 16 ? s.slice(0, 16) : s.slice(0, 10) + "T09:00";  // so a data: vale 9h
-  const ms = new Date(t).getTime();  // sem fuso no texto = hora do celular
-  return isNaN(ms) ? -1 : ms;
-}
 function planejarLembretes(itens, agoraMs) {
   return [...itens].filter(i => i && !i.feitoEm && ATIVAS.includes(i.lista))
     .map(i => ({ id: String(i.id), titulo: String(i.titulo || "Lembrete").slice(0, 120), quando: msDoQuando(i.quando) }))

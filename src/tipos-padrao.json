@@ -1,0 +1,39 @@
+{
+  "lembrete": {
+    "nome": "Lembrete",
+    "simbolo": "sino",
+    "passos": [
+      { "espera": 0, "jeito": "bipar", "bipes": 1 },
+      { "espera": 5, "jeito": "bipar", "bipes": 2 },
+      { "espera": 5, "jeito": "bipar", "bipes": 3 }
+    ],
+    "repetir": { "espera": 15, "vezes": 0 }
+  },
+  "urgente": {
+    "nome": "Urgente",
+    "simbolo": "sirene",
+    "passos": [
+      { "espera": 0, "jeito": "vibrar", "bipes": 0 },
+      { "espera": 1, "jeito": "vibrar", "bipes": 0 },
+      { "espera": 1, "jeito": "bipar", "bipes": 1 },
+      { "espera": 1, "jeito": "bipar", "bipes": 1 },
+      { "espera": 1, "jeito": "furar", "bipes": 1 },
+      { "espera": 1, "jeito": "furar", "bipes": 2 },
+      { "espera": 1, "jeito": "furar", "bipes": 3 },
+      { "espera": 1, "jeito": "furar", "bipes": 4 },
+      { "espera": 1, "jeito": "furar", "bipes": 5 },
+      { "espera": 1, "jeito": "furar", "bipes": 6 },
+      { "espera": 1, "jeito": "furar", "bipes": 7 },
+      { "espera": 1, "jeito": "furar", "bipes": 8 },
+      { "espera": 1, "jeito": "furar", "bipes": 9 },
+      { "espera": 1, "jeito": "furar", "bipes": 10 }
+    ],
+    "repetir": { "espera": 15, "vezes": 3 }
+  },
+  "um": {
+    "nome": "Um aviso só",
+    "simbolo": "sino",
+    "passos": [{ "espera": 0, "jeito": "bipar", "bipes": 1 }],
+    "repetir": { "espera": 15, "vezes": 0 }
+  }
+}

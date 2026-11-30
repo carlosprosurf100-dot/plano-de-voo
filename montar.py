@@ -7,13 +7,18 @@ Sai:
   dist/previa.html        a mesma pagina com cabecalho proprio, para abrir no navegador
   dist/app.js             so o JavaScript, para conferir a sintaxe (node --check)
 """
+import json
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 SRC, DIST = RAIZ / "src", RAIZ / "dist"
-ORDEM = ["config.js", "dados.js", "ajuda.js", "voo.js", "telas.js", "folhas.js", "programa.js", "nativo.js", "nuvem.js", "entrar.js", "acoes.js"]
+ORDEM = ["config.js", "dados.js", "avisos.js", "ajuda.js", "voo.js", "telas.js", "folhas.js", "programa.js", "nativo.js", "nuvem.js", "entrar.js", "acoes.js"]
 
-js = "\n".join((SRC / nome).read_text(encoding="utf-8") for nome in ORDEM)
+# os tipos de aviso de fabrica: um arquivo so, usado pela pagina, pelo app Android e pelo Ditado
+TIPOS = (SRC / "tipos-padrao.json").read_text(encoding="utf-8")
+partes = [(SRC / nome).read_text(encoding="utf-8") for nome in ORDEM]
+partes.insert(1, "const TIPOS_PADRAO = " + json.dumps(json.loads(TIPOS), ensure_ascii=False) + ";")
+js = "\n".join(partes)
 assert "</script" not in js.lower(), "o JavaScript nao pode conter </script"
 css = (SRC / "estilo.css").read_text(encoding="utf-8")
 # a biblioteca do Supabase vai como arquivo ao lado: embutida, ela quebra ("Automatic publicPath")
@@ -42,6 +47,7 @@ print(f"montado: {len(pagina) // 1024} KB")
 # Fase 2: o mesmo site, empacotado dentro do app Android (Capacitor le daqui)
 APP = RAIZ / "dist-app"
 APP.mkdir(exist_ok=True)
+(APP / "tipos-padrao.json").write_bytes((SRC / "tipos-padrao.json").read_bytes())
 for nome in ("index.html", "supabase.js", "icone.png"):
     if (DIST / nome).exists():
         (APP / nome).write_bytes((DIST / nome).read_bytes())

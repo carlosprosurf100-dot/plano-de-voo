@@ -7,7 +7,8 @@ import vm from "node:vm";
 const RAIZ = new URL("../src/", import.meta.url);
 function carregar() {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, setInterval, clearInterval, Date, URLSearchParams, localStorage: guardaDeTeste() });
-  for (const arq of ["dados.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   return codigo => { const v = vm.runInContext(codigo, ctx); return Array.isArray(v) ? JSON.parse(JSON.stringify(v)) : v; };
 }
 function guardaDeTeste() { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; }
