@@ -7,12 +7,18 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
 
 /**
  * O app conversando com o banco do Plano de Voo (Supabase).
@@ -63,10 +69,16 @@ public final class Nuvem {
         c.setRequestProperty("apikey", chave(ctx));
         c.setRequestProperty("Authorization", "Bearer " + (token != null ? token : chave(ctx)));
         c.setRequestProperty("Content-Type", "application/json");
+        // item que ja existe fica como esta: reenviar nao desfaz o que foi mudado depois
+        if (caminho.startsWith("/rest/v1/") && "POST".equals(metodo)) c.setRequestProperty("Prefer", "resolution=ignore-duplicates,return=minimal");
         if (corpo != null) {
             c.setDoOutput(true);
             try (OutputStream o = c.getOutputStream()) { o.write(corpo.getBytes(StandardCharsets.UTF_8)); }
         }
+        return responder(c);
+    }
+
+    private static Resposta responder(HttpURLConnection c) throws IOException {
         int st = c.getResponseCode();
         InputStream in = st < 400 ? c.getInputStream() : c.getErrorStream();
         String texto = "";
@@ -119,6 +131,49 @@ public final class Nuvem {
             guardarSessao(ctx, new JSONObject(r.corpo));
             return p.getString("access", null);
         }
+    }
+
+    private static String tokenOuErro(Context ctx) throws Exception {
+        String t = token(ctx);
+        if (t == null) throw new IOException("sem login");
+        return t;
+    }
+
+    private static void conferir(Resposta r) throws IOException {
+        if (r.status < 300) return;
+        if (Entrada.recusadoDeVez(r.status, r.corpo)) throw new Entrada.Recusado(r.status + ": " + r.corpo);
+        throw new IOException(r.status + ": " + r.corpo);
+    }
+
+    /** Cria um item (o que veio do Compartilhar). */
+    static void gravarItem(Context ctx, String dono, JSONObject item) throws Exception {
+        SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+        utc.setTimeZone(TimeZone.getTimeZone("UTC"));
+        JSONObject linha = new JSONObject().put("id", item.getString("id")).put("dono", dono).put("lista", item.getString("lista"))
+            .put("dados", item).put("mudado", utc.format(new Date(item.getLong("mudado"))));
+        conferir(pedir(ctx, "POST", "/rest/v1/itens", linha.toString(), tokenOuErro(ctx)));
+    }
+
+    /** Sobe uma foto direto do arquivo (sem carregar tudo na memoria) e devolve o caminho dela. */
+    static String subirFoto(Context ctx, String caminho, String tipo, File arquivo) throws Exception {
+        String t = tokenOuErro(ctx);
+        HttpURLConnection c = (HttpURLConnection) new URL(url(ctx) + "/storage/v1/object/fotos/" + caminho).openConnection();
+        c.setRequestMethod("POST");
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(60000);
+        c.setRequestProperty("apikey", chave(ctx));
+        c.setRequestProperty("Authorization", "Bearer " + t);
+        c.setRequestProperty("Content-Type", tipo);
+        c.setRequestProperty("x-upsert", "true");  // reenvio da mesma foto por cima dela mesma
+        c.setDoOutput(true);
+        c.setFixedLengthStreamingMode(arquivo.length());
+        try (InputStream in = new FileInputStream(arquivo); OutputStream o = c.getOutputStream()) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+        }
+        conferir(responder(c));
+        return caminho;
     }
 
     /** Itens ativos (os campos "dados" de cada linha). */

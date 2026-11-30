@@ -77,6 +77,31 @@ test("links do widget e dos atalhos viram a tela certa", () => {
   assert.deepEqual(r("__ab"), ["captura:lembrete", "captura:entrada", "ir:hoje"]);
 });
 
+test("o icone Caixa de entrada abre a lista e fecha a folha que estiver aberta", () => {
+  const r = carregar();
+  r("var __ab = []; var folhaAtual = {}; fecharFolha = () => { __ab.push('fechou'); folhaAtual = null; }; navegar = x => __ab.push('ir:' + x);");
+  r("abrirLinkDoApp('planodevoo://entrada')");
+  assert.deepEqual(r("__ab"), ["fechou", "ir:entrada"]);
+});
+
+test("item que chegou pelo Compartilhar aparece na tela aberta (so com a conta pronta)", () => {
+  const r = carregar();
+  r("var __n = 0; Banco.voltouRede = () => { __n++; }; PV.pronto = false; aoChegarCompartilhado();");
+  assert.equal(r("__n"), 0);
+  r("PV.pronto = true; aoChegarCompartilhado();");
+  assert.equal(r("__n"), 1);
+});
+
+test("links do titulo e da nota viram botoes: so https, sem repetir e sem a pontuacao do fim", () => {
+  const r = carregar();
+  assert.deepEqual(r("linksDoItem({ titulo: 'Olha https://a.com/x?y=1.', nota: '(https://b.com/z), https://a.com/x?y=1 http://c.com javascript:alert(1)' })"),
+    ["https://a.com/x?y=1", "https://b.com/z"]);
+  assert.deepEqual(r("linksDoItem({ titulo: 'nada' })"), []);
+  const html = r("blocoLinks({ titulo: 'https://a.com/?q=\\'&x=1', nota: '' })");
+  assert.ok(html.includes('rel="noopener"') && html.includes("&amp;x=1") && !html.includes("'&x"));
+  assert.equal(r("blocoLinks({ titulo: 'nada' })"), "");
+});
+
 function comPluginFalso(r) {
   r("var __ag = []; paraHoje = () => []; desenhar = () => {}; var Cap = { fotos: null }; Banco.idsPendentes = () => ['x1'];" +
     "Nativo.P = { agendar: async o => __ag.push(o), timer: async () => {}, estado: async () => ({}) }; PV.pronto = true; PV.cfg = {};" +

@@ -30,25 +30,36 @@
                 <data android:scheme="planodevoo" />
             </intent-filter>
 
-            <!-- Compartilhar -> Plano de Voo (galeria, WhatsApp, navegador...) -->
-            <intent-filter android:label="Plano de Voo">
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/atalhos" />
+
+        </activity>
+
+        <!-- O icone "Caixa de entrada": tocado, abre a lista; no Compartilhar, guarda direto sem abrir o app.
+             So ele recebe o Compartilhar: com dois destinos, o Android junta os dois e pede um toque a mais. -->
+        <activity
+            android:name=".EntradaActivity"
+            android:label="@string/atalho_entrada"
+            android:icon="@drawable/ic_entrada"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
-            </intent-filter>
-            <intent-filter android:label="Plano de Voo">
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <intent-filter android:label="Plano de Voo">
+            <intent-filter>
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
             </intent-filter>
-
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/atalhos" />
-
         </activity>
 
         <receiver android:name=".AlarmeReceiver" android:exported="false" />

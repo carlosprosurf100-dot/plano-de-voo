@@ -19,6 +19,16 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
    planos no lugar antes de gravar, entao todo dado lido do banco passa por uma copia.
    Sem isso, concluir, editar e jogar no lixo falhavam em silencio (defeito de 27/11/2026). */
 const copia = v => (v == null ? v : JSON.parse(JSON.stringify(v)));
+/* Links https do titulo e da nota (o que veio do Compartilhar), sem repetir e sem a pontuacao do fim. */
+function linksDoItem(it) {
+  const achados = `${it.titulo || ""}\n${it.nota || ""}`.match(/https:\/\/[^\s<>"]+/g) || [];
+  return [...new Set(achados.map(u => u.replace(u.includes("(") ? /[.,;:!?'…]+$/ : /[.,;:!?'…)\]]+$/, "")))].slice(0, 5);
+}
+function blocoLinks(it) {
+  const links = linksDoItem(it);
+  if (!links.length) return "";
+  return `<div class="links">${links.map(u => `<a class="bt" href="${esc(u)}" target="_blank" rel="noopener">Abrir ${esc(u.slice(8).split(/[/?#]/)[0].replace(/^www\./, "").slice(0, 40))}</a>`).join("")}</div>`;
+}
 const linkSeguro = u => (typeof u === "string" && u.startsWith("https://") ? u : "");
 
 function dataCurta(iso) {

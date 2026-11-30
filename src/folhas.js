@@ -110,7 +110,7 @@ function abrirEdicao(id) {
       return cabecalho("Ficha") + `
         <label class="campo"><span class="rotulo">O quê</span><input type="text" id="e-titulo" value="${esc(it.titulo)}"></label>
         <label class="campo"><span class="rotulo">Anotações</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
-        ${blocoFotos(E.fotos, "tirar-foto-edicao")}
+        ${blocoLinks(it)}${blocoFotos(E.fotos, "tirar-foto-edicao")}
         <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listas.map(([k, n]) => `<option value="${k}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}${ATIVAS.includes(it.lista) ? "" : `<option value="${esc(it.lista)}" selected>${it.lista === "feito" ? "Concluídos" : "Lixo"}</option>`}</select></label>
           <label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
         <div class="linha2">${chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje")}${chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}${chk("e-urg", "Urgente", !!it.urgente)}${chk("e-imp", "Importante", !!it.importante, "matriz")}</div>
@@ -151,7 +151,7 @@ function abrirTriagem(idInicial) {
       if (!it) return cabecalho("Triagem") + `<div class="vazio"><b>Pista livre</b>${Tr.feitos ? `Você decidiu ${plural(Tr.feitos, "item", "itens")}. ` : ""}A caixa de entrada está vazia.</div><div class="rodape"><button class="bt forte" data-acao="fechar-folha">Fechar</button></div>`;
       Tr.atual = it.id;
       const topo = cabecalho("Triagem", "triagem") + `<div class="rotulo mono">falta${resta === 1 ? "" : "m"} ${resta}</div>
-        <input type="text" id="t-titulo" value="${esc(it.titulo)}" aria-label="Texto do item">${it.nota ? `<p class="sub">${esc(it.nota)}</p>` : ""}${blocoFotos(it.fotos || [], "nada")}`;
+        <input type="text" id="t-titulo" value="${esc(it.titulo)}" aria-label="Texto do item">${it.nota ? `<p class="sub">${esc(it.nota)}</p>` : ""}${blocoLinks(it)}${blocoFotos(it.fotos || [], "nada")}`;
       if (Tr.passo === "dois") return topo + `<div class="rotulo">Faça agora. O relógio está contando.</div><div class="relogio" id="t-relogio">2:00</div>
         <div class="rodape"><button class="bt" data-acao="tri" data-o="nao-deu">Não deu: vira próxima ação</button><button class="bt forte" data-acao="tri" data-o="feito-ja">Feito</button></div>`;
       if (Tr.passo === "aguardando") return topo + `<label class="campo"><span class="rotulo">Esperando de quem?</span><input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa"></label>

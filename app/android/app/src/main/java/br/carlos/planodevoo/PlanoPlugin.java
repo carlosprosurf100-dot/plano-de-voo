@@ -45,10 +45,27 @@ public class PlanoPlugin extends Plugin {
     static volatile boolean recriada = false;
     private final ExecutorService fundo = Executors.newSingleThreadExecutor();
 
+    /** A ponte da pagina aberta agora; null com o app fechado. */
+    private static volatile PlanoPlugin viva = null;
+
+    /** O icone "Caixa de entrada" gravou algo: a pagina aberta busca de novo. */
+    static void avisarEntrada() {
+        PlanoPlugin p = viva;
+        if (p != null) p.notifyListeners("entrou", new JSObject());
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (viva == this) viva = null;
+        super.handleOnDestroy();
+    }
+
     @Override
     public void load() {
+        viva = this;
         Agenda.criarCanal(getContext());
         ConferirWorker.agendarPeriodico(getContext());
+        EntradaWorker.enviarSeTiver(getContext());
         fundo.execute(this::limparCompartilhadosVelhos);
         if (!recriada) tratarIntent(getActivity().getIntent());
     }
@@ -86,6 +103,7 @@ public class PlanoPlugin extends Plugin {
         try {
             Nuvem.entrar(getContext(), call.getString("email", ""), call.getString("codigo", ""));
             ConferirWorker.agendarPeriodico(getContext());
+            EntradaWorker.enviarSeTiver(getContext());  // o que foi compartilhado antes de entrar
             sessao(call);
         } catch (Exception e) { call.reject(e.getMessage()); }
     }

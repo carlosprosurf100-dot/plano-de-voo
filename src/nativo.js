@@ -65,10 +65,12 @@ function ligarNativo() {
   }
   /* um caminho so: o Android guarda o evento ate a pagina ouvir (achado da revisao de 28/11) */
   P.addListener("compartilhado", d => { Nativo.compartilhado = d; tentarPendentes(); });
+  P.addListener("entrou", aoChegarCompartilhado);  // o icone "Caixa de entrada" gravou um item por fora da pagina
   lerEstado();
   document.addEventListener("visibilitychange", () => aoMudarVisibilidade(document.visibilityState));
   window.addEventListener("online", () => subirFotosPendentes());
 }
+function aoChegarCompartilhado() { if (PV.pronto) Banco.voltouRede(); }
 function aoMudarVisibilidade(estado) {
   if (estado === "hidden") { clearTimeout(Nativo.espera); enviarAoAndroid(); return; }  // o Android pode congelar a pagina logo
   if (estado === "visible") { Nativo.ultimo = ""; lerEstado(); subirFotosPendentes(); }    // o conferidor pode ter mexido nos alarmes
@@ -116,7 +118,7 @@ function abrirLinkDoApp(url) {
   const m = /^planodevoo:\/\/([a-z]+)\/?(?:\?(.*))?$/i.exec(String(url || ""));
   if (!m) return;
   const rota = m[1].toLowerCase(), tipo = new URLSearchParams(m[2] || "").get("tipo");
-  if (rota === "hoje") { if (folhaAtual) fecharFolha(); navegar("hoje"); return; }
+  if (rota === "hoje" || rota === "entrada") { if (folhaAtual) fecharFolha(); navegar(rota); return; }
   if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
 }
 /* O Android copia as imagens para o cache dele e manda so o caminho (imagem grande pela ponte

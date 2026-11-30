@@ -74,6 +74,8 @@ p { margin: 0; }
 
 /* ---------- botoes ---------- */
 .bt { border: 1px solid var(--linha); background: var(--folha); padding: 9px 14px; min-height: 42px; font: 600 .95rem/1.1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; }
+.links .bt { text-decoration: none; text-transform: none; letter-spacing: 0; color: var(--ceu); overflow-wrap: anywhere; }
 .bt:hover { border-color: var(--tinta-2); }
 .bt.forte { background: var(--magenta); border-color: var(--magenta); color: var(--sobre-cor); }
 .bt.ceu { background: var(--ceu); border-color: var(--ceu); color: var(--sobre-cor); }
