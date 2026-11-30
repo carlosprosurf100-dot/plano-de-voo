@@ -91,7 +91,7 @@ final class Entrada {
 
     static boolean temAlgo(File pasta) { return pedidos(pasta).length > 0; }
 
-    private static File[] pedidos(File pasta) {
+    static File[] pedidos(File pasta) {
         File[] lista = pasta.listFiles((p, nome) -> nome.endsWith(".json"));
         if (lista == null) return new File[0];
         Arrays.sort(lista);  // o nome comeca pela hora: sai na ordem em que entrou
@@ -144,13 +144,13 @@ final class Entrada {
         }
     }
 
-    private static void paraQuarentena(File pasta, File arquivo) {
+    static void paraQuarentena(File pasta, File arquivo) {
         File q = new File(pasta, "recusados");
         q.mkdirs();
         arquivo.renameTo(new File(q, arquivo.getName()));
     }
 
-    private static String ler(File f) throws IOException {
+    static String ler(File f) throws IOException {
         try (InputStream in = new FileInputStream(f); ByteArrayOutputStream b = new ByteArrayOutputStream()) {
             byte[] buf = new byte[8192];
             int n;

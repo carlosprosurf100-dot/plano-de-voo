@@ -21,6 +21,8 @@ android {
     def segredos = new Properties()
     def env = new File(raiz, ".env.local")
     if (env.exists()) env.eachLine { l -> def m = l =~ /^([A-Z_]+)=(.*)$/; if (m) segredos[m[0][1]] = m[0][2] }
+    // os testes leem os tipos de aviso do mesmo arquivo da pagina e do Ditado
+    testOptions { unitTests.all { systemProperty "tipos.padrao", new File(raiz, "src/tipos-padrao.json").absolutePath } }
     signingConfigs {
         release {
             storeFile new File(raiz, ".chaves/plano-de-voo.jks")
