@@ -250,7 +250,7 @@ function criarBanco(cliente, guarda, opcoes) {
     for (const [k, linha] of respostasDaqui) if (mexeu("r:" + k)) porResposta(linha);
     for (const l of resp.data) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
     aplicarFila();
-    PV.frescoEm = agora();
+    PV.frescoEm = a.data.length < 1000 ? agora() : 0;  // lista cortada nao prova que uma tarefa sumiu
     PV.pronto = true;
     PV.erro = "";
     salvarCache();
@@ -307,6 +307,7 @@ function criarBanco(cliente, guarda, opcoes) {
       const linha = novaResposta(dono, r);
       porResposta(linha);
       tocar("r:" + chaveDoLembrete(linha));
+      if (typeof pararNoAparelho === "function") pararNoAparelho(chaveDoLembrete(linha));  // no app, cala o aviso ja
       enfileirar({ tabela: "respostas", id: linha.id, dados: linha });
     },
     tipo(id, plano) {
@@ -323,6 +324,7 @@ function criarBanco(cliente, guarda, opcoes) {
         const it = PV.itens.get(resp.item);
         if (it) adotar(it);
       }
+      if (!dono || !PV.pronto) return;  // ainda nao abriu: gravar agora apagaria o que esta guardado; ligar() aplica
       salvarCache();
       avisar();
     },

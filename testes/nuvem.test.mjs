@@ -721,3 +721,27 @@ test("tarefa jogada no lixo enquanto o banco era lido nao volta", async () => {
   await leitura;
   assert.equal(PV.itens.has("a"), false);
 });
+
+test("resposta do aparelho lida antes de abrir a conta nao apaga o que estava guardado, e vale depois", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  sb.tabelas.itens.set("a", linhaItem("a", { quando: passou }));
+  const um = carregar(sb, guarda);
+  await um.B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  const dois = carregar(sb, guarda);
+  dois.B.respostasDoAparelho([linhaResposta("a", passou, { resposta: "feito", aplicar: true, em: 8000 })]);
+  assert.equal(JSON.parse(guarda.getItem("pv:cache")).itens.length, 1);
+  await dois.B.ligar(() => {});
+  assert.equal(dois.PV.itens.get("a").feitoEm, 8000);
+});
+
+test("qualquer resposta registrada pela pagina cala o aviso neste celular na hora", async () => {
+  const sb = supabaseFalso();
+  for (const id of ["a", "b"]) sb.tabelas.itens.set(id, linhaItem(id, { quando: passou }));
+  const { B, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("var __calou = []; pararNoAparelho = k => __calou.push(k);");
+  r("var a = PV.itens.get('a'); a.feitoEm = agora(); B.item(a);");  // Concluir comum, pela ficha
+  B.resposta({ item: "b", quando: passou, resposta: "visto" });
+  assert.deepEqual(JSON.parse(JSON.stringify(r("__calou"))), ["a@" + passou, "b@" + passou]);
+});

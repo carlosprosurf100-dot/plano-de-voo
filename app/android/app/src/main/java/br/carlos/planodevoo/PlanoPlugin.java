@@ -1,6 +1,7 @@
 package br.carlos.planodevoo;
 
 import android.Manifest;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -19,8 +20,10 @@ import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.File;
+import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -44,6 +47,23 @@ public class PlanoPlugin extends Plugin {
         if (p != null) p.notifyListeners("entrou", new JSObject());
     }
 
+    private static JSObject respostasDoCelular(Context ctx) {
+        JSArray lista = new JSArray();
+        for (JSONObject l : Insistencia.respostasLocais(ctx)) {
+            l.remove("lembrete");  // so serve ao lado Android
+            lista.put(l);
+        }
+        JSObject r = new JSObject();
+        r.put("respostas", lista);
+        return r;
+    }
+
+    /** Respondeu na notificacao (ou a resposta subiu): a pagina aberta mostra na hora. */
+    static void avisarRespondeu(Context ctx) {
+        PlanoPlugin p = viva;
+        if (p != null) p.notifyListeners("respondeu", respostasDoCelular(ctx));
+    }
+
     @Override
     protected void handleOnDestroy() {
         if (viva == this) viva = null;
@@ -53,7 +73,8 @@ public class PlanoPlugin extends Plugin {
     @Override
     public void load() {
         viva = this;
-        Agenda.criarCanal(getContext());
+        Avisos.criarCanais(getContext());
+        Tocador.devolverSePreciso(getContext());
         ConferirWorker.agendarPeriodico(getContext());
         EntradaWorker.enviarSeTiver(getContext());
         fundo.execute(this::limparCompartilhadosVelhos);
@@ -104,7 +125,10 @@ public class PlanoPlugin extends Plugin {
     @PluginMethod
     public void sair(PluginCall call) {
         Nuvem.sair(getContext());
+        Insistencia.cancelarTudo(getContext());
+        Agenda.guardarDaPagina(getContext(), new JSONArray(), new JSONArray());
         Agenda.reagendar(getContext(), new JSONArray());
+        Agenda.timer(getContext(), 0, null);
         PlanoWidget.atualizar(getContext(), -1);
         call.resolve();
     }
@@ -115,6 +139,8 @@ public class PlanoPlugin extends Plugin {
         JSArray lista = call.getArray("lembretes", new JSArray());
         Agenda.guardarDaPagina(getContext(), lista, call.getArray("pendentes", new JSArray()));
         Agenda.reagendar(getContext(), lista);
+        Insistencia.comecarAtrasados(getContext(), call.getArray("vencidos", new JSArray()),
+            Respostas.chaves(Insistencia.respostasLocais(getContext())), Collections.<String>emptySet());
         if (call.getData().has("paraHoje")) PlanoWidget.atualizar(getContext(), call.getInt("paraHoje", 0));
         call.resolve();
     }
@@ -123,6 +149,55 @@ public class PlanoPlugin extends Plugin {
     public void timer(PluginCall call) {
         Agenda.timer(getContext(), call.getLong("quando", 0L), call.getString("titulo", ""));
         call.resolve();
+    }
+
+    // ---- avisos insistentes -----------------------------------------------------------
+    @PluginMethod
+    public void tocando(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("avisos", Insistencia.tocando(getContext()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void parar(PluginCall call) {
+        JSArray chaves = call.getArray("chaves", new JSArray());
+        for (int i = 0; i < chaves.length(); i++) Insistencia.parar(getContext(), chaves.optString(i));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void trocar(PluginCall call) {
+        Insistencia.trocar(getContext(), call.getString("chave", ""), call.getObject("lembrete"));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void respostasPendentes(PluginCall call) { call.resolve(respostasDoCelular(getContext())); }
+
+    @PluginMethod
+    public void testar(PluginCall call) {
+        JSObject plano = call.getObject("plano");
+        if (!Tipos.valido(plano)) { call.reject("sequencia invalida"); return; }
+        Tocador.testar(getContext(), plano);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void pararTeste(PluginCall call) {
+        Tocador.pararTeste(getContext());
+        call.resolve();
+    }
+
+    /** Com o Nao Perturbe ligado em "prioridade", os alarmes passam? Sem como saber, diz que sim. */
+    private static boolean alarmesPassam(Context ctx) {
+        if (Tocador.filtro(ctx) != Sequencia.PRIORIDADE || Build.VERSION.SDK_INT < 30) return true;
+        try {
+            NotificationManager.Policy regra = ctx.getSystemService(NotificationManager.class).getConsolidatedNotificationPolicy();
+            return regra == null || (regra.priorityCategories & NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS) != 0;
+        } catch (RuntimeException naoDisse) {
+            return true;
+        }
     }
 
     // ---- ajustes do celular -----------------------------------------------------------
@@ -135,6 +210,10 @@ public class PlanoPlugin extends Plugin {
         PowerManager pm = ctx.getSystemService(PowerManager.class);
         r.put("bateriaLivre", pm.isIgnoringBatteryOptimizations(ctx.getPackageName()));
         r.put("fabricante", Build.MANUFACTURER);
+        Avisos.criarCanais(ctx);
+        r.put("canalAvisos", Avisos.canalLigado(ctx, Avisos.CANAL));
+        r.put("silencioTotal", Tocador.filtro(ctx) == Sequencia.NADA);
+        r.put("alarmesNoNaoPerturbe", alarmesPassam(ctx));
         call.resolve(r);
     }
 
@@ -156,6 +235,13 @@ public class PlanoPlugin extends Plugin {
             i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.getPackageName()));
         } else if ("alarmes".equals(qual) && Build.VERSION.SDK_INT >= 31) {
             i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.getPackageName()));
+        } else if ("canal".equals(qual) && Build.VERSION.SDK_INT >= 26) {
+            i = new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName())
+                .putExtra(Settings.EXTRA_CHANNEL_ID, Avisos.CANAL);
+        } else if ("telabloqueada".equals(qual) && Build.VERSION.SDK_INT >= 26) {
+            i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.getPackageName());
+        } else if ("naoperturbe".equals(qual)) {
+            i = new Intent("android.settings.ZEN_MODE_SETTINGS");
         } else {
             i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
         }

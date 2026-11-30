@@ -12,7 +12,12 @@ import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -28,9 +33,24 @@ public class ConferirWorker extends Worker {
     public Result doWork() {
         Context ctx = getApplicationContext();
         try {
+            Tocador.devolverSePreciso(ctx);
             JSONArray itens = Nuvem.itensAtivos(ctx);
             if (itens == null) return Result.success();  // ninguem entrou: nada a fazer
-            Agenda.reagendar(ctx, Agenda.paraOConferidor(ctx, Agenda.lembretesDosItens(itens)));
+            boolean inteira = itens.length() < 1000;  // o banco devolve no maximo 1.000: acima disso, ausencia nao prova nada
+            JSONArray tipos = Nuvem.tipos(ctx);
+            Set<String> respondidos = Nuvem.respondidos(ctx);
+            // as deste celular, lidas DEPOIS do banco: um Feito sem internet nao volta a tocar, e um Adiar nao perde o alarme
+            List<JSONObject> locais = Insistencia.respostasLocais(ctx);
+            respondidos.addAll(Respostas.chaves(locais));
+            itens = Agenda.comRespostas(itens, locais);
+            JSONObject grupos = Agenda.lembretesDosItens(itens, tipos, Insistencia.fabrica(ctx), respondidos, System.currentTimeMillis());
+            Agenda.reagendar(ctx, Agenda.paraOConferidor(ctx, grupos.getJSONArray("lembretes")));
+            Map<String, JSONObject> porId = new HashMap<>();
+            for (int i = 0; i < itens.length(); i++) porId.put(itens.getJSONObject(i).optString("id"), itens.getJSONObject(i));
+            Set<String> mudados = Agenda.mudadosNaPagina(ctx);
+            Insistencia.conciliar(ctx, porId, inteira, respondidos, tipos, mudados);
+            Insistencia.comecarAtrasados(ctx, grupos.getJSONArray("vencidos"), respondidos, mudados);
+            Avisos.tirarRespondidas(ctx, respondidos);
             PlanoWidget.atualizar(ctx, Agenda.paraHoje(itens));
             return Result.success();
         } catch (Exception e) {

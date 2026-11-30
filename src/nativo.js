@@ -6,19 +6,29 @@
 
    Daqui a pagina conta ao Android, a cada mudanca (juntando 2 s), quais lembretes armar, quantos
    itens sao para hoje (widget) e quando o timer acaba. E recebe dele os atalhos (widget, botao da
-   barra, atalhos do icone). O "Compartilhar -> Caixa de entrada" e todo do Android (Entrada.java):
+   barra, atalhos do icone). Os avisos insistentes tocam no Android (Insistencia.java): a pagina manda
+   os lembretes com o plano pronto, pede para parar o que terminou e mostra as respostas dadas na
+   notificacao. O "Compartilhar -> Caixa de entrada" e todo do Android (Entrada.java):
    ele grava direto no banco e so avisa a pagina para buscar de novo. */
 
 const MAX_ALARMES = 200;  // o Android recusa app com alarmes demais; os 200 mais proximos bastam
 const DISPENSA_AJUSTES = "pv:ajustes-dispensado", FOTOS_PENDENTES = "pv:fotos-pendentes";
 
 /* ---------- funcoes puras (testadas) ---------- */
-function planejarLembretes(itens, agoraMs) {
-  return [...itens].filter(i => i && !i.feitoEm && ATIVAS.includes(i.lista))
-    .map(i => ({ id: String(i.id), titulo: String(i.titulo || "Lembrete").slice(0, 120), quando: msDoQuando(i.quando) }))
-    .filter(l => l.quando > agoraMs)
-    .sort((a, b) => a.quando - b.quando)
-    .slice(0, MAX_ALARMES);
+/* O mesmo que Agenda.lembreteDoItem, no Android. */
+function lembreteDoItem(i, tipos) {
+  return { id: String(i.id), titulo: String(i.titulo || "Lembrete").slice(0, 120), quando: msDoQuando(i.quando), quandoTexto: String(i.quando || ""),
+    alarme: assinaturaDoAlarme(i.alarme), plano: planoDoItem(i, tipos), escolhido: (i.marcas && i.marcas.quando) || i.criado || 0 };
+}
+/* lembretes = os que ainda vao tocar; vencidos = a hora ja passou (ate 12 h), tem sequencia e ninguem respondeu. */
+function planejarLembretes(itens, agoraMs, tipos, respostas) {
+  const todos = [...itens].filter(i => i && !i.feitoEm && i.quando && ATIVAS.includes(i.lista)).map(i => [i, lembreteDoItem(i, tipos)])
+    .filter(([, l]) => l.quando >= 0).sort(([, a], [, b]) => a.quando - b.quando);
+  return {
+    lembretes: todos.filter(([, l]) => l.quando > agoraMs).slice(0, MAX_ALARMES).map(([, l]) => l),
+    vencidos: todos.filter(([i, l]) => l.quando <= agoraMs && agoraMs - l.quando <= JANELA_DO_AVISO && l.plano && escolhidoAntes(i)
+      && !respostas.has(chaveDoLembrete({ id: i.id, quando: i.quando }))).slice(0, MAX_ALARMES).map(([, l]) => l),
+  };
 }
 
 /* A sessao que o banco usa quando a pagina roda no app: tudo passa pelo Android. */
@@ -48,7 +58,8 @@ function pluginDoApp() {
   const c = typeof window !== "undefined" && window.Capacitor;
   return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.Plano ? c.Plugins.Plano : null;
 }
-const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, estado: null };
+const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, estado: null,
+  respostasLidas: false };  // nada e agendado antes de saber o que foi respondido na notificacao
 
 function ligarNativo() {
   const P = pluginDoApp(); if (!P) return;
@@ -59,6 +70,8 @@ function ligarNativo() {
     Nativo.App.getLaunchUrl().then(r => { if (r && r.url) { Nativo.link = r.url; tentarPendentes(); } }).catch(() => {});
   }
   P.addListener("entrou", aoChegarCompartilhado);  // o icone "Caixa de entrada" gravou um item por fora da pagina
+  P.addListener("respondeu", aoResponderNaNotificacao);
+  lerRespostasDoAparelho();
   lerEstado();
   document.addEventListener("visibilitychange", () => aoMudarVisibilidade(document.visibilityState));
   window.addEventListener("online", () => subirFotosPendentes());
@@ -66,7 +79,41 @@ function ligarNativo() {
 function aoChegarCompartilhado() { if (PV.pronto) Banco.voltouRede(); }
 function aoMudarVisibilidade(estado) {
   if (estado === "hidden") { clearTimeout(Nativo.espera); enviarAoAndroid(); return; }  // o Android pode congelar a pagina logo
-  if (estado === "visible") { Nativo.ultimo = ""; lerEstado(); subirFotosPendentes(); }    // o conferidor pode ter mexido nos alarmes
+  if (estado === "visible") { Nativo.ultimo = ""; Nativo.respostasLidas = false; lerRespostasDoAparelho(); lerEstado(); subirFotosPendentes(); }    // o conferidor pode ter mexido nos alarmes
+}
+/* As respostas dadas na notificacao (as que esperam para subir e as das ultimas 24 h). */
+async function lerRespostasDoAparelho() {
+  try {
+    const r = await Nativo.P.respostasPendentes();
+    Banco.respostasDoAparelho((r && r.respostas) || []);
+  } catch (e) { /* segue com o que tem: pior seria nao agendar nada */ }
+  Nativo.respostasLidas = true;
+  avisarAndroid();
+}
+function aoResponderNaNotificacao(d) {
+  Banco.respostasDoAparelho((d && d.respostas) || []);
+  if (PV.pronto) Banco.voltouRede();
+}
+/* Cala um lembrete neste celular, agora. Fora do app, nao faz nada. */
+function pararNoAparelho(chave) {
+  if (!Nativo.P || !Nativo.P.parar) return;
+  try { Promise.resolve(Nativo.P.parar({ chaves: [chave] })).catch(() => {}); } catch (e) { /* o proximo conciliar tenta de novo */ }
+}
+/* Confere o que esta tocando no celular com o que a pagina sabe. Se os dados nao acabaram de vir do
+   banco, le antes; sem conseguir, so vale o que mudou aqui (ver provaDeFim, em avisos.js). */
+async function conciliarNoAparelho() {
+  const P = Nativo.P;
+  if (!P || !P.tocando || !PV.pronto) return;
+  try {
+    const tocando = ((await P.tocando()) || {}).avisos || [];
+    if (!tocando.length) return;
+    if (!Banco.dadosFrescos()) await Banco.atualizar();
+    const decisoes = provaDeFim(tocando, PV.itens, PV.respostas, Banco.dadosFrescos(), Banco.idsPendentes());
+    const parar = tocando.filter((t, k) => decisoes[k] === "para").map(chaveDoLembrete);
+    if (parar.length) await P.parar({ chaves: parar });
+    for (const t of tocando.filter((_, k) => decisoes[k] === "troca"))
+      await P.trocar({ chave: chaveDoLembrete(t), lembrete: lembreteDoItem(PV.itens.get(t.item), PV.tipos) });
+  } catch (e) { /* sem prova, segue tocando */ }
 }
 async function lerEstado() {
   try { Nativo.estado = await Nativo.P.estado(); } catch (e) { Nativo.estado = null; }
@@ -82,15 +129,16 @@ function avisarAndroid() {
   Nativo.espera = setTimeout(enviarAoAndroid, 2000);
 }
 function enviarAoAndroid() {
-  if (!PV.pronto) return;
-  const lembretes = planejarLembretes(PV.itens.values(), Date.now());
+  if (!PV.pronto || !Nativo.respostasLidas) return;
+  conciliarNoAparelho();
+  const { lembretes, vencidos } = planejarLembretes(PV.itens.values(), Date.now(), PV.tipos, PV.respostas);
   const paraHojeN = paraHoje().filter(i => !i.feitoEm).length;
   const t = PV.cfg.timer, timer = t && t.fim > Date.now() ? { quando: t.fim, titulo: String(t.titulo || "") } : { quando: 0, titulo: "" };
   const pendentes = Banco.idsPendentes();  // sem internet: o conferidor de fundo respeita a pagina nesses
-  const marca = JSON.stringify([lembretes, paraHojeN, timer, pendentes]);
+  const marca = JSON.stringify([lembretes, vencidos, paraHojeN, timer, pendentes]);
   if (marca === Nativo.ultimo) return;
   Nativo.ultimo = marca;
-  Nativo.P.agendar({ lembretes, paraHoje: paraHojeN, pendentes }).catch(() => { Nativo.ultimo = ""; });
+  Nativo.P.agendar({ lembretes, vencidos, paraHoje: paraHojeN, pendentes }).catch(() => { Nativo.ultimo = ""; });
   Nativo.P.timer(timer).catch(() => { Nativo.ultimo = ""; });
 }
 
@@ -108,6 +156,12 @@ function abrirLinkDoApp(url) {
   if (!m) return;
   const rota = m[1].toLowerCase(), tipo = new URLSearchParams(m[2] || "").get("tipo");
   if (rota === "hoje" || rota === "entrada") { if (folhaAtual) fecharFolha(); navegar(rota); return; }
+  if (rota === "item") {
+    const id = new URLSearchParams(m[2] || "").get("id");
+    if (folhaAtual) fecharFolha();
+    if (id && PV.itens.has(id)) abrirEdicao(id); else navegar("hoje");
+    return;
+  }
   if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
 }
 /* Sobra da versao 1.0: print compartilhado sem internet que ainda espera para subir. Na 1.1 quem
@@ -146,13 +200,20 @@ function blocoAjustesDoCelular() {
   if (!e.notificacoes) falta.push(["Permitir avisos", "nativo-notificacoes", "", "sem isso nenhum lembrete aparece"]);
   if (!e.alarmesExatos) falta.push(["Permitir alarmes na hora certa", "nativo-ajuste", "alarmes", "sem isso o aviso pode atrasar alguns minutos"]);
   if (!e.bateriaLivre) falta.push(["Tirar a economia de bateria", "nativo-ajuste", "bateria", "sem isso o celular pode calar o app quando está bloqueado"]);
+  if (e.canalAvisos === false) falta.push(["Ligar o canal dos avisos", "nativo-ajuste", "canal", "os avisos insistentes estão desligados nas notificações: sem isso eles não aparecem nem tocam"]);
+  if (e.silencioTotal) falta.push(["Ver o Não Perturbe", "nativo-ajuste", "naoperturbe", "o Silêncio total está ligado: nele, nem despertador toca"]);
+  else if (e.alarmesNoNaoPerturbe === false) falta.push(["Permitir alarmes", "nativo-ajuste", "naoperturbe", "o Não Perturbe está ligado e bloqueia alarmes: os avisos não vão tocar"]);
   if (!falta.length) return "";
   let dispensado = 0; try { dispensado = Number(localStorage.getItem(DISPENSA_AJUSTES) || 0); } catch (x) { dispensado = 0; }
   if (e.notificacoes && Date.now() - dispensado < 7 * 86400000) return "";  // avisos sao essenciais: esses nunca somem
   const samsung = /samsung/i.test(e.fabricante || "") ? `<p class="sub">No Samsung, confira também: Configurações &gt; Aplicativos &gt; Plano de Voo &gt; Bateria &gt; <b>Sem restrições</b>.</p>` : "";
   return `<div class="aviso" style="flex-direction:column;align-items:stretch;gap:8px"><span style="display:flex;justify-content:space-between;align-items:center"><b>Para os lembretes tocarem com o app fechado</b>${ajuda("celular")}</span>
     ${falta.map(([rot, acao, qual, porque]) => `<span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="sub" style="margin:0">${porque}</span><button class="bt" data-acao="${acao}" data-qual="${qual}">${rot}</button></span>`).join("")}
-    ${samsung}${e.notificacoes ? '<span style="text-align:right"><button class="bt" data-acao="nativo-dispensar">Agora não</button></span>' : ""}</div>`;
+    ${samsung}
+    <p class="sub">Para ver os botões com a tela bloqueada, deixe as notificações dela em modo detalhado.</p>
+    <span style="text-align:right"><button class="bt" data-acao="nativo-ajuste" data-qual="telabloqueada">Ver notificações</button></span>
+    <p class="sub">Se você usar “Forçar parada” nas configurações, os avisos só voltam quando abrir o app.</p>
+    ${e.notificacoes ? '<span style="text-align:right"><button class="bt" data-acao="nativo-dispensar">Agora não</button></span>' : ""}</div>`;
 }
 const ACOES_NATIVAS = {
   async "nativo-notificacoes"() { try { Nativo.estado = await Nativo.P.pedirNotificacoes(); } catch (e) { /* recusou */ } desenhar(); },

@@ -12,13 +12,33 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 
-/** Na hora marcada: mostra a notificacao do lembrete (ou do fim do timer). */
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Na hora marcada: comeca a sequencia do lembrete, da o proximo aviso dela, ou mostra a notificacao
+ * simples (um aviso so e fim do timer).
+ */
 public class AlarmeReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent in) {
-        Agenda.criarCanal(ctx);
+        Avisos.criarCanais(ctx);
+        Tocador.devolverSePreciso(ctx);
+        if (Insistencia.ACAO.equals(in.getAction())) {
+            String chave = in.getStringExtra("chave");
+            if (chave != null) AvisoService.tocar(ctx, Insistencia.proximo(ctx, chave), this);
+            return;
+        }
         String id = in.getStringExtra("id");
         if (id == null) return;
+        JSONObject lembrete = null;
+        try { if (in.hasExtra("lembrete")) lembrete = new JSONObject(in.getStringExtra("lembrete")); }
+        catch (JSONException estragado) { /* alarme de uma versao antiga: aviso simples */ }
+        if (lembrete != null && !lembrete.optString("quandoTexto").isEmpty()) {
+            if (lembrete.optJSONObject("plano") != null) Insistencia.comecar(ctx, lembrete, this);
+            else if (!Respostas.chaves(Insistencia.respostasLocais(ctx)).contains(Sequencia.chaveDoLembrete(lembrete))) Avisos.mostrar(ctx, lembrete, "", false);
+            return;
+        }
         String titulo = in.getStringExtra("titulo");
         boolean timer = Agenda.ID_TIMER.equals(id);
         Intent abrir = new Intent(Intent.ACTION_VIEW, Uri.parse("planodevoo://hoje"), ctx, MainActivity.class)

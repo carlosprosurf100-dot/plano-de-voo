@@ -20,9 +20,13 @@ import java.util.UUID;
  * A fila das respostas dadas na notificacao (Feito, Adiar, Visto). Cada uma vira um arquivo no
  * celular e so e apagada depois de aceita pelo banco; sem internet, espera. O id nasce com o
  * arquivo: mandar de novo depois de uma queda da rede nao duplica.
+ *
+ * As enviadas ficam 24 h na pasta enviadas/: a pagina pode acordar com dados de antes da resposta, e
+ * sem elas apagaria, por exemplo, o alarme de um Adiar.
  */
 final class Respostas {
     private static final Object TRAVA = new Object();
+    private static final long GUARDA_DAS_ENVIADAS = 24L * 3600 * 1000;
 
     private Respostas() {}
 
@@ -45,11 +49,11 @@ final class Respostas {
         return saida;
     }
 
-    /** Guarda a resposta. false = este lembrete ja tem uma na fila (toque duplo): vale a primeira. */
+    /** Guarda a resposta. false = este lembrete ja foi respondido aqui (toque duplo): vale a primeira. */
     static boolean guardar(File pasta, JSONObject linha) throws IOException, JSONException {
         synchronized (TRAVA) {
             if (!pasta.isDirectory() && !pasta.mkdirs()) throw new IOException("sem pasta para as respostas");
-            for (JSONObject outra : pendentes(pasta)) {
+            for (JSONObject outra : recentes(pasta, linha.getLong("em"))) {
                 if (chave(outra).equals(chave(linha)) && outra.optString("dono").equals(linha.optString("dono"))) return false;
             }
             JSONObject x = new JSONObject(linha.toString());
@@ -85,6 +89,20 @@ final class Respostas {
         return saida;
     }
 
+    private static File enviadas(File pasta) { return new File(pasta, "enviadas"); }
+
+    /** As que ainda nao subiram e as que subiram ha menos de 24 h (as mais velhas sao apagadas). */
+    static List<JSONObject> recentes(File pasta, long agora) {
+        List<JSONObject> saida = new ArrayList<>();
+        for (File f : Entrada.pedidos(enviadas(pasta))) {
+            JSONObject l = abrir(f);
+            if (l == null || agora - l.optLong("em") > GUARDA_DAS_ENVIADAS) f.delete();
+            else saida.add(l);
+        }
+        saida.addAll(pendentes(pasta));
+        return saida;
+    }
+
     /** Manda o que der. false = parou por falta de rede ou de login: tentar de novo depois. */
     static boolean esvaziar(File pasta, String usuario, Envio envio) {
         synchronized (Envio.class) {  // um envio por vez, sem travar quem esta respondendo
@@ -96,8 +114,12 @@ final class Respostas {
                 }
                 if (!l.optString("dono").equals(usuario)) continue;  // de outra conta: espera ela voltar
                 try {
-                    envio.mandar(l);
-                    f.delete();
+                    JSONObject linha = new JSONObject(l.toString());
+                    linha.remove("lembrete");  // so serve aqui no celular
+                    envio.mandar(linha);
+                    File destino = enviadas(pasta);
+                    destino.mkdirs();
+                    if (!f.renameTo(new File(destino, f.getName()))) f.delete();
                 } catch (Entrada.Recusado e) {
                     Entrada.paraQuarentena(pasta, f);
                 } catch (Exception e) {

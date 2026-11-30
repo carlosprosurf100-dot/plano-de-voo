@@ -122,6 +122,38 @@ public class RespostasTest {
     }
 
     @Test
+    public void respostaEnviadaAindaValePor24HorasNoCelular() throws Exception {
+        // a pagina pode acordar com dados velhos, depois de a resposta ja ter subido
+        long agora = System.currentTimeMillis();
+        Respostas.guardar(pasta, linha("a", "feito", agora));
+        Respostas.esvaziar(pasta, "u1", new EnvioFalso());
+        Respostas.guardar(pasta, linha("b", "visto", agora + 1));
+        assertEquals(1, Respostas.pendentes(pasta).size());
+        assertEquals(new HashSet<>(Arrays.asList("a@" + HORA, "b@" + HORA)), Respostas.chaves(Respostas.recentes(pasta, agora + 1000)));
+        assertFalse("toque atrasado na mesma notificacao", Respostas.guardar(pasta, linha("a", "visto", agora + 5)));
+        EnvioFalso de_novo = new EnvioFalso();
+        assertTrue(Respostas.esvaziar(pasta, "u1", de_novo));
+        assertEquals(1, de_novo.mandadas.size());  // a enviada nao sobe outra vez
+        assertEquals(0, Respostas.recentes(pasta, agora + 25L * 3600 * 1000).size());
+        assertEquals(0, new File(pasta, "enviadas").list().length);  // as vencidas somem do celular
+    }
+
+    @Test
+    public void respostaPendenteAntigaNuncaSome() throws Exception {
+        Respostas.guardar(pasta, linha("a", "feito", 1000));
+        assertEquals(1, Respostas.recentes(pasta, System.currentTimeMillis()).size());
+    }
+
+    @Test
+    public void oQueSobeNaoLevaOLembreteGuardadoJunto() throws Exception {
+        Respostas.guardar(pasta, linha("a", "adiado", 1000).put("ate", "2026-12-01T10:14").put("lembrete", new JSONObject().put("id", "a")));
+        EnvioFalso e = new EnvioFalso();
+        Respostas.esvaziar(pasta, "u1", e);
+        assertFalse(e.mandadas.get(0).has("lembrete"));
+        assertTrue(Respostas.recentes(pasta, 2000).get(0).has("lembrete"));
+    }
+
+    @Test
     public void pastaQueAindaNaoExisteEhFilaVazia() throws Exception {
         assertEquals(0, Respostas.pendentes(pasta).size());
         assertTrue(Respostas.esvaziar(pasta, "u1", new EnvioFalso()));

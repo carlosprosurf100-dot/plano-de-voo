@@ -8,7 +8,11 @@ import android.content.Intent;
 public class InicioReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent in) {
+        Avisos.criarCanais(ctx);
+        Tocador.devolverSePreciso(ctx);
+        Insistencia.rearmar(ctx);
         Agenda.reagendarDoGuardado(ctx);
+        EntradaWorker.enviarSeTiver(ctx);
         ConferirWorker.agendarPeriodico(ctx);
     }
 }

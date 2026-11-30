@@ -14,11 +14,21 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /**
  * O app conversando com o banco do Plano de Voo (Supabase).
@@ -31,6 +41,11 @@ public final class Nuvem {
     static final String PREFS = "pv_nuvem";
     static final String URL_PADRAO = "https://nuwspqbuemkwinrfwqri.supabase.co";
     private static final Object TRAVA = new Object();
+    private static final ExecutorService CONSULTAS = Executors.newCachedThreadPool(tarefa -> {
+        Thread t = new Thread(tarefa, "plano-consulta");
+        t.setDaemon(true);
+        return t;
+    });
 
     private Nuvem() {}
 
@@ -174,6 +189,66 @@ public final class Nuvem {
         }
         conferir(responder(c));
         return caminho;
+    }
+
+    /** Grava uma resposta da notificacao. Reenviar a mesma nao duplica (o banco ignora o id repetido). */
+    static void gravarResposta(Context ctx, JSONObject linha) throws Exception {
+        conferir(pedir(ctx, "POST", "/rest/v1/respostas", linha.toString(), tokenOuErro(ctx)));
+    }
+
+    private static JSONArray ler(Context ctx, String caminho) throws Exception {
+        Resposta r = pedir(ctx, "GET", "/rest/v1/" + caminho, null, tokenOuErro(ctx));
+        if (r.status >= 300) throw new IOException(r.status + ": " + r.corpo);
+        return new JSONArray(r.corpo);
+    }
+
+    /** Os tipos de aviso que ele mudou ou criou: [{ id, dados }]. */
+    static JSONArray tipos(Context ctx) throws Exception { return ler(ctx, "tipos_aviso?select=id,dados"); }
+
+    /** As chaves dos lembretes respondidos (as 1.000 respostas mais novas). */
+    static Set<String> respondidos(Context ctx) throws Exception {
+        JSONArray linhas = ler(ctx, "respostas?select=item,quando&order=em.desc&limit=1000");
+        Set<String> chaves = new HashSet<>();
+        for (int i = 0; i < linhas.length(); i++) chaves.add(Respostas.chave(linhas.getJSONObject(i)));
+        return chaves;
+    }
+
+    /** O que o banco diz agora sobre um lembrete. item null = a tarefa nao existe mais. */
+    static final class Situacao {
+        JSONObject item;
+        boolean respondido;
+        JSONArray tipos;  // so quando o aviso da tarefa mudou
+    }
+
+    private static Situacao situacao(Context ctx, JSONObject estado) throws Exception {
+        String item = URLEncoder.encode(estado.getString("item"), "UTF-8"), quando = URLEncoder.encode(estado.getString("quando"), "UTF-8");
+        Situacao s = new Situacao();
+        JSONArray respostas = ler(ctx, "respostas?select=id&limit=1&item=eq." + item + "&quando=eq." + quando);
+        s.respondido = respostas.length() > 0;
+        if (s.respondido) return s;
+        JSONArray itens = ler(ctx, "itens?select=dados&limit=1&id=eq." + item);
+        s.item = itens.length() > 0 ? itens.getJSONObject(0).getJSONObject("dados") : null;
+        if (s.item != null && !Tipos.assinatura(s.item.opt("alarme")).equals(estado.optString("alarme"))) s.tipos = tipos(ctx);
+        return s;
+    }
+
+    /**
+     * A situacao de cada lembrete do lote, todas ao mesmo tempo e em no maximo `limiteMs` no total (ate
+     * a renovacao do login conta). Quem nao respondeu a tempo fica de fora: sem prova, o aviso toca.
+     */
+    static Map<String, Situacao> situacoes(Context ctx, List<JSONObject> lote, long limiteMs) {
+        long fim = System.currentTimeMillis() + limiteMs;
+        Map<String, Future<Situacao>> pedidos = new HashMap<>();
+        for (JSONObject e : lote) pedidos.put(Sequencia.chave(e), CONSULTAS.submit(() -> situacao(ctx, e)));
+        Map<String, Situacao> saida = new HashMap<>();
+        for (Map.Entry<String, Future<Situacao>> p : pedidos.entrySet()) {
+            try {
+                saida.put(p.getKey(), p.getValue().get(Math.max(0, fim - System.currentTimeMillis()), TimeUnit.MILLISECONDS));
+            } catch (Exception semResposta) {
+                p.getValue().cancel(true);
+            }
+        }
+        return saida;
     }
 
     /** Itens ativos (os campos "dados" de cada linha). */

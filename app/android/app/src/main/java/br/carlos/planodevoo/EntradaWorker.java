@@ -20,7 +20,8 @@ import java.io.File;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Leva a fila do "Compartilhar -> Caixa de entrada" para o banco, com o app aberto ou fechado.
+ * Leva para o banco a fila do "Compartilhar -> Caixa de entrada" e a das respostas dadas na
+ * notificacao, com o app aberto ou fechado.
  * Sem internet, o proprio Android espera a rede voltar e chama de novo (ate depois de reiniciar).
  */
 public class EntradaWorker extends Worker {
@@ -30,14 +31,16 @@ public class EntradaWorker extends Worker {
     @Override
     public Result doWork() {
         Context ctx = getApplicationContext();
-        File pasta = EntradaActivity.pasta(ctx);
-        if (!Entrada.temAlgo(pasta)) return Result.success();
+        File pasta = EntradaActivity.pasta(ctx), respostas = Insistencia.pastaDasRespostas(ctx);
+        boolean temEntrada = Entrada.temAlgo(pasta), temRespostas = Entrada.temAlgo(respostas);
+        if (!temEntrada && !temRespostas) return Result.success();
         try {
             if (Nuvem.token(ctx) == null) return Result.success();  // sem login: PlanoPlugin chama de novo ao entrar
         } catch (Exception e) {
             return Result.retry();
         }
         String usuario = Nuvem.usuario(ctx);
+        boolean respondeuTudo = Respostas.esvaziar(respostas, usuario, linha -> Nuvem.gravarResposta(ctx, linha));
         boolean acabou = Entrada.esvaziar(pasta, usuario, new Entrada.Banco() {
             @Override
             public String foto(String nome, String tipo, File arquivo) throws Exception {
@@ -47,8 +50,9 @@ public class EntradaWorker extends Worker {
             @Override
             public void item(JSONObject item) throws Exception { Nuvem.gravarItem(ctx, usuario, item); }
         });
-        PlanoPlugin.avisarEntrada();  // app aberto: a lista mostra o item novo na hora
-        return acabou ? Result.success() : Result.retry();
+        if (temEntrada) PlanoPlugin.avisarEntrada();  // app aberto: a lista mostra o item novo na hora
+        if (temRespostas) PlanoPlugin.avisarRespondeu(ctx);
+        return acabou && respondeuTudo ? Result.success() : Result.retry();
     }
 
     /** REPLACE: um compartilhamento novo nao fica preso na espera de uma tentativa que falhou. */
@@ -62,6 +66,6 @@ public class EntradaWorker extends Worker {
     }
 
     static void enviarSeTiver(Context ctx) {
-        if (Entrada.temAlgo(EntradaActivity.pasta(ctx))) enviar(ctx);
+        if (Entrada.temAlgo(EntradaActivity.pasta(ctx)) || Entrada.temAlgo(Insistencia.pastaDasRespostas(ctx))) enviar(ctx);
     }
 }

@@ -13,6 +13,9 @@ function carregar() {
 }
 function guardaDeTeste() { const m = new Map(); return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; }
 const AGORA = new Date("2026-11-28T10:00").getTime();
+function planejar(r, itens, respostas = []) {
+  return JSON.parse(r(`JSON.stringify(planejarLembretes(${JSON.stringify(itens)}, ${AGORA}, new Map(), new Map(${JSON.stringify(respostas)})))`));
+}
 
 test("so entram lembretes futuros, abertos e de lista ativa", () => {
   const r = carregar();
@@ -23,14 +26,14 @@ test("so entram lembretes futuros, abertos e de lista ativa", () => {
     { id: "d", titulo: "lixo", quando: "2026-11-29T09:00", lista: "lixo", feitoEm: null },
     { id: "e", titulo: "sem hora", quando: null, lista: "entrada", feitoEm: null },
   ];
-  const plano = r(`planejarLembretes(${JSON.stringify(itens)}, ${AGORA})`);
+  const plano = planejar(r, itens).lembretes;
   assert.deepEqual(plano.map(l => l.id), ["a"]);
   assert.equal(plano[0].quando, new Date("2026-11-28T15:30").getTime());
 });
 
 test("data sem hora vale as 9h do dia", () => {
   const r = carregar();
-  const plano = r(`planejarLembretes([{ id: "x", titulo: "t", quando: "2026-11-29", lista: "entrada" }], ${AGORA})`);
+  const plano = planejar(r, [{ id: "x", titulo: "t", quando: "2026-11-29", lista: "entrada" }]).lembretes;
   assert.equal(plano[0].quando, new Date("2026-11-29T09:00").getTime());
 });
 
@@ -38,7 +41,7 @@ test("em ordem de hora e no maximo 200 (o Android limita os alarmes)", () => {
   const r = carregar();
   const itens = Array.from({ length: 250 }, (_, k) => ({ id: "i" + k, titulo: "t", lista: "proximas",
     quando: new Date(AGORA + (250 - k) * 60000).toISOString().slice(0, 16) }));
-  const plano = r(`planejarLembretes(${JSON.stringify(itens)}, ${AGORA})`);
+  const plano = planejar(r, itens).lembretes;
   assert.equal(plano.length, 200);
   assert.ok(plano.every((l, k) => k === 0 || plano[k - 1].quando <= l.quando));
 });
@@ -105,7 +108,8 @@ test("links do titulo e da nota viram botoes: so https, sem repetir e sem a pont
 
 function comPluginFalso(r) {
   r("var __ag = []; paraHoje = () => []; desenhar = () => {}; var Cap = { fotos: null }; Banco.idsPendentes = () => ['x1'];" +
-    "Nativo.P = { agendar: async o => __ag.push(o), timer: async () => {}, estado: async () => ({}) }; PV.pronto = true; PV.cfg = {};" +
+    "Nativo.P = { agendar: async o => __ag.push(o), timer: async () => {}, estado: async () => ({}), tocando: async () => ({ avisos: [] })," +
+    " respostasPendentes: async () => ({ respostas: [] }) }; Nativo.respostasLidas = true; PV.pronto = true; PV.cfg = {};" +
     `PV.itens = new Map([['x1', { id: 'x1', titulo: 'boleto', lista: 'proximas', quando: '2099-01-01T10:00' }]]);`);
 }
 
@@ -119,11 +123,13 @@ test("ao sair do app, avisa o Android na hora (sem esperar os 2 s) e diz o que e
   assert.deepEqual(ag[0].lembretes.map(l => l.id), ["x1"]);
 });
 
-test("ao voltar ao app, reafirma o plano mesmo sem mudanca", () => {
+const varias = async (n = 8) => { for (let k = 0; k < n; k++) await new Promise(ok => setTimeout(ok, 0)); };
+test("ao voltar ao app, reafirma o plano mesmo sem mudanca", async () => {
   const r = carregar();
   comPluginFalso(r);
   aoMudarVisibilidadeNoApp(r, "hidden");
   aoMudarVisibilidadeNoApp(r, "visible");
+  await varias();
   aoMudarVisibilidadeNoApp(r, "hidden");
   assert.equal(r("__ag").length, 2);
 });
@@ -159,4 +165,149 @@ test("item apagado antes de a foto subir: a pendencia some", async () => {
   r("PV.itens = new Map()");
   await r("subirFotosPendentes()");
   assert.equal(r("localStorage.getItem('pv:fotos-pendentes')"), "[]");
+});
+
+/* ---- avisos insistentes ---- */
+const PASSOU = "2026-11-28T09:50";
+const base = (id, mais = {}) => Object.assign({ id, titulo: "t " + id, quando: PASSOU, lista: "proximas", feitoEm: null, criado: 1, alarme: "urgente" }, mais);
+
+test("cada lembrete leva o plano, a hora como esta escrita e quando ela foi escolhida", () => {
+  const { lembretes, vencidos } = planejar(carregar(), [base("a", { quando: "2026-11-28T15:30", marcas: { quando: 77 } }), base("b", { quando: "2026-11-29", alarme: undefined })]);
+  assert.deepEqual(vencidos, []);
+  assert.equal(lembretes[0].plano.passos.length, 14);
+  assert.deepEqual([lembretes[0].quandoTexto, lembretes[0].alarme, lembretes[0].escolhido], ["2026-11-28T15:30", "urgente", 77]);
+  assert.deepEqual([lembretes[1].quandoTexto, lembretes[1].alarme, lembretes[1].escolhido, lembretes[1].plano], ["2026-11-29", "um", 1, null]);
+});
+
+test("vencidos: ate 12 h, com sequencia, escolhidos antes da hora, abertos e sem resposta", () => {
+  const { lembretes, vencidos } = planejar(carregar(), [base("ok"), base("um", { alarme: "um" }), base("sem", { alarme: undefined }), base("feita", { feitoEm: 5 }),
+    base("lixo", { lista: "lixo" }), base("tarde", { criado: AGORA }), base("velha", { quando: "2026-11-27T21:59" }), base("quase", { quando: "2026-11-27T22:01" }), base("resp")],
+  [["resp@" + PASSOU, {}]]);
+  assert.deepEqual(lembretes, []);
+  assert.deepEqual(vencidos.map(v => v.id), ["quase", "ok"]);
+});
+
+/* Um Android de mentira com uma sequencia tocando em a@PASSOU. */
+function comAviso(r, item, { fresco = false, pendentes = [], leu = true } = {}) {
+  r(`var __ch = []; var desenhar = () => {}; var paraHoje = () => []; var Cap = { fotos: null }; PV.pronto = true; PV.cfg = {}; PV.tipos = new Map(); PV.respostas = new Map();
+    PV.itens = new Map(${JSON.stringify(item ? [["a", item]] : [])});
+    var __fresco = ${fresco};
+    Banco.idsPendentes = () => ${JSON.stringify(pendentes)}; Banco.dadosFrescos = () => __fresco;
+    Banco.atualizar = async () => { __ch.push(["leu"]); __fresco = ${leu}; return ${leu}; };
+    Nativo.respostasLidas = true;
+    Nativo.P = { agendar: async o => __ch.push(["agendar", o.vencidos.map(v => v.id)]), timer: async () => {}, estado: async () => ({}),
+      tocando: async () => ({ avisos: [{ item: "a", quando: "${PASSOU}", alarme: "urgente" }] }), respostasPendentes: async () => ({ respostas: [] }),
+      parar: async o => __ch.push(["parar", o.chaves]), trocar: async o => __ch.push(["trocar", o.chave, o.lembrete && o.lembrete.alarme, !!(o.lembrete && o.lembrete.plano)]) };`);
+}
+const chamadas = r => r("__ch").filter(c => c[0] !== "agendar");
+
+test("guardado velho e sem internet: nunca para a sequencia", async () => {
+  for (const item of [null, base("a", { feitoEm: 5 }), base("a", { quando: "2026-11-28T11:00" })]) {
+    const r = carregar();
+    comAviso(r, item, { leu: false });
+    await r("conciliarNoAparelho()");
+    assert.deepEqual(chamadas(r), [["leu"]]);
+  }
+});
+
+test("com o banco recem-lido, para; sem mudanca, segue e nem le de novo se ja estava fresco", async () => {
+  let r = carregar();
+  comAviso(r, base("a", { feitoEm: 5 }));
+  await r("conciliarNoAparelho()");
+  assert.deepEqual(chamadas(r), [["leu"], ["parar", ["a@" + PASSOU]]]);
+  r = carregar();
+  comAviso(r, base("a"), { fresco: true });
+  await r("conciliarNoAparelho()");
+  assert.deepEqual(chamadas(r), []);
+});
+
+test("mudanca feita aqui sem internet para na hora", async () => {
+  const r = carregar();
+  comAviso(r, base("a", { feitoEm: 5 }), { leu: false, pendentes: ["a"] });
+  await r("conciliarNoAparelho()");
+  assert.deepEqual(chamadas(r).filter(c => c[0] === "parar"), [["parar", ["a@" + PASSOU]]]);
+});
+
+test("trocar o aviso da tarefa troca a sequencia; para 'um aviso so', o plano vai vazio", async () => {
+  let r = carregar();
+  comAviso(r, base("a", { alarme: "lembrete" }), { fresco: true });
+  await r("conciliarNoAparelho()");
+  assert.deepEqual(chamadas(r), [["trocar", "a@" + PASSOU, "lembrete", true]]);
+  r = carregar();
+  comAviso(r, base("a", { alarme: "um" }), { fresco: true });
+  await r("conciliarNoAparelho()");
+  assert.deepEqual(chamadas(r), [["trocar", "a@" + PASSOU, "um", false]]);
+});
+
+test("erro ou falta de resposta do Android nao derruba a pagina", async () => {
+  const r = carregar();
+  comAviso(r, base("a"), { fresco: true });
+  r("Nativo.P.tocando = async () => { throw new Error('x'); }");
+  await r("conciliarNoAparelho()");
+  assert.equal(r("pararNoAparelho('k')"), undefined);
+  r("Nativo.P = null");
+  await r("conciliarNoAparelho()");
+  assert.equal(r("pararNoAparelho('k')"), undefined);
+});
+
+test("nada e agendado antes de ler as respostas dadas na notificacao", async () => {
+  const r = carregar();
+  comAviso(r, base("a"), { fresco: true });
+  r("Nativo.respostasLidas = false; Nativo.ultimo = ''; enviarAoAndroid();");
+  await varias();
+  assert.deepEqual(r("__ch"), []);
+  r("var __dadas = null; Banco.respostasDoAparelho = l => { __dadas = l.map(x => x.item); }; Nativo.P.respostasPendentes = async () => ({ respostas: [{ item: 'a' }] });");
+  await r("lerRespostasDoAparelho()");
+  assert.deepEqual(r("__dadas"), ["a"]);
+  r("enviarAoAndroid()");
+  await varias();
+  assert.equal(r("__ch").filter(c => c[0] === "agendar").length, 1);
+});
+
+test("se a leitura das respostas falhar, os alarmes continuam sendo agendados", async () => {
+  const r = carregar();
+  comAviso(r, base("a"), { fresco: true });
+  r("Nativo.respostasLidas = false; Nativo.P.respostasPendentes = async () => { throw new Error('x'); };");
+  await r("lerRespostasDoAparelho()");
+  assert.equal(r("Nativo.respostasLidas"), true);
+});
+
+test("ao voltar ao app, le as respostas de novo antes de agendar", async () => {
+  const r = carregar();
+  comAviso(r, base("a"), { fresco: true });
+  r("subirFotosPendentes = () => {}; var __leu = 0; Banco.respostasDoAparelho = () => { __leu++; }; aoMudarVisibilidade('visible');");
+  assert.equal(r("Nativo.respostasLidas"), false);
+  await varias();
+  assert.equal(r("__leu"), 1);
+  assert.equal(r("Nativo.respostasLidas"), true);
+});
+
+test("resposta na notificacao com o app aberto: muda a tela e le o banco", async () => {
+  const r = carregar();
+  comAviso(r, base("a"), { fresco: true });
+  r("var __dadas = null, __rede = 0; Banco.respostasDoAparelho = l => { __dadas = l.length; }; Banco.voltouRede = () => { __rede++; }; aoResponderNaNotificacao({ respostas: [{}, {}] });");
+  assert.deepEqual(r("[__dadas, __rede]"), [2, 1]);
+  r("PV.pronto = false; aoResponderNaNotificacao({}); ");
+  assert.deepEqual(r("[__dadas, __rede]"), [0, 1]);
+});
+
+test("tocar na notificacao abre a ficha da tarefa; se ela nao existe mais, abre Hoje", () => {
+  const r = carregar();
+  r("var __ab = []; var folhaAtual = null; abrirEdicao = id => __ab.push('ficha:' + id); navegar = x => __ab.push('ir:' + x); PV.itens = new Map([['a b&c', { id: 'a b&c' }]]);");
+  r("abrirLinkDoApp('planodevoo://item?id=a%20b%26c'); abrirLinkDoApp('planodevoo://item?id=sumiu'); abrirLinkDoApp('planodevoo://item');");
+  assert.deepEqual(r("__ab"), ["ficha:a b&c", "ir:hoje", "ir:hoje"]);
+});
+
+test("cartao de ajustes explica o que impede o aviso de tocar", () => {
+  const r = carregar();
+  r("var ajuda = () => ''; Nativo.P = {}; var __ok = { notificacoes: true, alarmesExatos: true, bateriaLivre: true, canalAvisos: true, alarmesNoNaoPerturbe: true, silencioTotal: false };");
+  const com = mudanca => r(`(() => { Nativo.estado = Object.assign({}, __ok, ${JSON.stringify(mudanca)}); return blocoAjustesDoCelular(); })()`);
+  assert.equal(com({}), "");
+  assert.match(com({ canalAvisos: false }), /data-qual="canal"/);
+  assert.match(com({ alarmesNoNaoPerturbe: false }), /data-qual="naoperturbe"/);
+  assert.match(com({ silencioTotal: true }), /Silêncio total/);
+  const h = com({ bateriaLivre: false });
+  assert.match(h, /data-qual="telabloqueada"/);
+  assert.match(h, /Forçar parada/);
+  assert.match(h, /data-acao="nativo-dispensar"/);
 });

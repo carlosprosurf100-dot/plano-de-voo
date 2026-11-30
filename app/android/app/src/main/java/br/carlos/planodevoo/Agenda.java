@@ -14,8 +14,13 @@ import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Agenda dos lembretes como ALARMES do Android: tocam com o app fechado, a tela bloqueada e sem
@@ -43,9 +48,16 @@ public final class Agenda {
         return Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
     }
 
-    private static void armar(Context ctx, String id, String titulo, long quando) {
+    /** O mesmo alarme, levando o lembrete inteiro (a lista guardada pode mudar antes de ele tocar). */
+    private static PendingIntent alarme(Context ctx, JSONObject lembrete) {
+        String id = lembrete.optString("id");
+        Intent i = new Intent(ctx, AlarmeReceiver.class).setAction("br.carlos.planodevoo.ALARME." + id);
+        i.putExtra("id", id).putExtra("titulo", lembrete.optString("titulo", "Lembrete")).putExtra("lembrete", lembrete.toString());
+        return PendingIntent.getBroadcast(ctx, codigo(id), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static void armar(Context ctx, PendingIntent pi, long quando) {
         AlarmManager am = ctx.getSystemService(AlarmManager.class);
-        PendingIntent pi = alarme(ctx, id, titulo);
         if (podeExato(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, quando, pi);
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, quando, pi);
     }
@@ -62,26 +74,71 @@ public final class Agenda {
         }
     }
 
-    /** Monta a lista de lembretes a partir dos itens (o mesmo formato da pagina). */
-    static JSONArray lembretesDosItens(JSONArray itens) {
+    /** Um lembrete no mesmo formato da pagina (lembreteDoItem, em src/nativo.js). null = sem dia e hora. */
+    static JSONObject lembreteDoItem(JSONObject it, JSONArray tipos, JSONObject fabrica) {
+        String texto = it == null || it.isNull("quando") ? "" : it.optString("quando", "");
+        long q = quandoEmMs(texto);
+        if (q < 0) return null;
+        JSONObject marcas = it.optJSONObject("marcas"), plano = Tipos.planoDoItem(it, tipos, fabrica);
+        long marca = marcas == null ? 0 : marcas.optLong("quando", 0);
+        String titulo = it.optString("titulo", "");
+        try {
+            return new JSONObject().put("id", it.optString("id")).put("quando", q).put("quandoTexto", texto)
+                .put("titulo", titulo.isEmpty() ? "Lembrete" : titulo.substring(0, Math.min(120, titulo.length())))
+                .put("alarme", Tipos.assinatura(it.opt("alarme"))).put("plano", plano == null ? JSONObject.NULL : plano)
+                .put("escolhido", marca > 0 ? marca : it.optLong("criado", 0));
+        } catch (Exception itemEstranho) {
+            return null;
+        }
+    }
+
+    private static JSONArray emOrdem(List<JSONObject> lista) {
+        Collections.sort(lista, (a, b) -> Long.compare(a.optLong("quando"), b.optLong("quando")));
         JSONArray saida = new JSONArray();
-        long agora = System.currentTimeMillis();
+        for (int i = 0; i < Math.min(lista.size(), 200); i++) saida.put(lista.get(i));  // o Android recusa alarmes demais
+        return saida;
+    }
+
+    /**
+     * { lembretes: os que ainda vao tocar, vencidos: a hora ja passou (ate 12 h) sem resposta }, como
+     * planejarLembretes, da pagina.
+     */
+    static JSONObject lembretesDosItens(JSONArray itens, JSONArray tipos, JSONObject fabrica, Set<String> respondidos, long agora) throws Exception {
+        List<JSONObject> futuros = new ArrayList<>(), vencidos = new ArrayList<>();
         for (int i = 0; itens != null && i < itens.length(); i++) {
             JSONObject it = itens.optJSONObject(i);
-            if (it == null || !it.isNull("feitoEm") && it.optLong("feitoEm", 0) > 0) continue;
-            long q = quandoEmMs(it.optString("quando", ""));
-            if (q <= agora) continue;
-            try {
-                saida.put(new JSONObject().put("id", it.optString("id")).put("titulo", it.optString("titulo", "Lembrete")).put("quando", q));
-            } catch (Exception ignorado) { /* item estranho: pula */ }
+            if (it == null || !it.isNull("feitoEm") && it.optLong("feitoEm", 0) > 0 || !Sequencia.LISTAS_ATIVAS.contains(it.optString("lista"))) continue;
+            JSONObject l = lembreteDoItem(it, tipos, fabrica);
+            if (l == null) continue;
+            if (l.optLong("quando") > agora) futuros.add(l);
+            else if (Sequencia.podeComecar(l, agora, Collections.<String>emptySet(), respondidos)) vencidos.add(l);
         }
-        // como na pagina (planejarLembretes): os 200 mais proximos; o Android recusa alarmes demais
-        java.util.List<JSONObject> lista = new java.util.ArrayList<>();
-        for (int i = 0; i < saida.length(); i++) lista.add(saida.optJSONObject(i));
-        java.util.Collections.sort(lista, (a, b) -> Long.compare(a.optLong("quando"), b.optLong("quando")));
-        JSONArray limitada = new JSONArray();
-        for (int i = 0; i < Math.min(lista.size(), 200); i++) limitada.put(lista.get(i));
-        return limitada;
+        return new JSONObject().put("lembretes", emOrdem(futuros)).put("vencidos", emOrdem(vencidos));
+    }
+
+    /** As tarefas como vao ficar depois que as respostas deste celular valerem. */
+    static JSONArray comRespostas(JSONArray itens, List<JSONObject> locais) throws Exception {
+        JSONArray saida = new JSONArray();
+        for (int i = 0; i < itens.length(); i++) {
+            JSONObject it = itens.optJSONObject(i);
+            if (it != null) saida.put(Respostas.aplicar(it, locais));
+        }
+        return saida;
+    }
+
+    /** Tira os lembretes ja respondidos aqui e poe os adiados que ainda nao chegaram ao banco. */
+    static JSONArray comLocais(JSONArray lembretes, List<JSONObject> naoEnviadas, long agora) {
+        Set<String> respondidos = Respostas.chaves(naoEnviadas), vistos = new HashSet<>();
+        List<JSONObject> saida = new ArrayList<>();
+        List<JSONObject> todos = new ArrayList<>();
+        for (int i = 0; lembretes != null && i < lembretes.length(); i++) todos.add(lembretes.optJSONObject(i));
+        for (JSONObject r : naoEnviadas) if ("adiado".equals(r.optString("resposta"))) todos.add(r.optJSONObject("lembrete"));
+        for (JSONObject l : todos) {
+            if (l == null || l.optLong("quando") <= agora) continue;
+            String chave = Sequencia.chaveDoLembrete(l);
+            if (!respondidos.contains(chave) && vistos.add(chave)) saida.add(l);
+        }
+        return emOrdem(saida);
     }
 
     /** Troca todos os alarmes de lembrete pelos da lista [{id, titulo, quando(ms)}]. */
@@ -94,15 +151,42 @@ public final class Agenda {
         } catch (Exception ignorado) { /* lista antiga estragada: segue */ }
         JSONArray guardar = new JSONArray();
         long agora = System.currentTimeMillis();
+        List<JSONObject> naoEnviadas = Respostas.daConta(Respostas.pendentes(Insistencia.pastaDasRespostas(ctx)), Nuvem.usuario(ctx));
+        lembretes = comLocais(lembretes, naoEnviadas, agora);
         for (int i = 0; lembretes != null && i < lembretes.length(); i++) {
             JSONObject l = lembretes.optJSONObject(i);
             if (l == null) continue;
             long q = l.optLong("quando", 0);
             if (q <= agora) continue;
-            armar(ctx, l.optString("id"), l.optString("titulo", "Lembrete"), q);
+            armar(ctx, alarme(ctx, l), q);
             guardar.put(l);
         }
-        sp.edit().putString("lista", guardar.toString()).apply();
+        sp.edit().putString("lista", guardar.toString()).commit();
+    }
+
+    private static JSONArray guardados(Context ctx) {
+        try { return new JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lista", "[]")); }
+        catch (Exception nadaGuardado) { return new JSONArray(); }
+    }
+
+    /** Arma um lembrete novo (Adiar na notificacao), sem mexer nos outros. */
+    static synchronized void armarUm(Context ctx, JSONObject lembrete) {
+        JSONArray lista = new JSONArray(), antes = guardados(ctx);
+        for (int i = 0; i < antes.length(); i++) {
+            JSONObject l = antes.optJSONObject(i);
+            if (l != null && !l.optString("id").equals(lembrete.optString("id"))) lista.put(l);
+        }
+        reagendar(ctx, lista.put(lembrete));
+    }
+
+    /** As tarefas com mudanca na pagina que ainda nao subiu: nelas, o banco nao serve de prova. */
+    static Set<String> mudadosNaPagina(Context ctx) {
+        Set<String> ids = new HashSet<>();
+        try {
+            JSONArray p = new JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("pendentes", "[]"));
+            for (int i = 0; i < p.length(); i++) ids.add(p.optString(i));
+        } catch (Exception nadaGuardado) { /* nenhuma */ }
+        return ids;
     }
 
     /** Junta o que o banco diz com o que a pagina planejou: para os itens com mudanca ainda na fila
@@ -132,28 +216,28 @@ public final class Agenda {
 
     static JSONArray paraOConferidor(Context ctx, JSONArray doBanco) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        java.util.Set<String> pend = new java.util.HashSet<>();
+        Set<String> pend = mudadosNaPagina(ctx);
         JSONArray pagina = new JSONArray();
         try {
-            JSONArray p = new JSONArray(sp.getString("pendentes", "[]"));
-            for (int i = 0; i < p.length(); i++) pend.add(p.optString(i));
             pagina = new JSONArray(sp.getString("pagina", "[]"));
         } catch (Exception ignorado) { /* nada guardado: vale o banco */ }
         return mesclar(doBanco, pagina, pend);
     }
 
+    /** Celular religado ou app atualizado: rearma os futuros; os que passaram nesse meio tempo comecam ja. */
     static void reagendarDoGuardado(Context ctx) {
-        try {
-            reagendar(ctx, new JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lista", "[]")));
-        } catch (Exception ignorado) { /* nada guardado */ }
+        JSONArray lista = guardados(ctx);
+        reagendar(ctx, lista);
+        Insistencia.comecarAtrasados(ctx, lista, Respostas.chaves(Insistencia.respostasLocais(ctx)), Collections.<String>emptySet());
     }
 
     static void timer(Context ctx, long quando, String titulo) {
         if (quando <= 0) ctx.getSystemService(AlarmManager.class).cancel(alarme(ctx, ID_TIMER, null));
-        else armar(ctx, ID_TIMER, titulo == null || titulo.isEmpty() ? "Tempo do timer" : titulo, quando);
+        else armar(ctx, alarme(ctx, ID_TIMER, titulo == null || titulo.isEmpty() ? "Tempo do timer" : titulo), quando);
     }
 
     static void criarCanal(Context ctx) {
+        if (Build.VERSION.SDK_INT < 26) return;  // antes do Android 8 nao existem canais
         NotificationChannel ch = new NotificationChannel(CANAL, "Lembretes e timer", NotificationManager.IMPORTANCE_HIGH);
         ch.setDescription("Avisos do Plano de Voo na hora marcada");
         ch.enableVibration(true);
