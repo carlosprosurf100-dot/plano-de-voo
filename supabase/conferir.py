@@ -18,6 +18,7 @@ from criar_projeto import API, RAIZ, chamar, ler_env  # noqa: E402
 
 env = ler_env()
 REF, URL, ANON = env["SUPABASE_REF"], env["SUPABASE_URL"], env["SUPABASE_ANON"]
+TABELAS = ("itens", "planos", "config", "tipos_aviso", "respostas")
 SITE = "https://carlosprosurf100-dot.github.io/plano-de-voo/"
 
 MODELO_EMAIL = """<h2>Seu código do Plano de Voo</h2>
@@ -62,18 +63,25 @@ def conferir() -> bool:
         ok &= bool(condicao)
         print(f"{'OK   ' if condicao else 'FALHA'} {nome}{'  ' + detalhe if detalhe and not condicao else ''}")
 
-    for t in ("itens", "planos", "config"):
+    for t in TABELAS:
         st, corpo = publico("GET", f"/rest/v1/{t}?select=*")
         prova(f"estranho nao le {t}", st in (401, 403) or (st == 200 and corpo.strip() == "[]"), f"{st} {corpo[:80]}")
     st, corpo = publico("POST", "/rest/v1/itens", {"id": "invasor", "lista": "entrada", "dados": {}})
     prova("estranho nao grava em itens", st in (401, 403), f"{st} {corpo[:80]}")
+    st, corpo = publico("POST", "/rest/v1/respostas", {"id": "invasor", "item": "x", "quando": "x", "resposta": "visto", "em": 1})
+    prova("estranho nao grava em respostas", st in (401, 403), f"{st} {corpo[:80]}")
     st, corpo = publico("POST", "/storage/v1/object/list/fotos", {"prefix": ""})
     prova("estranho nao lista fotos", st in (400, 401, 403) or corpo.strip() == "[]", f"{st} {corpo[:80]}")
-    linhas = sql("select relname, relrowsecurity from pg_class where relname in ('itens','planos','config') and relnamespace = 'public'::regnamespace")
-    prova("RLS ligada nas tres tabelas", len(linhas) == 3 and all(l["relrowsecurity"] for l in linhas), str(linhas))
-    linhas = sql("select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
-                 "where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')")
-    prova("nenhuma funcao publica aberta a estranhos", linhas[0]["n"] == 0, str(linhas))
+    nomes = ",".join(f"'{t}'" for t in TABELAS)
+    linhas = sql(f"select relname, relrowsecurity from pg_class where relname in ({nomes}) and relnamespace = 'public'::regnamespace")
+    prova(f"RLS ligada nas {len(TABELAS)} tabelas", len(linhas) == len(TABELAS) and all(l["relrowsecurity"] for l in linhas), str(linhas))
+    linhas = sql("select has_table_privilege('authenticated', 'public.respostas', 'update') or "
+                 "has_table_privilege('authenticated', 'public.respostas', 'delete') as muda") if len(linhas) == len(TABELAS) else [{"muda": True}]
+    prova("resposta dada nao se muda nem se apaga", not linhas[0]["muda"], str(linhas))
+    for papel in ("anon", "authenticated"):
+        linhas = sql("select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
+                     f"where n.nspname = 'public' and has_function_privilege('{papel}', p.oid, 'execute')")
+        prova(f"nenhuma funcao do banco aberta a {papel}", linhas[0]["n"] == 0, str(linhas))
     return ok
 
 

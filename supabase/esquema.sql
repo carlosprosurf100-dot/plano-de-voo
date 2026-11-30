@@ -84,7 +84,160 @@ begin
   return new;
 end $$;
 revoke all on function public.manter_mais_novo() from public, anon, authenticated;
+-- em itens, quem decide e juntar_item (no fim deste arquivo)
 drop trigger if exists manter_mais_novo on public.itens;
-create trigger manter_mais_novo before update on public.itens for each row execute function public.manter_mais_novo();
 drop trigger if exists manter_mais_novo on public.planos;
 create trigger manter_mais_novo before update on public.planos for each row execute function public.manter_mais_novo();
+
+-- ============================================================================
+-- Avisos insistentes (30/11/2026)
+-- ============================================================================
+
+-- Tipos de aviso (as "categorias"). Os de fabrica vem do codigo e so viram linha quando mudam.
+create table if not exists public.tipos_aviso (
+  dono   uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  id     text not null,
+  dados  jsonb not null,
+  mudado timestamptz not null default now(),
+  primary key (dono, id)
+);
+drop trigger if exists manter_mais_novo on public.tipos_aviso;
+create trigger manter_mais_novo before update on public.tipos_aviso for each row execute function public.manter_mais_novo();
+
+-- Respostas aos lembretes: so se le e se acrescenta. `em` = quando foi dada, em milissegundos.
+create table if not exists public.respostas (
+  id       text primary key,
+  dono     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  item     text not null,
+  quando   text not null,
+  resposta text not null check (resposta in ('feito', 'adiado', 'visto', 'encerrado')),
+  ate      text,
+  aplicar  boolean not null default false,
+  em       bigint not null
+);
+create index if not exists respostas_lembrete on public.respostas (dono, item, quando);
+
+alter table public.tipos_aviso enable row level security;
+alter table public.respostas   enable row level security;
+drop policy if exists "so o dono" on public.tipos_aviso;
+create policy "so o dono" on public.tipos_aviso for all to authenticated
+  using (dono = auth.uid()) with check (dono = auth.uid());
+drop policy if exists "so o dono" on public.respostas;
+create policy "so o dono" on public.respostas for all to authenticated
+  using (dono = auth.uid()) with check (dono = auth.uid());
+revoke all on public.tipos_aviso, public.respostas from anon, authenticated;
+grant select, insert, update on public.tipos_aviso to authenticated;
+grant select, insert on public.respostas to authenticated;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['tipos_aviso', 'respostas'] loop
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+-- Recado de quem grava: 2 = app/site que manda as marcas; 3 = o proprio banco. Guardado e sempre 1,
+-- entao quem nao manda a coluna (app 1.1, Ditado antigo) chega aqui como 1.
+alter table public.itens add column if not exists formato smallint not null default 1;
+
+-- Junta a versao gravada (old) com a que chega (new):
+--   1. o resto da tarefa (texto, lista...) e da gravacao mais nova;
+--   2. `quando` e `feitoEm` sao decididos cada um pela marca (a ultima mudanca DE PROPOSITO);
+--      marcas iguais: vale a gravacao mais nova;
+--   3. quem nao manda marcas: campo igual herda a marca; campo diferente vale como mudado agora;
+--   4. depois, aplica as respostas vindas da notificacao e do botao do PC, sem mexer em `mudado`.
+-- A pagina faz os passos 1 e 2 igual (juntarItem, em src/avisos.js).
+create or replace function public.juntar_item() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+declare
+  d jsonb;
+  r record;
+  nova boolean := new.mudado >= old.mudado;
+  ms bigint := round(extract(epoch from new.mudado) * 1000);
+  vq bigint := coalesce((old.dados #>> '{marcas,quando}')::bigint, 0);
+  vf bigint := coalesce((old.dados #>> '{marcas,feito}')::bigint, 0);
+  vm bigint := coalesce((old.dados #>> '{marcas,quandoMao}')::bigint, 0);
+  nq bigint;
+  nf bigint;
+  nm bigint;
+  q text;
+  f text;
+begin
+  if new.formato = 1 then
+    if not nova then return null; end if;  -- app antigo com gravacao velha: nada entra, como sempre foi
+    nq := case when new.dados ->> 'quando' is not distinct from old.dados ->> 'quando' then vq else ms end;
+    nm := case when new.dados ->> 'quando' is not distinct from old.dados ->> 'quando' then vm else ms end;
+    nf := case when new.dados ->> 'feitoEm' is not distinct from old.dados ->> 'feitoEm' then vf else ms end;
+  else
+    nq := coalesce((new.dados #>> '{marcas,quando}')::bigint, 0);
+    nf := coalesce((new.dados #>> '{marcas,feito}')::bigint, 0);
+    nm := coalesce((new.dados #>> '{marcas,quandoMao}')::bigint, 0);
+  end if;
+
+  d := case when nova then new.dados else old.dados end;
+  q := case when nq > vq or (nq = vq and nova) then new.dados ->> 'quando' else old.dados ->> 'quando' end;
+  f := case when nf > vf or (nf = vf and nova) then new.dados ->> 'feitoEm' else old.dados ->> 'feitoEm' end;
+  nq := greatest(nq, vq);
+  nf := greatest(nf, vf);
+  nm := greatest(nm, vm);
+
+  for r in select x.resposta, x.quando, x.ate, x.em from public.respostas x
+           where x.dono = new.dono and x.item = new.id and x.aplicar order by x.em, x.id loop
+    if r.resposta = 'adiado' and r.ate is not null and f is null and q = r.quando and nq < r.em then
+      q := r.ate;
+      nq := r.em;
+    elsif r.resposta = 'feito' and f is null and nf < r.em and nm < r.em then
+      f := r.em::text;
+      nf := r.em;
+    end if;
+  end loop;
+
+  if q is distinct from d ->> 'quando' then
+    d := jsonb_set(d, '{quando}', coalesce(to_jsonb(q), 'null'::jsonb));
+  end if;
+  if f is distinct from d ->> 'feitoEm' then
+    d := jsonb_set(d, '{feitoEm}', coalesce(to_jsonb(f::bigint), 'null'::jsonb));
+  end if;
+  if greatest(nq, nf, nm) > 0 then
+    d := jsonb_set(d, '{marcas}', jsonb_build_object('quando', nq, 'feito', nf, 'quandoMao', nm));
+  end if;
+
+  new.dados := d;
+  if not nova then new.lista := old.lista; end if;
+  new.mudado := greatest(new.mudado, old.mudado);
+  new.formato := 1;
+  if new.dados = old.dados and new.mudado = old.mudado and new.lista = old.lista
+     and new.dono = old.dono and old.formato = 1 then
+    return null;  -- nada mudou: nem grava nem avisa os aparelhos
+  end if;
+  return new;
+end $$;
+
+-- Na criacao: guarda o formato 1 e aplica resposta que chegou antes da tarefa. Tem de ser DEPOIS:
+-- num "cria ou atualiza", o que um gatilho BEFORE INSERT muda vaza para a atualizacao.
+create or replace function public.arrumar_item_novo() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  update public.itens set formato = 3 where id = new.id and dono = new.dono;
+  return null;
+end $$;
+
+-- Resposta nova da notificacao ou do PC: refaz a juncao da tarefa.
+create or replace function public.aplicar_resposta() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  update public.itens set formato = 3 where id = new.item and dono = new.dono;
+  return null;
+end $$;
+
+revoke all on function public.juntar_item(), public.arrumar_item_novo(), public.aplicar_resposta()
+  from public, anon, authenticated;
+drop trigger if exists juntar_item on public.itens;
+create trigger juntar_item before update on public.itens for each row execute function public.juntar_item();
+drop trigger if exists arrumar_item_novo on public.itens;
+create trigger arrumar_item_novo after insert on public.itens for each row execute function public.arrumar_item_novo();
+drop trigger if exists aplicar_resposta on public.respostas;
+create trigger aplicar_resposta after insert on public.respostas for each row when (new.aplicar) execute function public.aplicar_resposta();

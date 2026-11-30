@@ -1,0 +1,46 @@
+"""Prova, no banco de verdade, como edicoes e respostas se juntam - e DESFAZ tudo no fim.
+
+    python supabase/testar_juncao.py
+
+Manda numa transacao so: esquema.sql + testes_juncao.sql. O teste termina com um erro de
+proposito ("TUDO_OK"), que obriga o Postgres a desfazer tudo, inclusive as mudancas do esquema.
+Qualquer outra resposta, ate "deu certo", e falha.
+"""
+from __future__ import annotations
+
+import sys
+import urllib.error
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from conferir import sql  # noqa: E402
+from criar_projeto import RAIZ  # noqa: E402
+
+PASTA = RAIZ / "supabase"
+TEM_RESPOSTAS = "select to_regclass('public.respostas') is not null as tem"
+
+
+def rodar() -> str:
+    """O texto da resposta do banco (erro ou resultado)."""
+    consulta = "begin;\nset local lock_timeout = '5s';\nset local statement_timeout = '40s';\n" + "\n".join(
+        (PASTA / nome).read_text(encoding="utf-8") for nome in ("esquema.sql", "testes_juncao.sql")) + "\nrollback;"
+    try:
+        return "sem erro: " + str(sql(consulta))
+    except urllib.error.HTTPError as e:
+        return e.read().decode(errors="replace")
+
+
+def main() -> int:
+    tinha = sql(TEM_RESPOSTAS)[0]["tem"]
+    resposta = rodar()
+    passou = "TUDO_OK" in resposta
+    print("OK    todos os casos (TUDO_OK)" if passou else "FALHA " + resposta[:700])
+    sobra = sql("select count(*)::int n from public.itens where id like 'teste-%'")[0]["n"]
+    print(f"{'OK   ' if sobra == 0 else 'FALHA'} {sobra} linhas de teste no banco")
+    tem = sql(TEM_RESPOSTAS)[0]["tem"]
+    print(f"{'OK   ' if tem == tinha else 'FALHA'} esquema desfeito (respostas existe: antes {tinha}, depois {tem})")
+    return 0 if passou and sobra == 0 and tem == tinha else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
