@@ -356,7 +356,7 @@ const ACOES_ASSISTENTE = {
       if (W.base === null) return undefined;
       gravarAssistente(W);
       const folha = folhaAtual, id = W.p.id;
-      confirmar("Apagar este rascunho? Os passos dele vão para o Lixo. O item de origem e os planos que chegam nele continuam.", "Apagar rascunho", () => {
+      confirmar(TEXTO_APAGAR_RASCUNHO, "Apagar rascunho", () => {
         const cima = assistenteDeCima(W);
         W.saiu = true;
         apagarPlanoInteiro(id);

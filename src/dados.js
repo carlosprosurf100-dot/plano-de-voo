@@ -76,7 +76,7 @@ const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_v
 
 /* Dados de exemplo: so aparecem no modo local, quando ainda nao ha nada. */
 function EXEMPLOS() {
-  const hoje = diaISO(), p = "ex-plano", e1 = "ex-e1", e2 = "ex-e2", e3 = "ex-e3";
+  const hoje = diaISO(), p = "ex-plano", e1 = "ex-e1", e2 = "ex-e2", e3 = "ex-e3", daqui = dias => diaISO(new Date(agora() + dias * 864e5));
   const it = c => novoItem(Object.assign({ exemplo: true }, c));
   return {
     cfg: {},
@@ -86,15 +86,24 @@ function EXEMPLOS() {
       it({ id: "ex-3", titulo: "Exemplo: ligar para a transportadora", lista: "proximas", hoje, sapo: true, contexto: "celular", minutos: 10, urgente: true, importante: true }),
       it({ id: "ex-4", titulo: "Exemplo: revisar preços da coleção nova", lista: "proximas", hoje, contexto: "pc", minutos: 45, importante: true }),
       it({ id: "ex-5", titulo: "Exemplo: escolher 3 fornecedores para pedir amostra", lista: "proximas", contexto: "pc", minutos: 30, plano: p, escala: e1, importante: true }),
+      it({ id: "ex-8", titulo: "Exemplo: enviar as medidas das modelos", lista: "proximas", dia: daqui(6), plano: p, escala: e1 }),
+      it({ id: "ex-9", titulo: "Exemplo: pedir as peças-piloto", lista: "passo", plano: p, escala: e2 }),
+      it({ id: "ex-10", titulo: "Exemplo: testar o tecido", lista: "passo", plano: p, escala: e2 }),
+      it({ id: "ex-11", titulo: "Exemplo: comparar preço e prazo", lista: "passo", plano: "ex-voo", escala: "ex-v2" }),
       it({ id: "ex-6", titulo: "Exemplo: resposta do contador sobre o DAS", lista: "aguardando", quem: "Contador" }),
       it({ id: "ex-7", titulo: "Exemplo: curso de fotografia de produto", lista: "umdia" }),
     ],
     planos: [novoPlano({
       id: p, exemplo: true, destino: "Exemplo: lançar a linha própria de lingerie", porque: "Margem maior e marca que é nossa",
       rumo: "Crescer a empresa", data: null,
-      escalas: [{ id: e1, nome: "Fornecedor escolhido", feita: false }, { id: e2, nome: "Peças-piloto aprovadas", feita: false }, { id: e3, nome: "Fotos e anúncios prontos", feita: false }],
+      escalas: [{ id: e1, nome: "Fornecedor escolhido", feita: false }, { id: e2, nome: "Peças-piloto aprovadas", feita: false, data: daqui(45) }, { id: e3, nome: "Fotos e anúncios prontos", feita: false }],
       tempestades: [{ id: "ex-t1", nome: "Amostra chega com defeito", escala: e2, planoB: "Ter um segundo fornecedor aquecido", resolvida: false }],
       diario: [{ t: agora(), texto: "Plano criado de trás para frente: do lançamento até o primeiro passo." }],
+    }), novoPlano({
+      id: "ex-voo", exemplo: true, destino: "Exemplo: amostras comparadas", rumo: "Crescer a empresa", chega: [{ plano: p, escala: e1 }],
+      escalas: [{ id: "ex-v1", nome: "Amostras pedidas", feita: true }, { id: "ex-v2", nome: "Amostras recebidas", feita: false }],
+    }), novoPlano({
+      id: "ex-rascunho", exemplo: true, estado: "rascunho", destino: "Exemplo: marca registrada", rumo: "Crescer a empresa", chega: [{ plano: p, escala: e3 }],
     })],
   };
 }

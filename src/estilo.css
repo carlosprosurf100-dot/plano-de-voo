@@ -120,7 +120,7 @@ p { margin: 0; }
 .ficha.sapo { border-color: var(--verde); }
 .ficha.passo { border-style: dashed; }
 .ficha .lado button.virar { width: auto; max-width: 92px; padding: 6px 10px; color: var(--ceu); font: 600 .84rem/1.15 var(--titulo); letter-spacing: .05em; text-transform: uppercase; }
-.etq { font: 500 .7rem/1 var(--mono); padding: 3px 5px; border: 1px solid var(--linha); color: var(--tinta-2); white-space: nowrap; }
+.etq { font: 500 .7rem/1.2 var(--mono); padding: 2px 5px; border: 1px solid var(--linha); color: var(--tinta-2); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .etq.mag { border-color: var(--magenta); color: var(--magenta); }
 .etq.amb { border-color: var(--ambar); color: var(--ambar); }
 .etq.ver { border-color: var(--verde); color: var(--verde); }
@@ -161,6 +161,9 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .plano-cartao .ceu-mini svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .plano-cartao .dados { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .plano-cartao .destino { font: 600 1.2rem/1.1 var(--titulo); overflow-wrap: anywhere; }
+.grupo-plano { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.recuo { margin-left: calc(var(--nivel) * 14px); }
+.linha-voo.rascunho { border-style: dashed; }
 .mapa { border: 1px solid var(--linha); background: var(--folha); }
 .mapa .ceu { position: relative; background: linear-gradient(180deg, var(--ceu-alto), var(--ceu-baixo)); height: clamp(220px, 46vw, 360px); overflow: hidden; }
 .mapa canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -183,6 +186,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .arvore li { padding: 4px 0 4px 12px; position: relative; }
 .arvore ul ul li::before { content: ""; position: absolute; left: -18px; top: 17px; width: 24px; border-top: 1px solid var(--linha); }
 .arvore .no { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--linha); padding: 5px 9px; background: var(--papel); font-size: .92rem; }
+.arvore .no .etq { flex: none; }
 .arvore .no.rumo { background: var(--tinta); color: var(--papel); border-color: var(--tinta); font: 600 .95rem/1 var(--titulo); letter-spacing: .08em; text-transform: uppercase; }
 .arvore .no.plano { border-color: var(--magenta); }
 .arvore button.no { text-align: left; }

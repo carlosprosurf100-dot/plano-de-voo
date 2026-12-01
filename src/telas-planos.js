@@ -367,6 +367,66 @@ function blocoItensSemPlano() {
   return lista.length ? secao("Passos sem plano", "semplano", `<p class="sub">O plano destes itens foi apagado em outro aparelho. Abra um item para escolher outro plano ou outra lista.</p>${fichas(lista)}`) : "";
 }
 
+/* ---------- listas de planos ---------- */
+function cartaoPlano(p) {
+  const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length;
+  return `<button class="plano-cartao" data-acao="abrir-plano" data-id="${esc(p.id)}"><div class="ceu-mini">${miniRota(p)}</div>
+    <div class="dados"><div class="destino">${esc(p.destino)}</div>
+    <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${p.rumo ? `<span class="etq">${esc(p.rumo)}</span>` : ""}<span class="etq">${feitas}/${plural(n, "escala", "escalas")}</span>${p.data ? `<span class="etq">pouso estimado ${esc(diaMes(p.data))}</span>` : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</div></div></button>`;
+}
+/* Os planos em voo que chegam em p, em todos os niveis, recuados. `caminho` segura os circulos. */
+function linhasRecuadas(p, caminho = [p.id]) {
+  return planosQueChegam(p.id).filter(q => q.estado === "em_voo" && !caminho.includes(q.id))
+    .map(q => `<div class="recuo" style="--nivel:${Math.min(caminho.length, 4)}">${linhaDoVoo(q)}</div>${linhasRecuadas(q, [...caminho, q.id])}`).join("");
+}
+function linhaDoRascunho(p) {
+  const onde = ondeChega(p).map(o => `“${o.escala ? o.escala.nome : o.plano.destino}”`).join(" e ");
+  return `<div class="linha-voo rascunho"><span><b>${esc(p.destino || "Sem destino")}</b><small>${plural(p.escalas.length, "escala", "escalas")}${onde ? `. Chega em ${esc(onde)}` : ""}</small></span>
+    <span class="av-botoes"><button class="bt forte" data-acao="voo-abrir" data-id="${esc(p.id)}">Continuar</button><button class="bt perigo" data-acao="rascunho-apagar" data-id="${esc(p.id)}">Apagar</button></span></div>`;
+}
+const TEXTO_APAGAR_RASCUNHO = "Apagar este rascunho? Os passos dele vão para o Lixo. O item de origem e os planos que chegam nele continuam.";
+function mapaDeRumos() {
+  const visiveis = [...PV.planos.values()].filter(p => p.estado !== "rascunho");
+  if (!visiveis.length) return vazio("Nenhum plano ainda", "Crie um plano de voo e ele aparece aqui, ligado ao rumo dele.");
+  const sozinhos = visiveis.filter(p => p.estado === "pousou" && !ondeChega(p).some(o => o.plano.estado !== "rascunho"));
+  const grupos = new Map();
+  for (const p of [...planosPrincipais(), ...sozinhos]) {
+    const r = p.rumo || "Sem rumo definido";
+    if (!grupos.has(r)) grupos.set(r, []);
+    grupos.get(r).push(p);
+  }
+  const ramo = (p, caminho) => {
+    const filhos = escalaId => planosQueChegam(p.id, escalaId).filter(q => q.estado !== "rascunho" && !caminho.includes(q.id)).map(q => ramo(q, [...caminho, q.id])).join("");
+    const escalas = p.escalas.map(e => {
+      const acoes = acoesDoPlano(p.id, e.id), ab = acoes.filter(a => !a.feitoEm).length, dentro = filhos(e.id);
+      return `<li><span class="no">${e.feita ? "✓ " : ""}${esc(e.nome)} <span class="etq">${ab ? plural(ab, "aberto", "abertos") : acoes.length ? "tudo feito" : "sem passos"}</span></span>${dentro ? `<ul>${dentro}</ul>` : ""}</li>`;
+    }).join("");
+    return `<li><button class="no plano" data-acao="abrir-plano" data-id="${esc(p.id)}">${ICO.planos.replace("<svg", '<svg width="16" height="16"')}${esc(p.destino)}${p.estado === "pousou" ? ' <span class="etq ver">pousou</span>' : ""}</button>
+      <ul>${escalas + filhos(null) || '<li><span class="no apagado">sem escalas</span></li>'}</ul></li>`;
+  };
+  const soltas = abertos("proximas").filter(i => !i.plano).length;
+  return `<div class="arvore"><ul>${[...grupos].map(([r, ps]) => `<li><span class="no rumo">${esc(r)}</span><ul>${ps.map(p => ramo(p, [p.id])).join("")}</ul></li>`).join("")}</ul></div>
+    ${soltas ? `<p class="sub">${plural(soltas, "próxima ação não está ligada", "próximas ações não estão ligadas")} a nenhum plano.</p>` : ""}`;
+}
+function listaEmVoo() {
+  const porData = (a, b) => b.mudado - a.mudado, principais = planosPrincipais();
+  const rascunhos = [...PV.planos.values()].filter(p => p.estado === "rascunho").sort(porData);
+  return (rascunhos.length ? secao("Rascunhos", "rascunho", `<div class="fichas">${rascunhos.map(linhaDoRascunho).join("")}</div>`) : "")
+    + (principais.length ? `<div class="cartoes">${principais.map(p => `<div class="grupo-plano">${cartaoPlano(p)}${linhasRecuadas(p)}</div>`).join("")}</div>`
+      : vazio("Nenhum voo no ar", "Tem um desejo que pede mais de um passo? Monte o plano de trás para frente."));
+}
+function telaPlanos() {
+  const aberto = PV.planos.get(T.planoAberto);
+  if (aberto && aberto.estado !== "rascunho") return telaPlano(aberto);
+  const subs = [["voos", "Em voo"], ["rumos", "Mapa de rumos"], ["hangar", "Pousados"]];
+  const pousados = [...PV.planos.values()].filter(p => p.estado === "pousou").sort((a, b) => b.mudado - a.mudado);
+  const corpo = T.planosSub === "rumos" ? secao("Mapa de rumos", "organograma", mapaDeRumos()) : T.planosSub === "voos" ? listaEmVoo()
+    : pousados.length ? `<div class="cartoes">${pousados.map(cartaoPlano).join("")}</div>` : vazio("Nenhum pouso ainda", "Os planos concluídos ficam guardados aqui.");
+  return `<header class="topo"><div><div class="rotulo">Do desejo ao primeiro passo</div><h1>Planos de voo ${ajuda("planos")}</h1></div>
+      <div class="acoes-topo"><button class="bt forte" data-acao="novo-plano">${ICO.planos}Novo plano</button>${ajuda("tras")}</div></header>
+    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-psub="${s}" aria-selected="${T.planosSub === s}">${n}</button>`).join("")}</div>${corpo}`;
+}
+
 /* ---------- toques ---------- */
 const ACOES_PLANOS = {
   "virar-tarefa"(d) { if (!toqueRepetido()) abrirVirarTarefa(d.id, { voltar: reabrirDepois() }); },
@@ -383,6 +443,7 @@ const ACOES_PLANOS = {
   "vez-depois"(d) { if (!toqueRepetido()) { botoesMudaram(); adiarPassos(d.id); } },
   "vez-todas"() { if (!toqueRepetido()) virarTodas(); },
   "passos-parados"() { abrirPassosParados(); },
+  "rascunho-apagar"(d) { confirmar(TEXTO_APAGAR_RASCUNHO, "Apagar rascunho", () => { apagarPlanoInteiro(d.id); desenhar(); brinde("Rascunho apagado."); }); },
   "voo-abrir"(d) { if (!toqueRepetido()) abrirPlano(d.id); },
   "voo-desligar"(d) { if (!toqueRepetido()) { desligarPlano(d.id, d.de, d.escala || null); botoesMudaram(); } },
   "op-ligar"(d) {

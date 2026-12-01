@@ -1,0 +1,127 @@
+"""Abre dist/previa.html (rode montar.py antes) no Edge escondido, percorre as telas e confere/fotografa.
+Usa so os exemplos, num perfil separado do navegador: nao toca em dados de verdade.
+
+    python ver.py conferir          -> erros, rolagem lateral e botoes cortados, em 360, 390 e 880 px
+    python ver.py fotos 390 [dark] cena1,cena2,...   -> todas.png
+"""
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent.parent
+AQUI = os.path.join(tempfile.gettempdir(), "plano-de-voo-navegador").replace("\\", "/")
+os.makedirs(AQUI, exist_ok=True)
+EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+base = (RAIZ / "dist" / "previa.html").read_text(encoding="utf-8")
+LONGO = "Um nome bem comprido, com palavras grandes e umapalavragiganteseminterrupcaonenhumaquenaocabe"
+ASSIST = ('abrirAssistente({ planoId: "ex-rascunho" }); botoesMudaramEm = 0; var W = folhaAtual.W; W.p.rasc.textos.escala = ""; '
+          'W.p.escalas = [{ id: "w1", nome: "Busca do nome feita", feita: false, data: "2030-01-15" }, { id: "w2", nome: "%s", feita: false }]; '
+          'W.p.tempestades = [{ id: "t1", nome: "Nome já registrado", planoB: "Ter outras duas opções", resolvida: false }]; gravarAssistente(W, true); ' % LONGO
+          + 'Banco.item(novoItem({ titulo: "Consultar o site do registro", lista: "passo", plano: W.p.id, escala: "w1" })); '
+          + 'Banco.plano(comoRascunho(novoPlano({ id: "dentro", exemplo: true, estado: "rascunho", destino: "Contador escolhido", escalas: [{ id: "d1", nome: "Três propostas", feita: false }], chega: [{ plano: W.p.id, escala: "w1" }] }))); '
+          + 'Banco.plano(comoRascunho(novoPlano({ id: "dentro2", exemplo: true, estado: "rascunho", destino: "Taxa paga", chega: [{ plano: W.p.id, escala: null }] }))); ')
+CENAS = {
+    "hoje": 'navegar("hoje");',
+    "comdata": 'navegar("acoes", "agendadas");',
+    "ficha-passo": 'abrirEdicao("ex-9");',
+    "ficha-tarefa": 'abrirEdicao("ex-8");',
+    "virar": 'abrirVirarTarefa("ex-9"); document.querySelector("#vt-hora").value = "09:00"; acertarCampoTipo();',
+    "a1": 'abrirAssistente({ destino: "Abrir uma loja física", deItem: "ex-1" });',
+    "a2": ASSIST + 'W.p.rasc.passo = 2; W.aberta = "w1"; redesenharFolha("#nenhum");',
+    "a2-dentro": ASSIST + 'W.p.rasc.passo = 2; gravarAssistente(W); abrirPlano("dentro"); folhaAtual.W.p.rasc.passo = 2; redesenharFolha("#nenhum");',
+    "a3": ASSIST + 'W.p.rasc.passo = 3; redesenharFolha("#nenhum");',
+    "a4": ASSIST + 'W.p.rasc.passo = 4; redesenharFolha("#nenhum");',
+    "outro": 'abrirOutroPlano("ex-plano", "ex-e2");',
+    "plano": 'var p = copia(PV.planos.get("ex-plano")); p.origem = "ex-2"; p.escalas[1].nome = "%s"; Banco.plano(p); var o = PV.itens.get("ex-2"); o.nota = "Ver https://exemplo.com/um-endereco-bem-comprido-para-testar e guardar"; levarParaOPlano(o, "ex-plano"); Banco.item(o); '
+             'Banco.plano(novoPlano({ id: "pousado", exemplo: true, estado: "pousou", destino: "Exemplo: modelos desenhados", chega: [{ plano: "ex-plano", escala: "ex-e1" }] })); '
+             'Banco.item(novoItem({ titulo: "Solto, sem escala", lista: "passo", plano: "ex-plano", exemplo: true })); T.planoAberto = "ex-plano"; navegarParaPlano();' % LONGO,
+    "vez": 'abrirVez("ex-voo");',
+    "voos": ASSIST + 'fecharFolha(); navegar("planos");',
+    "rumos": 'T.planosSub = "rumos"; navegar("planos");',
+    "revisao": 'PV.itens.get("ex-9").depois = true; abrirRevisao();',
+    "parados": 'PV.itens.get("ex-9").depois = true; abrirPassosParados();',
+    "arquivo": 'PV.leuEm = 5; Banco.item(novoItem({ titulo: "Perdido", lista: "passo", plano: "sumiu", exemplo: true })); navegar("arquivo");',
+}
+INICIO = """<script>
+try { localStorage.clear(); } catch (e) {}
+var __erros = [];
+addEventListener("error", e => __erros.push(e.message + " (linha " + e.lineno + ")"));
+addEventListener("unhandledrejection", e => __erros.push("promessa: " + (e.reason && e.reason.message || e.reason)));
+const __consoleError = console.error; console.error = (...a) => { __erros.push("console: " + a.join(" ")); __consoleError(...a); };
+</script>"""
+CONFERE = """
+function __conferir(nome) {
+  const ruins = [], L = document.documentElement.clientWidth;
+  if (document.documentElement.scrollWidth > L + 1) ruins.push("pagina rola de lado: " + document.documentElement.scrollWidth + " > " + L);
+  const folha = document.querySelector("#folha");
+  if (folha && folha.scrollWidth > folha.clientWidth + 1) ruins.push("folha rola de lado: " + folha.scrollWidth + " > " + folha.clientWidth);
+  const raiz = folha || document.querySelector("#app") || document.body;
+  for (const el of raiz.querySelectorAll("button, input, select, textarea, h1, h2, .titulo, .nome, .linha-voo, .voo, .ficha, .elo")) {
+    const r = el.getBoundingClientRect();
+    if (!r.width || el.closest(".trilho") || el.closest(".arvore") || getComputedStyle(el).visibility === "hidden" || r.right < 0) continue;
+    const quem = el.tagName.toLowerCase() + "." + String(el.className).split(" ").join(".") + " '" + (el.textContent || el.placeholder || "").trim().slice(0, 30) + "'";
+    if (r.right > L + 1 || r.left < -1) ruins.push("sai da tela: " + quem);
+    if (/BUTTON/.test(el.tagName) && el.scrollWidth > el.clientWidth + 2) ruins.push("texto cortado: " + quem);
+    if (el.tagName === "BUTTON" && r.height < 32 && !el.classList.contains("ajuda")) ruins.push("baixo demais (" + Math.round(r.height) + "px): " + quem);
+  }
+  for (const el of raiz.querySelectorAll('.arvore .etq, .linha-voo .etq, .elo .etq')) if (el.scrollWidth > el.clientWidth + 1) ruins.push('etiqueta cortada: ' + el.textContent);
+  return ruins;
+}
+"""
+
+
+def edge(*args, tempo=9000):
+    return subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + AQUI + "/perfil",
+                           f"--virtual-time-budget={tempo}", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+
+
+def pagina(nome, codigo, tema):
+    html = base.replace("<body>", "<body>" + INICIO, 1)
+    tema_js = f'document.documentElement.dataset.theme = "{tema}";'
+    html = html[: html.rindex("</body>")] + f"<script>{tema_js}{CONFERE}setTimeout(() => {{ {codigo} }}, 700);</script></body></html>"
+    io.open(f"{AQUI}/{nome}", "w", encoding="utf-8").write(html)
+
+
+if sys.argv[1] == "conferir":
+    total = 0
+    for largura in (360, 390, 880):
+        for nome, cena in CENAS.items():
+            alvo = f"c-{nome}.html"
+            pagina(alvo, f"let ruins = []; try {{ {cena} }} catch (e) {{ __erros.push('cena: ' + e.message); }} setTimeout(() => parent.postMessage({{ ruins: __conferir('{nome}'), erros: __erros }}, '*'), 300);", "light")
+            io.open(f"{AQUI}/m.html", "w", encoding="utf-8").write(
+                f"<!doctype html><meta charset=utf-8><body style='margin:0'><iframe src='{alvo}' style='border:0;width:{largura}px;height:800px'></iframe><pre id=r>NADA</pre>"
+                "<script>addEventListener('message', e => { document.getElementById('r').textContent = 'JSON' + JSON.stringify(e.data) + 'FIM'; });</script>")
+            r = edge("--window-size=1000,900", "--dump-dom", f"file:///{AQUI}/m.html", tempo=4000)
+            m = re.search(r"JSON(\{.*?\})FIM", r.stdout, re.S)
+            if not m:
+                print(largura, nome, "SEM RESPOSTA")
+                total += 1
+                continue
+            d = json.loads(m.group(1).replace("&gt;", ">").replace("&lt;", "<").replace("&amp;", "&"))
+            for x in d["erros"] + d["ruins"]:
+                print(largura, nome, "->", x)
+                total += 1
+    print("problemas:", total, "em", len(CENAS) * 3, "telas")
+else:
+    from PIL import Image
+
+    W = int(sys.argv[2])
+    tema = "dark" if "dark" in sys.argv else "light"
+    nomes = sys.argv[-1].split(",")
+    H = 1500
+    imgs = []
+    for nome in nomes:
+        pagina(f"f-{nome}.html", CENAS[nome], tema)
+        io.open(f"{AQUI}/mf.html", "w", encoding="utf-8").write(f"<!doctype html><meta charset=utf-8><body style='margin:0'><iframe src='f-{nome}.html' style='border:0;width:{W}px;height:{H}px'></iframe>")
+        edge(f"--window-size={max(W, 600)},{H}", f"--screenshot={AQUI}/{nome}.png", f"file:///{AQUI}/mf.html")
+        imgs.append(Image.open(f"{AQUI}/{nome}.png").crop((0, 0, W, H)))
+    folha = Image.new("RGB", (len(imgs) * (W + 12), H), (120, 120, 120))
+    for k, i in enumerate(imgs):
+        folha.paste(i, (k * (W + 12), 0))
+    folha.save(AQUI + "/todas.png")
+    print("ok", folha.size, AQUI + "/todas.png")

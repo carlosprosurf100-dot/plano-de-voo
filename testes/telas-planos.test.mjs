@@ -11,6 +11,7 @@ test("ficha do passo: caixa, etiqueta e Virar tarefa, sem estrela; concluido nao
   const h = r('ficha(PV.itens.get("s"))');
   assert.match(h, /data-acao="concluir"/);
   assert.match(h, />passo</);
+  assert.ok(!h.includes("Plano P"), "o passo so aparece dentro do plano: a etiqueta seria repetida");
   assert.match(h, /data-acao="virar-tarefa" data-id="s"/);
   assert.ok(!h.includes('data-acao="hoje"'));
   assert.ok(!r('ficha(PV.itens.get("t"))').includes("virar-tarefa"));
@@ -497,4 +498,63 @@ test("nomes com HTML aparecem como texto na tela, nas folhas, em Hoje e nas conf
   ver("hoje", m.r("blocoDaVez()"));
   for (const [nome, codigo] of [["vez", 'abrirVez("p")'], ["escala", 'abrirEscala("p", "e1")'], ["outro", 'abrirOutroPlano("p", "e1")'], ["parados", 'PV.itens.get("s").depois = true; abrirPassosParados()'],
     ["apagar", 'pedirParaApagarPlano("p")'], ["concluir", 'concluirEscala("p", "e2")'], ["pousar", 'PV.planos.get("p").escalas.forEach(e => { e.feita = true; }); pousarPlano("p")']]) { m.r(codigo); ver(nome, m.html()); }
+});
+
+/* ---------- listas de planos e mapa de rumos ---------- */
+test("Em voo: rascunhos primeiro e uma vez so; quem chega vem recuado; todo plano em voo aparece, ate em circulo", () => {
+  const m = carregar({ planos: [
+    { id: "pai", destino: "Plano Pai", escalas: [esc("e1")] }, { id: "filho", destino: "Plano Filho", chega: [{ plano: "pai", escala: "e1" }] }, { id: "neto", destino: "Plano Neto", chega: [{ plano: "filho", escala: null }] },
+    { id: "r", destino: "Meu rascunho", estado: "rascunho", chega: [{ plano: "pai", escala: "e1" }, { plano: "filho", escala: null }] }, { id: "ok", destino: "Ja pousou", estado: "pousou", chega: [{ plano: "pai", escala: "e1" }] },
+    { id: "x", destino: "Circulo X", chega: [{ plano: "y", escala: null }] }, { id: "y", destino: "Circulo Y", chega: [{ plano: "x", escala: null }] }] });
+  m.r('T.planosSub = "voos"; T.planoAberto = null');
+  const h = m.r("telaPlanos()");
+  assert.ok(h.indexOf("Meu rascunho") < h.indexOf("Plano Pai"));
+  assert.equal(h.split("Meu rascunho").length, 2);
+  assert.match(h, /data-acao="voo-abrir" data-id="r"[^>]*>Continuar/);
+  assert.match(h, /data-acao="rascunho-apagar" data-id="r"/);
+  emOrdemNaTela(h, ["Plano Pai", "Plano Filho", "Plano Neto"]);
+  assert.match(h, /class="recuo" style="--nivel:1">[\s\S]*Plano Filho[\s\S]*class="recuo" style="--nivel:2">[\s\S]*Plano Neto/);
+  assert.ok(h.includes("Circulo X") && h.includes("Circulo Y") && !h.includes("Ja pousou"));
+  m.r('T.planosSub = "hangar"');
+  const p = m.r("telaPlanos()");
+  assert.ok(p.includes("Ja pousou") && !p.includes("Meu rascunho") && !p.includes("Plano Pai"));
+  const vazioM = carregar();
+  assert.match(vazioM.r('T.planosSub = "voos"; telaPlanos()'), /Nenhum voo no ar/);
+});
+
+test("apagar rascunho pela lista pede confirmacao; um rascunho aberto na tela mostra a lista", () => {
+  const m = carregar({ planos: [{ id: "r", destino: "Meu rascunho", estado: "rascunho" }], itens: [{ id: "s", plano: "r", escala: null }] });
+  m.r('T.planoAberto = "r"; T.planosSub = "voos"');
+  assert.match(m.r("telaPlanos()"), /Rascunhos/);
+  toque(m, "rascunho-apagar", { id: "r" });
+  assert.ok(m.pl("r"));
+  m.r("confirmarSim()");
+  assert.deepEqual([m.pl("r"), m.it("s")], [undefined, undefined]);
+});
+
+test("mapa de rumos: quem chega aparece dentro da escala certa; rascunho nao entra; circulo nao trava", () => {
+  const m = carregar({ planos: [
+    { id: "pai", destino: "Plano Pai", rumo: "Crescer", escalas: [esc("e1"), esc("e2")] }, { id: "filho", destino: "Plano Filho", rumo: "Outro rumo", escalas: [esc("f1")], chega: [{ plano: "pai", escala: "e1" }] },
+    { id: "fim", destino: "No destino", estado: "pousou", chega: [{ plano: "pai", escala: null }] }, { id: "r", destino: "Meu rascunho", estado: "rascunho", chega: [{ plano: "pai", escala: "e1" }] },
+    { id: "x", destino: "Circulo X", chega: [{ plano: "y", escala: null }] }, { id: "y", destino: "Circulo Y", chega: [{ plano: "x", escala: null }] }, { id: "so", destino: "Pousado sozinho", estado: "pousou" }] });
+  const h = m.r("mapaDeRumos()");
+  emOrdemNaTela(h, ["Crescer", "Plano Pai", "Escala e1", "Plano Filho", "Escala f1", "Escala e2", "No destino"]);
+  assert.equal(h.split("Plano Filho").length, 2);
+  assert.ok(h.includes("Circulo X") && h.includes("Circulo Y") && h.includes("Pousado sozinho"));
+  assert.ok(!h.includes("Meu rascunho") && !h.includes("Outro rumo"));
+});
+
+test("listas e mapa de rumos: nomes com HTML aparecem como texto", () => {
+  const m = carregar({ planos: [{ id: "a", destino: RUIM, rumo: RUIM, escalas: [esc("e1", { nome: RUIM })] }, { id: "b", destino: RUIM, chega: [{ plano: "a", escala: "e1" }] }, { id: "r", destino: RUIM, estado: "rascunho", chega: [{ plano: "a", escala: "e1" }] }] });
+  for (const codigo of ['T.planosSub = "voos"; telaPlanos()', 'T.planosSub = "rumos"; telaPlanos()']) {
+    const h = m.r(codigo);
+    assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"), codigo);
+  }
+});
+
+test("os exemplos da previa mostram uma convergencia, um rascunho, passos e um dia sem hora, sem ligacoes quebradas", () => {
+  const m = carregar();
+  m.r("var ex = EXEMPLOS(); PV.planos = new Map(ex.planos.map(p => [p.id, p])); PV.itens = new Map(ex.itens.map(i => [i.id, i]))");
+  assert.deepEqual(m.r("[ex.planos.some(p => p.estado === 'rascunho'), ex.planos.some(p => p.estado === 'em_voo' && ondeChega(p).some(o => o.escala)), ex.itens.some(i => i.lista === 'passo'), ex.itens.some(i => i.dia)]"), [true, true, true, true]);
+  assert.deepEqual(m.r("[itensSemPlano().length, ex.planos.some(emCirculo), ex.itens.concat(ex.planos).every(x => x.exemplo)]"), [0, false, true]);
 });

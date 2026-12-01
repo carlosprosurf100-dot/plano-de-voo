@@ -24,7 +24,7 @@ function desenhar() {
   if (mapa) { mapa.parar(); mapa = null; }
   const tela = $("#mapa"), p = T.rota === "planos" && T.planoAberto && PV.planos.get(T.planoAberto);
   if (tela && p) {
-    mapa = ligarMapa(tela, id => { const el = document.getElementById("escala-" + id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); });
+    mapa = ligarMapa(tela, id => { const el = document.getElementById("escala-" + id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, abrirPlano);
     mapa.atualizar(p, progAnterior.has(p.id) ? progAnterior.get(p.id) : 0);
     progAnterior.set(p.id, progressoDoPlano(p));
   }

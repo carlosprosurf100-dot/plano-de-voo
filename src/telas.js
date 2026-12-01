@@ -22,7 +22,7 @@ function etiquetas(i) {
   if (i.contexto) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
   if (i.minutos) e.push(`<span class="etq">${Number(i.minutos)} min</span>`);
   const p = i.plano && PV.planos.get(i.plano);
-  if (p) e.push(`<span class="etq mag">${esc(p.destino.replace(/^Exemplo: /, "").slice(0, 22))}</span>`);
+  if (p && i.lista !== "passo") e.push(`<span class="etq mag">${esc(p.destino.replace(/^Exemplo: /, "").slice(0, 22))}</span>`);
   if (i.urgente && i.importante) e.push('<span class="etq mag">urgente + importante</span>');
   for (const f of (i.fotos || []).slice(0, 2)) e.push(imgFoto(f, "mini-foto"));
   if (i.nota) e.push('<span class="etq">nota</span>');
@@ -135,41 +135,6 @@ function telaAcoes() {
     <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-sub="${s}" aria-selected="${T.sub === s}">${n}</button>`).join("")}</div>${corpo}`;
 }
 
-/* ---------- Planos de voo ---------- */
-function cartaoPlano(p) {
-  const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length;
-  return `<button class="plano-cartao" data-acao="abrir-plano" data-id="${p.id}"><div class="ceu-mini">${miniRota(p)}</div>
-    <div class="dados"><div class="destino">${esc(p.destino)}</div>
-    <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${p.rumo ? `<span class="etq">${esc(p.rumo)}</span>` : ""}<span class="etq">${feitas}/${n} escalas</span>${p.data ? `<span class="etq ceu">pouso ${esc(dataCurta(p.data))}</span>` : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</div></div></button>`;
-}
-function mapaDeRumos() {
-  const grupos = new Map();
-  for (const p of [...PV.planos.values()].filter(p => p.estado !== "hangar")) {
-    const r = p.rumo || "Sem rumo definido"; if (!grupos.has(r)) grupos.set(r, []); grupos.get(r).push(p);
-  }
-  if (!grupos.size) return vazio("Nenhum plano ainda", "Crie um plano de voo e ele aparece aqui, ligado ao rumo dele.");
-  const soltas = abertos("proximas").filter(i => !i.plano).length;
-  return `<div class="arvore"><ul>${[...grupos].map(([r, ps]) => `<li><span class="no rumo">${esc(r)}</span><ul>${ps.map(p => `<li><button class="no plano" data-acao="abrir-plano" data-id="${p.id}">${ICO.planos.replace("<svg", '<svg width="16" height="16"')}${esc(p.destino)}</button><ul>${p.escalas.map(e => {
-    const ac = acoesDoPlano(p.id, e.id), ab = ac.filter(a => !a.feitoEm).length;
-    return `<li><span class="no">${e.feita ? "✓ " : ""}${esc(e.nome)} <span class="etq">${ab ? plural(ab, "ação", "ações") : ac.length ? "tudo feito" : "sem ações"}</span></span></li>`;
-  }).join("") || '<li><span class="no apagado">sem escalas</span></li>'}</ul></li>`).join("")}</ul></li>`).join("")}</ul></div>
-  ${soltas ? `<p class="sub">${plural(soltas, "próxima ação não está ligada", "próximas ações não estão ligadas")} a nenhum plano.</p>` : ""}`;
-}
-function telaPlanos() {
-  const aberto = PV.planos.get(T.planoAberto);
-  if (aberto && aberto.estado !== "rascunho") return telaPlano(aberto);
-  const subs = [["voos", "Em voo"], ["rumos", "Mapa de rumos"], ["hangar", "Pousados"]];
-  let corpo;
-  if (T.planosSub === "rumos") corpo = secao("Mapa de rumos", "organograma", mapaDeRumos());
-  else {
-    const lista = T.planosSub === "voos" ? planosVivos() : [...PV.planos.values()].filter(p => p.estado !== "em_voo").sort((a, b) => b.mudado - a.mudado);
-    corpo = lista.length ? `<div class="cartoes">${lista.map(cartaoPlano).join("")}</div>` :
-      vazio(T.planosSub === "voos" ? "Nenhum voo no ar" : "Nenhum pouso ainda", T.planosSub === "voos" ? "Tem um desejo que pede mais de um passo? Monte o plano de trás para frente." : "Os planos concluídos ficam guardados aqui.");
-  }
-  return `<header class="topo"><div><div class="rotulo">Do desejo ao primeiro passo</div><h1>Planos de voo ${ajuda("planos")}</h1></div>
-      <div class="acoes-topo"><button class="bt forte" data-acao="novo-plano">${ICO.planos}Novo plano</button>${ajuda("tras")}</div></header>
-    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-psub="${s}" aria-selected="${T.planosSub === s}">${n}</button>`).join("")}</div>${corpo}`;
-}
 /* ---------- Arquivo ---------- */
 function telaArquivo() {
   const subs = [["referencia", "Referência"], ["feito", "Concluídos"], ["lixo", "Lixo"]];

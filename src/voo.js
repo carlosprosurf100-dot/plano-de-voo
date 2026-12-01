@@ -1,6 +1,7 @@
 "use strict";
 /* O mapa do plano de voo: uma rota curva da pista de HOJE ate o destino, com as
-   escalas no caminho, nuvens passando, tempestades sobre os trechos de risco e o
+   escalas no caminho, os outros planos se juntando a ela (rotas de convergencia), nuvens
+   passando, tempestades sobre os trechos de risco e o
    aviao na posicao do progresso real. Desenhado em canvas. */
 
 const ROTA = { a: [0.07, 0.80], c1: [0.30, 0.20], c2: [0.62, 0.92], b: [0.93, 0.34] };
@@ -16,9 +17,40 @@ function anguloDaRota(t, W, H) {
 }
 const posicaoDaEscala = (i, n) => (i + 1) / (n + 1);
 
+/* Onde cada plano que chega se junta a rota: ate 2 por ponto, um de cada lado; os outros viram "+N".
+   A curva sai da borda de cima ou de baixo, (x0, y0), passa por (cx, cy) e termina na escala ou no destino. */
+function rotasQueChegam(p, W, H) {
+  const rotas = [], extras = [], n = p.escalas.length;
+  const pontos = [...p.escalas.map((e, i) => [e.id, posicaoDaEscala(i, n), i]), [null, 1, n]];
+  for (const [escalaId, t, i] of pontos) {
+    const [x, y] = pontoDaRota(t, W, H), chegam = planosQueChegam(p.id, escalaId);
+    chegam.slice(0, 2).forEach((q, k) => {
+      const deCima = (i + k) % 2 === 0, y0 = deCima ? 24 : H - 24;
+      const x0 = Math.max(deCima ? 16 : W * ROTA.a[0] + 62, x - Math.min(90, W * 0.22));  // embaixo, a esquerda, fica o HOJE
+      rotas.push({ plano: q, estado: q.estado, progresso: progressoDoPlano(q), x0, y0, cx: x0 + 6, cy: (y0 + y) / 2, x, y });
+    });
+    if (chegam.length > 2) extras.push({ x, y, n: chegam.length - 2 });
+  }
+  return { rotas, extras };
+}
+const pontoDaChegada = (r, t) => [(1 - t) * (1 - t) * r.x0 + 2 * (1 - t) * t * r.cx + t * t * r.x, (1 - t) * (1 - t) * r.y0 + 2 * (1 - t) * t * r.cy + t * t * r.y];
+function distanciaDaRota(r, x, y) {
+  let menor = Infinity;
+  for (let k = 0; k <= 30; k++) { const [a, b] = pontoDaChegada(r, k / 30); menor = Math.min(menor, Math.hypot(a - x, b - y)); }
+  return menor;
+}
+/* Em cima da escala vale a escala; perto de uma rota, o plano dela; perto da escala, a escala. */
+function oQueFoiTocado(p, rotas, W, H, x, y) {
+  let escala = null, dEscala = 30, rota = null, dRota = 22;
+  p.escalas.forEach((e, i) => { const [ex, ey] = pontoDaRota(posicaoDaEscala(i, p.escalas.length), W, H), d = Math.hypot(ex - x, ey - y); if (d < dEscala) { dEscala = d; escala = e; } });
+  for (const r of rotas) { const d = distanciaDaRota(r, x, y); if (d < dRota) { dRota = d; rota = r; } }
+  if (rota && !(escala && dEscala <= 14)) return { plano: rota.plano.id };
+  return escala ? { escala: escala.id } : null;
+}
+
 function coresDoTema() {
   const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
-  return { tinta: v("--tinta"), tinta2: v("--tinta-2"), rota: v("--rota"), nuvem: v("--nuvem"), brava: v("--nuvem-brava"),
+  return { ceu: v("--ceu"), tinta: v("--tinta"), tinta2: v("--tinta-2"), rota: v("--rota"), nuvem: v("--nuvem"), brava: v("--nuvem-brava"),
     verde: v("--verde"), ambar: v("--ambar"), folha: v("--folha"), linha: v("--linha") };
 }
 
@@ -27,10 +59,11 @@ function coresDoTema() {
 const NUVENS = Array.from({ length: 6 }, () => ({ x: Math.random(), y: 0.08 + Math.random() * 0.5, s: 0.6 + Math.random() * 0.9, v: 0.004 + Math.random() * 0.006 }));
 const CEU_T0 = performance.now();
 
-function ligarMapa(canvas, aoTocarEscala) {
+function ligarMapa(canvas, aoTocarEscala, aoTocarPlano) {
   const ctx = canvas.getContext("2d");
   const parado = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let plano = null, alvo = 0, pos = 0, cores = coresDoTema(), W = 0, H = 0, vivo = true;
+  let chegam = { rotas: [], extras: [] };  // calculadas so quando os dados ou o tamanho mudam
   const nuvens = NUVENS, t0 = CEU_T0;
 
   function medir() {
@@ -38,6 +71,7 @@ function ligarMapa(canvas, aoTocarEscala) {
     W = Math.max(200, r.width); H = Math.max(140, r.height);
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (plano) chegam = rotasQueChegam(plano, W, H);
   }
   function nuvem(x, y, s, cor, alfa) {
     ctx.globalAlpha = alfa; ctx.fillStyle = cor; ctx.beginPath();
@@ -52,11 +86,32 @@ function ligarMapa(canvas, aoTocarEscala) {
     ctx.globalAlpha = 0.82; ctx.fillStyle = cores.folha; ctx.fillRect(Math.max(2, Math.min(W - w - 2, x0)), y - 8, w, 16); ctx.globalAlpha = 1;
     ctx.fillStyle = cor; ctx.textAlign = "left"; ctx.fillText(texto, Math.max(2, Math.min(W - w - 2, x0)) + 4, y + 0.5);
   }
+  function aviao(x, y, angulo, tamanho, cor) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angulo); ctx.scale(tamanho, tamanho); ctx.fillStyle = cor; ctx.strokeStyle = cores.folha; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(4, -3); ctx.lineTo(-3, -14); ctx.lineTo(-7, -14); ctx.lineTo(-4, -3); ctx.lineTo(-12, -2.5);
+    ctx.lineTo(-15, -7); ctx.lineTo(-17.5, -7); ctx.lineTo(-16, 0); ctx.lineTo(-17.5, 7); ctx.lineTo(-15, 7); ctx.lineTo(-12, 2.5); ctx.lineTo(-4, 3);
+    ctx.lineTo(-7, 14); ctx.lineTo(-3, 14); ctx.lineTo(4, 3); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+  }
+  /* pousado: linha cheia e verde; rascunho: clara e sem aviao */
+  function desenharChegadas() {
+    for (const r of chegam.rotas) {
+      const pousou = r.estado === "pousou", cor = pousou ? cores.verde : cores.ceu;
+      ctx.strokeStyle = cor; ctx.lineWidth = pousou ? 2.5 : 1.8; ctx.setLineDash(pousou ? [] : [3, 5]); ctx.globalAlpha = r.estado === "rascunho" ? 0.5 : 1;
+      ctx.beginPath(); ctx.moveTo(r.x0, r.y0); ctx.quadraticCurveTo(r.cx, r.cy, r.x, r.y); ctx.stroke(); ctx.setLineDash([]);
+      if (r.estado === "em_voo") {
+        const t = Math.min(0.94, r.progresso), [x, y] = pontoDaChegada(r, t), [a, b] = pontoDaChegada(r, t + 0.05);
+        aviao(x, y, Math.atan2(b - y, a - x), 0.6, cor);
+      }
+      ctx.globalAlpha = 1;
+    }
+    const letras = W < 420 ? (chegam.rotas.length > 3 ? 8 : 14) : 22;
+    for (const r of chegam.rotas) rotulo(curto(r.plano.destino || "Plano", letras), r.x0, r.y0 < H / 2 ? r.y0 - 12 : r.y0 + 12, r.estado === "rascunho" ? cores.tinta2 : cores.tinta, "left");
+    for (const e of chegam.extras) rotulo("+" + e.n, e.x + 22, e.y, cores.ceu);
+  }
   const curto = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 
   function desenhar(agora) {
     const seg = (agora - t0) / 1000, n = plano.escalas.length, pousou = plano.estado === "pousou";
-    const atrasado = !pousou && plano.data && plano.data < diaISO();
     ctx.clearRect(0, 0, W, H);
 
     // nuvens de fundo, andando devagar
@@ -71,6 +126,8 @@ function ligarMapa(canvas, aoTocarEscala) {
     const passos = Math.max(1, Math.round(pos * 60));
     for (let i = 0; i <= passos; i++) { const [x, y] = pontoDaRota(pos * i / passos, W, H); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
     ctx.stroke();
+
+    desenharChegadas();
 
     // origem (pista de hoje) e destino
     const [ax, ay] = pontoDaRota(0, W, H), [bx, by] = pontoDaRota(1, W, H);
@@ -110,12 +167,10 @@ function ligarMapa(canvas, aoTocarEscala) {
     });
 
     // o aviao
-    let [px, py] = pontoDaRota(pos, W, H);
-    if (!parado && !pousou) { py += Math.sin(seg * 2.2) * 2.5; if (atrasado) { px += Math.sin(seg * 23) * 1.6; py += Math.cos(seg * 19) * 1.6; } }
-    ctx.save(); ctx.translate(px, py); ctx.rotate(anguloDaRota(pos, W, H)); ctx.fillStyle = cores.tinta; ctx.strokeStyle = cores.folha; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(4, -3); ctx.lineTo(-3, -14); ctx.lineTo(-7, -14); ctx.lineTo(-4, -3); ctx.lineTo(-12, -2.5);
-    ctx.lineTo(-15, -7); ctx.lineTo(-17.5, -7); ctx.lineTo(-16, 0); ctx.lineTo(-17.5, 7); ctx.lineTo(-15, 7); ctx.lineTo(-12, 2.5); ctx.lineTo(-4, 3);
-    ctx.lineTo(-7, 14); ctx.lineTo(-3, 14); ctx.lineTo(4, 3); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+    const aqui = pontoDaRota(pos, W, H), px = aqui[0];
+    let py = aqui[1];
+    if (!parado && !pousou) py += Math.sin(seg * 2.2) * 2.5;
+    aviao(px, py, anguloDaRota(pos, W, H), 1, cores.tinta);
   }
   function quadro(agora) {
     if (!vivo || !canvas.isConnected) { vivo = false; return; }
@@ -124,10 +179,9 @@ function ligarMapa(canvas, aoTocarEscala) {
   }
   canvas.addEventListener("click", ev => {
     if (!plano) return;
-    const r = canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, n = plano.escalas.length;
-    let melhor = null, dist = 30;
-    plano.escalas.forEach((e, i) => { const [ex, ey] = pontoDaRota(posicaoDaEscala(i, n), W, H), d = Math.hypot(ex - x, ey - y); if (d < dist) { dist = d; melhor = e; } });
-    if (melhor && aoTocarEscala) aoTocarEscala(melhor.id);
+    const r = canvas.getBoundingClientRect(), alvoTocado = oQueFoiTocado(plano, chegam.rotas, W, H, ev.clientX - r.left, ev.clientY - r.top);
+    if (alvoTocado && alvoTocado.plano) aoTocarPlano(alvoTocado.plano);
+    else if (alvoTocado) aoTocarEscala(alvoTocado.escala);
   });
   const aoRedimensionar = () => { if (canvas.isConnected) { medir(); if (parado && plano) desenhar(performance.now()); } };
   window.addEventListener("resize", aoRedimensionar);
@@ -136,7 +190,7 @@ function ligarMapa(canvas, aoTocarEscala) {
   return {
     /* `de`: de onde o aviao parte (o progresso ja mostrado antes); ele voa dali ate o atual. */
     atualizar(p, de) {
-      plano = p; cores = coresDoTema(); alvo = progressoDoPlano(p);
+      plano = p; cores = coresDoTema(); alvo = progressoDoPlano(p); chegam = rotasQueChegam(p, W, H);
       pos = parado || typeof de !== "number" ? alvo : de;
       if (parado) desenhar(performance.now());
     },
