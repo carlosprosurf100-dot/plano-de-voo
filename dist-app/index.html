@@ -122,7 +122,9 @@ p { margin: 0; }
 .ficha .lado button[aria-pressed="true"] { color: var(--magenta); }
 .ficha .lado svg { width: 20px; height: 20px; }
 .ficha.sapo { border-color: var(--verde); }
-.etq { font: 500 .7rem/1 var(--mono); padding: 3px 5px; border: 1px solid var(--linha); color: var(--tinta-2); white-space: nowrap; }
+.ficha.passo { border-style: dashed; }
+.ficha .lado button.virar { width: auto; max-width: 92px; padding: 6px 10px; color: var(--ceu); font: 600 .84rem/1.15 var(--titulo); letter-spacing: .05em; text-transform: uppercase; }
+.etq { font: 500 .7rem/1.2 var(--mono); padding: 2px 5px; border: 1px solid var(--linha); color: var(--tinta-2); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .etq.mag { border-color: var(--magenta); color: var(--magenta); }
 .etq.amb { border-color: var(--ambar); color: var(--ambar); }
 .etq.ver { border-color: var(--verde); color: var(--verde); }
@@ -132,7 +134,7 @@ p { margin: 0; }
 .vazio b { display: block; font: 600 1.05rem/1.2 var(--titulo); letter-spacing: .1em; text-transform: uppercase; color: var(--tinta); margin-bottom: 4px; }
 .rapido { display: flex; gap: 6px; }
 .rapido input { flex: 1; min-width: 0; }
-input[type="text"], input[type="date"], input[type="datetime-local"], input[type="number"], input[type="search"], select, textarea {
+input[type="text"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="number"], input[type="search"], select, textarea {
   background: var(--folha); border: 1px solid var(--linha); padding: 10px 12px; min-height: 44px; width: 100%; border-radius: 0; }
 textarea { resize: vertical; min-height: 96px; line-height: 1.4; }
 input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outline-offset: 0; }
@@ -163,6 +165,9 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .plano-cartao .ceu-mini svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .plano-cartao .dados { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .plano-cartao .destino { font: 600 1.2rem/1.1 var(--titulo); overflow-wrap: anywhere; }
+.grupo-plano { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.recuo { margin-left: calc(var(--nivel) * 14px); }
+.linha-voo.rascunho { border-style: dashed; }
 .mapa { border: 1px solid var(--linha); background: var(--folha); }
 .mapa .ceu { position: relative; background: linear-gradient(180deg, var(--ceu-alto), var(--ceu-baixo)); height: clamp(220px, 46vw, 360px); overflow: hidden; }
 .mapa canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -185,6 +190,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .arvore li { padding: 4px 0 4px 12px; position: relative; }
 .arvore ul ul li::before { content: ""; position: absolute; left: -18px; top: 17px; width: 24px; border-top: 1px solid var(--linha); }
 .arvore .no { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--linha); padding: 5px 9px; background: var(--papel); font-size: .92rem; }
+.arvore .no .etq { flex: none; }
 .arvore .no.rumo { background: var(--tinta); color: var(--papel); border-color: var(--tinta); font: 600 .95rem/1 var(--titulo); letter-spacing: .08em; text-transform: uppercase; }
 .arvore .no.plano { border-color: var(--magenta); }
 .arvore button.no { text-align: left; }
@@ -232,6 +238,32 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .cadeia .elo { border: 1px solid var(--linha); background: var(--folha); padding: 8px 10px; display: flex; gap: 8px; align-items: baseline; }
 .cadeia .elo.destino { border-color: var(--magenta); }
 .cadeia .seta { align-self: center; color: var(--tinta-2); font: 500 .8rem/1.6 var(--mono); }
+.cadeia .nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cadeia .elo.abre { width: 100%; text-align: left; display: grid; gap: 6px; min-height: 44px; }
+.cadeia .elo .meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.cadeia .det { border: 1px solid var(--linha); border-top: 0; background: var(--papel); padding: 10px; display: grid; gap: 10px; }
+.linha-passo { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px dashed var(--linha); min-height: 44px; overflow-wrap: anywhere; }
+.linha-passo .bt { min-width: 44px; justify-content: center; }
+.escala > header .nome { padding-bottom: 4px; }
+.est { border: 0; background: none; text-align: left; padding: 4px 10px 10px; min-height: 36px; color: var(--ceu); font: 500 .8rem/1.3 var(--mono); }
+.origem { border: 1px solid var(--linha); background: var(--folha); padding: 10px; display: grid; gap: 10px; }
+.origem .corpo { border: 0; background: none; text-align: left; padding: 0; display: grid; gap: 6px; min-width: 0; min-height: 44px; align-content: center; }
+.origem .titulo, .origem .nota { overflow-wrap: anywhere; }
+.origem .nota { white-space: pre-wrap; color: var(--tinta-2); }
+.origem .meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.linha-voo { border: 1px solid var(--ceu); background: var(--folha); padding: 10px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; overflow-wrap: anywhere; }
+.linha-voo > span:first-child { flex: 1 1 180px; min-width: 0; }
+.linha-voo small { display: block; color: var(--tinta-2); }
+.voo { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; min-height: 48px; border: 1px solid var(--ceu); background: color-mix(in srgb, var(--ceu) 8%, var(--folha)); }
+.voo.pousou { border-color: var(--verde); background: color-mix(in srgb, var(--verde) 8%, var(--folha)); }
+.voo.rascunho { border-style: dashed; background: none; }
+.voo > svg { width: 20px; height: 20px; justify-self: center; color: var(--ceu); }
+.voo.pousou > svg { color: var(--verde); }
+.voo .abrir { border: 0; background: none; text-align: left; padding: 8px 4px; min-height: 48px; min-width: 0; overflow-wrap: anywhere; }
+.voo .abrir small { display: block; color: var(--tinta-2); }
+#folha form.col { display: flex; flex-direction: column; gap: 10px; }
+.pergunta { font: 600 1.2rem/1.25 var(--titulo); overflow-wrap: anywhere; }
+.bt.voltar { text-align: left; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
 .relogio { font: 500 clamp(2.6rem, 14vw, 4.4rem)/1 var(--mono); font-variant-numeric: tabular-nums; text-align: center; letter-spacing: -.02em; }
 .cronometro { border: 1px solid var(--magenta); background: var(--folha); padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .cronometro .t { font: 500 1.6rem/1 var(--mono); font-variant-numeric: tabular-nums; }
@@ -343,48 +375,34 @@ function quandoCurto(iso) {
 
 function novoItem(campos) {
   return Object.assign({ id: novoId(), titulo: "", nota: "", lista: "entrada", hoje: null, sapo: false, contexto: "",
-    urgente: false, importante: false, minutos: null, quando: null, quem: "", plano: null, escala: null, fotos: [],
+    urgente: false, importante: false, minutos: null, dia: null, quando: null, quem: "", plano: null, escala: null, fotos: [],
     criado: agora(), mudado: agora(), feitoEm: null, agenda: "" }, campos);
 }
 function novoPlano(campos) {
-  return Object.assign({ id: novoId(), destino: "", porque: "", data: null, rumo: "", escalas: [], tempestades: [], diario: [],
+  return Object.assign({ id: novoId(), destino: "", porque: "", data: null, rumo: "", escalas: [], chega: [], tempestades: [], diario: [],
     estado: "em_voo", criado: agora(), mudado: agora() }, campos);
 }
 
 /* ---- leituras ---- */
 const itensDe = lista => [...PV.itens.values()].filter(i => i.lista === lista).sort((a, b) => b.criado - a.criado);
 const abertos = lista => itensDe(lista).filter(i => !i.feitoEm);
-const ehDeHoje = i => i.hoje && i.hoje <= diaISO() && ATIVAS.includes(i.lista) && i.lista !== "referencia";
+/* Tres datas independentes: `hoje` (a estrela), `dia` (dia marcado, sem tocar) e `quando` (lembrete,
+   com hora, que toca). E de hoje o que tem a estrela ou cujo dia ja chegou. */
+const marcadaParaHoje = i => !!((i.hoje && i.hoje <= diaISO()) || (i.dia && i.dia <= diaISO()));
+const ehDeHoje = i => marcadaParaHoje(i) && ATIVAS.includes(i.lista) && i.lista !== "referencia";
 function listaDeHoje() {
   return [...PV.itens.values()].filter(ehDeHoje)
     .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (b.sapo - a.sapo) || (a.criado - b.criado));
 }
-const agendados = () => [...PV.itens.values()].filter(i => i.quando && !i.feitoEm && ATIVAS.includes(i.lista))
-  .sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
+/* Com data: todo lembrete e todo dia marcado que ainda nao chegou; com os dois, vale o primeiro. */
+const primeiraData = i => [i.quando, i.dia && i.dia > diaISO() ? i.dia : null].filter(Boolean).map(String).sort()[0] || "";
+const agendados = () => [...PV.itens.values()].filter(i => primeiraData(i) && !i.feitoEm && ATIVAS.includes(i.lista))
+  .sort((a, b) => primeiraData(a).localeCompare(primeiraData(b)));
 const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_voo").sort((a, b) => b.criado - a.criado);
-const acoesDoPlano = (planoId, escalaId) => [...PV.itens.values()]
-  .filter(i => i.plano === planoId && (escalaId === undefined || i.escala === escalaId) && i.lista !== "lixo")
-  .sort((a, b) => a.criado - b.criado);
-
-/* Quanto do voo ja foi percorrido, de 0 a 1: cada escala vale um trecho; dentro
-   da escala atual, as acoes concluidas contam fracao do trecho. */
-function progressoDoPlano(p) {
-  const n = p.escalas.length;
-  if (p.estado === "pousou") return 1;
-  if (!n) return 0;
-  const feitas = p.escalas.filter(e => e.feita).length;
-  const atual = p.escalas.find(e => !e.feita);
-  let parcial = 0;
-  if (atual) {
-    const acoes = acoesDoPlano(p.id, atual.id);
-    if (acoes.length) parcial = acoes.filter(a => a.feitoEm).length / acoes.length * 0.85;
-  }
-  return Math.min(1, (feitas + parcial) / (n + 1));
-}
 
 /* Dados de exemplo: so aparecem no modo local, quando ainda nao ha nada. */
 function EXEMPLOS() {
-  const hoje = diaISO(), p = "ex-plano", e1 = "ex-e1", e2 = "ex-e2", e3 = "ex-e3";
+  const hoje = diaISO(), p = "ex-plano", e1 = "ex-e1", e2 = "ex-e2", e3 = "ex-e3", daqui = dias => diaISO(new Date(agora() + dias * 864e5));
   const it = c => novoItem(Object.assign({ exemplo: true }, c));
   return {
     cfg: {},
@@ -394,15 +412,24 @@ function EXEMPLOS() {
       it({ id: "ex-3", titulo: "Exemplo: ligar para a transportadora", lista: "proximas", hoje, sapo: true, contexto: "celular", minutos: 10, urgente: true, importante: true }),
       it({ id: "ex-4", titulo: "Exemplo: revisar preços da coleção nova", lista: "proximas", hoje, contexto: "pc", minutos: 45, importante: true }),
       it({ id: "ex-5", titulo: "Exemplo: escolher 3 fornecedores para pedir amostra", lista: "proximas", contexto: "pc", minutos: 30, plano: p, escala: e1, importante: true }),
+      it({ id: "ex-8", titulo: "Exemplo: enviar as medidas das modelos", lista: "proximas", dia: daqui(6), plano: p, escala: e1 }),
+      it({ id: "ex-9", titulo: "Exemplo: pedir as peças-piloto", lista: "passo", plano: p, escala: e2 }),
+      it({ id: "ex-10", titulo: "Exemplo: testar o tecido", lista: "passo", plano: p, escala: e2 }),
+      it({ id: "ex-11", titulo: "Exemplo: comparar preço e prazo", lista: "passo", plano: "ex-voo", escala: "ex-v2" }),
       it({ id: "ex-6", titulo: "Exemplo: resposta do contador sobre o DAS", lista: "aguardando", quem: "Contador" }),
       it({ id: "ex-7", titulo: "Exemplo: curso de fotografia de produto", lista: "umdia" }),
     ],
     planos: [novoPlano({
       id: p, exemplo: true, destino: "Exemplo: lançar a linha própria de lingerie", porque: "Margem maior e marca que é nossa",
       rumo: "Crescer a empresa", data: null,
-      escalas: [{ id: e1, nome: "Fornecedor escolhido", feita: false }, { id: e2, nome: "Peças-piloto aprovadas", feita: false }, { id: e3, nome: "Fotos e anúncios prontos", feita: false }],
+      escalas: [{ id: e1, nome: "Fornecedor escolhido", feita: false }, { id: e2, nome: "Peças-piloto aprovadas", feita: false, data: daqui(45) }, { id: e3, nome: "Fotos e anúncios prontos", feita: false }],
       tempestades: [{ id: "ex-t1", nome: "Amostra chega com defeito", escala: e2, planoB: "Ter um segundo fornecedor aquecido", resolvida: false }],
       diario: [{ t: agora(), texto: "Plano criado de trás para frente: do lançamento até o primeiro passo." }],
+    }), novoPlano({
+      id: "ex-voo", exemplo: true, destino: "Exemplo: amostras comparadas", rumo: "Crescer a empresa", chega: [{ plano: p, escala: e1 }],
+      escalas: [{ id: "ex-v1", nome: "Amostras pedidas", feita: true }, { id: "ex-v2", nome: "Amostras recebidas", feita: false }],
+    }), novoPlano({
+      id: "ex-rascunho", exemplo: true, estado: "rascunho", destino: "Exemplo: marca registrada", rumo: "Crescer a empresa", chega: [{ plano: p, escala: e3 }],
     })],
   };
 }
@@ -566,7 +593,7 @@ function encerraLembrete(antes, it, agoraMs) {
   if (!antes || antes.feitoEm) return null;
   const hora = msDoQuando(antes.quando);
   if (hora < 0 || hora > agoraMs) return null;
-  const acabou = !it || it.feitoEm || vazioOuValor(it.quando) !== vazioOuValor(antes.quando) || (it.lista === "lixo" && antes.lista !== "lixo");
+  const acabou = !it || it.feitoEm || vazioOuValor(it.quando) !== vazioOuValor(antes.quando) || (ATIVAS.includes(antes.lista) && !ATIVAS.includes(it.lista));
   return acabou ? { item: antes.id, quando: antes.quando } : null;
 }
 /* O que o banco faria com uma resposta da notificacao, para a tela mostrar ja (mesmo sem internet). */
@@ -602,11 +629,204 @@ function provaDeFim(tocando, itens, respostas, fresco, pendentes) {
 }
 
 "use strict";
+/* Regras dos planos de voo: so contas sobre PV.planos e PV.itens, sem tela e sem banco.
+
+   - Passo: item da lista "passo", escondido das listas ate virar tarefa (so muda de lista).
+   - Item de origem: o que virou plano. Vai para a lista "origem" (com `antes`, para poder voltar)
+     ou continua na lista dele, se ainda fizer falta ali (veja ficaNaLista).
+   - Rota de convergencia: o plano QUE CHEGA guarda onde chega, em `chega: [{ plano, escala }]`;
+     escala null = direto no destino.
+   - Trecho da vez: a primeira escala por concluir ou, se nao houver, o destino (null).
+
+   Dois aparelhos sem internet podem gravar um circulo (A chega em B, que chega em A): toda conta
+   que anda pelos planos guarda por onde ja passou. */
+
+const PASSO_MUDOU = "Este passo já mudou em outro lugar.";
+const chegadas = p => (Array.isArray(p.chega) ? p.chega : []);
+/* escala apagada vale como "sem escala" (ou destino), sem regravar o dado */
+const escalaValida = (p, id) => (id && p.escalas.some(e => e.id === id) ? id : null);
+
+/* Passos e tarefas do plano. escalaId null = sem escala ou de escala apagada; sem ele = todas. */
+function acoesDoPlano(planoId, escalaId) {
+  const p = PV.planos.get(planoId);
+  return [...PV.itens.values()].filter(i => i.plano === planoId && i.lista !== "lixo" && i.lista !== "origem" && !(p && p.origem === i.id)
+    && (escalaId === undefined || (p ? escalaValida(p, i.escala) : i.escala || null) === escalaId))
+    .sort((a, b) => a.criado - b.criado);
+}
+const passosAbertos = (planoId, escalaId) => acoesDoPlano(planoId, escalaId).filter(i => i.lista === "passo" && !i.feitoEm);
+
+/* O que a pagina guarda na memoria e no cache: as listas ativas, os passos, os itens guardados nos
+   planos e as tarefas concluidas de um plano (sem elas, o aviao andaria para tras no dia seguinte). */
+const ficaNaMemoria = it => ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "origem" || (it.lista === "feito" && !!it.plano);
+
+/* ---- ligacoes entre planos ---- */
+function ondeChega(p) {
+  const vistos = new Set(), saida = [];
+  for (const c of chegadas(p)) {
+    const plano = PV.planos.get(c.plano);
+    if (!plano || plano.id === p.id) continue;
+    const id = escalaValida(plano, c.escala), chave = plano.id + "|" + id;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    saida.push({ plano, escala: plano.escalas.find(e => e.id === id) || null });
+  }
+  return saida;
+}
+/* Os planos que chegam em `planoId`: numa escala, no destino (null) ou, sem escalaId, em qualquer ponto. */
+function planosQueChegam(planoId, escalaId) {
+  if (!PV.planos.has(planoId)) return [];
+  return [...PV.planos.values()].filter(q => ondeChega(q).some(o => o.plano.id === planoId
+    && (escalaId === undefined || (o.escala ? o.escala.id : null) === escalaId))).sort((a, b) => a.criado - b.criado);
+}
+/* `de` chega em `ate`, direto ou passando por outros planos? */
+function alcanca(deId, ateId, vistos = new Set()) {
+  if (deId === ateId) return true;
+  if (vistos.has(deId) || !PV.planos.has(deId)) return false;
+  vistos.add(deId);
+  return ondeChega(PV.planos.get(deId)).some(o => alcanca(o.plano.id, ateId, vistos));
+}
+const formariaCirculo = (deId, emId) => alcanca(emId, deId);
+const emCirculo = p => ondeChega(p).some(o => alcanca(o.plano.id, p.id));
+
+/* ---- a vez ---- */
+const trechoDaVez = p => p.escalas.find(e => !e.feita) || null;
+const idDoTrecho = p => { const e = trechoDaVez(p); return e ? e.id : null; };
+const planosEsperados = p => planosQueChegam(p.id, idDoTrecho(p)).filter(q => q.estado !== "pousou");
+/* Chegou a vez de decidir passos? So os que ele ainda nao deixou para depois. */
+function vezPendente(p) {
+  if (p.estado !== "em_voo" || planosEsperados(p).length) return null;
+  const e = trechoDaVez(p), passos = passosAbertos(p.id, e ? e.id : null).filter(i => !i.depois);
+  return passos.length ? { escala: e ? e.id : null, nome: e ? e.nome : p.destino, passos } : null;
+}
+
+/* ---- decolar ---- */
+/* Um rascunho pode decolar se tem escala ou se algum plano que chega nele ja voou (ou tambem pode). */
+function prontoParaDecolar(p, vistos = new Set()) {
+  if (p.escalas.length) return true;
+  if (vistos.has(p.id)) return false;
+  vistos.add(p.id);
+  return planosQueChegam(p.id).some(q => q.estado !== "rascunho" || prontoParaDecolar(q, vistos));
+}
+/* Os rascunhos que chegam em p, em todos os niveis: os que sobem com ele e os que ainda nao podem. */
+function decolamJunto(p) {
+  const vao = [], ficam = [], vistos = new Set([p.id]);
+  (function descer(id) {
+    for (const q of planosQueChegam(id)) {
+      if (q.estado !== "rascunho" || vistos.has(q.id)) continue;
+      vistos.add(q.id);
+      if (!prontoParaDecolar(q)) { ficam.push(q); continue; }
+      vao.push(q);
+      descer(q.id);
+    }
+  })(p.id);
+  return { vao, ficam };
+}
+
+/* ---- quanto do voo ja foi percorrido, de 0 a 1 ---- */
+/* Cada escala e um trecho (mais o ultimo, ate o destino). No trecho da vez, contam os passos e
+   tarefas feitos e o progresso dos planos que chegam nele (rascunho nao conta). */
+function progressoDoPlano(p, vistos = []) {
+  if (p.estado === "pousou") return 1;
+  if (vistos.includes(p.id)) return 0;
+  const trecho = idDoTrecho(p), caminho = [...vistos, p.id];
+  const partes = [...acoesDoPlano(p.id, trecho).map(a => (a.feitoEm ? 1 : 0)),
+    ...planosQueChegam(p.id, trecho).filter(q => q.estado !== "rascunho").map(q => progressoDoPlano(q, caminho))];
+  const parcial = partes.length ? partes.reduce((a, b) => a + b, 0) / partes.length * 0.85 : 0;
+  return Math.min(1, (p.escalas.filter(e => e.feita).length + parcial) / (p.escalas.length + 1));
+}
+
+/* ---- listas e revisao ---- */
+/* Em voo e sem chegar em outro plano em voo. Num circulo, um dos planos entra, para nenhum sumir. */
+function planosPrincipais() {
+  const voando = planosVivos(), vistos = new Set();
+  const marcar = p => { if (vistos.has(p.id)) return; vistos.add(p.id); planosQueChegam(p.id).filter(q => q.estado === "em_voo").forEach(marcar); };
+  const saida = voando.filter(p => !ondeChega(p).some(o => o.plano.estado === "em_voo"));
+  saida.forEach(marcar);
+  for (const p of voando) if (!vistos.has(p.id)) { saida.push(p); marcar(p); }
+  return saida;
+}
+/* Nenhuma tarefa para fazer e nenhum plano em voo a caminho. Passo, rascunho e um plano que espera
+   por este (circulo) nao contam. */
+function semAndamento(p) {
+  return p.estado === "em_voo" && !acoesDoPlano(p.id).some(a => !a.feitoEm && ["entrada", "proximas", "aguardando"].includes(a.lista))
+    && !planosEsperados(p).some(q => q.estado === "em_voo" && !alcanca(p.id, q.id));
+}
+/* Passos que nada mais vai lembrar: adiados, de escala ja concluida ou sem escala antes da hora. */
+function passosParados() {
+  return planosVivos().map(plano => {
+    const feitas = new Set(plano.escalas.filter(e => e.feita).map(e => e.id)), vez = trechoDaVez(plano);
+    return { plano, itens: passosAbertos(plano.id).filter(i => i.depois || feitas.has(i.escala) || (vez && !escalaValida(plano, i.escala))) };
+  }).filter(x => x.itens.length);
+}
+const itensSemPlano = () => [...PV.itens.values()].filter(i => (i.lista === "passo" || i.lista === "origem") && !PV.planos.has(i.plano));
+
+const naoPousaram = l => l.filter(q => q.estado !== "pousou");
+function faltaNaEscala(p, escalaId) {
+  return { planos: naoPousaram(planosQueChegam(p.id, escalaId)), abertos: acoesDoPlano(p.id, escalaId).filter(i => !i.feitoEm).length, vazio: false };
+}
+function faltaNoPlano(p) {
+  const acoes = acoesDoPlano(p.id), planos = planosQueChegam(p.id);
+  return { planos: naoPousaram(planos), abertos: acoes.filter(i => !i.feitoEm).length, vazio: !p.escalas.length && !acoes.length && !planos.length };
+}
+
+/* ---- passo <-> tarefa ---- */
+/* escolha: { modo: "sem" | "hoje" | "data", dia, hora, alarme }. So com hora a tarefa toca.
+   Devolve "" ou a mensagem de erro; com erro, nada muda. */
+function virarTarefa(it, escolha, agoraMs = agora()) {
+  if (!it || it.lista !== "passo" || it.feitoEm) return PASSO_MUDOU;
+  const hoje = diaISO(new Date(agoraMs)), datas = { hoje: null, dia: null, quando: null };
+  if (escolha.modo === "hoje") datas.hoje = hoje;
+  if (escolha.modo === "data") {
+    if (!escolha.dia) return "Escolha o dia.";
+    if (escolha.dia < hoje) return "Escolha um dia que ainda não passou.";
+    if (escolha.hora) {
+      datas.quando = `${escolha.dia}T${escolha.hora}`;
+      if (msDoQuando(datas.quando) <= agoraMs) return "Escolha um horário que ainda não passou.";
+    } else datas.dia = escolha.dia;
+  }
+  Object.assign(it, datas, { lista: "proximas" });
+  if (datas.quando) it.alarme = escolha.alarme || "lembrete"; else delete it.alarme;
+  delete it.depois;
+  return "";
+}
+function voltarAPasso(it) {
+  Object.assign(it, { lista: "passo", hoje: null, dia: null, quando: null, sapo: false });
+  delete it.alarme;
+}
+
+/* ---- item <-> plano ---- */
+/* Ao virar plano, o item so continua na lista se ainda fizer falta ali: tem data marcada no futuro,
+   espera alguem ou e material de consulta. A estrela (`hoje`) nao e data marcada. */
+function ficaNaLista(it, agoraMs = agora()) {
+  if (it.lista === "aguardando" || it.lista === "referencia") return true;
+  if (!ATIVAS.includes(it.lista)) return false;
+  return msDoQuando(it.quando) > agoraMs || !!(it.dia && it.dia > diaISO(new Date(agoraMs)));
+}
+function levarParaOPlano(it, planoId, agoraMs = agora()) {
+  const fica = ficaNaLista(it, agoraMs);
+  it.antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
+  if (!fica) it.lista = "origem";
+  it.plano = planoId;
+  it.escala = null;
+  delete it.depois;
+}
+/* O plano vai ser apagado: o item volta para onde estava. Nao mexe se ele ja foi desligado do plano. */
+function devolverDoPlano(it, planoId) {
+  if (!it || it.plano !== planoId || !it.antes) return false;
+  const { lista, plano, escala } = it.antes, existe = !!plano && plano !== planoId && PV.planos.has(plano);
+  it.plano = existe ? plano : null;
+  it.escala = existe ? escala : null;
+  if (it.lista === "origem") it.lista = lista === "passo" && !existe ? "entrada" : lista;
+  delete it.antes;
+  return true;
+}
+
+"use strict";
 /* Todas as explicacoes do "?" moram aqui, num lugar so. Mudou a regra, muda aqui. */
 const AJUDA = {
   entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem."],
   triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Referência. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano."],
-  hoje: ["Hoje", "As ações que você escolheu fazer hoje. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
+  hoje: ["Hoje", "As ações que você escolheu fazer hoje e as que têm hoje como dia marcado. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
   sapo: ["Sapo do dia", "A tarefa mais importante ou mais chata do dia. A ideia é fazer primeiro, antes de qualquer outra, porque depois dela o dia fica leve."],
   proximas: ["Próximas ações", "Ações concretas que só dependem de você e podem ser feitas a qualquer momento. Cada uma é um passo físico: ligar, escrever, comprar."],
   aguardando: ["Aguardando", "O que você pediu ou delegou e está esperando alguém devolver. Anote de quem, para saber quem cobrar."],
@@ -617,7 +837,17 @@ const AJUDA = {
   minutos: ["Tempo estimado", "Quanto você acha que leva, em minutos. Serve para montar o dia e para a torre sugerir algo que caiba no tempo que você tem."],
   planos: ["Planos de voo", "Um plano de voo é qualquer desejo que precisa de mais de um passo. O destino é o que você quer; as escalas são as etapas até lá; as tempestades são o que pode atrapalhar."],
   tras: ["De trás para frente", "Você começa pelo destino e pergunta: o que precisa estar pronto logo antes disso? E antes? Repete até chegar em algo que dá para começar hoje. Assim nenhuma etapa fica faltando no meio."],
-  escalas: ["Escalas", "As paradas do voo, na ordem em que acontecem. Cada escala tem suas ações. Concluiu todas, marque a escala e o avião avança."],
+  escalas: ["Escalas", "As paradas do voo, na ordem em que acontecem. Cada escala tem seus passos, que viram tarefa quando você quiser, e pode esperar outros planos. Concluiu tudo, toque no número dela e o avião avança."],
+  passos: ["Passos", "O que precisa ser feito em cada escala. Um passo fica só no plano: não toca e não entra nas listas. Quando quiser, toque em Virar tarefa. Dá para concluir um passo direto no plano."],
+  virartarefa: ["Virar tarefa", "O passo entra nas suas listas e continua ligado ao plano. Pode ficar sem data, ir para hoje, ter só um dia (não toca) ou dia e hora (toca). A estimativa da escala nunca é copiada."],
+  deondeveio: ["De onde veio", "O item que deu origem a este plano, com anotações, fotos e datas. Se tinha data no futuro, esperava alguém ou era material de consulta, ele continua na lista dele. Senão, fica guardado no plano. Para devolver, abra o item e escolha uma lista."],
+  convergencia: ["Rota de convergência", "Quando algo que precisa ficar pronto antes é grande, ele vira outro plano, que chega na escala (ou no destino) deste. A escala espera esse plano pousar. Um plano pode chegar em mais de um lugar, mas nunca em círculo."],
+  rascunho: ["Rascunho", "O plano que você está montando fica guardado sozinho, até o texto que você ainda não adicionou. Feche quando quiser e continue depois em Planos. Ele só decola quando você tocar em Decolar."],
+  estimativa: ["Estimativa", "Uma data aproximada, sempre opcional. Aparece só no plano: não toca, não entra em Hoje nem em Com data e, se passar, não cobra. As datas reais ficam nas tarefas."],
+  vez: ["A vez da escala", "Quando uma escala chega na vez e nenhum plano falta chegar nela, aparecem os passos que ainda não viraram tarefa. Agora não deixa esses passos para depois, e a revisão semanal lembra deles. Um passo novo volta a chamar."],
+  semescala: ["Sem escala", "Passos e tarefas deste plano que não estão em nenhuma escala, ou cuja escala foi apagada. Abra um deles para escolher a escala."],
+  parados: ["Passos parados", "Passos que ninguém mais vai lembrar: os que você adiou, os de uma escala já concluída e os sem escala, enquanto ainda há escala por concluir. Vire tarefa, mude de escala ou jogue fora."],
+  semplano: ["Passos sem plano", "Itens de um plano que foi apagado em outro aparelho. Nada se move sozinho: abra cada um e escolha outro plano ou outra lista."],
   tempestades: ["Tempestades", "O que pode dar errado no caminho. Dê nome ao risco e escreva o desvio: o que você faz se ele acontecer. Risco com plano B deixa de assustar."],
   diario: ["Diário de bordo", "Anotações, decisões e links deste plano. É o arquivo dele: tudo o que você quiser reencontrar depois."],
   copiloto: ["Copiloto", "Pede ao Claude uma sugestão de escalas e de tempestades para o seu destino. Você revisa e fica só com o que fizer sentido. Usa a sua conta do Claude, sem custo à parte."],
@@ -625,6 +855,7 @@ const AJUDA = {
   rumo: ["Rumo", "O objetivo maior ou a área da vida a que este plano serve. Exemplo: \"Crescer a empresa\", \"Saúde\", \"Família\". Planos com o mesmo rumo aparecem juntos no mapa."],
   agenda: ["Google Agenda", "Mostra os compromissos de hoje direto da sua agenda. Você autoriza uma vez. Nada é alterado na agenda sem você clicar."],
   lembrete: ["Lembrete", "Uma ação com dia e hora. Marcando \"pôr na Google Agenda\", vira um compromisso com aviso, e o celular toca na hora."],
+  dia: ["Fazer no dia", "Um dia marcado, sem hora. A tarefa aparece em Com data e, quando o dia chega, entra em Hoje sozinha, sem tocar. Marcar a estrela antes traz a tarefa para hoje e guarda o dia. Para tocar, use o lembrete com dia e hora."],
   celular: ["Ajustes do celular", "O lembrete é um alarme do próprio Android: toca com o app fechado e a tela bloqueada. Para isso o celular precisa deixar o app mostrar avisos, marcar alarme na hora certa e não ser posto para dormir pela economia de bateria. Cada botão abre o ajuste certo; é só ligar e voltar."],
   tipoaviso: ["Tipo de aviso", "Diz como o lembrete insiste: quantas vezes avisa, de quanto em quanto tempo e quando passa a tocar mesmo no silencioso. Só para com Feito, Adiar ou Visto. Dá para mudar os tipos em Arquivo ou montar uma sequência só para uma tarefa."],
   naoconfirmada: ["Não confirmada", "A hora passou e você ainda não respondeu. Feito conclui a tarefa. Adiar muda a hora e recomeça os avisos. Visto para os avisos e deixa a tarefa aberta."],
@@ -678,7 +909,8 @@ const ajuda = chave => `<button type="button" class="ajuda" data-ajuda="${chave}
 
 "use strict";
 /* O mapa do plano de voo: uma rota curva da pista de HOJE ate o destino, com as
-   escalas no caminho, nuvens passando, tempestades sobre os trechos de risco e o
+   escalas no caminho, os outros planos se juntando a ela (rotas de convergencia), nuvens
+   passando, tempestades sobre os trechos de risco e o
    aviao na posicao do progresso real. Desenhado em canvas. */
 
 const ROTA = { a: [0.07, 0.80], c1: [0.30, 0.20], c2: [0.62, 0.92], b: [0.93, 0.34] };
@@ -694,9 +926,40 @@ function anguloDaRota(t, W, H) {
 }
 const posicaoDaEscala = (i, n) => (i + 1) / (n + 1);
 
+/* Onde cada plano que chega se junta a rota: ate 2 por ponto, um de cada lado; os outros viram "+N".
+   A curva sai da borda de cima ou de baixo, (x0, y0), passa por (cx, cy) e termina na escala ou no destino. */
+function rotasQueChegam(p, W, H) {
+  const rotas = [], extras = [], n = p.escalas.length;
+  const pontos = [...p.escalas.map((e, i) => [e.id, posicaoDaEscala(i, n), i]), [null, 1, n]];
+  for (const [escalaId, t, i] of pontos) {
+    const [x, y] = pontoDaRota(t, W, H), chegam = planosQueChegam(p.id, escalaId);
+    chegam.slice(0, 2).forEach((q, k) => {
+      const deCima = (i + k) % 2 === 0, y0 = deCima ? 24 : H - 24;
+      const x0 = Math.max(deCima ? 16 : W * ROTA.a[0] + 62, x - Math.min(90, W * 0.22));  // embaixo, a esquerda, fica o HOJE
+      rotas.push({ plano: q, estado: q.estado, progresso: progressoDoPlano(q), x0, y0, cx: x0 + 6, cy: (y0 + y) / 2, x, y });
+    });
+    if (chegam.length > 2) extras.push({ x, y, n: chegam.length - 2 });
+  }
+  return { rotas, extras };
+}
+const pontoDaChegada = (r, t) => [(1 - t) * (1 - t) * r.x0 + 2 * (1 - t) * t * r.cx + t * t * r.x, (1 - t) * (1 - t) * r.y0 + 2 * (1 - t) * t * r.cy + t * t * r.y];
+function distanciaDaRota(r, x, y) {
+  let menor = Infinity;
+  for (let k = 0; k <= 30; k++) { const [a, b] = pontoDaChegada(r, k / 30); menor = Math.min(menor, Math.hypot(a - x, b - y)); }
+  return menor;
+}
+/* Em cima da escala vale a escala; perto de uma rota, o plano dela; perto da escala, a escala. */
+function oQueFoiTocado(p, rotas, W, H, x, y) {
+  let escala = null, dEscala = 30, rota = null, dRota = 22;
+  p.escalas.forEach((e, i) => { const [ex, ey] = pontoDaRota(posicaoDaEscala(i, p.escalas.length), W, H), d = Math.hypot(ex - x, ey - y); if (d < dEscala) { dEscala = d; escala = e; } });
+  for (const r of rotas) { const d = distanciaDaRota(r, x, y); if (d < dRota) { dRota = d; rota = r; } }
+  if (rota && !(escala && dEscala <= 14)) return { plano: rota.plano.id };
+  return escala ? { escala: escala.id } : null;
+}
+
 function coresDoTema() {
   const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
-  return { tinta: v("--tinta"), tinta2: v("--tinta-2"), rota: v("--rota"), nuvem: v("--nuvem"), brava: v("--nuvem-brava"),
+  return { ceu: v("--ceu"), tinta: v("--tinta"), tinta2: v("--tinta-2"), rota: v("--rota"), nuvem: v("--nuvem"), brava: v("--nuvem-brava"),
     verde: v("--verde"), ambar: v("--ambar"), folha: v("--folha"), linha: v("--linha") };
 }
 
@@ -705,10 +968,11 @@ function coresDoTema() {
 const NUVENS = Array.from({ length: 6 }, () => ({ x: Math.random(), y: 0.08 + Math.random() * 0.5, s: 0.6 + Math.random() * 0.9, v: 0.004 + Math.random() * 0.006 }));
 const CEU_T0 = performance.now();
 
-function ligarMapa(canvas, aoTocarEscala) {
+function ligarMapa(canvas, aoTocarEscala, aoTocarPlano) {
   const ctx = canvas.getContext("2d");
   const parado = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let plano = null, alvo = 0, pos = 0, cores = coresDoTema(), W = 0, H = 0, vivo = true;
+  let chegam = { rotas: [], extras: [] };  // calculadas so quando os dados ou o tamanho mudam
   const nuvens = NUVENS, t0 = CEU_T0;
 
   function medir() {
@@ -716,6 +980,7 @@ function ligarMapa(canvas, aoTocarEscala) {
     W = Math.max(200, r.width); H = Math.max(140, r.height);
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (plano) chegam = rotasQueChegam(plano, W, H);
   }
   function nuvem(x, y, s, cor, alfa) {
     ctx.globalAlpha = alfa; ctx.fillStyle = cor; ctx.beginPath();
@@ -730,11 +995,32 @@ function ligarMapa(canvas, aoTocarEscala) {
     ctx.globalAlpha = 0.82; ctx.fillStyle = cores.folha; ctx.fillRect(Math.max(2, Math.min(W - w - 2, x0)), y - 8, w, 16); ctx.globalAlpha = 1;
     ctx.fillStyle = cor; ctx.textAlign = "left"; ctx.fillText(texto, Math.max(2, Math.min(W - w - 2, x0)) + 4, y + 0.5);
   }
+  function aviao(x, y, angulo, tamanho, cor) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angulo); ctx.scale(tamanho, tamanho); ctx.fillStyle = cor; ctx.strokeStyle = cores.folha; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(4, -3); ctx.lineTo(-3, -14); ctx.lineTo(-7, -14); ctx.lineTo(-4, -3); ctx.lineTo(-12, -2.5);
+    ctx.lineTo(-15, -7); ctx.lineTo(-17.5, -7); ctx.lineTo(-16, 0); ctx.lineTo(-17.5, 7); ctx.lineTo(-15, 7); ctx.lineTo(-12, 2.5); ctx.lineTo(-4, 3);
+    ctx.lineTo(-7, 14); ctx.lineTo(-3, 14); ctx.lineTo(4, 3); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+  }
+  /* pousado: linha cheia e verde; rascunho: clara e sem aviao */
+  function desenharChegadas() {
+    for (const r of chegam.rotas) {
+      const pousou = r.estado === "pousou", cor = pousou ? cores.verde : cores.ceu;
+      ctx.strokeStyle = cor; ctx.lineWidth = pousou ? 2.5 : 1.8; ctx.setLineDash(pousou ? [] : [3, 5]); ctx.globalAlpha = r.estado === "rascunho" ? 0.5 : 1;
+      ctx.beginPath(); ctx.moveTo(r.x0, r.y0); ctx.quadraticCurveTo(r.cx, r.cy, r.x, r.y); ctx.stroke(); ctx.setLineDash([]);
+      if (r.estado === "em_voo") {
+        const t = Math.min(0.94, r.progresso), [x, y] = pontoDaChegada(r, t), [a, b] = pontoDaChegada(r, t + 0.05);
+        aviao(x, y, Math.atan2(b - y, a - x), 0.6, cor);
+      }
+      ctx.globalAlpha = 1;
+    }
+    const letras = W < 420 ? (chegam.rotas.length > 3 ? 8 : 14) : 22;
+    for (const r of chegam.rotas) rotulo(curto(r.plano.destino || "Plano", letras), r.x0, r.y0 < H / 2 ? r.y0 - 12 : r.y0 + 12, r.estado === "rascunho" ? cores.tinta2 : cores.tinta, "left");
+    for (const e of chegam.extras) rotulo("+" + e.n, e.x + 22, e.y, cores.ceu);
+  }
   const curto = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 
   function desenhar(agora) {
     const seg = (agora - t0) / 1000, n = plano.escalas.length, pousou = plano.estado === "pousou";
-    const atrasado = !pousou && plano.data && plano.data < diaISO();
     ctx.clearRect(0, 0, W, H);
 
     // nuvens de fundo, andando devagar
@@ -749,6 +1035,8 @@ function ligarMapa(canvas, aoTocarEscala) {
     const passos = Math.max(1, Math.round(pos * 60));
     for (let i = 0; i <= passos; i++) { const [x, y] = pontoDaRota(pos * i / passos, W, H); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
     ctx.stroke();
+
+    desenharChegadas();
 
     // origem (pista de hoje) e destino
     const [ax, ay] = pontoDaRota(0, W, H), [bx, by] = pontoDaRota(1, W, H);
@@ -788,12 +1076,10 @@ function ligarMapa(canvas, aoTocarEscala) {
     });
 
     // o aviao
-    let [px, py] = pontoDaRota(pos, W, H);
-    if (!parado && !pousou) { py += Math.sin(seg * 2.2) * 2.5; if (atrasado) { px += Math.sin(seg * 23) * 1.6; py += Math.cos(seg * 19) * 1.6; } }
-    ctx.save(); ctx.translate(px, py); ctx.rotate(anguloDaRota(pos, W, H)); ctx.fillStyle = cores.tinta; ctx.strokeStyle = cores.folha; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(17, 0); ctx.lineTo(4, -3); ctx.lineTo(-3, -14); ctx.lineTo(-7, -14); ctx.lineTo(-4, -3); ctx.lineTo(-12, -2.5);
-    ctx.lineTo(-15, -7); ctx.lineTo(-17.5, -7); ctx.lineTo(-16, 0); ctx.lineTo(-17.5, 7); ctx.lineTo(-15, 7); ctx.lineTo(-12, 2.5); ctx.lineTo(-4, 3);
-    ctx.lineTo(-7, 14); ctx.lineTo(-3, 14); ctx.lineTo(4, 3); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+    const aqui = pontoDaRota(pos, W, H), px = aqui[0];
+    let py = aqui[1];
+    if (!parado && !pousou) py += Math.sin(seg * 2.2) * 2.5;
+    aviao(px, py, anguloDaRota(pos, W, H), 1, cores.tinta);
   }
   function quadro(agora) {
     if (!vivo || !canvas.isConnected) { vivo = false; return; }
@@ -802,10 +1088,9 @@ function ligarMapa(canvas, aoTocarEscala) {
   }
   canvas.addEventListener("click", ev => {
     if (!plano) return;
-    const r = canvas.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, n = plano.escalas.length;
-    let melhor = null, dist = 30;
-    plano.escalas.forEach((e, i) => { const [ex, ey] = pontoDaRota(posicaoDaEscala(i, n), W, H), d = Math.hypot(ex - x, ey - y); if (d < dist) { dist = d; melhor = e; } });
-    if (melhor && aoTocarEscala) aoTocarEscala(melhor.id);
+    const r = canvas.getBoundingClientRect(), alvoTocado = oQueFoiTocado(plano, chegam.rotas, W, H, ev.clientX - r.left, ev.clientY - r.top);
+    if (alvoTocado && alvoTocado.plano) aoTocarPlano(alvoTocado.plano);
+    else if (alvoTocado) aoTocarEscala(alvoTocado.escala);
   });
   const aoRedimensionar = () => { if (canvas.isConnected) { medir(); if (parado && plano) desenhar(performance.now()); } };
   window.addEventListener("resize", aoRedimensionar);
@@ -814,7 +1099,7 @@ function ligarMapa(canvas, aoTocarEscala) {
   return {
     /* `de`: de onde o aviao parte (o progresso ja mostrado antes); ele voa dali ate o atual. */
     atualizar(p, de) {
-      plano = p; cores = coresDoTema(); alvo = progressoDoPlano(p);
+      plano = p; cores = coresDoTema(); alvo = progressoDoPlano(p); chegam = rotasQueChegam(p, W, H);
       pos = parado || typeof de !== "number" ? alvo : de;
       if (parado) desenhar(performance.now());
     },
@@ -849,15 +1134,19 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 function etiquetas(i) {
   const e = [];
+  if (i.lista === "passo") e.push('<span class="etq">passo</span>');
+  if (rascunhoDoItem(i.id)) e.push('<span class="etq mag">plano em rascunho</span>');
   if (i.sapo && !i.feitoEm) e.push('<span class="etq ver">SAPO</span>');
-  if (i.hoje && i.hoje < diaISO() && !i.feitoEm) e.push(`<span class="etq amb">de ${esc(dataCurta(i.hoje))}</span>`);
+  const deAntes = [i.hoje, i.dia].filter(d => d && d < diaISO()).sort()[0];
+  if (deAntes && !i.feitoEm) e.push(`<span class="etq amb">de ${esc(dataCurta(deAntes))}</span>`);
+  if (i.dia && i.dia > diaISO() && !i.feitoEm) { const d = dataCurta(i.dia); e.push(`<span class="etq">${/\d/.test(d) ? "dia " : ""}${esc(d)}</span>`); }
   if (i.quando) e.push(`<span class="etq ceu">${esc(quandoCurto(i.quando))}${i.agenda ? " · agenda" : ""}</span>`);
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
   if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
   if (i.contexto) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
   if (i.minutos) e.push(`<span class="etq">${Number(i.minutos)} min</span>`);
   const p = i.plano && PV.planos.get(i.plano);
-  if (p) e.push(`<span class="etq mag">${esc(p.destino.replace(/^Exemplo: /, "").slice(0, 22))}</span>`);
+  if (p && i.lista !== "passo") e.push(`<span class="etq mag">${esc(p.destino.replace(/^Exemplo: /, "").slice(0, 22))}</span>`);
   if (i.urgente && i.importante) e.push('<span class="etq mag">urgente + importante</span>');
   for (const f of (i.fotos || []).slice(0, 2)) e.push(imgFoto(f, "mini-foto"));
   if (i.nota) e.push('<span class="etq">nota</span>');
@@ -868,9 +1157,11 @@ function ficha(i, modo) {
   const esquerda = modo === "triar"
     ? `<button class="caixa" data-acao="triar" data-id="${i.id}" title="Decidir o que fazer com isto" aria-label="Fazer a triagem deste item">${ICO.seta}</button>`
     : `<button class="caixa" data-acao="concluir" data-id="${i.id}" aria-label="${feita ? "Reabrir" : "Concluir"}"><i></i></button>`;
-  const direita = modo === "triar" || modo === "simples" ? "" :
-    `<span class="lado"><button data-acao="hoje" data-id="${i.id}" aria-pressed="${!!(i.hoje && !feita)}" title="Fazer hoje" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button></span>`;
-  return `<div class="ficha${feita ? " feita" : ""}${i.sapo && !feita ? " sapo" : ""}">${esquerda}
+  const passo = i.lista === "passo";  // escondido das listas: no lugar da estrela, o botao de virar tarefa
+  const direita = modo === "triar" || modo === "simples" || (passo && feita) ? "" : passo
+    ? `<span class="lado"><button class="virar" data-acao="virar-tarefa" data-id="${esc(i.id)}">Virar tarefa</button></span>` :
+    `<span class="lado"><button data-acao="hoje" data-id="${i.id}" aria-pressed="${ehDeHoje(i) && !feita}" title="Fazer hoje" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button></span>`;
+  return `<div class="ficha${feita ? " feita" : ""}${passo ? " passo" : ""}${i.sapo && !feita ? " sapo" : ""}">${esquerda}
     <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo) || "<span class='apagado'>(sem título)</span>"}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</button>${direita}</div>`;
 }
 const fichas = (lista, modo) => `<div class="fichas">${lista.map(i => ficha(i, modo)).join("")}</div>`;
@@ -882,7 +1173,7 @@ const rapido = (form, dica, botao) => `<form class="rapido" data-form="${form}" 
 function paraHoje() {
   const hoje = diaISO();
   return [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
-    ((i.hoje && i.hoje <= hoje) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
+    (marcadaParaHoje(i) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
     (!i.feitoEm || i.feitoEm >= inicioDoDia()))
     .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (b.sapo - a.sapo) || String(a.quando || "9").localeCompare(String(b.quando || "9")) || (a.criado - b.criado));
 }
@@ -922,6 +1213,7 @@ function telaHoje() {
     <div class="voo-do-dia" title="O avião anda conforme você conclui as ações de hoje"><div class="pista"></div>
       <div class="aviao" style="left:${(5 + frac * 78).toFixed(1)}%">${ICO.aviao}</div><div class="txt">${total ? `${feitas} de ${total}` : "dia livre"}</div></div>
     ${blocoNaoConfirmados()}
+    ${blocoDaVez()}
     ${blocoAjustesDoCelular()}
     ${blocoTimer()}
     ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
@@ -967,70 +1259,6 @@ function telaAcoes() {
     <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-sub="${s}" aria-selected="${T.sub === s}">${n}</button>`).join("")}</div>${corpo}`;
 }
 
-/* ---------- Planos de voo ---------- */
-function cartaoPlano(p) {
-  const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length;
-  return `<button class="plano-cartao" data-acao="abrir-plano" data-id="${p.id}"><div class="ceu-mini">${miniRota(p)}</div>
-    <div class="dados"><div class="destino">${esc(p.destino)}</div>
-    <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${p.rumo ? `<span class="etq">${esc(p.rumo)}</span>` : ""}<span class="etq">${feitas}/${n} escalas</span>${p.data ? `<span class="etq ceu">pouso ${esc(dataCurta(p.data))}</span>` : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</div></div></button>`;
-}
-function mapaDeRumos() {
-  const grupos = new Map();
-  for (const p of [...PV.planos.values()].filter(p => p.estado !== "hangar")) {
-    const r = p.rumo || "Sem rumo definido"; if (!grupos.has(r)) grupos.set(r, []); grupos.get(r).push(p);
-  }
-  if (!grupos.size) return vazio("Nenhum plano ainda", "Crie um plano de voo e ele aparece aqui, ligado ao rumo dele.");
-  const soltas = abertos("proximas").filter(i => !i.plano).length;
-  return `<div class="arvore"><ul>${[...grupos].map(([r, ps]) => `<li><span class="no rumo">${esc(r)}</span><ul>${ps.map(p => `<li><button class="no plano" data-acao="abrir-plano" data-id="${p.id}">${ICO.planos.replace("<svg", '<svg width="16" height="16"')}${esc(p.destino)}</button><ul>${p.escalas.map(e => {
-    const ac = acoesDoPlano(p.id, e.id), ab = ac.filter(a => !a.feitoEm).length;
-    return `<li><span class="no">${e.feita ? "✓ " : ""}${esc(e.nome)} <span class="etq">${ab ? plural(ab, "ação", "ações") : ac.length ? "tudo feito" : "sem ações"}</span></span></li>`;
-  }).join("") || '<li><span class="no apagado">sem escalas</span></li>'}</ul></li>`).join("")}</ul></li>`).join("")}</ul></div>
-  ${soltas ? `<p class="sub">${plural(soltas, "próxima ação não está ligada", "próximas ações não estão ligadas")} a nenhum plano.</p>` : ""}`;
-}
-function telaPlanos() {
-  if (T.planoAberto && PV.planos.get(T.planoAberto)) return telaPlano(PV.planos.get(T.planoAberto));
-  const subs = [["voos", "Em voo"], ["rumos", "Mapa de rumos"], ["hangar", "Pousados"]];
-  let corpo;
-  if (T.planosSub === "rumos") corpo = secao("Mapa de rumos", "organograma", mapaDeRumos());
-  else {
-    const lista = T.planosSub === "voos" ? planosVivos() : [...PV.planos.values()].filter(p => p.estado !== "em_voo").sort((a, b) => b.mudado - a.mudado);
-    corpo = lista.length ? `<div class="cartoes">${lista.map(cartaoPlano).join("")}</div>` :
-      vazio(T.planosSub === "voos" ? "Nenhum voo no ar" : "Nenhum pouso ainda", T.planosSub === "voos" ? "Tem um desejo que pede mais de um passo? Monte o plano de trás para frente." : "Os planos concluídos ficam guardados aqui.");
-  }
-  return `<header class="topo"><div><div class="rotulo">Do desejo ao primeiro passo</div><h1>Planos de voo ${ajuda("planos")}</h1></div>
-      <div class="acoes-topo"><button class="bt forte" data-acao="novo-plano">${ICO.planos}Novo plano</button>${ajuda("tras")}</div></header>
-    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-psub="${s}" aria-selected="${T.planosSub === s}">${n}</button>`).join("")}</div>${corpo}`;
-}
-function telaPlano(p) {
-  const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length, prox = p.escalas.find(e => !e.feita);
-  const pct = Math.round(progressoDoPlano(p) * 100), atrasado = p.estado === "em_voo" && p.data && p.data < diaISO();
-  const escalas = p.escalas.map((e, i) => {
-    const ac = acoesDoPlano(p.id, e.id);
-    return `<div class="escala${e.feita ? " feita" : ""}" id="escala-${e.id}"><header><button class="num" data-acao="escala-feita" data-id="${e.id}" title="${e.feita ? "Reabrir esta escala" : "Marcar escala como concluída"}" aria-label="Concluir ou reabrir a escala ${i + 1}">${e.feita ? "✓" : i + 1}</button>
-      <div class="nome">${esc(e.nome)}</div><span class="lado" style="display:flex"><button class="bt leve" data-acao="escala-apagar" data-id="${e.id}" aria-label="Apagar escala" title="Apagar escala">${ICO.lixo}</button></span></header>
-      <div class="dentro">${ac.length ? fichas(ac) : '<span class="apagado" style="font-size:.9rem">Nenhuma ação nesta escala ainda.</span>'}
-      <form class="rapido" data-form="acao-escala" data-escala="${e.id}" autocomplete="off"><input type="text" name="t" id="acao-${e.id}" placeholder="Próxima ação desta escala…" aria-label="Nova ação desta escala"><button class="bt" type="submit">Adicionar</button></form></div></div>`;
-  }).join("");
-  const temp = p.tempestades.map(s => {
-    const e = p.escalas.find(x => x.id === s.escala);
-    return `<div class="tempestade${s.resolvida ? " passou" : ""}"><div class="ico">${s.resolvida ? ICO.sol : ICO.nuvem}</div>
-      <div class="txt"><b>${esc(s.nome)}</b>${e ? `<small>antes de: ${esc(e.nome)}</small>` : ""}${s.planoB ? `<small>Desvio: ${esc(s.planoB)}</small>` : ""}</div>
-      <span class="lado" style="display:flex"><button class="bt leve" data-acao="tempestade-passou" data-id="${s.id}">${s.resolvida ? "Voltou" : "Passou"}</button><button class="bt leve" data-acao="tempestade-apagar" data-id="${s.id}" aria-label="Apagar">${ICO.lixo}</button></span></div>`;
-  }).join("");
-  const diario = (p.diario || []).slice().reverse().map(d => `<li><span class="mono apagado" style="font-size:.78rem">${new Date(d.t).toLocaleDateString("pt-BR")}</span><br>${esc(d.texto).replace(/\n/g, "<br>")}</li>`).join("");
-  const podePousar = p.estado === "em_voo" && n > 0 && feitas === n;
-  return `<header class="topo"><div style="min-width:0"><button class="bt leve" data-acao="fechar-plano">${ICO.voltar}Planos</button>
-      <h1 style="overflow-wrap:anywhere">${esc(p.destino)}</h1>${p.porque ? `<p class="sub">Porque: ${esc(p.porque)}</p>` : ""}</div>
-      <div class="acoes-topo"><button class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button>${Cap.amostra ? `<button class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}` : ""}</div></header>
-    <div class="mapa"><div class="ceu"><canvas id="mapa" aria-label="Mapa do plano de voo: ${pct}% do caminho, ${feitas} de ${n} escalas"></canvas></div>
-      <div class="placa">${p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${atrasado ? " · TURBULÊNCIA: PRAZO PASSOU" : ""}`}<br>${prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS"}${p.data ? "<br>POUSO PREVISTO: " + esc(dataCurta(p.data).toUpperCase()) : ""}</div></div>
-    ${podePousar ? `<div class="aviso"><span>Todas as escalas concluídas. Pista liberada.</span><button class="bt forte" data-acao="pousar">Pousar</button></div>` : ""}
-    ${secao("Escalas", "escalas", `<div class="fichas">${escalas || vazio("Sem escalas", "Adicione a primeira etapa abaixo, ou peça ao copiloto.")}</div>` + rapido("escala", "Nova escala (etapa)…"))}
-    ${secao("Tempestades", "tempestades", `<div class="fichas">${temp || vazio("Céu limpo", "Nenhum risco anotado. O que pode dar errado no caminho?")}</div><button class="bt" data-acao="nova-tempestade">${ICO.nuvem}Anotar um risco</button>`)}
-    ${secao("Diário de bordo", "diario", `<form data-form="diario" style="display:flex;flex-direction:column;gap:6px"><textarea name="t" id="diario-t" placeholder="Decisão, link, anotação…" aria-label="Nova anotação"></textarea><div><button class="bt" type="submit">Anotar</button></div></form><ul class="diario">${diario}</ul>`)}
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${p.estado === "pousou" ? '<button class="bt" data-acao="decolar-de-novo">Voltar para o ar</button>' : ""}<button class="bt perigo" data-acao="apagar-plano">${ICO.lixo}Apagar plano</button></div>`;
-}
-
 /* ---------- Arquivo ---------- */
 function telaArquivo() {
   const subs = [["referencia", "Referência"], ["feito", "Concluídos"], ["lixo", "Lixo"]];
@@ -1047,6 +1275,7 @@ function telaArquivo() {
     <div class="fichas" id="arquivo-lista">${lista.length ? lista.map(linha).join("") : vazio("Nada aqui", termo ? "Nenhum item com esse texto." : "Ainda não há itens nesta parte do arquivo.")}</div>
     ${T.arquivoSub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}
     ${temExemplo ? '<div class="aviso"><span>Os itens marcados “Exemplo” são só para você ver como funciona.</span><button class="bt" data-acao="limpar-exemplos">Apagar os exemplos</button></div>' : ""}
+    ${blocoItensSemPlano()}
     ${secao("Rotina", "revisao", `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" data-acao="revisao">Fazer a revisão semanal</button></div>${PV.cfg.revisao && PV.cfg.revisao.ultima ? `<p class="sub">Última revisão: ${new Date(PV.cfg.revisao.ultima).toLocaleDateString("pt-BR")} · sequência de ${plural(PV.cfg.revisao.sequencia || 1, "semana", "semanas")}.</p>` : ""}`)}
     ${secao("Avisos", "tipoaviso", '<p class="sub">Como os lembretes insistem até você responder.</p><div><button class="bt" data-acao="av-tipos">Tipos de aviso</button></div>')}
     ${blocoPrograma()}
@@ -1068,13 +1297,503 @@ function telaAtual() {
 }
 
 "use strict";
+/* As telas e folhas dos planos de voo. As regras moram em planos.js; aqui so se desenha, se grava e
+   se responde aos toques. Todo texto do usuario passa por esc().
+
+   Uma folha pode ficar aberta enquanto outro aparelho muda os dados: antes de gravar, busca-se o item
+   ou o plano de novo. E, logo depois de os botoes mudarem de lugar, os toques nao contam
+   (toqueRepetido, em telas-avisos.js): o segundo toque de um toque duplo valeria para outra coisa. */
+
+const botoesMudaram = () => { botoesMudaramEm = agora(); };
+
+/* ---------- passo -> tarefa ---------- */
+/* voltar: o que abrir quando esta folha fechar (por exemplo, a folha da vez da escala). */
+function abrirVirarTarefa(id, { voltar } = {}) {
+  const it = PV.itens.get(id);
+  if (!it || it.lista !== "passo" || it.feitoEm) { brinde(PASSO_MUDOU); return voltar ? voltar() : desenhar(); }
+  botoesMudaram();
+  const escolha = (modo, ico, titulo, sub) => `<button class="escolha" data-acao="vt" data-modo="${modo}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
+  abrirFolha({
+    VT: { id, alarme: "lembrete" },
+    aoFechar: voltar,
+    desenhar() {
+      return cabecalho("Virar tarefa", "virartarefa") + `<p style="overflow-wrap:anywhere"><b>${esc((PV.itens.get(id) || it).titulo)}</b></p>
+        <div class="escolhas">${escolha("sem", ICO.acoes, "Sem data", "Vai para Próximas ações")}${escolha("hoje", ICO.hoje, "Para hoje", "Entra em Hoje, sem tocar")}</div>
+        <form data-form="vt-data" autocomplete="off" style="display:flex;flex-direction:column;gap:10px">
+          <div class="linha2"><label class="campo"><span class="rotulo">Dia</span><input type="date" id="vt-dia" min="${diaISO()}"></label>
+            <label class="campo"><span class="rotulo">Hora (opcional)</span><input type="time" id="vt-hora"></label></div>
+          <p class="sub">Só o dia: entra em Hoje nessa data, sem tocar. Com hora, toca.</p>
+          ${caixaTipo("vt", this.VT.alarme, true)}
+          <div class="rodape"><button class="bt forte" type="submit">Virar tarefa com data</button></div></form>`;
+    },
+  });
+}
+function fazerVirarTarefa(id, escolha) {
+  const it = PV.itens.get(id), erro = virarTarefa(it, escolha);
+  if (erro) { brinde(erro); return false; }
+  Banco.item(it);
+  brinde(it.quando ? `Virou lembrete: toca ${quandoCurto(it.quando)}.` : it.dia ? `Virou tarefa para ${dataCurta(it.dia)}. Não toca.`
+    : it.hoje ? "Virou tarefa e entrou em Hoje." : "Virou tarefa, sem data.", () => {
+    const x = acharItem(id);
+    if (!x || x.lista !== "proximas" || x.feitoEm) return brinde("Esta tarefa já mudou. Nada foi desfeito.");
+    voltarAPasso(x);
+    Banco.item(x);
+  });
+  return true;
+}
+/* Um erro de data mantem a folha aberta; se o passo mudou em outro lugar, ela fecha. */
+function escolherVirarTarefa(escolha) {
+  const VT = folhaAtual && folhaAtual.VT;
+  if (!VT || toqueRepetido()) return;
+  const it = PV.itens.get(VT.id), mudou = !it || it.lista !== "passo" || it.feitoEm;
+  if (!fazerVirarTarefa(VT.id, escolha) && !mudou) return;
+  botoesMudaram();
+  fecharFolha();
+}
+
+/* ---------- planos que chegam em outro ---------- */
+/* Muda um plano a partir da versao mais nova: a copia do assistente, se for ele que esta aberto. */
+function mudarPlano(id, fn) {
+  const W = assistenteAberto();
+  if (W && !W.saiu && W.p.id === id) {
+    lerCamposDoAssistente(W);
+    fn(W.p);
+    gravarAssistente(W);
+    redesenharFolha("#nenhum");
+    return true;
+  }
+  const atual = PV.planos.get(id);
+  if (!atual) { brinde("Este plano não existe mais."); return false; }
+  const p = copia(atual);
+  fn(p);
+  Banco.plano(p);
+  desenhar();
+  if (W && !W.saiu) { lerCamposDoAssistente(W); redesenharFolha("#nenhum"); }  // o assistente mostra os planos que chegam
+  return true;
+}
+const diaMes = iso => { const [a, m, d] = String(iso).slice(0, 10).split("-"); return `${d}/${m}${Number(a) !== new Date().getFullYear() ? "/" + a.slice(2) : ""}`; };
+const textoDaEstimativa = data => `estimativa ${diaMes(data)}${data < diaISO() ? ", já passou" : ""}`;
+const situacaoDoPlano = p => (p.estado === "pousou" ? "pousou" : p.estado === "rascunho" ? `rascunho, ${plural(p.escalas.length, "escala", "escalas")}` : `em voo, ${Math.round(progressoDoPlano(p) * 100)}% do caminho`);
+/* A linha de um plano que chega. Com paiId, mostra tambem o botao de desligar. */
+function linhaDoVoo(q, paiId, escalaId) {
+  return `<div class="voo ${q.estado === "pousou" ? "pousou" : q.estado === "rascunho" ? "rascunho" : ""}">${ICO.planos}<button type="button" class="abrir" data-acao="voo-abrir" data-id="${esc(q.id)}"><b>${esc(q.destino)}</b><small>${situacaoDoPlano(q)}</small></button>${
+    paiId ? `<button type="button" class="bt leve" data-acao="voo-desligar" data-id="${esc(q.id)}" data-de="${esc(paiId)}" data-escala="${esc(escalaId || "")}">Desligar</button>` : ""}</div>`;
+}
+function criarVoo(planoId, escalaId, nome) {
+  const pai = PV.planos.get(planoId);
+  const q = comoRascunho(novoPlano({ estado: "rascunho", destino: nome, rumo: (pai && pai.rumo) || "", chega: [{ plano: planoId, escala: escalaId || null }] }));
+  Banco.plano(q);
+  return q;
+}
+const ligadoEm = (q, planoId, escalaId) => ondeChega(q).some(o => o.plano.id === planoId && (o.escala ? o.escala.id : null) === (escalaId || null));
+const planosParaLigar = (planoId, escalaId) => [...PV.planos.values()]
+  .filter(q => q.estado !== "pousou" && !formariaCirculo(q.id, planoId) && !ligadoEm(q, planoId, escalaId))
+  .sort((a, b) => a.destino.localeCompare(b.destino, "pt-BR"));
+/* Confere tudo de novo na hora: os dados podem ter mudado com a folha aberta. */
+function ligarPlano(id, planoId, escalaId) {
+  const q = PV.planos.get(id), pai = PV.planos.get(planoId);
+  const erro = !q || !pai || q.estado === "pousou" ? "Este plano já pousou ou não existe mais."
+    : escalaId && !escalaValida(pai, escalaId) ? "Esta escala não existe mais."
+    : formariaCirculo(id, planoId) ? "Esta ligação formaria um círculo." : "";
+  if (erro) { brinde(erro); return false; }
+  if (ligadoEm(q, planoId, escalaId)) return true;
+  return mudarPlano(id, p => { p.chega = chegadas(p).concat({ plano: planoId, escala: escalaId || null }); });
+}
+function desligarPlano(id, planoId, escalaId) {
+  const pai = PV.planos.get(planoId), q = PV.planos.get(id);
+  if (!pai || !q || !ligadoEm(q, planoId, escalaId)) return desenhar();
+  mudarPlano(id, p => { p.chega = chegadas(p).filter(c => c.plano !== planoId || escalaValida(pai, c.escala) !== (escalaId || null)); });
+  brinde("Ligação desfeita. O plano continua existindo.", () => ligarPlano(id, planoId, escalaId));
+}
+/* Rascunho continua no assistente (dentro do que estiver aberto); os outros abrem na tela deles. */
+function abrirPlano(id) {
+  const p = PV.planos.get(id), W = assistenteAberto();
+  if (!p) { brinde("Este plano não existe mais."); return desenhar(); }
+  if (p.estado === "rascunho") {
+    if (!W) return abrirAssistente({ planoId: id, tela: T.rota === "planos" ? T.planoAberto : null });
+    guardarAssistente({ criar: true });
+    const volta = [...W.volta, W.p.id], k = volta.indexOf(id);
+    W.saiu = true;
+    return abrirAssistente({ planoId: id, volta: k < 0 ? volta : volta.slice(0, k), tela: W.tela });
+  }
+  if (folhaAtual) fecharFolha();
+  T.planoAberto = id;
+  navegarParaPlano();
+}
+/* Folha "Outro plano antes": cria um plano que chega naquele ponto ou liga um que ja existe.
+   volta e tela: para o assistente do plano novo. voltar: o que abrir depois de ligar ou desistir. */
+function abrirOutroPlano(planoId, escalaId, { volta = [], tela = null, voltar } = {}) {
+  botoesMudaram();
+  abrirFolha({
+    OP: { planoId, escalaId: escalaId || null, volta, tela },
+    aoFechar: voltar,
+    desenhar() {
+      const pai = PV.planos.get(planoId), escala = pai && pai.escalas.find(e => e.id === escalaId);
+      if (!pai) return cabecalho("Outro plano antes") + vazio("Este plano não existe mais", "Ele foi apagado em outro aparelho.");
+      const outros = planosParaLigar(planoId, escalaId);
+      return cabecalho("Outro plano antes", "convergencia") + `<p class="sub">Ele vai chegar em “${esc(escala ? escala.nome : pai.destino)}”.</p>
+        <form data-form="op-criar" autocomplete="off" class="col"><label class="campo"><span class="rotulo">O que precisa de um plano próprio?</span><input type="text" id="op-nome" data-foco placeholder="Ex.: fornecedor escolhido"></label>
+          <div class="rodape"><button class="bt forte" type="submit">Criar o plano</button></div></form>
+        <div class="rotulo">Ou ligar um que já existe</div>
+        ${outros.length ? `<div class="escolhas">${outros.map(q => `<button class="escolha" data-acao="op-ligar" data-id="${esc(q.id)}">${ICO.planos}<span><b>${esc(q.destino)}</b><small>${situacaoDoPlano(q)}</small></span></button>`).join("")}</div>`
+          : '<p class="sub">Nenhum outro plano pode chegar aqui sem formar um círculo.</p>'}`;
+    },
+  });
+}
+/* Os passos vao para o lixo, e o item de origem volta para onde estava (no rascunho, quase sempre ele
+   nem saiu de la; mas pode ter saido numa decolagem que o banco recusou).
+   As tarefas ficam nas listas. A ligacao fica no plano que chega: os outros planos nao mudam. */
+function apagarPlanoInteiro(id) {
+  const p = PV.planos.get(id);
+  if (!p) return;
+  for (const i of acoesDoPlano(id)) if (i.lista === "passo") { i.lista = "lixo"; Banco.item(i); }
+  const origem = p.origem && acharItem(p.origem);
+  if (origem && devolverDoPlano(origem, id)) Banco.item(origem);
+  Banco.apagarPlano(id);
+  if (T.planoAberto === id) T.planoAberto = null;
+}
+
+function pedirParaApagarPlano(id) {
+  const p = PV.planos.get(id);
+  if (!p) return;
+  const passos = acoesDoPlano(id).filter(i => i.lista === "passo").length, chegam = planosQueChegam(id).length;
+  const origem = p.origem && acharItem(p.origem);
+  confirmar(["Apagar este plano de voo?",
+    passos ? `${plural(passos, "passo vai", "passos vão")} para o Lixo.` : "",
+    "As tarefas continuam nas suas listas.",
+    origem && origem.plano === id && origem.antes ? `“${origem.titulo}” volta para onde estava.` : "",
+    chegam ? `${plural(chegam, "plano que chega aqui continua, separado", "planos que chegam aqui continuam, separados")}.` : "",
+  ].filter(Boolean).join(" "), "Apagar plano", () => { apagarPlanoInteiro(id); desenhar(); brinde("Plano apagado."); });
+}
+
+/* ---------- a tela do plano ---------- */
+/* Nomes de planos numa frase, SEM esc(): quem mostra na tela escapa. */
+function nomesDosPlanos(lista) {
+  const nomes = lista.slice(0, 3).map(q => `“${q.destino}”`);
+  if (lista.length > 3) nomes.push(`mais ${lista.length - 3}`);
+  return nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}` : nomes[0] || "";
+}
+function textoDoQueFalta({ planos, abertos: n, vazio: semNada }) {
+  return [semNada ? "Este plano está vazio." : "", planos.length ? `${nomesDosPlanos(planos)} ainda não ${planos.length > 1 ? "pousaram" : "pousou"}.` : "",
+    n ? `${plural(n, "passo ou tarefa continua aberto", "passos ou tarefas continuam abertos")}.` : ""].filter(Boolean).join(" ");
+}
+function blocoOndeChega(p) {
+  const onde = ondeChega(p), circulo = onde.filter(o => alcanca(o.plano.id, p.id));
+  return onde.map(o => `<button class="bt leve voltar" data-acao="voo-abrir" data-id="${esc(o.plano.id)}">${ICO.voltar}Chega em “${esc(o.escala ? o.escala.nome : o.plano.destino)}”${o.escala ? `, de “${esc(o.plano.destino)}”` : ""}</button>`).join("")
+    + (circulo.length ? `<div class="aviso"><span><b>Ligação em círculo.</b> Este plano espera por um que espera por ele. Desligue uma das ligações. ${ajuda("convergencia")}</span>${
+      circulo.map(o => `<button class="bt" data-acao="voo-desligar" data-id="${esc(p.id)}" data-de="${esc(o.plano.id)}" data-escala="${esc(o.escala ? o.escala.id : "")}">Desligar de “${esc(o.plano.destino)}”</button>`).join("")}</div>` : "");
+}
+const NOME_DA_LISTA = { entrada: "na Caixa de entrada", proximas: "em Próximas ações", aguardando: "em Aguardando", umdia: "em Um dia", referencia: "em Referência", passo: "passo de um plano", origem: "guardado aqui", feito: "concluído" };
+function blocoDeOndeVeio(p) {
+  if (!p.origem) return "";
+  const it = acharItem(p.origem);
+  if (!it || it.lista === "lixo") return secao("De onde veio", "deondeveio", '<p class="sub">O item original foi apagado ou está no Lixo.</p>');
+  return secao("De onde veio", "deondeveio", `<div class="origem"><button class="corpo" data-acao="editar" data-id="${esc(it.id)}"><span class="titulo">${esc(it.titulo)}</span>
+    <span class="meta"><span class="etq">${NOME_DA_LISTA[it.lista] || esc(it.lista)}</span>${etiquetas(Object.assign({}, it, { plano: null, nota: "", fotos: [] }))}</span></button>
+    ${it.nota ? `<p class="nota">${esc(it.nota)}</p>` : ""}${blocoLinks(it)}${(it.fotos || []).length ? `<div class="fotos">${it.fotos.map(f => `<div class="foto">${imgFoto(f, "")}</div>`).join("")}</div>` : ""}</div>`);
+}
+const textoEsperando = l => (l.length ? `<p class="sub">Esperando ${esc(nomesDosPlanos(l))}.</p>` : "");
+const botaoOutroPlano = (escalaId, rotulo) => `<div><button class="bt leve" data-acao="outro-plano" data-escala="${esc(escalaId || "")}">${ICO.planos}${rotulo}</button></div>`;
+function cartaoDaEscala(p, e, numero) {
+  const acoes = acoesDoPlano(p.id, e.id), daVez = p.estado === "em_voo" && trechoDaVez(p) === e;
+  return `<div class="escala${e.feita ? " feita" : ""}" id="escala-${esc(e.id)}"><header><button class="num" data-acao="escala-feita" data-plano="${esc(p.id)}" data-id="${esc(e.id)}" title="${e.feita ? "Reabrir esta escala" : "Marcar escala como concluída"}" aria-label="Concluir ou reabrir a escala ${numero}">${e.feita ? "✓" : numero}</button>
+      <div><div class="nome">${esc(e.nome)}</div><button class="est" data-acao="escala-editar" data-id="${esc(e.id)}" data-plano="${esc(p.id)}">${e.data ? esc(textoDaEstimativa(e.data)) : "pôr estimativa (opcional)"}</button></div>
+      <span class="lado" style="display:flex"><button class="bt leve" data-acao="escala-editar" data-id="${esc(e.id)}" data-plano="${esc(p.id)}" aria-label="Editar a escala" title="Editar a escala">${ICO.lapis}</button><button class="bt leve" data-acao="escala-apagar" data-plano="${esc(p.id)}" data-id="${esc(e.id)}" aria-label="Apagar escala" title="Apagar escala">${ICO.lixo}</button></span></header>
+    <div class="dentro">${planosQueChegam(p.id, e.id).map(q => linhaDoVoo(q, p.id, e.id)).join("")}${daVez ? textoEsperando(planosEsperados(p)) : ""}
+      ${acoes.length ? fichas(acoes) : '<span class="apagado" style="font-size:.9rem">Nenhum passo nesta escala ainda.</span>'}
+      <form class="rapido" data-form="passo-escala" data-escala="${esc(e.id)}" autocomplete="off"><input type="text" name="t" id="passo-${esc(e.id)}" placeholder="Novo passo desta escala…" aria-label="Novo passo desta escala"><button class="bt" type="submit">Adicionar</button></form>
+      ${botaoOutroPlano(e.id, "Outro plano antes")}</div></div>`;
+}
+function telaPlano(p) {
+  const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length, prox = trechoDaVez(p), voando = p.estado === "em_voo";
+  const pct = Math.round(progressoDoPlano(p) * 100), passou = voando && p.data && p.data < diaISO();
+  const soltos = acoesDoPlano(p.id, null), noDestino = planosQueChegam(p.id, null);
+  const temp = p.tempestades.map(s => {
+    const e = p.escalas.find(x => x.id === s.escala);
+    return `<div class="tempestade${s.resolvida ? " passou" : ""}"><div class="ico">${s.resolvida ? ICO.sol : ICO.nuvem}</div>
+      <div class="txt"><b>${esc(s.nome)}</b>${e ? `<small>antes de: ${esc(e.nome)}</small>` : ""}${s.planoB ? `<small>Desvio: ${esc(s.planoB)}</small>` : ""}</div>
+      <span class="lado" style="display:flex"><button class="bt leve" data-acao="tempestade-passou" data-id="${esc(s.id)}">${s.resolvida ? "Voltou" : "Passou"}</button><button class="bt leve" data-acao="tempestade-apagar" data-id="${esc(s.id)}" aria-label="Apagar">${ICO.lixo}</button></span></div>`;
+  }).join("");
+  const diario = (p.diario || []).slice().reverse().map(d => `<li><span class="mono apagado" style="font-size:.78rem">${new Date(d.t).toLocaleDateString("pt-BR")}</span><br>${esc(d.texto).replace(/\n/g, "<br>")}</li>`).join("");
+  return `<header class="topo"><div style="min-width:0"><button class="bt leve" data-acao="fechar-plano">${ICO.voltar}Planos</button>
+      <h1 style="overflow-wrap:anywhere">${esc(p.destino)}</h1>${p.porque ? `<p class="sub">Porque: ${esc(p.porque)}</p>` : ""}${blocoOndeChega(p)}</div>
+      <div class="acoes-topo"><button class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button>${Cap.amostra ? `<button class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}` : ""}</div></header>
+    ${blocoDeOndeVeio(p)}
+    <div class="mapa"><div class="ceu"><canvas id="mapa" aria-label="Mapa do plano de voo: ${pct}% do caminho, ${feitas} de ${n} escalas"></canvas></div>
+      <div class="placa">${p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${passou ? " · ESTIMATIVA PASSOU" : ""}`}<br>${prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS"}${p.data ? "<br>POUSO ESTIMADO: " + esc(diaMes(p.data)) : ""}</div></div>
+    ${voando && !prox ? `<div class="aviso"><span>${n ? "Todas as escalas concluídas. Pista liberada." : "Nenhuma escala por concluir. Dá para pousar quando quiser."}</span><button class="bt forte" data-acao="pousar" data-id="${esc(p.id)}">Pousar</button></div>` : ""}
+    ${secao("Escalas", "escalas", `<div class="fichas">${p.escalas.map((e, k) => cartaoDaEscala(p, e, k + 1)).join("") || vazio("Sem escalas", "Adicione a primeira etapa abaixo. Um plano também pode ser feito só de outros planos.")}</div>` + rapido("escala", "Nova escala (etapa)…"))}
+    ${secao("Antes do destino", "convergencia", `${noDestino.map(q => linhaDoVoo(q, p.id, null)).join("")}${voando && !prox ? textoEsperando(planosEsperados(p)) : ""}${botaoOutroPlano(null, "Outro plano antes do destino")}`)}
+    ${soltos.length ? secao("Sem escala", "semescala", fichas(soltos)) : ""}
+    ${secao("Tempestades", "tempestades", `<div class="fichas">${temp || vazio("Céu limpo", "Nenhum risco anotado. O que pode dar errado no caminho?")}</div><button class="bt" data-acao="nova-tempestade">${ICO.nuvem}Anotar um risco</button>`)}
+    ${secao("Diário de bordo", "diario", `<form data-form="diario" style="display:flex;flex-direction:column;gap:6px"><textarea name="t" id="diario-t" placeholder="Decisão, link, anotação…" aria-label="Nova anotação"></textarea><div><button class="bt" type="submit">Anotar</button></div></form><ul class="diario">${diario}</ul>`)}
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${p.estado === "pousou" ? '<button class="bt" data-acao="decolar-de-novo">Voltar para o ar</button>' : ""}<button class="bt perigo" data-acao="apagar-plano">${ICO.lixo}Apagar plano</button></div>`;
+}
+
+/* ---------- escalas e pouso ---------- */
+function abrirEscala(planoId, escalaId) {
+  const p = PV.planos.get(planoId), e = p && p.escalas.find(x => x.id === escalaId);
+  if (!e) { brinde("Esta escala não existe mais."); return desenhar(); }
+  const ES = { planoId, escalaId, nome: e.nome, data: e.data || "" };  // como estava ao abrir: salva so o que ele mudar
+  abrirFolha({ ES, desenhar: () => cabecalho("Editar a escala", "escalas") + `<form data-form="escala-salvar" autocomplete="off" class="col">
+    <label class="campo"><span class="rotulo">Nome</span><input type="text" id="es-nome" value="${esc(ES.nome)}"></label>
+    <label class="campo"><span class="rotulo">Estimativa (opcional, não toca) ${ajuda("estimativa")}</span><input type="date" id="es-data" value="${esc(ES.data)}"></label>
+    <div class="rodape"><button type="button" class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" type="submit">Salvar</button></div></form>` });
+}
+function salvarEscala() {
+  const ES = folhaAtual && folhaAtual.ES;
+  if (!ES) return;
+  const nome = valor("#es-nome").trim(), data = valor("#es-data"), p = PV.planos.get(ES.planoId);
+  fecharFolha();
+  if (!p || !p.escalas.some(e => e.id === ES.escalaId)) return brinde("Esta escala não existe mais.");
+  if ((!nome || nome === ES.nome) && data === ES.data) return;
+  mudarPlano(ES.planoId, x => {
+    const e = x.escalas.find(y => y.id === ES.escalaId);
+    if (nome && nome !== ES.nome) e.nome = nome;
+    if (data !== ES.data) { if (data) e.data = data; else delete e.data; }
+  });
+}
+/* Se falta algo, pergunta. Confirmar muda so o plano: passos e tarefas ficam como estao. */
+function seNadaFaltar(falta, pergunta, rotulo, fazer) {
+  const texto = textoDoQueFalta(falta);
+  if (texto) confirmar(`${texto} ${pergunta}`, rotulo, fazer); else fazer();
+}
+function concluirEscala(planoId, escalaId) {
+  const p = PV.planos.get(planoId), e = p && p.escalas.find(x => x.id === escalaId);
+  if (!e) { brinde("Esta escala não existe mais."); return desenhar(); }
+  const marcar = feita => mudarPlano(planoId, x => { const y = x.escalas.find(z => z.id === escalaId); if (y) y.feita = feita; });
+  if (e.feita) {  // reabrir: os passos dela voltam a chamar
+    marcar(false);
+    for (const i of passosAbertos(planoId, escalaId)) if (i.depois) { delete i.depois; Banco.item(i); }
+    return desenhar();
+  }
+  return seNadaFaltar(faltaNaEscala(p, escalaId), "Concluir a escala mesmo assim?", "Concluir", () => {
+    if (!marcar(true)) return;
+    brinde(trechoDaVez(PV.planos.get(planoId)) ? "Escala concluída. O avião avançou." : "Última escala feita. Pista de pouso à vista.");
+    abrirVezSePendente([planoId]);
+  });
+}
+function pousarPlano(id) {
+  const p = PV.planos.get(id);
+  if (!p || p.estado !== "em_voo" || trechoDaVez(p)) return desenhar();
+  return seNadaFaltar(faltaNoPlano(p), "Pousar mesmo assim?", "Pousar", () => {
+    if (!mudarPlano(id, x => { x.estado = "pousou"; x.diario = (x.diario || []).concat({ t: agora(), texto: "Pouso confirmado." }); })) return;
+    const onde = ondeChega(p).filter(o => o.plano.estado === "em_voo"), o = onde[0];
+    const faltam = o ? planosQueChegam(o.plano.id, o.escala ? o.escala.id : null).filter(q => q.estado !== "pousou") : [];
+    const nome = o && (o.escala ? o.escala.nome : o.plano.destino);
+    brinde(!o ? "Pouso confirmado. Parabéns pelo voo." : faltam.length ? `Pousou. “${nome}” ainda espera ${nomesDosPlanos(faltam)}.` : `Pousou. “${nome}” não espera mais nenhum plano.`);
+    abrirVezSePendente(onde.map(x => x.plano.id));
+  });
+}
+
+/* ---------- chegou a vez da escala ---------- */
+/* Folha "viva": so tem botoes (nenhum campo), entao se redesenha quando os dados mudam. `reabrir` e
+   para onde se volta depois de Virar tarefa ou da Ficha. */
+function atualizarFolhaViva() { if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum"); }
+const reabrirDepois = () => (folhaAtual && folhaAtual.viva ? folhaAtual.reabrir : undefined);
+function abrirEdicaoDaqui(id) {
+  const reabrir = reabrirDepois();
+  abrirEdicao(id);
+  if (reabrir && folhaAtual && folhaAtual.E) folhaAtual.aoFechar = reabrir;
+}
+const passosDaVez = p => (p && p.estado === "em_voo" ? passosAbertos(p.id, idDoTrecho(p)) : []);
+function abrirVez(id) {
+  botoesMudaram();
+  abrirFolha({
+    V: { id }, viva: true, reabrir: () => abrirVez(id),
+    desenhar() {
+      const p = PV.planos.get(id), passos = passosDaVez(p), e = p && trechoDaVez(p);
+      if (!passos.length) return cabecalho("Chegou a vez", "vez") + vazio("Nenhum passo para decidir", "Os passos desta parte já foram decididos.") + '<div class="rodape"><button class="bt forte" data-acao="fechar-folha">Pronto</button></div>';
+      return cabecalho(`Chegou a vez de “${esc(e ? e.nome : p.destino)}”`, "vez") + `<p class="sub">Plano: ${esc(p.destino)}. Quais passos viram tarefa agora?</p>${fichas(passos)}
+        <div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="vez-depois" data-id="${esc(id)}">Agora não</button><button class="bt forte" data-acao="vez-todas">Virar todas, sem data</button></div>`;
+    },
+  });
+}
+/* Abre no maximo uma, de preferencia a do plano que esta na tela. As outras ficam em Hoje. */
+function abrirVezSePendente(planoIds) {
+  const pendentes = planoIds.filter(id => PV.planos.has(id) && vezPendente(PV.planos.get(id)));
+  if (pendentes.length) abrirVez(pendentes.includes(T.planoAberto) ? T.planoAberto : pendentes[0]);
+}
+function adiarPassos(planoId) {
+  for (const i of passosDaVez(PV.planos.get(planoId))) if (!i.depois) { i.depois = true; Banco.item(i); }
+  if (folhaAtual && folhaAtual.V) fecharFolha(); else desenhar();
+  brinde("Os passos continuam no plano e aparecem na revisão semanal. Um passo novo volta a chamar.");
+}
+function virarTodas() {
+  const V = folhaAtual && folhaAtual.V;
+  if (!V) return;
+  const ids = [];
+  for (const i of passosDaVez(PV.planos.get(V.id))) if (!virarTarefa(i, { modo: "sem" })) { Banco.item(i); ids.push(i.id); }
+  botoesMudaram();
+  fecharFolha();
+  if (ids.length) brinde(`${plural(ids.length, "passo virou tarefa", "passos viraram tarefas")}, sem data.`, () => {
+    for (const x of ids.map(acharItem)) if (x && x.lista === "proximas" && !x.feitoEm) { voltarAPasso(x); Banco.item(x); }
+  });
+}
+/* Em Hoje: passos esperando uma decisao e rascunhos que seguram o voo. Se so espera voos no ar, nada aparece. */
+function blocoDaVez() {
+  const linhas = [], rascunhos = new Set();
+  for (const p of planosVivos()) {
+    const v = vezPendente(p);
+    if (v) {
+      linhas.push(`<div class="linha-voo"><span><b>${esc(p.destino)}</b>${v.escala ? ` › ${esc(v.nome)}` : ""}<small>${plural(v.passos.length, "passo pode virar tarefa", "passos podem virar tarefa")}</small></span>
+        <span class="av-botoes"><button class="bt forte" data-acao="vez-abrir" data-id="${esc(p.id)}">Escolher</button><button class="bt" data-acao="vez-depois" data-id="${esc(p.id)}">Agora não</button></span></div>`);
+    }
+    const e = trechoDaVez(p);
+    for (const q of planosEsperados(p)) if (q.estado === "rascunho" && !rascunhos.has(q.id)) {
+      rascunhos.add(q.id);
+      linhas.push(`<div class="linha-voo"><span><b>Falta montar “${esc(q.destino)}”</b><small>Ele chega em “${esc(e ? e.nome : p.destino)}”${e ? `, de “${esc(p.destino)}”` : ""}</small></span>
+        <span class="av-botoes"><button class="bt forte" data-acao="voo-abrir" data-id="${esc(q.id)}">Continuar</button></span></div>`);
+    }
+  }
+  return linhas.length ? secao("Próxima escala dos voos", "vez", `<div class="fichas">${linhas.join("")}</div>`) : "";
+}
+/* Da revisao semanal: passos que nada mais lembraria. */
+function abrirPassosParados() {
+  botoesMudaram();
+  abrirFolha({
+    viva: true, reabrir: abrirPassosParados,
+    desenhar() {
+      const grupos = passosParados();
+      return cabecalho("Passos parados", "parados") + (grupos.map(g => `<div class="rotulo">${esc(g.plano.destino)}</div>${fichas(g.itens)}`).join("")
+        || vazio("Nenhum passo parado", "Todos os passos têm a sua vez.")) + `<p class="sub">Toque no passo para mudar de escala, jogar no lixo ou virar plano.</p>
+        <div class="rodape"><button class="bt forte" data-acao="fechar-folha">Pronto</button></div>`;
+    },
+  });
+}
+function blocoItensSemPlano() {
+  const lista = PV.leuEm ? itensSemPlano() : [];  // sem ler o banco inteiro, o plano pode so nao ter chegado
+  return lista.length ? secao("Passos sem plano", "semplano", `<p class="sub">O plano destes itens foi apagado em outro aparelho. Abra um item para escolher outro plano ou outra lista.</p>${fichas(lista)}`) : "";
+}
+
+/* ---------- listas de planos ---------- */
+function cartaoPlano(p) {
+  const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length;
+  return `<button class="plano-cartao" data-acao="abrir-plano" data-id="${esc(p.id)}"><div class="ceu-mini">${miniRota(p)}</div>
+    <div class="dados"><div class="destino">${esc(p.destino)}</div>
+    <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${p.rumo ? `<span class="etq">${esc(p.rumo)}</span>` : ""}<span class="etq">${feitas}/${plural(n, "escala", "escalas")}</span>${p.data ? `<span class="etq">pouso estimado ${esc(diaMes(p.data))}</span>` : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</div></div></button>`;
+}
+/* Os planos em voo que chegam em p, em todos os niveis, recuados. `caminho` segura os circulos. */
+function linhasRecuadas(p, caminho = [p.id]) {
+  return planosQueChegam(p.id).filter(q => q.estado === "em_voo" && !caminho.includes(q.id))
+    .map(q => `<div class="recuo" style="--nivel:${Math.min(caminho.length, 4)}">${linhaDoVoo(q)}</div>${linhasRecuadas(q, [...caminho, q.id])}`).join("");
+}
+function linhaDoRascunho(p) {
+  const onde = ondeChega(p).map(o => `“${o.escala ? o.escala.nome : o.plano.destino}”`).join(" e ");
+  return `<div class="linha-voo rascunho"><span><b>${esc(p.destino || "Sem destino")}</b><small>${plural(p.escalas.length, "escala", "escalas")}${onde ? `. Chega em ${esc(onde)}` : ""}</small></span>
+    <span class="av-botoes"><button class="bt forte" data-acao="voo-abrir" data-id="${esc(p.id)}">Continuar</button><button class="bt perigo" data-acao="rascunho-apagar" data-id="${esc(p.id)}">Apagar</button></span></div>`;
+}
+const TEXTO_APAGAR_RASCUNHO = "Apagar este rascunho? Os passos dele vão para o Lixo. O item de origem e os planos que chegam nele continuam.";
+function mapaDeRumos() {
+  const visiveis = [...PV.planos.values()].filter(p => p.estado !== "rascunho");
+  if (!visiveis.length) return vazio("Nenhum plano ainda", "Crie um plano de voo e ele aparece aqui, ligado ao rumo dele.");
+  const sozinhos = visiveis.filter(p => p.estado === "pousou" && !ondeChega(p).some(o => o.plano.estado !== "rascunho"));
+  const grupos = new Map();
+  for (const p of [...planosPrincipais(), ...sozinhos]) {
+    const r = p.rumo || "Sem rumo definido";
+    if (!grupos.has(r)) grupos.set(r, []);
+    grupos.get(r).push(p);
+  }
+  const ramo = (p, caminho) => {
+    const filhos = escalaId => planosQueChegam(p.id, escalaId).filter(q => q.estado !== "rascunho" && !caminho.includes(q.id)).map(q => ramo(q, [...caminho, q.id])).join("");
+    const escalas = p.escalas.map(e => {
+      const acoes = acoesDoPlano(p.id, e.id), ab = acoes.filter(a => !a.feitoEm).length, dentro = filhos(e.id);
+      return `<li><span class="no">${e.feita ? "✓ " : ""}${esc(e.nome)} <span class="etq">${ab ? plural(ab, "aberto", "abertos") : acoes.length ? "tudo feito" : "sem passos"}</span></span>${dentro ? `<ul>${dentro}</ul>` : ""}</li>`;
+    }).join("");
+    return `<li><button class="no plano" data-acao="abrir-plano" data-id="${esc(p.id)}">${ICO.planos.replace("<svg", '<svg width="16" height="16"')}${esc(p.destino)}${p.estado === "pousou" ? ' <span class="etq ver">pousou</span>' : ""}</button>
+      <ul>${escalas + filhos(null) || '<li><span class="no apagado">sem escalas</span></li>'}</ul></li>`;
+  };
+  const soltas = abertos("proximas").filter(i => !i.plano).length;
+  return `<div class="arvore"><ul>${[...grupos].map(([r, ps]) => `<li><span class="no rumo">${esc(r)}</span><ul>${ps.map(p => ramo(p, [p.id])).join("")}</ul></li>`).join("")}</ul></div>
+    ${soltas ? `<p class="sub">${plural(soltas, "próxima ação não está ligada", "próximas ações não estão ligadas")} a nenhum plano.</p>` : ""}`;
+}
+function listaEmVoo() {
+  const porData = (a, b) => b.mudado - a.mudado, principais = planosPrincipais();
+  const rascunhos = [...PV.planos.values()].filter(p => p.estado === "rascunho").sort(porData);
+  return (rascunhos.length ? secao("Rascunhos", "rascunho", `<div class="fichas">${rascunhos.map(linhaDoRascunho).join("")}</div>`) : "")
+    + (principais.length ? `<div class="cartoes">${principais.map(p => `<div class="grupo-plano">${cartaoPlano(p)}${linhasRecuadas(p)}</div>`).join("")}</div>`
+      : vazio("Nenhum voo no ar", "Tem um desejo que pede mais de um passo? Monte o plano de trás para frente."));
+}
+function telaPlanos() {
+  const aberto = PV.planos.get(T.planoAberto);
+  if (aberto && aberto.estado !== "rascunho") return telaPlano(aberto);
+  const subs = [["voos", "Em voo"], ["rumos", "Mapa de rumos"], ["hangar", "Pousados"]];
+  const pousados = [...PV.planos.values()].filter(p => p.estado === "pousou").sort((a, b) => b.mudado - a.mudado);
+  const corpo = T.planosSub === "rumos" ? secao("Mapa de rumos", "organograma", mapaDeRumos()) : T.planosSub === "voos" ? listaEmVoo()
+    : pousados.length ? `<div class="cartoes">${pousados.map(cartaoPlano).join("")}</div>` : vazio("Nenhum pouso ainda", "Os planos concluídos ficam guardados aqui.");
+  return `<header class="topo"><div><div class="rotulo">Do desejo ao primeiro passo</div><h1>Planos de voo ${ajuda("planos")}</h1></div>
+      <div class="acoes-topo"><button class="bt forte" data-acao="novo-plano">${ICO.planos}Novo plano</button>${ajuda("tras")}</div></header>
+    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-psub="${s}" aria-selected="${T.planosSub === s}">${n}</button>`).join("")}</div>${corpo}`;
+}
+
+/* ---------- toques ---------- */
+const ACOES_PLANOS = {
+  "virar-tarefa"(d) { if (!toqueRepetido()) abrirVirarTarefa(d.id, { voltar: reabrirDepois() }); },
+  vt(d) { escolherVirarTarefa({ modo: d.modo }); },
+  "escala-feita"(d) { if (!toqueRepetido()) concluirEscala(d.plano, d.id); },
+  "escala-editar"(d) { abrirEscala(d.plano, d.id); },
+  "escala-apagar"(d) {
+    confirmar("Apagar esta escala? Os passos e tarefas dela vão para “Sem escala”, e os planos que chegam nela passam a chegar no destino.", "Apagar",
+      () => mudarPlano(d.plano, p => { p.escalas = p.escalas.filter(e => e.id !== d.id); }));
+  },
+  pousar(d) { if (!toqueRepetido()) pousarPlano(d.id); },
+  "outro-plano"(d) { if (!toqueRepetido() && T.planoAberto) abrirOutroPlano(T.planoAberto, d.escala || null, { tela: T.planoAberto }); },
+  "vez-abrir"(d) { if (!toqueRepetido()) abrirVez(d.id); },
+  "vez-depois"(d) { if (!toqueRepetido()) { botoesMudaram(); adiarPassos(d.id); } },
+  "vez-todas"() { if (!toqueRepetido()) virarTodas(); },
+  "passos-parados"() { abrirPassosParados(); },
+  "rascunho-apagar"(d) { confirmar(TEXTO_APAGAR_RASCUNHO, "Apagar rascunho", () => { apagarPlanoInteiro(d.id); desenhar(); brinde("Rascunho apagado."); }); },
+  "voo-abrir"(d) { if (!toqueRepetido()) abrirPlano(d.id); },
+  "voo-desligar"(d) { if (!toqueRepetido()) { desligarPlano(d.id, d.de, d.escala || null); botoesMudaram(); } },
+  "op-ligar"(d) {
+    const OP = folhaAtual && folhaAtual.OP;
+    if (!OP || toqueRepetido() || !ligarPlano(d.id, OP.planoId, OP.escalaId)) return;
+    botoesMudaram();
+    fecharFolha();
+    brinde("Plano ligado. Ele agora chega aqui.");
+  },
+  /* na Ficha: primeiro salva o que ele escreveu */
+  async "ficha-virar-tarefa"(d) {
+    if (!(await salvarItem(d.id))) return;
+    const it = PV.itens.get(d.id);
+    if (it && it.lista === "passo") abrirVirarTarefa(d.id);
+  },
+  async "ficha-virar-plano"(d) { if (await salvarItem(d.id)) virarPlano(d.id); },
+  async "ficha-abrir-plano"(d) { if (await salvarItem(d.id)) abrirPlano(d.plano); },
+};
+const FORMS_PLANOS = {
+  "escala-salvar"() { salvarEscala(); return "folha"; },
+  "passo-escala"(f) {
+    const titulo = f.t.value.trim(), p = PV.planos.get(T.planoAberto);
+    if (!titulo || !p) return;
+    f.t.value = "";
+    Banco.item(novoItem({ titulo, lista: "passo", plano: p.id, escala: f.dataset.escala }));
+  },
+  "op-criar"() {
+    const OP = folhaAtual && folhaAtual.OP, nome = valor("#op-nome").trim();
+    if (!OP || toqueRepetido()) return "folha";
+    if (!nome) { brinde("Diga o que precisa de um plano próprio."); return "folha"; }
+    if (!PV.planos.has(OP.planoId)) { brinde("Este plano não existe mais."); return "folha"; }
+    const q = criarVoo(OP.planoId, OP.escalaId, nome);
+    abrirAssistente({ planoId: q.id, volta: OP.volta, tela: OP.tela });
+    return "folha";
+  },
+  "vt-data"() {
+    const VT = folhaAtual && folhaAtual.VT;
+    if (VT) escolherVirarTarefa({ modo: "data", dia: valor("#vt-dia"), hora: valor("#vt-hora"), alarme: VT.alarme });
+    return "folha";
+  },
+};
+
+"use strict";
 /* As folhas: paineis que sobem na tela para capturar, editar, triar e planejar.
    Cada folha tem um estado proprio e se redesenha sozinha. */
 
-let folhaAtual = null; // { desenhar(): html, aoFechar?() }
+let folhaAtual = null; // { desenhar(): html, antesDeFechar?() (os campos ainda estao na tela), aoFechar?() }
 const Cap = { mcp: null, ditado: null, fotos: null, amostra: null };
 
 function abrirFolha(f) {
+  if (folhaAtual && folhaAtual !== f && folhaAtual.antesDeFechar) folhaAtual.antesDeFechar();  // outra folha por cima
   folhaAtual = f;
   let veu = document.getElementById("veu");
   if (!veu) { veu = document.createElement("div"); veu.id = "veu"; veu.innerHTML = '<div id="folha" role="dialog" aria-modal="true"></div>'; document.body.appendChild(veu); }
@@ -1090,6 +1809,7 @@ function redesenharFolha(focarEm) {
   if (alvo) { alvo.focus({ preventScroll: true }); if (alvo.value && alvo.setSelectionRange) { try { alvo.setSelectionRange(alvo.value.length, alvo.value.length); } catch (e) { /* tipo sem selecao */ } } }
 }
 function fecharFolha() {
+  if (folhaAtual && folhaAtual.antesDeFechar) folhaAtual.antesDeFechar();
   const f = folhaAtual; folhaAtual = null;
   const veu = document.getElementById("veu"); if (veu) veu.remove();
   document.getElementById("mais").setAttribute("aria-expanded", "false");
@@ -1102,6 +1822,25 @@ const valor = sel => { const el = document.querySelector("#folha " + sel); retur
 const marcado = sel => { const el = document.querySelector("#folha " + sel); return !!(el && el.checked); };
 const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-rem="${acaoRemover}">${ids.map((id, k) => `<div class="foto">${imgFoto(id, "")}${acaoRemover === "nada" ? "" : `<button type="button" data-acao="${acaoRemover}" data-k="${k}" aria-label="Tirar esta foto">×</button>`}</div>`).join("")}</div>`;
 const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
+
+/* ---------- fotos ---------- */
+/* O envio pode demorar minutos, entao nada espera por ele. Cada folha tem a propria lista de fotos
+   (C.fotos ou E.fotos). Se ela foi salva antes de o envio acabar, a foto entra direto no item salvo. */
+const fotosEmEnvio = new WeakMap(), itemDasFotos = new WeakMap();
+const temFoto = ids => ids.length > 0 || (fotosEmEnvio.get(ids) || 0) > 0;
+/* Devolve o que dizer a ele. Se o envio falhar, o erro vai para quem chamou. */
+async function enviarFoto(ids, arquivo) {
+  fotosEmEnvio.set(ids, (fotosEmEnvio.get(ids) || 0) + 1);
+  try {
+    const { id } = await Cap.fotos.upload(arquivo);
+    if (!itemDasFotos.has(ids)) { ids.push(id); return "Foto anexada."; }
+    const it = acharItem(itemDasFotos.get(ids));
+    if (!it) return "A foto subiu, mas o item dela não está mais aqui.";
+    it.fotos = (it.fotos || []).concat(id);
+    Banco.item(it);
+    return `Foto anexada a “${it.titulo}”.`;
+  } finally { fotosEmEnvio.set(ids, fotosEmEnvio.get(ids) - 1); }
+}
 
 /* ---------- o "+": capturar ---------- */
 const C = { tipo: "entrada", texto: "", fotos: [], quando: "", alarme: "lembrete", naAgenda: true, enviando: false };
@@ -1146,7 +1885,7 @@ async function capturar() {
     linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
     fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
   }
-  if (!texto && !C.fotos.length) return brinde("Escreva alguma coisa primeiro.");
+  if (!texto && !temFoto(C.fotos)) return brinde("Escreva alguma coisa primeiro.");
   const [titulo, ...resto] = texto.split("\n");
   const it = novoItem({ titulo: titulo.trim() || "Foto", nota: resto.join("\n").trim(), fotos: C.fotos.slice() });
   if (t === "tarefa" || t === "hoje") { it.lista = "proximas"; if (t === "hoje") it.hoje = diaISO(); }
@@ -1160,6 +1899,7 @@ async function capturar() {
     }
   }
   Banco.item(it);
+  itemDasFotos.set(C.fotos, it.id);
   fecharFolha();
   brinde({ entrada: "Guardado na caixa de entrada.", tarefa: "Próxima ação criada.", hoje: "Entrou na lista de hoje.", lembrete: it.agenda ? "Lembrete criado e posto na Google Agenda." : "Lembrete criado." }[t], () => Banco.apagarItem(it.id));
 }
@@ -1168,37 +1908,63 @@ async function capturar() {
 function abrirEdicao(id) {
   const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
   if (!it) return;
-  /* data e tipo como estavam ao abrir: salvar so muda o que ele mudou (outro aparelho pode ter adiado) */
-  const E = { fotos: (it.fotos || []).slice(), quando: quandoNoCampo(it.quando), alarme: alarmeInicial(it) };
+  /* lista, datas, plano e tipo como estavam ao abrir: salvar so muda o que ele mudou (outro aparelho
+     pode ter adiado, feito o passo virar tarefa, mudado de escala...) */
+  const doPlano = PV.planos.get(it.plano);
+  const E = { fotos: (it.fotos || []).slice(), fotosAoAbrir: (it.fotos || []).slice(), lista: it.lista, plano: it.plano || null, escala: doPlano ? escalaValida(doPlano, it.escala) : null,
+    quando: quandoNoCampo(it.quando), dia: it.dia || "", hoje: !!it.hoje, sapo: !!it.sapo, alarme: alarmeInicial(it) };
   E.alarmeAoAbrir = E.alarme;
-  const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Referência"]];
+  const passo = it.lista === "passo", guardado = it.lista === "origem";  // escondidos das listas: nada aqui tem data nem toca
   abrirFolha({
     E, id,
     desenhar() {
-      const planos = planosVivos(), p = it.plano && PV.planos.get(it.plano);
       const chk = (idc, rot, on, chave) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="${idc}" ${on ? "checked" : ""} style="width:20px;height:20px"> ${rot} ${chave ? ajuda(chave) : ""}</label>`;
       return cabecalho("Ficha") + `
         <label class="campo"><span class="rotulo">O quê</span><input type="text" id="e-titulo" value="${esc(it.titulo)}"></label>
         <label class="campo"><span class="rotulo">Anotações</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
         ${blocoLinks(it)}${blocoFotos(E.fotos, "tirar-foto-edicao")}
-        <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listas.map(([k, n]) => `<option value="${k}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}${ATIVAS.includes(it.lista) ? "" : `<option value="${esc(it.lista)}" selected>${it.lista === "feito" ? "Concluídos" : "Lixo"}</option>`}</select></label>
+        <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listasDaFicha(it).map(([k, n]) => `<option value="${esc(k)}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
           <label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
-        <div class="linha2">${chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje")}${chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}${chk("e-urg", "Urgente", !!it.urgente)}${chk("e-imp", "Importante", !!it.importante, "matriz")}</div>
+        ${passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
+        <div class="linha2">${passo ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}${chk("e-urg", "Urgente", !!it.urgente)}${chk("e-imp", "Importante", !!it.importante, "matriz")}</div>
         <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
           <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
-        <label class="campo"><span class="rotulo">Dia e hora ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
-        ${caixaTipo("e", E.alarme, !E.quando)}
+        ${passo ? "" : `<label class="campo"><span class="rotulo">Fazer no dia (não toca) ${ajuda("dia")}</span><input type="date" id="e-dia" value="${esc(E.dia)}"></label>
+        <label class="campo"><span class="rotulo">Lembrete: dia e hora (toca) ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
+        ${caixaTipo("e", E.alarme, !E.quando)}`}
         ${linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
-        <div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano"><option value="">Nenhum</option>${planos.map(x => `<option value="${x.id}"${it.plano === x.id ? " selected" : ""}>${esc(x.destino.slice(0, 40))}</option>`).join("")}</select></label>
-          <label class="campo"><span class="rotulo">Escala</span><select id="e-escala"><option value="">—</option>${p ? p.escalas.map(x => `<option value="${x.id}"${it.escala === x.id ? " selected" : ""}>${esc(x.nome.slice(0, 40))}</option>`).join("") : ""}</select></label></div>
+        ${guardado ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
+          <label class="campo"><span class="rotulo">Escala</span><select id="e-escala">${opcoesDeEscala(PV.planos.get(it.plano), it.escala)}</select></label></div>`}
+        <div class="av-botoes">${passo && !it.feitoEm ? `<button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${
+          planoQueNasceuDe(it.id) ? `<button class="bt" data-acao="ficha-abrir-plano" data-id="${esc(it.id)}" data-plano="${esc(planoQueNasceuDe(it.id).id)}">${ICO.planos}Abrir o plano de voo</button>`
+          : podeVirarPlano(it) ? `<button class="bt" data-acao="ficha-virar-plano" data-id="${esc(it.id)}">${ICO.planos}${rascunhoDoItem(it.id) ? "Continuar o plano de voo" : "Virar plano de voo"}</button>` : ""}</div>
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto">${ICO.foto}</button>` : ""}<button class="bt perigo" data-acao="item-lixo" data-id="${it.id}">${ICO.lixo}${it.lista === "lixo" ? "Apagar de vez" : "Lixo"}</button></span>
-          <span style="display:flex;gap:6px"><button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button><button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
+          <span style="display:flex;gap:6px">${guardado ? "" : `<button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button>`}<button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
     },
   });
 }
+/* As listas que a Ficha oferece: as ativas, mais a lista escondida em que o item esta. Uma tarefa do
+   plano pode voltar a ser passo, menos o item que deu origem a ele (sumiria da tela do plano). */
+function listasDaFicha(it) {
+  const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Referência"]];
+  const p = PV.planos.get(it.plano);
+  if (it.lista === "passo" || (p && p.origem !== it.id && ATIVAS.includes(it.lista))) listas.push(["passo", "Passo do plano"]);
+  else if (it.lista === "origem") listas.push(["origem", "Guardado no plano"]);
+  else if (!ATIVAS.includes(it.lista)) listas.push([it.lista, it.lista === "feito" ? "Concluídos" : "Lixo"]);
+  return listas;
+}
+/* Os planos em voo e o plano atual do item, em qualquer situacao (ate um que ainda nao chegou aqui):
+   sem ele na lista, salvar desligaria o item do plano. */
+function opcoesDePlano(it) {
+  const atual = it.plano && PV.planos.get(it.plano), planos = planosVivos();
+  if (atual && !planos.includes(atual)) planos.unshift(atual);
+  return `<option value="">Nenhum</option>${it.plano && !atual ? `<option value="${esc(it.plano)}" selected>Plano não encontrado</option>` : ""}${
+    planos.map(x => `<option value="${esc(x.id)}"${it.plano === x.id ? " selected" : ""}>${esc(x.destino.slice(0, 40))}</option>`).join("")}`;
+}
+const opcoesDeEscala = (p, atual) => '<option value="">—</option>' + (p ? p.escalas.map(x => `<option value="${esc(x.id)}"${atual === x.id ? " selected" : ""}>${esc(x.nome.slice(0, 40))}</option>`).join("") : "");
 function mostrarEscalas(planoId) {
-  const p = PV.planos.get(planoId), s = document.querySelector("#e-escala");
-  if (s) s.innerHTML = '<option value="">—</option>' + (p ? p.escalas.map(x => `<option value="${x.id}">${esc(x.nome.slice(0, 40))}</option>`).join("") : "");
+  const s = document.querySelector("#e-escala");
+  if (s) s.innerHTML = opcoesDeEscala(PV.planos.get(planoId));
 }
 /* Concluir e jogar no lixo, com Desfazer. O Desfazer busca a tarefa de novo: entre um toque e outro
    ela pode ter mudado em outro aparelho, e a copia antiga desfaria essa mudanca. */
@@ -1213,27 +1979,88 @@ function alternarConclusao(id, para) {
   if (it.feitoEm) brinde("Concluída.", () => { const x = acharItem(id) || it; x.feitoEm = null; Banco.item(x); });
   return it;
 }
+/* Numa folha que se redesenha (a vez da escala), o passo de baixo sobe para o lugar do concluido. */
+function tocouEmConcluir({ id, para, fecha }) {
+  const viva = folhaAtual && folhaAtual.viva;
+  if ((viva && toqueRepetido()) || !alternarConclusao(id, para)) return;
+  if (fecha) return fecharFolha();
+  if (viva) botoesMudaram();
+  desenhar();
+  atualizarFolhaViva();
+}
 function mandarParaOLixo(id) {
   const it = acharItem(id); if (!it) return;
   const antes = it.lista;
   it.lista = "lixo"; Banco.item(it);
   brinde("Foi para o lixo.", () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); });
 }
+/* Estrela: tira de hoje ou poe em hoje. Um dia marcado que ainda nao chegou nunca se perde. */
+function alternarHoje(id) {
+  const it = acharItem(id); if (!it) return;
+  if (!ehDeHoje(it)) { it.hoje = diaISO(); Banco.item(it); return; }
+  const antes = { hoje: it.hoje, dia: it.dia, sapo: it.sapo }, perdeODia = it.dia && it.dia <= diaISO();
+  Object.assign(it, { hoje: null, sapo: false }, perdeODia ? { dia: null } : {});
+  Banco.item(it);
+  if (perdeODia) brinde("Saiu de hoje, e o dia marcado foi tirado.", () => {
+    const x = acharItem(id);
+    if (x && !x.hoje && !x.dia) { Object.assign(x, antes); Banco.item(x); }
+  });
+}
+function porEmHoje(it) { if (!ehDeHoje(it)) it.hoje = diaISO(); }
+function alternarSapo(id) {
+  const it = acharItem(id); if (!it) return;
+  for (const o of PV.itens.values()) if (o.sapo && o.id !== it.id) { o.sapo = false; Banco.item(o); }
+  it.sapo = !it.sapo;
+  if (it.sapo) porEmHoje(it);
+  Banco.item(it);
+}
+/* Uma vez por dia: o que foi concluido ate ontem vai para o arquivo. O passo concluido fica no plano. */
+function guardarConcluidas() {
+  const corte = inicioDoDia();
+  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia") {
+    Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false });
+    Banco.item(i);
+  }
+}
+/* Devolve true se salvou (e fechou a Ficha). */
 async function salvarItem(id) {
-  const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
-  if (!it || !folhaAtual) return;
-  const hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), plano = valor("#e-plano") || null;
-  Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), lista: valor("#e-lista"), contexto: valor("#e-ctx"),
-    hoje: hoje || sapo ? (it.hoje || diaISO()) : null, sapo, urgente: marcado("#e-urg"), importante: marcado("#e-imp"),
-    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim(),
-    plano, escala: plano && plano === it.plano ? (valor("#e-escala") || null) : null, fotos: folhaAtual.E.fotos.slice() });
-  const E = folhaAtual.E, quando = valor("#e-quando");
-  if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
-  if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
-  if (sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
-  if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
+  const it = acharItem(id);
+  if (!it || !folhaAtual || !folhaAtual.E) return false;
+  const E = folhaAtual.E, antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
+  const lista = valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
+  let aviso = "";
+  Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), contexto: valor("#e-ctx"),
+    urgente: marcado("#e-urg"), importante: marcado("#e-imp"),
+    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim() });
+  const atuais = it.fotos || [], pos = E.fotos.filter(f => !E.fotosAoAbrir.includes(f) && !atuais.includes(f));
+  it.fotos = atuais.filter(f => E.fotos.includes(f) || !E.fotosAoAbrir.includes(f)).concat(pos);  // so o que ele pos ou tirou
+  if (lista !== E.lista) it.lista = lista;
+  if (E.lista !== "passo") {  // a Ficha do passo nao tem datas
+    if (sapo !== E.sapo) it.sapo = sapo;
+    if (hoje !== E.hoje) it.hoje = hoje ? diaISO() : null;
+    if (it.sapo && !it.hoje) it.hoje = diaISO();
+    if (dia !== E.dia) it.dia = dia || null;
+    if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
+    if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
+  }
+  if (E.lista !== "origem") {  // o item guardado nao troca de plano: quem manda nele e o plano que nasceu dele
+    const plano = valor("#e-plano") || null, escala = valor("#e-escala") || null, p = PV.planos.get(plano);
+    if (plano !== E.plano || escala !== E.escala) Object.assign(it, { plano, escala: p ? escalaValida(p, escala) : null });
+  }
+  if (antes.lista === "origem" && it.lista !== "origem") delete it.antes;  // ele devolveu para uma lista
+  if (it.lista === "passo" && !it.plano) { it.lista = "proximas"; aviso = "Sem plano, o passo virou próxima ação."; }
+  if (it.lista === "passo") {  // passo nunca tem data, nem a que estava numa Ficha velha
+    if (antes.lista !== "passo") aviso = "Voltou a ser passo do plano, sem datas.";
+    voltarAPasso(it);
+  }
+  if (it.lista !== antes.lista || it.plano !== antes.plano || it.escala !== antes.escala) delete it.depois;
+  if (it.sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
+  if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { aviso = mensagemDaAgenda(e); } }
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
+  itemDasFotos.set(E.fotos, it.id);
   fecharFolha();
+  if (aviso) brinde(aviso);
+  return true;
 }
 
 /* ---------- triagem da caixa de entrada ---------- */
@@ -1291,115 +2118,10 @@ async function triar(o) {
     if (Cap.mcp && marcado("#t-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
     Banco.item(it); return avancar();
   }
-  if (o === "plano") { Banco.item(it); return abrirAssistente({ destino: it.titulo, deItem: it.id }); }
+  if (o === "plano") { Banco.item(it); return virarPlano(it.id); }  // ele so sai da entrada quando o plano decolar
   if (o === "hoje") { it.lista = "proximas"; it.hoje = diaISO(); }
   else it.lista = o; // proximas, umdia, referencia, lixo
   Banco.item(it); avancar();
-}
-
-/* ---------- assistente: plano de tras para frente ---------- */
-function abrirAssistente(inicio) {
-  const W = Object.assign({ passo: 1, destino: "", porque: "", data: "", rumo: "", escalas: [], tempestades: [], primeira: "", hoje: true, deItem: null, pensando: false }, inicio);
-  const rumos = [...new Set([...PV.planos.values()].map(p => p.rumo).filter(Boolean))];
-  const guardar = () => { for (const k of ["destino", "porque", "data", "rumo", "primeira"]) { const el = document.querySelector("#folha #w-" + k); if (el) W[k] = el.value; } };
-  abrirFolha({
-    W, guardar,
-    desenhar() {
-      const barra = `<div class="passos" aria-label="Passo ${W.passo} de 4">${[1, 2, 3, 4].map(n => `<i class="${n <= W.passo ? "ok" : ""}"></i>`).join("")}</div>`;
-      const nav = (voltar, seguir, rot) => `<div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="${voltar ? "w-voltar" : "fechar-folha"}">${voltar ? "Voltar" : "Cancelar"}</button><button class="bt forte" data-acao="${seguir}">${rot}</button></div>`;
-      if (W.passo === 1) return cabecalho("Novo plano de voo", "planos") + barra + `
-        <label class="campo"><span class="rotulo">Destino: o que você deseja?</span><input type="text" id="w-destino" data-foco value="${esc(W.destino)}" placeholder="Ex.: loja própria vendendo sozinha"></label>
-        <label class="campo"><span class="rotulo">Por que isso importa?</span><input type="text" id="w-porque" value="${esc(W.porque)}" placeholder="O motivo é o combustível"></label>
-        <div class="linha2"><label class="campo"><span class="rotulo">Pouso previsto (opcional)</span><input type="date" id="w-data" value="${esc(W.data)}"></label>
-          <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="w-rumo" list="w-rumos" value="${esc(W.rumo)}" placeholder="Ex.: Crescer a empresa"><datalist id="w-rumos">${rumos.map(r => `<option value="${esc(r)}">`).join("")}</datalist></label></div>
-        ${nav(false, "w-seguir", "Traçar a rota")}`;
-      if (W.passo === 2) {
-        const alvo = W.escalas[0] || W.destino;
-        const cadeia = `<div class="cadeia"><div class="elo destino"><span class="rotulo">Destino</span><span style="overflow-wrap:anywhere">${esc(W.destino)}</span></div>${W.escalas.slice().reverse().map((e, k) => `<div class="seta">↑ logo antes</div><div class="elo"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(e)}</span><button class="bt leve" data-acao="w-tirar" data-k="${W.escalas.length - 1 - k}" aria-label="Tirar esta escala">×</button></div>`).join("")}</div>`;
-        return cabecalho("De trás para frente", "tras") + barra + cadeia + `
-          <form data-form="w-escala" autocomplete="off" style="display:flex;flex-direction:column;gap:8px"><label class="campo"><span class="rotulo">Para chegar em “${esc(alvo.slice(0, 50))}”, o que precisa estar pronto logo antes?</span><input type="text" name="t" id="w-escala" data-foco placeholder="Um resultado concreto"></label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" type="submit">Adicionar e voltar mais um passo</button>${Cap.amostra ? `<button type="button" class="bt ceu" data-acao="w-copiloto"${W.pensando ? " disabled" : ""}>${W.pensando ? "Copiloto pensando…" : "Copiloto: sugerir a rota"}</button>` : ""}</div></form>
-          <p class="sub">Pare quando chegar em algo que dá para começar hoje.</p>${nav(true, "w-seguir", "Daqui eu já começo")}`;
-      }
-      if (W.passo === 3) return cabecalho("Tempestades", "tempestades") + barra + `
-        <div class="fichas">${W.tempestades.map((s, k) => `<div class="tempestade"><div class="ico">${ICO.nuvem}</div><div class="txt"><b>${esc(s.nome)}</b>${s.planoB ? `<small>Desvio: ${esc(s.planoB)}</small>` : ""}</div><span class="lado" style="display:flex"><button class="bt leve" data-acao="w-tirar-temp" data-k="${k}" aria-label="Tirar">×</button></span></div>`).join("") || vazio("Céu limpo por enquanto", "O que pode dar errado no caminho?")}</div>
-        <form data-form="w-temp" autocomplete="off" style="display:flex;flex-direction:column;gap:8px"><input type="text" name="n" id="w-temp-n" placeholder="O que pode atrapalhar?" aria-label="Risco"><input type="text" name="b" id="w-temp-b" placeholder="Se acontecer, eu… (o desvio)" aria-label="Plano B"><div><button class="bt" type="submit">Anotar risco</button></div></form>
-        ${nav(true, "w-seguir", W.tempestades.length ? "Seguir" : "Sem riscos, seguir")}`;
-      return cabecalho("Decolagem") + barra + `<div class="cadeia"><div class="elo"><span class="rotulo">Hoje</span></div>${W.escalas.map(e => `<div class="seta">↓</div><div class="elo"><span style="overflow-wrap:anywhere">${esc(e)}</span></div>`).join("")}<div class="seta">↓</div><div class="elo destino"><span class="rotulo">Destino</span><span style="overflow-wrap:anywhere">${esc(W.destino)}</span></div></div>
-        <label class="campo"><span class="rotulo">Qual é a primeira ação, que dá para fazer já?</span><input type="text" id="w-primeira" data-foco value="${esc(W.primeira)}" placeholder="Um passo físico: ligar, escrever, pesquisar…"></label>
-        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="w-hoje" ${W.hoje ? "checked" : ""} style="width:20px;height:20px"> Pôr essa ação na lista de hoje</label>
-        ${nav(true, "w-decolar", "Decolar")}`;
-    },
-  });
-}
-function assistente(acao, d, form) {
-  const f = folhaAtual, W = f && f.W; if (!W) return;
-  f.guardar();
-  if (acao === "seguir") {
-    if (W.passo === 1 && !W.destino.trim()) return brinde("Diga qual é o destino.");
-    if (W.passo === 2 && !W.escalas.length) return brinde("Adicione pelo menos uma escala antes do destino.");
-    W.passo++;
-  } else if (acao === "voltar") W.passo = Math.max(1, W.passo - 1);
-  else if (acao === "escala") { const t = form.t.value.trim(); if (t) W.escalas.unshift(t); }
-  else if (acao === "tirar") W.escalas.splice(Number(d.k), 1);
-  else if (acao === "temp") { const n = form.n.value.trim(); if (n) W.tempestades.push({ nome: n, planoB: form.b.value.trim() }); }
-  else if (acao === "tirar-temp") W.tempestades.splice(Number(d.k), 1);
-  else if (acao === "decolar") {
-    W.hoje = marcado("#w-hoje");
-    const escalas = W.escalas.map(n => ({ id: novoId(), nome: n, feita: false }));
-    const p = novoPlano({ destino: W.destino.trim(), porque: W.porque.trim(), data: W.data || null, rumo: W.rumo.trim(), escalas,
-      tempestades: W.tempestades.map((s, k) => ({ id: novoId(), nome: s.nome, planoB: s.planoB, escala: (escalas[Math.min(escalas.length - 1, k + 1)] || escalas[0] || {}).id || null, resolvida: false })),
-      diario: [{ t: agora(), texto: "Plano traçado de trás para frente." }] });
-    Banco.plano(p);
-    if (W.primeira.trim()) Banco.item(novoItem({ titulo: W.primeira.trim(), lista: "proximas", plano: p.id, escala: escalas[0] ? escalas[0].id : null, hoje: W.hoje ? diaISO() : null, importante: true }));
-    if (W.deItem) Banco.apagarItem(W.deItem);
-    T.rota = "planos"; T.planoAberto = p.id; progAnterior.delete(p.id);
-    fecharFolha(); return brinde("Decolagem autorizada. Boa viagem.");
-  }
-  redesenharFolha(acao === "escala" ? "#w-escala" : acao === "temp" ? "#w-temp-n" : undefined);
-}
-async function pedirCopiloto(destino, porque, existentes) {
-  const pedido = `Você é o copiloto de um aplicativo pessoal de planejamento. O usuário quer chegar a este destino (objetivo): "${destino}".` +
-    (porque ? ` Motivo: "${porque}".` : "") + (existentes.length ? ` Etapas que ele já definiu, em ordem: ${JSON.stringify(existentes)}.` : "") +
-    ` Planeje DE TRÁS PARA FRENTE: parta do destino e pergunte o que precisa estar pronto logo antes, até chegar em algo que dá para começar hoje.` +
-    ` Responda SOMENTE com JSON neste formato: {"escalas": ["..."], "tempestades": [{"nome": "...", "planoB": "..."}], "primeira_acao": "..."}.` +
-    ` "escalas": de 3 a 6 etapas na ordem em que acontecem (da primeira até a última antes do destino), cada uma um resultado concreto com até 7 palavras, sem repetir as que ele já definiu.` +
-    ` "tempestades": 2 ou 3 riscos reais do caminho, cada um com um desvio prático em "planoB". "primeira_acao": uma ação física que cabe em 15 minutos. Português do Brasil.`;
-  const r = await Cap.amostra.json(pedido, { modelTier: "default" });
-  const txt = v => (typeof v === "string" ? v.trim().slice(0, 120) : "");
-  return {
-    escalas: (Array.isArray(r && r.escalas) ? r.escalas : []).map(txt).filter(Boolean).slice(0, 6),
-    tempestades: (Array.isArray(r && r.tempestades) ? r.tempestades : []).map(s => ({ nome: txt(s && s.nome), planoB: txt(s && s.planoB) })).filter(s => s.nome).slice(0, 3),
-    primeira: txt(r && r.primeira_acao),
-  };
-}
-async function copilotoNoAssistente() {
-  const W = folhaAtual && folhaAtual.W; if (!W || !Cap.amostra) return;
-  folhaAtual.guardar(); W.pensando = true; redesenharFolha();
-  try {
-    const s = await pedirCopiloto(W.destino, W.porque, W.escalas);
-    if (!folhaAtual || folhaAtual.W !== W) return;
-    W.escalas = s.escalas.concat(W.escalas); if (!W.tempestades.length) W.tempestades = s.tempestades; if (!W.primeira) W.primeira = s.primeira;
-    brinde("O copiloto sugeriu a rota. Tire o que não fizer sentido.");
-  } catch (e) { brinde(e && e.code === "rate_limited" ? "O copiloto está ocupado. Tente daqui a pouco." : "O copiloto não respondeu. Siga na mão."); }
-  W.pensando = false; if (folhaAtual && folhaAtual.W === W) redesenharFolha();
-}
-function abrirCopiloto(p) {
-  const S = { estado: "pensando", sug: null, marca: {} };
-  abrirFolha({
-    S,
-    desenhar() {
-      if (S.estado === "pensando") return cabecalho("Copiloto", "copiloto") + '<div class="vazio"><b>Calculando a rota</b>O copiloto está pensando no seu destino…</div>';
-      if (S.estado === "erro") return cabecalho("Copiloto", "copiloto") + '<div class="aviso">O copiloto não respondeu agora. Tente de novo em instantes.</div><div class="rodape"><button class="bt" data-acao="fechar-folha">Fechar</button></div>';
-      const linha = (k, texto, sub) => `<label class="escolha" style="grid-template-columns:28px minmax(0,1fr)"><input type="checkbox" data-marca="${k}" ${S.marca[k] ? "checked" : ""} style="width:22px;height:22px"><span><b style="text-transform:none;letter-spacing:0;font-family:var(--texto)">${esc(texto)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
-      return cabecalho("Copiloto", "copiloto") + `<div class="rotulo">Escalas sugeridas</div><div class="escolhas">${S.sug.escalas.map((e, k) => linha("e" + k, e)).join("") || '<span class="apagado">Nenhuma sugestão nova.</span>'}</div>
-        <div class="rotulo">Tempestades possíveis</div><div class="escolhas">${S.sug.tempestades.map((s, k) => linha("t" + k, s.nome, s.planoB ? "Desvio: " + s.planoB : "")).join("") || '<span class="apagado">Nenhuma.</span>'}</div>
-        <div class="rodape"><button class="bt" data-acao="fechar-folha">Descartar</button><button class="bt forte" data-acao="copiloto-aceitar">Adicionar as marcadas</button></div>`;
-    },
-  });
-  pedirCopiloto(p.destino, p.porque, p.escalas.map(e => e.nome)).then(s => {
-    S.sug = s; S.estado = "pronto"; s.escalas.forEach((_, k) => { S.marca["e" + k] = true; }); s.tempestades.forEach((_, k) => { S.marca["t" + k] = true; });
-  }).catch(() => { S.estado = "erro"; }).then(() => { if (folhaAtual && folhaAtual.S === S) redesenharFolha(); });
 }
 
 /* ---------- timer ---------- */
@@ -1426,7 +2148,7 @@ function atualizarCronometro() {
 function abrirTorre() {
   const S = { min: 0, k: 0 };
   const candidatos = () => {
-    const pts = i => (i.sapo ? 100 : 0) + (i.hoje ? 50 : 0) + (i.urgente && i.importante ? 40 : 0) + (i.importante ? 20 : 0) + (i.urgente ? 15 : 0) + (i.plano ? 5 : 0) + (i.quando && String(i.quando).slice(0, 10) <= diaISO() ? 60 : 0);
+    const pts = i => (i.sapo ? 100 : 0) + (ehDeHoje(i) ? 50 : 0) + (i.urgente && i.importante ? 40 : 0) + (i.importante ? 20 : 0) + (i.urgente ? 15 : 0) + (i.plano ? 5 : 0) + (i.quando && String(i.quando).slice(0, 10) <= diaISO() ? 60 : 0);
     return abertos("proximas").filter(i => !S.min || !i.minutos || i.minutos <= S.min).sort((a, b) => pts(b) - pts(a) || a.criado - b.criado);
   };
   abrirFolha({
@@ -1446,8 +2168,8 @@ function abrirDia135() {
   const tam = i => (i.minutos >= 60 || (!i.minutos && i.importante && i.urgente) ? "g" : i.minutos && i.minutos <= 15 ? "p" : "m");
   abrirFolha({
     desenhar() {
-      const prox = abertos("proximas"), hoje = prox.filter(i => i.hoje), n = t => hoje.filter(i => tam(i) === t).length;
-      const grupo = (t, nome, teto) => { const l = prox.filter(i => tam(i) === t); return `<div class="rotulo">${nome} · <span class="mono">${n(t)}/${teto}</span></div><div class="fichas">${l.map(i => `<div class="ficha${i.sapo ? " sapo" : ""}"><button class="caixa" data-acao="dia-alternar" data-id="${i.id}" aria-label="Pôr ou tirar de hoje" aria-pressed="${!!i.hoje}" style="color:${i.hoje ? "var(--magenta)" : "var(--tinta-2)"}">${ICO.estrela}</button><button class="corpo" data-acao="dia-alternar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}</span></button><span class="lado"><button data-acao="dia-sapo" data-id="${i.id}" aria-pressed="${!!i.sapo}" title="Sapo do dia" style="width:58px;font:600 .7rem var(--mono)">SAPO</button></span></div>`).join("") || '<span class="apagado" style="font-size:.9rem">Nenhuma deste tamanho.</span>'}</div>`; };
+      const prox = abertos("proximas"), hoje = prox.filter(ehDeHoje), n = t => hoje.filter(i => tam(i) === t).length;
+      const grupo = (t, nome, teto) => { const l = prox.filter(i => tam(i) === t); return `<div class="rotulo">${nome} · <span class="mono">${n(t)}/${teto}</span></div><div class="fichas">${l.map(i => `<div class="ficha${i.sapo ? " sapo" : ""}"><button class="caixa" data-acao="dia-alternar" data-id="${i.id}" aria-label="Pôr ou tirar de hoje" aria-pressed="${ehDeHoje(i)}" style="color:${ehDeHoje(i) ? "var(--magenta)" : "var(--tinta-2)"}">${ICO.estrela}</button><button class="corpo" data-acao="dia-alternar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}</span></button><span class="lado"><button data-acao="dia-sapo" data-id="${i.id}" aria-pressed="${!!i.sapo}" title="Sapo do dia" style="width:58px;font:600 .7rem var(--mono)">SAPO</button></span></div>`).join("") || '<span class="apagado" style="font-size:.9rem">Nenhuma deste tamanho.</span>'}</div>`; };
       return cabecalho("Montar o dia", "dia135") + `<p class="sub">Toque na estrela para escolher. O tamanho vem dos minutos estimados de cada ação.</p>
         ${grupo("g", "1 grande (1 hora ou mais)", 1)}${grupo("m", "3 médias", 3)}${grupo("p", "5 pequenas (até 15 min)", 5)}
         <div class="rodape">${ajuda("sapo")}<button class="bt forte" data-acao="fechar-folha">Pronto</button></div>`;
@@ -1459,23 +2181,34 @@ function abrirDia135() {
 function abrirRevisao() {
   abrirFolha({
     desenhar() {
-      const semAcao = planosVivos().filter(p => !acoesDoPlano(p.id).some(a => !a.feitoEm)).length;
+      const semAcao = planosVivos().filter(semAndamento).length, parados = passosParados().reduce((n, g) => n + g.itens.length, 0);
       const passo = (n, titulo, sub, botao) => `<div class="escolha" style="grid-template-columns:34px minmax(0,1fr) auto"><span class="mono" style="font-size:1.2rem;color:var(--ceu)">${n}</span><span><b>${titulo}</b><small>${sub}</small></span>${botao}</div>`;
       const ir = (rota, sub, rot, acao) => `<button class="bt" ${acao ? `data-acao="${acao}"` : `data-ir="${rota}" data-sub="${sub || ""}" data-fecha="1"`}>${rot}</button>`;
       return cabecalho("Revisão semanal", "revisao") + `<div class="escolhas">
         ${passo(1, "Esvaziar a caixa de entrada", plural(abertos("entrada").length, "item esperando", "itens esperando"), ir("", "", "Triar", "triar"))}
         ${passo(2, "Repassar as próximas ações", `${plural(abertos("proximas").length, "ação", "ações")}: alguma já foi feita ou perdeu o sentido?`, ir("acoes", "proximas", "Ver"))}
         ${passo(3, "Cobrar o que está aguardando", plural(abertos("aguardando").length, "pendência com outra pessoa", "pendências com outras pessoas"), ir("acoes", "aguardando", "Ver"))}
-        ${passo(4, "Olhar cada plano em voo", semAcao ? `${plural(semAcao, "plano está", "planos estão")} sem próxima ação: avião parado no ar` : "Todos os planos têm próxima ação", ir("planos", "", "Ver"))}
-        ${passo(5, "Passear pelo Um dia", `${plural(abertos("umdia").length, "ideia guardada", "ideias guardadas")}: alguma amadureceu?`, ir("acoes", "umdia", "Ver"))}</div>
+        ${passo(4, "Olhar cada plano em voo", semAcao ? `${plural(semAcao, "plano está", "planos estão")} sem andamento: avião parado no ar` : "Todos os planos têm uma tarefa ou outro plano a caminho", ir("planos", "", "Ver"))}
+        ${passo(5, "Decidir os passos parados", parados ? `${plural(parados, "passo parado: ficou", "passos parados: ficaram")} para depois, numa escala já concluída ou sem escala` : "Nenhum passo parado", ir("", "", "Ver", "passos-parados"))}
+        ${passo(6, "Passear pelo Um dia", `${plural(abertos("umdia").length, "ideia guardada", "ideias guardadas")}: alguma amadureceu?`, ir("acoes", "umdia", "Ver"))}</div>
         <div class="rodape"><button class="bt forte" data-acao="revisao-ok">Revisão concluída</button></div>`;
     },
   });
 }
 
 /* ---------- pequenas folhas ---------- */
-function confirmar(texto, rotulo, fn) {
-  abrirFolha({ fn, desenhar: () => cabecalho("Confirmar") + `<p>${esc(texto)}</p><div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="confirmar-ok">${esc(rotulo)}</button></div>` });
+/* voltar: o que abrir se ele desistir */
+function confirmar(texto, rotulo, fn, voltar) {
+  botoesMudaram();
+  abrirFolha({ fn, aoFechar: voltar, desenhar: () => cabecalho("Confirmar") + `<p>${esc(texto)}</p><div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="confirmar-ok">${esc(rotulo)}</button></div>` });
+}
+function tocouEmConfirmar() { if (!toqueRepetido()) confirmarSim(); }
+function confirmarSim() {
+  const f = folhaAtual;
+  if (!f || !f.fn) return;
+  f.aoFechar = null;
+  fecharFolha();
+  f.fn();
 }
 function abrirTempestade(p) {
   abrirFolha({ desenhar: () => cabecalho("Anotar um risco", "tempestades") + `
@@ -1488,16 +2221,460 @@ function abrirEdicaoDoPlano(p) {
   abrirFolha({ desenhar: () => cabecalho("Editar plano") + `
     <label class="campo"><span class="rotulo">Destino</span><input type="text" id="p-destino" value="${esc(p.destino)}"></label>
     <label class="campo"><span class="rotulo">Por que importa</span><input type="text" id="p-porque" value="${esc(p.porque || "")}"></label>
-    <div class="linha2"><label class="campo"><span class="rotulo">Pouso previsto</span><input type="date" id="p-data" value="${esc(p.data || "")}"></label>
+    <div class="linha2"><label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="p-data" value="${esc(p.data || "")}"></label>
       <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="p-rumo" value="${esc(p.rumo || "")}"></label></div>
     <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="plano-salvar">Salvar</button></div>` });
+}
+
+"use strict";
+/* O assistente: monta um plano de tras para frente, e um plano dentro do outro.
+
+   Ele edita um plano de verdade, em estado "rascunho", para nada se perder:
+   - W.p e uma COPIA de trabalho; W.base e como ela estava na ultima gravacao (null = o rascunho ainda
+     nao existe). So grava se algo mudou: a cada botao, ao fechar ou cobrir a folha, quando a pagina sai
+     da frente e numa pausa da digitacao;
+   - o texto digitado e nao adicionado fica em rasc.textos e volta para o campo;
+   - abrir e fechar sem mexer em nada nao cria rascunho;
+   - se o plano decolar ou for apagado em outro aparelho, a folha fecha SEM gravar (conferirAssistente).
+   Um botao muda de lugar a cada passo: por isso o segundo toque de um toque duplo nao conta. */
+
+let PAUSA_PARA_GUARDAR = 800, relogioDoAssistente = 0;
+
+/* O conteudo do plano, sem a hora e com os campos em ordem (o banco devolve os campos em outra ordem). */
+const emOrdem = v => (Array.isArray(v) ? v.map(emOrdem) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, emOrdem(v[k])])) : v);
+const retratoDoPlano = p => JSON.stringify(emOrdem(Object.assign({}, p, { mudado: 0 })));
+/* Uma copia do rascunho com todos os campos do assistente. */
+function comoRascunho(plano) {
+  const p = copia(plano), rasc = p.rasc || {};
+  p.chega = chegadas(p);
+  p.rasc = Object.assign({ passo: 1, primeira: "", hoje: true }, rasc, { textos: Object.assign({ escala: "", risco: "", desvio: "", passos: {} }, rasc.textos) });
+  return p;
+}
+const assistenteAberto = () => (folhaAtual && folhaAtual.W) || null;
+const rascunhoDoItem = itemId => [...PV.planos.values()].find(p => p.estado === "rascunho" && p.origem === itemId) || null;
+/* O assistente de cima, se ainda for um rascunho (em outro aparelho, ele pode ter decolado ou sido apagado). */
+const assistenteDeCima = W => W.volta.map(id => PV.planos.get(id)).filter(p => p && p.estado === "rascunho").pop() || null;
+
+/* ---------- guardar ---------- */
+function lerCamposDoAssistente(W) {
+  const { p, aberta } = W, t = p.rasc.textos;
+  const ler = (id, gravar) => { const el = document.querySelector("#folha #" + id); if (el) gravar(el.value, el); };
+  ler("w-destino", v => { p.destino = v; });
+  ler("w-porque", v => { p.porque = v; });
+  ler("w-data", v => { p.data = v || null; });
+  ler("w-rumo", v => { p.rumo = v; });
+  ler("w-escala", v => { t.escala = v; });
+  ler("w-temp-n", v => { t.risco = v; });
+  ler("w-temp-b", v => { t.desvio = v; });
+  ler("w-primeira", v => { p.rasc.primeira = v; });
+  ler("w-hoje", (v, el) => { p.rasc.hoje = !!el.checked; });
+  const e = p.escalas.find(x => x.id === aberta);
+  if (!e) return;
+  ler("w-nome", v => { if (v.trim()) e.nome = v.trim(); });
+  ler("w-est", v => { if (v) e.data = v; else delete e.data; });
+  ler("w-passo", v => { if (v) t.passos[e.id] = v; else delete t.passos[e.id]; });
+}
+/* criar: cria o rascunho mesmo sem nada ter mudado (ele tocou em "Tracar a rota"). Devolve se gravou. */
+/* Sem destino escrito, o que ele mudou e guardado com o ultimo destino (na tela, o campo continua vazio). */
+const versaoParaGuardar = W => (W.p.destino.trim() || W.base === null ? W.p : Object.assign({}, W.p, { destino: JSON.parse(W.base).destino }));
+function guardarAssistente({ criar = false } = {}) {
+  clearTimeout(relogioDoAssistente);
+  const W = assistenteAberto();
+  if (!W || W.saiu) return false;
+  lerCamposDoAssistente(W);
+  const versao = versaoParaGuardar(W), agoraEsta = retratoDoPlano(versao), novo = W.base === null;
+  if (!versao.destino.trim() || agoraEsta === (novo ? (criar ? null : W.inicial) : W.base)) return false;
+  Banco.plano(copia(versao));
+  W.base = agoraEsta;
+  return true;
+}
+function digitouNoAssistente() {
+  if (!assistenteAberto()) return;
+  clearTimeout(relogioDoAssistente);
+  relogioDoAssistente = setTimeout(guardarAssistente, PAUSA_PARA_GUARDAR);
+}
+/* Chegou dado novo. O rascunho de outro aparelho so entra se aqui nada mudou desde a ultima gravacao. */
+function conferirAssistente() {
+  const W = assistenteAberto();
+  if (!W || W.saiu || W.base === null) return;
+  const daqui = PV.planos.get(W.p.id);
+  if (!daqui || daqui.estado !== "rascunho") {
+    W.saiu = true;
+    fecharFolha();
+    return brinde(daqui ? "Este plano decolou em outro aparelho." : "Este rascunho foi apagado em outro aparelho.");
+  }
+  const novo = comoRascunho(daqui), retrato = retratoDoPlano(novo);
+  if (retrato === W.base) return;
+  lerCamposDoAssistente(W);
+  if (retratoDoPlano(W.p) !== W.base) return;  // ele esta escrevendo: vale o que ele fizer aqui
+  W.p = novo;
+  W.base = retrato;
+  const foco = document.activeElement;
+  redesenharFolha(foco && foco.id ? "#" + foco.id : "#nenhum");
+}
+
+/* ---------- abrir ---------- */
+/* planoId: continua um rascunho. deItem: o item que vira plano (se ja ha rascunho dele, continua).
+   chega: onde o plano novo chega. volta: ids dos assistentes de cima. tela: o plano em cuja tela se abriu.
+   guardar: cria o rascunho ja (o destino foi digitado por ele, no "+"). */
+function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], volta = [], tela = null, guardar = false } = {}) {
+  const existente = planoId ? PV.planos.get(planoId) : deItem ? rascunhoDoItem(deItem) : null;
+  if (planoId && (!existente || existente.estado !== "rascunho")) {
+    if (folhaAtual) fecharFolha();
+    if (!existente) return brinde("Este rascunho não existe mais.");
+    T.planoAberto = planoId;
+    return navegarParaPlano();
+  }
+  const pai = chega.length && PV.planos.get(chega[0].plano);
+  const p = comoRascunho(existente || novoPlano(Object.assign({ estado: "rascunho", destino, chega, rumo: pai ? pai.rumo || "" : "" }, deItem ? { origem: deItem } : {})));
+  const inicial = retratoDoPlano(p), W = { p, base: existente ? inicial : null, inicial, volta, tela, aberta: "", saiu: false, pensando: false };
+  botoesMudaram();
+  abrirFolha({
+    W,
+    antesDeFechar() { guardarAssistente(); },
+    aoFechar() { if (!W.saiu && W.base !== null) brinde("Rascunho guardado."); },
+    desenhar: () => desenharAssistente(W),
+  });
+  if (guardar) gravarAssistente(W, true);
+}
+
+/* ---------- item -> plano ---------- */
+const podeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo");
+const planoQueNasceuDe = itemId => [...PV.planos.values()].find(p => p.estado === "em_voo" && p.origem === itemId) || null;
+/* O item so muda quando o plano decola. Se ele ja e de um plano, o novo chega na escala dele. */
+function virarPlano(itemId) {
+  const it = acharItem(itemId);
+  if (!podeVirarPlano(it)) { brinde("Este item já mudou em outro lugar."); return desenhar(); }
+  const pai = PV.planos.get(it.plano);
+  abrirAssistente({ destino: it.titulo, deItem: it.id, tela: T.rota === "planos" ? T.planoAberto : null,
+    chega: pai && pai.origem !== it.id ? [{ plano: pai.id, escala: escalaValida(pai, it.escala) }] : [] });
+}
+/* Do "+": se ha mais do que uma linha de texto, o que foi capturado vira um item ANTES de abrir o
+   assistente, e fica mesmo que ele desista do plano. Devolve o item ou null. */
+function capturarComoOrigem() {
+  const [titulo, ...resto] = C.texto.trim().split("\n"), nota = resto.join("\n").trim();
+  const lembrete = C.tipo === "lembrete" && C.quando;
+  if (!nota && !temFoto(C.fotos) && !lembrete) return null;
+  const it = novoItem(Object.assign({ titulo: titulo.trim() || "Foto", nota, fotos: C.fotos.slice() },
+    lembrete ? { lista: "proximas", quando: C.quando, alarme: C.alarme } : {}));
+  Banco.item(it);
+  itemDasFotos.set(C.fotos, it.id);
+  return it;
+}
+function capturarPlano() {
+  if (toqueRepetido()) return;
+  guardarDigitado();
+  if (C.tipo === "lembrete" && C.quando && !C.texto.trim() && !temFoto(C.fotos)) return brinde("Escreva alguma coisa primeiro.");
+  const it = capturarComoOrigem(), destino = it ? it.titulo : C.texto.trim();
+  Object.assign(C, { texto: "", fotos: [], quando: "" });
+  abrirAssistente(it ? { destino, deItem: it.id } : { destino, guardar: true });
+}
+
+/* ---------- desenhar ---------- */
+function desenharAssistente(W) {
+  const { p } = W, passo = p.rasc.passo, cima = assistenteDeCima(W), item = p.origem && acharItem(p.origem);
+  const topo = (titulo, chave) => cabecalho(titulo, chave)
+    + (cima ? `<div><button class="bt leve voltar" data-acao="w-subir">${ICO.voltar}Voltar para “${esc(cima.destino)}”</button></div>` : "")
+    + ondeChega(p).map(o => `<p class="sub">Este plano chega em “${esc(o.escala ? o.escala.nome : o.plano.destino)}”${o.escala ? `, do plano “${esc(o.plano.destino)}”` : ""}. ${ajuda("convergencia")}</p>`).join("")
+    + (item ? `<p class="sub">Nasceu de “${esc(item.titulo)}”. O item só muda quando o plano decolar.</p>` : "")
+    + `<div class="passos" aria-label="Passo ${passo} de 4">${[1, 2, 3, 4].map(n => `<i class="${n <= passo ? "ok" : ""}"></i>`).join("")}</div>`;
+  const apagar = W.base === null ? "" : `<button class="bt perigo" data-acao="w-apagar">${ICO.lixo}Apagar rascunho</button>`;
+  const rodape = (rotulo, acao = "w-seguir") => `<div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="${passo > 1 ? "w-voltar" : "fechar-folha"}">${passo > 1 ? "Voltar" : "Fechar"}</button><button class="bt forte" data-acao="${acao}">${rotulo}</button></div>
+    <div class="rodape" style="justify-content:space-between;align-items:center"><span class="sub">Tudo fica guardado como rascunho. ${ajuda("rascunho")}</span>${apagar}</div>`;
+  if (passo === 1) return topo("Novo plano de voo", "planos") + passoDestino(p) + rodape("Traçar a rota");
+  if (passo === 2) return topo("De trás para frente", "tras") + passoDeTras(W) + rodape("Daqui eu já começo");
+  if (passo === 3) return topo("Tempestades", "tempestades") + passoTempestades(p) + rodape(p.tempestades.length ? "Seguir" : "Sem riscos, seguir");
+  return topo("Decolagem") + passoDecolagem(p, cima) + (cima ? rodape("Guardar e voltar", "w-subir") : rodape("Decolar", "w-decolar"));
+}
+function passoDestino(p) {
+  const rumos = [...new Set([...PV.planos.values()].map(x => x.rumo).filter(Boolean))];
+  return `<label class="campo"><span class="rotulo">Destino: o que você deseja?</span><input type="text" id="w-destino" data-foco value="${esc(p.destino)}" placeholder="Ex.: loja própria vendendo sozinha"></label>
+    <label class="campo"><span class="rotulo">Por que isso importa?</span><input type="text" id="w-porque" value="${esc(p.porque || "")}" placeholder="O motivo é o combustível"></label>
+    <div class="linha2"><label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="w-data" value="${esc(p.data || "")}"></label>
+      <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="w-rumo" list="w-rumos" value="${esc(p.rumo || "")}" placeholder="Ex.: Crescer a empresa"><datalist id="w-rumos">${rumos.map(x => `<option value="${esc(x)}">`).join("")}</datalist></label></div>`;
+}
+function passoDeTras(W) {
+  const { p, aberta } = W, t = p.rasc.textos, alvo = p.escalas[0] ? p.escalas[0].nome : p.destino;
+  const voos = escalaId => planosQueChegam(p.id, escalaId).map(q => linhaDoVoo(q, p.id, escalaId)).join("");
+  const outro = escalaId => `<button type="button" class="bt leve" data-acao="w-outro-plano" data-escala="${esc(escalaId || "")}">${ICO.planos}Outro plano antes</button>`;
+  const elo = e => {
+    const acoes = acoesDoPlano(p.id, e.id), abriu = aberta === e.id;
+    return `<div class="seta">↑ logo antes</div>
+      <button type="button" class="elo abre" data-acao="w-abrir" data-id="${esc(e.id)}" aria-expanded="${abriu}"><span class="nome">${esc(e.nome)}</span>
+        <span class="meta">${e.data ? `<span class="etq">${esc(textoDaEstimativa(e.data))}</span>` : ""}${acoes.length ? `<span class="etq">${plural(acoes.length, "passo", "passos")}</span>` : ""}<span class="etq ceu">${abriu ? "fechar" : "detalhes"}</span></span></button>
+      ${abriu ? `<div class="det"><label class="campo"><span class="rotulo">Nome da escala</span><input type="text" id="w-nome" value="${esc(e.nome)}"></label>
+        <label class="campo"><span class="rotulo">Estimativa (opcional, não toca) ${ajuda("estimativa")}</span><input type="date" id="w-est" value="${esc(e.data || "")}"></label>
+        ${acoes.map(i => `<div class="linha-passo"><span>${esc(i.titulo)}</span>${i.lista === "passo" ? `<button type="button" class="bt leve" data-acao="w-passo-tirar" data-id="${esc(i.id)}" aria-label="Jogar este passo no lixo">×</button>` : ""}</div>`).join("")}
+        <form class="rapido" data-form="w-passo" autocomplete="off"><input type="text" id="w-passo" value="${esc(t.passos[e.id] || "")}" placeholder="Novo passo desta escala…" aria-label="Novo passo desta escala"><button class="bt" type="submit">Adicionar</button></form>
+        <div class="rodape" style="justify-content:space-between">${outro(e.id)}<button type="button" class="bt perigo" data-acao="w-tirar" data-id="${esc(e.id)}">Tirar escala</button></div></div>` : ""}${voos(e.id)}`;
+  };
+  return `<div class="cadeia"><div class="elo destino"><span class="rotulo">Destino</span><span class="nome">${esc(p.destino)}</span></div>${voos(null)}<div>${outro(null)}</div>${p.escalas.slice().reverse().map(elo).join("")}</div>
+    <form data-form="w-escala" autocomplete="off" class="col"><label class="campo"><span class="pergunta">Para chegar em “${esc(alvo)}”, o que precisa estar pronto logo antes?</span>
+      <input type="text" id="w-escala" data-foco value="${esc(t.escala)}" placeholder="Um resultado concreto"></label>
+      <div class="av-botoes"><button class="bt forte" type="submit">É uma escala</button><button class="bt ceu" type="button" data-acao="w-outro">${ICO.planos}É outro plano</button>${ajuda("convergencia")}
+      ${Cap.amostra ? `<button type="button" class="bt" data-acao="w-copiloto"${W.pensando ? " disabled" : ""}>${W.pensando ? "Copiloto pensando…" : "Copiloto: sugerir a rota"}</button>` : ""}</div></form>
+    <p class="sub">Pare quando chegar em algo que dá para começar hoje.</p>`;
+}
+function passoTempestades(p) {
+  const t = p.rasc.textos;
+  return `<div class="fichas">${p.tempestades.map(s => `<div class="tempestade"><div class="ico">${ICO.nuvem}</div><div class="txt"><b>${esc(s.nome)}</b>${s.planoB ? `<small>Desvio: ${esc(s.planoB)}</small>` : ""}</div><span class="lado" style="display:flex"><button class="bt leve" data-acao="w-tirar-temp" data-id="${esc(s.id)}" aria-label="Tirar">×</button></span></div>`).join("") || vazio("Céu limpo por enquanto", "O que pode dar errado no caminho?")}</div>
+    <form data-form="w-temp" autocomplete="off" class="col"><input type="text" id="w-temp-n" value="${esc(t.risco)}" placeholder="O que pode atrapalhar?" aria-label="Risco"><input type="text" id="w-temp-b" value="${esc(t.desvio)}" placeholder="Se acontecer, eu… (o desvio)" aria-label="Plano B"><div><button class="bt" type="submit">Anotar risco</button></div></form>`;
+}
+function passoDecolagem(p, cima) {
+  const { vao, ficam } = decolamJunto(p), linhas = l => l.map(q => linhaDoVoo(q)).join("");
+  return `<div class="cadeia"><div class="elo"><span class="rotulo">Hoje</span></div>${p.escalas.map(e => `<div class="seta">↓</div><div class="elo"><span class="nome">${esc(e.nome)}</span></div>`).join("")}<div class="seta">↓</div><div class="elo destino"><span class="rotulo">Destino</span><span class="nome">${esc(p.destino)}</span></div></div>
+    ${cima ? `<p class="sub">Este plano decola junto com “${esc(cima.destino)}”, se tiver uma escala ou outro plano pronto chegando nele.</p>` : ""}
+    ${vao.length ? `<div class="rotulo">Decolam junto</div>${linhas(vao)}` : ""}
+    ${ficam.length ? `<div class="rotulo">Continuam em rascunho</div><p class="sub">Ainda não têm escala nem outro plano pronto chegando.</p>${linhas(ficam)}` : ""}
+    <label class="campo"><span class="rotulo">Qual é a primeira ação, que dá para fazer já? (opcional)</span><input type="text" id="w-primeira" data-foco value="${esc(p.rasc.primeira)}" placeholder="Um passo físico: ligar, escrever, pesquisar…"></label>
+    <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="w-hoje" ${p.rasc.hoje ? "checked" : ""} style="width:20px;height:20px"> Pôr essa ação na lista de hoje</label>`;
+}
+
+/* ---------- mexer ---------- */
+function adicionarPassoDigitado(W, escalaId) {
+  const t = W.p.rasc.textos, texto = (t.passos[escalaId] || "").trim();
+  delete t.passos[escalaId];
+  if (texto) Banco.item(novoItem({ titulo: texto, lista: "passo", plano: W.p.id, escala: escalaId }));
+  return !!texto;
+}
+function adicionarRiscoDigitado(W) {
+  const t = W.p.rasc.textos, nome = t.risco.trim();
+  if (!nome) return;
+  W.p.tempestades.push({ id: novoId(), nome, planoB: t.desvio.trim(), escala: null, resolvida: false });
+  t.risco = t.desvio = "";
+}
+/* Um toque no assistente: confere se ainda e um rascunho, le os campos, mexe na copia de trabalho,
+   grava e redesenha. fn devolve false para nao redesenhar (os campos ficam como estao). */
+function noAssistente(fn, foco) {
+  conferirAssistente();
+  const W = assistenteAberto();
+  if (!W || W.saiu || toqueRepetido()) return;
+  lerCamposDoAssistente(W);
+  if (fn(W) === false || assistenteAberto() !== W) return;
+  gravarAssistente(W);
+  redesenharFolha(foco);
+}
+/* Grava a copia de trabalho como esta, sem reler os campos da tela. */
+function gravarAssistente(W, criar) {
+  clearTimeout(relogioDoAssistente);
+  const versao = versaoParaGuardar(W), agoraEsta = retratoDoPlano(versao);
+  if (W.saiu || !versao.destino.trim() || (W.base === null && !criar) || agoraEsta === W.base) return;
+  Banco.plano(copia(versao));
+  W.base = agoraEsta;
+}
+const resolvaOTexto = t => `Você escreveu “${t}”. Escolha “É uma escala” ou “É outro plano”, ou apague o texto.`;
+
+/* Sobe o plano e os que chegam nele e ja estao prontos. Devolve os que decolaram.
+   Cada um leva o seu item de origem, a sua primeira acao e o que ficou digitado. Na fila vao primeiro
+   os planos: se so uma parte subir, nenhum item fica apontando para um plano que nao existe. O que se
+   cria aqui tem id fixo: decolar o mesmo plano em dois aparelhos nao duplica nada. */
+function decolar() {
+  conferirAssistente();
+  const W = assistenteAberto();
+  if (!W || W.saiu || toqueRepetido()) return [];
+  lerCamposDoAssistente(W);
+  gravarAssistente(W, true);
+  const subiram = [W.p, ...decolamJunto(W.p).vao].map(x => levantarVoo(x));
+  for (const { p } of subiram) levarOrigem(p);
+  for (const { p, rasc } of subiram) criarDoRascunho(p, rasc);
+  W.saiu = true;
+  botoesMudaram();
+  fecharFolha();
+  T.planoAberto = W.tela && PV.planos.has(W.tela) ? W.tela : W.p.id;
+  navegarParaPlano();
+  brinde("Decolagem autorizada. Boa viagem.");
+  abrirVezSePendente(subiram.map(x => x.p.id));
+  return subiram.map(x => x.p);
+}
+function levantarVoo(rascunho) {
+  const p = comoRascunho(rascunho), { rasc } = p;
+  p.destino = p.destino.trim();
+  if (rasc.textos.risco.trim()) p.tempestades.push({ id: novoId(), nome: rasc.textos.risco.trim(), planoB: rasc.textos.desvio.trim(), escala: null, resolvida: false });
+  p.tempestades.forEach((s, k) => { if (!s.escala) s.escala = (p.escalas[Math.min(p.escalas.length - 1, k + 1)] || p.escalas[0] || {}).id || null; });
+  p.diario.push({ t: agora(), texto: "Plano traçado de trás para frente." });
+  p.estado = "em_voo";
+  delete p.rasc;
+  Banco.plano(p);
+  return { p, rasc };
+}
+function levarOrigem(p) {
+  const it = p.origem && PV.itens.get(p.origem);
+  if (!podeVirarPlano(it) || (it.antes && it.plano === p.id)) return;
+  const outro = it.antes && PV.planos.get(it.plano);
+  if (outro && outro.origem === it.id && outro.estado !== "rascunho") return;  // ja virou outro plano
+  levarParaOPlano(it, p.id);
+  Banco.item(it);
+}
+function criarDoRascunho(p, { primeira, hoje, textos }) {
+  const criar = (id, titulo, campos) => { if (titulo.trim()) Banco.criarItem(novoItem(Object.assign({ id, titulo: titulo.trim(), plano: p.id }, campos))); };
+  for (const [escala, texto] of Object.entries(textos.passos)) criar(`passo-${p.id}-${escala}`, texto, { lista: "passo", escala: escalaValida(p, escala) });
+  criar(`passo-${p.id}`, textos.escala, { lista: "passo", escala: null });  // resposta que ele nao disse se era escala ou plano
+  criar(`acao-${p.id}`, primeira, { lista: "proximas", escala: p.escalas[0] ? p.escalas[0].id : null, hoje: hoje ? diaISO() : null, importante: true });
+}
+
+const ACOES_ASSISTENTE = {
+  "novo-plano"() { abrirAssistente({}); },
+  "w-seguir"() {
+    noAssistente(W => {
+      const { p } = W, passo = p.rasc.passo;
+      if (passo === 1) {
+        p.destino = p.destino.trim();
+        if (!p.destino) { brinde("Diga qual é o destino."); return false; }
+      }
+      if (passo === 2) {
+        if (p.rasc.textos.escala.trim()) { gravarAssistente(W); brinde(resolvaOTexto(p.rasc.textos.escala.trim())); return false; }
+        if (!p.escalas.length && !planosQueChegam(p.id).length) { brinde("Adicione pelo menos uma escala ou outro plano antes do destino."); return false; }
+        for (const id of Object.keys(p.rasc.textos.passos)) adicionarPassoDigitado(W, id);
+      }
+      if (passo === 3) adicionarRiscoDigitado(W);
+      p.rasc.passo = Math.min(4, passo + 1);
+      W.aberta = "";
+      gravarAssistente(W, true);
+      botoesMudaram();
+    });
+  },
+  "w-voltar"() { noAssistente(W => { W.p.rasc.passo = Math.max(1, W.p.rasc.passo - 1); botoesMudaram(); }); },
+  "w-abrir"(d) { noAssistente(W => { W.aberta = W.aberta === d.id ? "" : d.id; }, "#nenhum"); },
+  "w-tirar"(d) {
+    noAssistente(W => {
+      const k = W.p.escalas.findIndex(e => e.id === d.id);
+      if (k < 0) return;
+      adicionarPassoDigitado(W, d.id);
+      const [escala] = W.p.escalas.splice(k, 1), id = W.p.id;
+      W.aberta = "";
+      brinde("Escala tirada. Os passos dela continuam no plano, sem escala.", () => mudarPlano(id, p => {
+        if (!p.escalas.some(e => e.id === escala.id)) p.escalas.splice(Math.min(k, p.escalas.length), 0, escala);
+      }));
+    }, "#nenhum");
+  },
+  "w-passo-tirar"(d) { noAssistente(() => { mandarParaOLixo(d.id); }, "#nenhum"); },
+  "w-tirar-temp"(d) { noAssistente(W => { W.p.tempestades = W.p.tempestades.filter(s => s.id !== d.id); }, "#nenhum"); },
+  /* a resposta da pergunta e outro plano: cria ja, chegando no ponto da pergunta, e abre o assistente dele */
+  "w-outro"() {
+    noAssistente(W => {
+      const t = W.p.rasc.textos, nome = t.escala.trim();
+      if (!nome) { brinde("Escreva o que precisa estar pronto antes."); return false; }
+      t.escala = "";
+      gravarAssistente(W, true);
+      const q = criarVoo(W.p.id, W.p.escalas[0] ? W.p.escalas[0].id : null, nome);
+      W.saiu = true;  // ja gravado: os campos da tela nao valem mais
+      abrirAssistente({ planoId: q.id, volta: [...W.volta, W.p.id], tela: W.tela });
+      return false;
+    });
+  },
+  "w-outro-plano"(d) {
+    noAssistente(W => {
+      gravarAssistente(W, true);
+      const folha = folhaAtual;
+      abrirOutroPlano(W.p.id, d.escala || null, { volta: [...W.volta, W.p.id], tela: W.tela, voltar: () => voltarAoAssistente(folha) });
+      return false;
+    });
+  },
+  "w-subir"() {
+    noAssistente(W => {
+      const cima = assistenteDeCima(W);
+      if (!cima) return undefined;
+      if (W.p.rasc.passo === 4) { for (const id of Object.keys(W.p.rasc.textos.passos)) adicionarPassoDigitado(W, id); adicionarRiscoDigitado(W); }
+      gravarAssistente(W);
+      W.saiu = true;
+      abrirAssistente({ planoId: cima.id, volta: W.volta.slice(0, W.volta.indexOf(cima.id)), tela: W.tela });
+      return false;
+    });
+  },
+  "w-decolar"() { decolar(); },
+  "w-apagar"() {
+    noAssistente(W => {
+      if (W.base === null) return undefined;
+      gravarAssistente(W);
+      const folha = folhaAtual, id = W.p.id;
+      confirmar(TEXTO_APAGAR_RASCUNHO, "Apagar rascunho", () => {
+        const cima = assistenteDeCima(W);
+        W.saiu = true;
+        apagarPlanoInteiro(id);
+        if (cima) abrirAssistente({ planoId: cima.id, volta: W.volta.slice(0, W.volta.indexOf(cima.id)), tela: W.tela }); else desenhar();
+        brinde("Rascunho apagado.");
+      }, () => voltarAoAssistente(folha));
+      return false;
+    });
+  },
+  "w-copiloto"() { copilotoNoAssistente(); },
+};
+/* Fechou a folha que estava por cima: enquanto isso, outro aparelho pode ter mexido no plano. */
+function voltarAoAssistente(folha) { abrirFolha(folha); conferirAssistente(); }
+
+const FORMS_ASSISTENTE = {
+  "w-escala"() {
+    noAssistente(W => {
+      const t = W.p.rasc.textos, nome = t.escala.trim();
+      if (!nome) return false;
+      W.p.escalas.unshift({ id: novoId(), nome, feita: false });
+      t.escala = "";
+      gravarAssistente(W, true);
+    }, "#w-escala");
+    return "folha";
+  },
+  "w-passo"() { noAssistente(W => (W.aberta && adicionarPassoDigitado(W, W.aberta) ? undefined : false), "#w-passo"); return "folha"; },
+  "w-temp"() { noAssistente(W => { adicionarRiscoDigitado(W); }, "#w-temp-n"); return "folha"; },
+};
+
+/* ---------- copiloto (so existe dentro do Claude) ---------- */
+async function pedirCopiloto(destino, porque, existentes) {
+  const pedido = `Você é o copiloto de um aplicativo pessoal de planejamento. O usuário quer chegar a este destino (objetivo): "${destino}".` +
+    (porque ? ` Motivo: "${porque}".` : "") + (existentes.length ? ` Etapas que ele já definiu, em ordem: ${JSON.stringify(existentes)}.` : "") +
+    ` Planeje DE TRÁS PARA FRENTE: parta do destino e pergunte o que precisa estar pronto logo antes, até chegar em algo que dá para começar hoje.` +
+    ` Responda SOMENTE com JSON neste formato: {"escalas": ["..."], "tempestades": [{"nome": "...", "planoB": "..."}], "primeira_acao": "..."}.` +
+    ` "escalas": de 3 a 6 etapas na ordem em que acontecem (da primeira até a última antes do destino), cada uma um resultado concreto com até 7 palavras, sem repetir as que ele já definiu.` +
+    ` "tempestades": 2 ou 3 riscos reais do caminho, cada um com um desvio prático em "planoB". "primeira_acao": uma ação física que cabe em 15 minutos. Português do Brasil.`;
+  const r = await Cap.amostra.json(pedido, { modelTier: "default" });
+  const txt = v => (typeof v === "string" ? v.trim().slice(0, 120) : "");
+  return {
+    escalas: (Array.isArray(r && r.escalas) ? r.escalas : []).map(txt).filter(Boolean).slice(0, 6),
+    tempestades: (Array.isArray(r && r.tempestades) ? r.tempestades : []).map(s => ({ nome: txt(s && s.nome), planoB: txt(s && s.planoB) })).filter(s => s.nome).slice(0, 3),
+    primeira: txt(r && r.primeira_acao),
+  };
+}
+async function copilotoNoAssistente() {
+  const W = assistenteAberto();
+  if (!W || !Cap.amostra) return;
+  lerCamposDoAssistente(W);
+  W.pensando = true;
+  redesenharFolha();
+  try {
+    const s = await pedirCopiloto(W.p.destino, W.p.porque, W.p.escalas.map(e => e.nome));
+    if (assistenteAberto() !== W || W.saiu) return;
+    lerCamposDoAssistente(W);
+    W.p.escalas = s.escalas.map(nome => ({ id: novoId(), nome, feita: false })).concat(W.p.escalas);
+    if (!W.p.tempestades.length) W.p.tempestades = s.tempestades.map(x => Object.assign({ id: novoId(), escala: null, resolvida: false }, x));
+    if (!W.p.rasc.primeira) W.p.rasc.primeira = s.primeira;
+    gravarAssistente(W, true);
+    brinde("O copiloto sugeriu a rota. Tire o que não fizer sentido.");
+  } catch (e) { brinde(e && e.code === "rate_limited" ? "O copiloto está ocupado. Tente daqui a pouco." : "O copiloto não respondeu. Siga na mão."); }
+  W.pensando = false;
+  if (assistenteAberto() === W) redesenharFolha();
+}
+function abrirCopiloto(p) {
+  const S = { estado: "pensando", sug: null, marca: {} };
+  abrirFolha({
+    S,
+    desenhar() {
+      if (S.estado === "pensando") return cabecalho("Copiloto", "copiloto") + '<div class="vazio"><b>Calculando a rota</b>O copiloto está pensando no seu destino…</div>';
+      if (S.estado === "erro") return cabecalho("Copiloto", "copiloto") + '<div class="aviso">O copiloto não respondeu agora. Tente de novo em instantes.</div><div class="rodape"><button class="bt" data-acao="fechar-folha">Fechar</button></div>';
+      const linha = (k, texto, sub) => `<label class="escolha" style="grid-template-columns:28px minmax(0,1fr)"><input type="checkbox" data-marca="${k}" ${S.marca[k] ? "checked" : ""} style="width:22px;height:22px"><span><b style="text-transform:none;letter-spacing:0;font-family:var(--texto)">${esc(texto)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
+      return cabecalho("Copiloto", "copiloto") + `<div class="rotulo">Escalas sugeridas</div><div class="escolhas">${S.sug.escalas.map((e, k) => linha("e" + k, e)).join("") || '<span class="apagado">Nenhuma sugestão nova.</span>'}</div>
+        <div class="rotulo">Tempestades possíveis</div><div class="escolhas">${S.sug.tempestades.map((s, k) => linha("t" + k, s.nome, s.planoB ? "Desvio: " + s.planoB : "")).join("") || '<span class="apagado">Nenhuma.</span>'}</div>
+        <div class="rodape"><button class="bt" data-acao="fechar-folha">Descartar</button><button class="bt forte" data-acao="copiloto-aceitar">Adicionar as marcadas</button></div>`;
+    },
+  });
+  pedirCopiloto(p.destino, p.porque, p.escalas.map(e => e.nome)).then(s => {
+    S.sug = s; S.estado = "pronto"; s.escalas.forEach((_, k) => { S.marca["e" + k] = true; }); s.tempestades.forEach((_, k) => { S.marca["t" + k] = true; });
+  }).catch(() => { S.estado = "erro"; }).then(() => { if (folhaAtual && folhaAtual.S === S) redesenharFolha(); });
 }
 
 "use strict";
 /* As telas dos avisos insistentes: o campo "Tipo de aviso", a lista e o editor de tipos, e o bloco
    "Nao confirmada" da tela Hoje. As regras moram em avisos.js; aqui so se desenha e se responde aos toques.
 
-   A folha que tem o campo guarda a escolha em `alarme`: C (criar), E (ficha) ou Tr (triagem). */
+   A folha que tem o campo guarda a escolha em `alarme`: C (criar), E (ficha), VT (virar tarefa) ou Tr (triagem). */
 
 const SO_NESTA = "__so";
 const DE_FABRICA = ["lembrete", "urgente"];  // mudam e voltam ao padrao, mas nao se apagam
@@ -1517,6 +2694,7 @@ function ondeFicaOAlarme() {
   if (!folhaAtual) return null;
   if (folhaAtual === folhaCaptura) return { dono: C, prefixo: "c" };
   if (folhaAtual.E) return { dono: folhaAtual.E, prefixo: "e" };
+  if (folhaAtual.VT) return { dono: folhaAtual.VT, prefixo: "vt" };
   return folhaAtual.Tr ? { dono: folhaAtual.Tr, prefixo: "t" } : null;
 }
 
@@ -1535,10 +2713,11 @@ function refazerCampoTipo() {
   const f = ondeFicaOAlarme(), el = f && document.getElementById(f.prefixo + "-campo-alarme");
   if (el) el.innerHTML = campoTipo(f.prefixo, f.dono.alarme);
 }
-/* Na ficha, o tipo so faz sentido com dia e hora. */
+/* Na ficha e em Virar tarefa, o tipo so faz sentido com hora. */
 function acertarCampoTipo() {
-  const el = document.getElementById("e-campo-alarme");
-  if (el && folhaAtual && folhaAtual.E) el.hidden = !valor("#e-quando");
+  const campo = !folhaAtual ? "" : folhaAtual.E ? "#e-quando" : folhaAtual.VT ? "#vt-hora" : "";
+  const el = campo && document.getElementById(folhaAtual.E ? "e-campo-alarme" : "vt-campo-alarme");
+  if (el) el.hidden = !valor(campo);
 }
 
 /* Ao abrir o editor por cima de uma ficha, o que estava digitado volta depois. */
@@ -1679,7 +2858,7 @@ const ajeitarEsperas = passos => passos.forEach((a, k) => { a.espera = k ? a.esp
 /* Chamada pelos ouvintes da pagina (acoes.js) em "input" e "change". */
 function mudouNoAviso(el, evento) {
   const d = el.dataset || {};
-  if (el.id === "e-quando") return acertarCampoTipo();
+  if (el.id === "e-quando" || el.id === "vt-hora") return acertarCampoTipo();
   if (d.avCampo !== undefined) {
     const f = ondeFicaOAlarme();
     if (evento !== "change" || !f) return;
@@ -1936,7 +3115,7 @@ function conferirLembretes() {
   if (!PV.pronto) return;
   const agoraMs = agora();
   for (const i of PV.itens.values()) {
-    if (!i.quando || i.feitoEm || lembretesAvisados.has(i.id + i.quando)) continue;
+    if (!i.quando || i.feitoEm || !ATIVAS.includes(i.lista) || lembretesAvisados.has(i.id + i.quando)) continue;
     const t = new Date(i.quando).getTime();
     if (t <= agoraMs && agoraMs - t < 5 * 60000) {
       lembretesAvisados.add(i.id + i.quando); brinde("Lembrete: " + i.titulo); avisarNoSistema("Lembrete: " + i.titulo);
@@ -2239,7 +3418,8 @@ const ACOES_NATIVAS = {
    - duas mudancas do mesmo item na fila viram uma (vale a mais nova);
    - tarefa nunca e trocada as cegas: o que chega e o que ja esta aqui passam por juntarItem
      (avisos.js), igual ao que o banco faz. Depois de subir, a pagina adota o que o banco guardou;
-   - respostas aos lembretes so se acrescentam; tipos de aviso valem pela gravacao mais nova. */
+   - respostas aos lembretes so se acrescentam; planos e tipos de aviso valem pela gravacao mais nova.
+     O banco ainda recusa, SEM dar erro, um rascunho por cima de um plano que ja decolou. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
 const VALIDADE_DOS_DADOS = 30000;  // depois disso, o que veio do banco nao serve de prova para calar um aviso
@@ -2266,6 +3446,9 @@ function criarRetratos() {
     semRegistro(fim) { return fim && !PV.respostas.has(chaveDoLembrete(fim)) ? fim : null; },
   };
 }
+/* A hora da mudanca, sempre depois da versao que ela substitui: se o relogio do outro aparelho estava
+   adiantado, o banco recusaria esta mudanca sem avisar. */
+const depoisDe = anterior => Math.max(agora(), (anterior || 0) + 1);
 const novaResposta = (dono, r) => Object.assign({ id: "pg-" + novoId(), dono, ate: null, aplicar: false, em: agora() }, r);
 
 function criarBanco(cliente, guarda, opcoes) {
@@ -2311,6 +3494,9 @@ function criarBanco(cliente, guarda, opcoes) {
   const lerFila = () => ler(CHAVE_FILA, []);
   const gravarFila = f => { gravar(CHAVE_FILA, f); PV.pendentes = f.length; };
   const chave = op => op.tabela + ":" + op.id;
+  /* o nome do que a operacao mudou, em `toques` (a configuracao nao tem) */
+  const toqueDe = op => ({ itens: "i:" + op.id, planos: "p:" + op.id, tipos_aviso: "t:" + op.id,
+    respostas: op.tabela === "respostas" ? "r:" + chaveDoLembrete(op.dados) : "" })[op.tabela];
   const pendente = (tabela, id) => lerFila().some(op => op.tabela === tabela && op.id === id);
 
   function salvarCache() {
@@ -2322,7 +3508,7 @@ function criarBanco(cliente, guarda, opcoes) {
     let x = it;
     for (const resp of doAparelho) if (resp.item === x.id) x = aplicarRespostaLocal(x, resp);
     retratos.guardar(x);
-    if (ATIVAS.includes(x.lista)) PV.itens.set(x.id, x); else PV.itens.delete(x.id);
+    if (ficaNaMemoria(x)) PV.itens.set(x.id, x); else PV.itens.delete(x.id);
     PV.arquivo = PV.arquivo.map(i => (i.id === x.id ? x : i));
   }
   function porResposta(linha) {
@@ -2370,11 +3556,13 @@ function criarBanco(cliente, guarda, opcoes) {
     if (op.tabela !== "itens") return cliente.from(op.tabela).upsert(linha);
     linha.lista = op.dados.lista;
     linha.formato = 2;  // avisa o banco que esta gravacao traz as marcas
+    if (op.soSeNovo) return cliente.from("itens").upsert(linha, { onConflict: "id", ignoreDuplicates: true }).select("dados");
     return cliente.from("itens").upsert(linha).select("dados");
   }
   /* O banco pode ter juntado a tarefa com uma resposta ou com outro aparelho: mostra o que ficou la. */
-  async function adotarOGravado(id, linhas) {
+  async function adotarOGravado(id, linhas, soSeNovo) {
     if (pendente("itens", id)) return;  // mudou de novo: a versao nova sobe na vez dela
+    const jaExistia = !!soSeNovo && !(linhas && linhas.length);
     if (!linhas || !linhas.length) {    // nada mudou no banco (ele nao devolve a linha): busca
       let busca;
       try { busca = await cliente.from("itens").select("id,dados").eq("id", id).limit(1); } catch (e) { return; }
@@ -2382,11 +3570,28 @@ function criarBanco(cliente, guarda, opcoes) {
       linhas = busca.data;
     }
     const daqui = PV.itens.get(id), gravado = copia(linhas[0].dados);
-    const x = daqui ? juntarItem(daqui, gravado) : gravado, antes = JSON.stringify(daqui);
-    if (!daqui && ATIVAS.includes(x.lista)) return;  // saiu da tela no meio do caminho: nao traz de volta
+    // ja existia (so se cria se for novo): vale o do banco, mesmo sendo mais velho que o daqui
+    const x = daqui && !jaExistia ? juntarItem(daqui, gravado) : gravado, antes = JSON.stringify(daqui);
+    if (!daqui && ficaNaMemoria(x)) return;  // saiu da tela no meio do caminho: nao traz de volta
     adotar(x);
     tocar("i:" + id);
     if (JSON.stringify(PV.itens.get(id)) !== antes) { salvarCache(); avisar(); }
+  }
+  /* O rascunho pode ter sido recusado em silencio (o plano ja decolou em outro aparelho): le o plano
+     de novo e mostra o que esta no banco. */
+  async function adotarPlanoGravado(id) {
+    if (pendente("planos", id)) return;
+    let busca;
+    try { busca = await cliente.from("planos").select("id,dados").eq("id", id).limit(1); } catch (e) { return; }
+    const daqui = PV.planos.get(id);
+    if (busca.error || !busca.data || !busca.data.length || !daqui || pendente("planos", id)) return;
+    const gravado = copia(busca.data[0].dados);
+    // mesmo estado e nao mais nova: nada foi recusado (ou chegou outra versao ao vivo, mais nova que esta leitura)
+    if (gravado.estado === daqui.estado && (gravado.mudado || 0) <= (daqui.mudado || 0)) return;
+    PV.planos.set(id, gravado);
+    tocar("p:" + id);
+    salvarCache();
+    avisar();
   }
   async function enviar() {
     if (enviando || !dono) return;
@@ -2409,7 +3614,10 @@ function criarBanco(cliente, guarda, opcoes) {
           break;
         }
         gravarFila(lerFila().filter(o => o.uid !== op.uid));  // se o mesmo item mudou de novo no meio, a versao nova fica
-        if (op.tabela === "itens" && !op.apagar) await adotarOGravado(op.id, r && r.data);
+        // saiu da fila agora: uma leitura que ja tinha comecado traz a versao de antes e nao pode desfazer isto
+        if (toqueDe(op)) tocar(toqueDe(op));
+        if (op.tabela === "itens" && !op.apagar) await adotarOGravado(op.id, r && r.data, op.soSeNovo);
+        if (op.tabela === "planos" && !op.apagar && op.dados.estado === "rascunho") await adotarPlanoGravado(op.id);
       }
     } finally {
       enviando = false;
@@ -2427,7 +3635,7 @@ function criarBanco(cliente, guarda, opcoes) {
     if (tabela === "tipos_aviso") { if (evento.new && evento.new.dados) { porTipo(id, evento.new.dados); tocar("t:" + id); salvarCache(); avisar(); } return; }
     const naFila = pendente(tabela, id), atual = mapa.get(id);
     if (naFila && (tabela !== "itens" || evento.eventType === "DELETE" || !atual)) return;
-    if (tabela === "itens") tocar("i:" + id);
+    tocar((tabela === "itens" ? "i:" : "p:") + id);
     if (evento.eventType === "DELETE") { mapa.delete(id); avisar(); return; }
     const novo = copia(evento.new.dados);
     if (tabela === "itens") {
@@ -2450,28 +3658,38 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   async function recarregar() {
     const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
-    const [a, b, c, t, resp] = await Promise.all([
+    const [a, b, c, t, resp, dosPlanos, feitas] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
-      cliente.from("planos").select("id,dados").limit(300),
+      cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("config").select("dados").maybeSingle(),
       cliente.from("tipos_aviso").select("id,dados").limit(300),
       cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").order("em", { ascending: false }).limit(1000),
+      // separadas da primeira: frescoEm depende de a leitura das listas ativas vir inteira
+      cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).order("mudado", { ascending: false }).limit(1000),
+      cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).order("mudado", { ascending: false }).limit(1000),
     ]);
-    if (a.error || b.error || c.error || t.error || resp.error) {
+    if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
       if (!PV.pronto) PV.erro = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
       avisar();
       return false;
     }
-    const aqui = PV.itens, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
+    const aqui = PV.itens, planosDaqui = PV.planos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
     PV.itens = new Map();
-    for (const l of a.data) {
+    for (const l of [...a.data, ...dosPlanos.data, ...feitas.data]) {
       const x = copia(l.dados);
-      if (!mexeu("i:" + l.id)) adotar(x);
+      // mudou de lista entre uma leitura e outra: veio duas vezes
+      if (!mexeu("i:" + l.id)) adotar(PV.itens.has(l.id) ? juntarItem(PV.itens.get(l.id), x) : x);
       else if (aqui.has(l.id)) adotar(juntarItem(x, aqui.get(l.id)));
     }
     for (const [id, it] of aqui) if (mexeu("i:" + id) && !PV.itens.has(id)) PV.itens.set(id, it);
-    PV.planos = new Map(b.data.map(l => [l.id, copia(l.dados)]));
+    PV.planos = new Map();
+    for (const l of b.data) {
+      const daqui = planosDaqui.get(l.id);
+      if (!mexeu("p:" + l.id)) PV.planos.set(l.id, copia(l.dados));
+      else if (daqui) PV.planos.set(l.id, (daqui.mudado || 0) >= (l.dados.mudado || 0) ? daqui : copia(l.dados));
+    }
+    for (const [id, p] of planosDaqui) if (mexeu("p:" + id) && !PV.planos.has(id)) PV.planos.set(id, p);
     PV.cfg = c.data ? copia(c.data.dados) : {};
     PV.tipos = new Map();
     for (const l of t.data) porTipo(l.id, l.dados);
@@ -2524,16 +3742,18 @@ function criarBanco(cliente, guarda, opcoes) {
     async atualizar() { if (!dono) return false; try { return await recarregar(); } catch (e) { PV.frescoEm = 0; return false; } },
     dadosFrescos() { return PV.frescoEm > 0 && agora() - PV.frescoEm <= VALIDADE_DOS_DADOS; },
     idsPendentes() { return lerFila().filter(op => op.tabela === "itens").map(op => op.id); },
-    /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao */
-    item(it, { porAdiar = false } = {}) {
+    /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao. soSeNovo: veja criarItem. */
+    item(it, { porAdiar = false, soSeNovo = false } = {}) {
       const fim = retratos.antesDeGravar(it, porAdiar);
       tocar("i:" + it.id);
-      it.mudado = agora();
-      if (ATIVAS.includes(it.lista)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
+      it.mudado = depoisDe(it.mudado);
+      if (ficaNaMemoria(it)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
       PV.arquivo = PV.arquivo.map(i => (i.id === it.id ? it : i));
-      enfileirar({ tabela: "itens", id: it.id, dados: copia(it) });
+      enfileirar(Object.assign({ tabela: "itens", id: it.id, dados: copia(it) }, soSeNovo ? { soSeNovo } : {}));
       if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
     },
+    /* Cria um item de id fixo. Se ele ja existe (aqui ou no banco, mesmo editado), nada muda. */
+    criarItem(it) { if (!PV.itens.has(it.id)) this.item(it, { soSeNovo: true }); },
     resposta(r) {
       const linha = novaResposta(dono, r);
       porResposta(linha);
@@ -2574,11 +3794,12 @@ function criarBanco(cliente, guarda, opcoes) {
       if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
     },
     plano(p) {
-      p.mudado = agora();
+      tocar("p:" + p.id);
+      p.mudado = depoisDe(Math.max(p.mudado || 0, (PV.planos.get(p.id) || {}).mudado || 0));
       PV.planos.set(p.id, p);
       enfileirar({ tabela: "planos", id: p.id, dados: copia(p) });
     },
-    apagarPlano(id) { PV.planos.delete(id); enfileirar({ tabela: "planos", id, apagar: true }); },
+    apagarPlano(id) { tocar("p:" + id); PV.planos.delete(id); enfileirar({ tabela: "planos", id, apagar: true }); },
     cfg(parcial) {
       PV.cfg = Object.assign({}, PV.cfg, parcial);
       enfileirar({ tabela: "config", id: dono, dados: copia(PV.cfg) });
@@ -2663,6 +3884,7 @@ function criarBancoLocal() {
       it.mudado = agora(); PV.itens.set(it.id, it); gravarLocal();
       if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
     },
+    criarItem(it) { if (!PV.itens.has(it.id)) this.item(it); },
     resposta(r) { PV.respostas.set(chaveDoLembrete(r), novaResposta("local", r)); gravarLocal(); },
     tipo(id, plano) { PV.tipos.set(id, Object.assign(copia(plano), { mudado: agora() })); gravarLocal(); },
     respostasDoAparelho() {},
@@ -2781,7 +4003,7 @@ function desenhar() {
   if (mapa) { mapa.parar(); mapa = null; }
   const tela = $("#mapa"), p = T.rota === "planos" && T.planoAberto && PV.planos.get(T.planoAberto);
   if (tela && p) {
-    mapa = ligarMapa(tela, id => { const el = document.getElementById("escala-" + id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); });
+    mapa = ligarMapa(tela, id => { const el = document.getElementById("escala-" + id); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, abrirPlano);
     mapa.atualizar(p, progAnterior.has(p.id) ? progAnterior.get(p.id) : 0);
     progAnterior.set(p.id, progressoDoPlano(p));
   }
@@ -2869,7 +4091,7 @@ async function anexar(arquivo) {
   const ids = listaDeFotosDaFolha();
   if (!ids || !Cap.fotos) return brinde("Entre na sua conta para anexar fotos.");
   brinde("Enviando a foto…");
-  try { const r = await Cap.fotos.upload(arquivo); ids.push(r.id); redesenharFotos(); brinde("Foto anexada."); }
+  try { const texto = await enviarFoto(ids, arquivo); if (listaDeFotosDaFolha() === ids) redesenharFotos(); brinde(texto); desenhar(); }
   catch (e) { brinde(e && e.code === "too_large" ? "A imagem é grande demais (máximo de 20 MB)." : e && e.code === "unsupported_type" ? "Esse tipo de arquivo não é aceito." : "Não consegui enviar a foto."); }
 }
 function ligarDitado() {
@@ -2887,13 +4109,14 @@ function ligarDitado() {
 /* ---------- arrumacao diaria ---------- */
 function varrer() {
   const dia = diaISO(); if (varreuEm === dia || !PV.pronto) return; varreuEm = dia;
-  const corte = inicioDoDia();
-  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia") { i.lista = "feito"; i.hoje = null; i.sapo = false; Banco.item(i); }
+  guardarConcluidas();
 }
 function aoMudarDados() {
   varrer();
   if (PV.pronto && PV.cfg.agendaLigada && Cap.mcp && !agendaPedida) { agendaPedida = true; ligarAgenda(); }
   desenhar();
+  conferirAssistente();
+  atualizarFolhaViva();
 }
 
 /* ---------- o que cada botao faz ---------- */
@@ -2902,8 +4125,10 @@ const item = acharItem;
 const ACOES = {
   ...ACOES_NATIVAS,
   ...ACOES_AVISOS,
+  ...ACOES_PLANOS,
+  ...ACOES_ASSISTENTE,
   "fechar-folha": fecharFolha,
-  desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); } },
+  desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } atualizarFolhaViva(); } },
   capturar,
   ditar() {
     const d = Cap.ditado; if (!d) return;
@@ -2916,12 +4141,9 @@ const ACOES = {
   nada() {},
   "timer-iniciar"(d) { guardarDigitado(); iniciarTimer(Number(d.min), C.texto.trim()); fecharFolha(); navegar("hoje"); brinde(`Timer de ${d.min} min ligado.`); },
   "timer-parar"() { pararTimer(); desenhar(); },
-  concluir(d) {
-    if (!alternarConclusao(d.id, d.para)) return;
-    if (d.fecha) fecharFolha(); else desenhar();
-  },
-  hoje(d) { const it = item(d.id); if (!it) return; it.hoje = it.hoje ? null : diaISO(); if (!it.hoje) it.sapo = false; Banco.item(it); desenhar(); },
-  editar(d) { abrirEdicao(d.id); },
+  concluir: tocouEmConcluir,
+  hoje(d) { alternarHoje(d.id); desenhar(); },
+  editar(d) { abrirEdicaoDaqui(d.id); },
   "salvar-item"(d) { salvarItem(d.id); },
   "item-lixo"(d) {
     const it = item(d.id); if (!it) return;
@@ -2932,29 +4154,22 @@ const ACOES = {
   tri(d) { triar(d.o); },
   "tri-ctx"(d, bt) { const Tr = folhaAtual.Tr; Tr.ctx = Tr.ctx === d.c ? "" : d.c; for (const b of bt.parentElement.querySelectorAll("[data-c]")) b.setAttribute("aria-pressed", String(b.dataset.c === Tr.ctx)); },
   dia135: abrirDia135,
-  "dia-alternar"(d) { const it = item(d.id); if (!it) return; it.hoje = it.hoje ? null : diaISO(); if (!it.hoje) it.sapo = false; Banco.item(it); redesenharFolha(); },
-  "dia-sapo"(d) {
-    const it = item(d.id); if (!it) return; const vira = !it.sapo;
-    for (const o of PV.itens.values()) if (o.sapo && o.id !== it.id) { o.sapo = false; Banco.item(o); }
-    it.sapo = vira; if (vira) it.hoje = it.hoje || diaISO(); Banco.item(it); redesenharFolha();
-  },
+  "dia-alternar"(d) { alternarHoje(d.id); redesenharFolha(); },
+  "dia-sapo"(d) { alternarSapo(d.id); redesenharFolha(); },
   torre: abrirTorre,
   "torre-min"(d) { folhaAtual.S.min = Number(d.min); folhaAtual.S.k = 0; redesenharFolha(); },
   "torre-outra"() { folhaAtual.S.k++; redesenharFolha(); },
   "torre-ir"(d) {
     const it = item(d.id), lim = folhaAtual.S.min; if (!it) return;
     const min = Math.max(1, Math.min(it.minutos || 25, lim || 600));
-    it.hoje = it.hoje || diaISO(); Banco.item(it); iniciarTimer(min, it.titulo, it.id); fecharFolha(); navegar("hoje"); brinde(`Missão aceita: ${min} min de foco.`);
+    porEmHoje(it); Banco.item(it); iniciarTimer(min, it.titulo, it.id); fecharFolha(); navegar("hoje"); brinde(`Missão aceita: ${min} min de foco.`);
   },
   revisao: abrirRevisao,
   "revisao-ok"() {
     const r = PV.cfg.revisao || {}, emDia = r.ultima && agora() - r.ultima < 10 * 864e5;
     Banco.cfg({ revisao: { ultima: agora(), sequencia: emDia ? (r.sequencia || 1) + 1 : 1 } }); fecharFolha(); brinde("Revisão feita. Sistema em dia.");
   },
-  "novo-plano"() { abrirAssistente({}); },
-  "w-seguir"() { assistente("seguir"); }, "w-voltar"() { assistente("voltar"); }, "w-decolar"() { assistente("decolar"); },
-  "w-tirar"(d) { assistente("tirar", d); }, "w-tirar-temp"(d) { assistente("tirar-temp", d); }, "w-copiloto": copilotoNoAssistente,
-  "abrir-plano"(d) { T.planoAberto = d.id; navegarParaPlano(); },
+  "abrir-plano"(d) { abrirPlano(d.id); },
   "fechar-plano"() { T.planoAberto = null; desenhar(); window.scrollTo(0, 0); },
   "editar-plano"() { const p = planoAberto(); if (p) abrirEdicaoDoPlano(p); },
   "plano-salvar"() {
@@ -2969,15 +4184,6 @@ const ACOES = {
     S.sug.tempestades.forEach((s, k) => { if (S.marca["t" + k]) p.tempestades.push({ id: novoId(), nome: s.nome, planoB: s.planoB, escala: (p.escalas[p.escalas.length - 1] || {}).id || null, resolvida: false }); });
     Banco.plano(p); fecharFolha(); brinde("Sugestões adicionadas ao plano.");
   },
-  "escala-feita"(d) {
-    const p = planoAberto(), e = p && p.escalas.find(x => x.id === d.id); if (!e) return;
-    e.feita = !e.feita; Banco.plano(p); desenhar();
-    if (e.feita) brinde(p.escalas.every(x => x.feita) ? "Última escala feita. Pista de pouso à vista." : "Escala concluída. O avião avançou.");
-  },
-  "escala-apagar"(d) {
-    const p = planoAberto(); if (!p) return;
-    confirmar("Apagar esta escala? As ações dela continuam no plano.", "Apagar", () => { p.escalas = p.escalas.filter(x => x.id !== d.id); Banco.plano(p); desenhar(); });
-  },
   "nova-tempestade"() { const p = planoAberto(); if (p) abrirTempestade(p); },
   "tempestade-salvar"() {
     const p = planoAberto(), nome = valor("#s-nome").trim(); if (!p) return; if (!nome) return brinde("Dê um nome ao risco.");
@@ -2985,13 +4191,9 @@ const ACOES = {
   },
   "tempestade-passou"(d) { const p = planoAberto(), s = p && p.tempestades.find(x => x.id === d.id); if (!s) return; s.resolvida = !s.resolvida; Banco.plano(p); desenhar(); if (s.resolvida) brinde("Tempestade ficou para trás."); },
   "tempestade-apagar"(d) { const p = planoAberto(); if (!p) return; p.tempestades = p.tempestades.filter(x => x.id !== d.id); Banco.plano(p); desenhar(); },
-  pousar() { const p = planoAberto(); if (!p) return; p.estado = "pousou"; p.diario.push({ t: agora(), texto: "Pouso confirmado." }); Banco.plano(p); desenhar(); brinde("Pouso confirmado. Parabéns pelo voo."); },
   "decolar-de-novo"() { const p = planoAberto(); if (!p) return; p.estado = "em_voo"; Banco.plano(p); desenhar(); },
-  "apagar-plano"() {
-    const p = planoAberto(); if (!p) return;
-    confirmar("Apagar este plano de voo? As ações ligadas a ele continuam nas suas listas.", "Apagar plano", () => { Banco.apagarPlano(p.id); T.planoAberto = null; desenhar(); });
-  },
-  "confirmar-ok"() { const fn = folhaAtual && folhaAtual.fn; fecharFolha(); if (fn) fn(); },
+  "apagar-plano"() { if (T.planoAberto) pedirParaApagarPlano(T.planoAberto); },
+  "confirmar-ok": tocouEmConfirmar,
   restaurar(d) { const it = item(d.id); if (!it) return; it.lista = "proximas"; it.feitoEm = null; Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id); desenhar(); brinde("Voltou para as próximas ações."); },
   "esvaziar-lixo"() { confirmar("Apagar de vez tudo o que está no lixo?", "Esvaziar", () => { for (const i of PV.arquivo.filter(x => x.lista === "lixo")) Banco.apagarItem(i.id); desenhar(); }); },
   "limpar-exemplos"() {
@@ -3019,12 +4221,11 @@ const FORMS = {
   proximas: f => novoDaLinha(f, { lista: "proximas", contexto: T.ctx }),
   aguardando: f => novoDaLinha(f, { lista: "aguardando" }),
   umdia: f => novoDaLinha(f, { lista: "umdia" }),
-  "acao-escala"(f) { const p = planoAberto(); if (p) novoDaLinha(f, { lista: "proximas", plano: p.id, escala: f.dataset.escala }); },
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },
   diario(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.diario.push({ t: agora(), texto: t }); Banco.plano(p); },
-  "w-escala"(f) { assistente("escala", null, f); return "folha"; },
   ...FORMS_ENTRAR,
-  "w-temp"(f) { assistente("temp", null, f); return "folha"; },
+  ...FORMS_PLANOS,
+  ...FORMS_ASSISTENTE,
 };
 
 /* ---------- ouvir a pagina ---------- */
@@ -3036,7 +4237,7 @@ document.addEventListener("click", ev => {
   const tipo = alvo.closest("[data-tipo]");
   if (tipo) {
     guardarDigitado(); const t = tipo.dataset.tipo;
-    if (t === "plano") return abrirAssistente({ destino: C.texto.split("\n")[0].trim() });
+    if (t === "plano") return capturarPlano();
     if (t === "torre") return abrirTorre();
     C.tipo = t; return redesenharFolha("#c-texto");
   }
@@ -3054,12 +4255,13 @@ document.addEventListener("submit", ev => {
   ev.preventDefault(); const fn = FORMS[f.dataset.form]; if (!fn) return;
   if (fn(f) !== "folha") desenhar();
 });
-document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); });
+document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); digitouNoAssistente(); });
 document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
   if (el.id === "e-plano") mostrarEscalas(el.value);
   mudouNoAviso(el, "change");
+  digitouNoAssistente();
   if (el.id === "arquivo-foto") { for (const a of el.files) anexar(a); el.value = ""; }
 });
 document.addEventListener("keydown", ev => {
@@ -3073,6 +4275,9 @@ document.addEventListener("paste", ev => {
   const imagens = [...ev.clipboardData.files].filter(a => a.type.startsWith("image/"));
   if (imagens.length) { ev.preventDefault(); imagens.forEach(anexar); }
 });
+/* a pagina saiu da frente (trocou de app, fechou a aba): guarda o que estava escrito no assistente */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") guardarAssistente(); });
+window.addEventListener("pagehide", () => guardarAssistente());
 window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (["hoje", "entrada", "acoes", "planos", "arquivo"].includes(r) && r !== T.rota) navegar(r); });
 
 /* ---------- partida ---------- */

@@ -1,7 +1,7 @@
 # Plano de Voo
 
 Organizador pessoal no método GTD (caixa de entrada, hoje, próximas ações, planos de trás para
-frente), com os mesmos dados no site, no app Android e no PC. Um usuário só.
+frente, um plano dentro do outro), com os mesmos dados no site, no app Android e no PC. Um usuário só.
 
 - **Site:** https://carlosprosurf100-dot.github.io/plano-de-voo/
 - **App Android:** a mesma página dentro do Capacitor, com lembretes, avisos insistentes, atalhos,
@@ -20,11 +20,15 @@ frente), com os mesmos dados no site, no app Android e no PC. Um usuário só.
 2. `node --test "testes/*.test.mjs"` (com o padrão entre aspas, e não só a pasta).
 3. `python montar.py` gera `dist/` (site e prévia) e `dist-app/` (o que vai dentro do app). Para
    conferir: `node --check dist/app.js` e abra `dist/previa.html` (modo local, com exemplos).
+   No Edge escondido, só com os exemplos: `python testes/navegador/caminho.py` faz o caminho inteiro,
+   com cliques de verdade; `python testes/navegador/ver.py conferir` passa por todas as telas em três
+   larguras (e `ver.py fotos 390 plano,hoje` fotografa).
 4. Site: `python publicar_site.py` (publica o que está em `dist/`).
 5. App:
    - aumente o `versionCode` em `app/android/app/build.gradle`;
    - em `app`: `npx cap sync android`;
-   - em `app/android`, com o `JAVA_HOME` no JDK 21: `./gradlew.bat testDebugUnitTest assembleRelease`;
+   - em `app/android`, com o `JAVA_HOME` no JDK 21: `./gradlew.bat testDebugUnitTest assembleRelease --no-daemon`
+     (sem `--no-daemon`, um arquivo de teste pode ficar preso e falhar sem rodar nada);
    - o APK sai em `app/build/outputs/apk/release/`.
 
 ### Mudar o banco
@@ -43,12 +47,15 @@ o banco as recusaria de vez.
 
 | Arquivo | O que tem |
 |---|---|
-| `src/dados.js` | Modelo (item, plano), estado da página, exemplos |
+| `src/dados.js` | Modelo (item, plano), as três datas (`hoje`, `dia`, `quando`), exemplos |
 | `src/avisos.js` | Regras dos avisos: tipos, marcas, juntar versões, adiar, o que pode parar |
+| `src/planos.js` | Regras dos planos, sem tela nem banco: progresso, vez da escala, círculos, decolar, item ↔ plano, passo ↔ tarefa |
 | `src/tipos-padrao.json` | Tipos de aviso de fábrica: **um arquivo só**, usado pela página e pelo app; o Ditado tem uma cópia |
 | `src/nuvem.js` | Banco na nuvem: fila sem internet, ao vivo, cache; e o banco local da prévia |
 | `src/nativo.js` | Ponte com o app Android: alarmes, avisos tocando, respostas, links |
-| `src/telas.js`, `src/folhas.js` | Telas e painéis (o "+", ficha, triagem, assistente…) |
+| `src/telas.js`, `src/folhas.js` | Telas e painéis (o "+", ficha, triagem, revisão…) |
+| `src/telas-planos.js` | Tela do plano, listas, virar tarefa, chegou a vez, ligar e apagar planos |
+| `src/assistente.js` | Assistente (rascunho salvo, um plano dentro do outro) e decolagem |
 | `src/telas-avisos.js` | Tipos de aviso (lista e editor), campo na tarefa e bloco "Não confirmada" |
 | `src/acoes.js` | Desenho da tela, toques, partida |
 | `src/entrar.js` | Tela de entrar e fotos |
@@ -71,6 +78,23 @@ o banco as recusaria de vez.
 | `Nuvem`, `PlanoPlugin` | Login e banco; ponte com a página |
 | `EntradaActivity` | Ícone "Caixa de entrada" e Compartilhar |
 
+## Planos, passos e rascunhos
+
+- **Passo** (`lista: "passo"`) e **item guardado num plano** (`lista: "origem"`, com `antes` para voltar)
+  são itens fora de `ATIVAS`: não tocam nem entram nas listas. Virar tarefa só muda a lista.
+- **Quem chega guarda a ligação** (`chega: [{plano, escala}]`; `escala: null` = destino). Escala apagada
+  vale como destino ou "sem escala", sem regravar nada. **Toda conta que anda pelos planos guarda por
+  onde já passou**: dois aparelhos sem internet podem gravar um círculo.
+- **O assistente edita uma cópia** (`W.p`) de um plano `rascunho` e só grava se algo mudou desde a última
+  gravação (`W.base`). Leia os campos **antes** de mexer. O banco recusa, **sem dar erro**, um rascunho
+  por cima de um plano que já decolou; por isso, a página lê o plano depois de enviar um rascunho.
+- **Datas:** `hoje` é a estrela, `dia` é um dia marcado (não toca) e `quando` tem hora (toca). As
+  estimativas (`data` do plano e da escala) só aparecem no plano. Nunca grave `quando` só com o dia.
+- **Folha aberta é velha:** outro aparelho pode ter mudado o item. Busque-o de novo e grave **só o que
+  ele mudou ali**.
+- **Toque duplo:** quando os botões mudam de lugar, chame `botoesMudaram()`; os botões que criam,
+  apagam ou mudam de passo conferem `toqueRepetido()`.
+
 ## Regras que não podem quebrar
 
 - **Falta de informação nunca cala um aviso.** Só para com uma resposta, com dados recém-lidos do
@@ -84,7 +108,13 @@ o banco as recusaria de vez.
 - **Estado gravado antes de tocar**, com `commit()` (não `apply()`): o app pode morrer logo em seguida.
 - **No app, o login é do Android** (`Nuvem.java`). A página pede o token; se os dois renovassem, um
   deslogaria o outro.
-- **Nada de rede ou de espera na linha da tela** (página, Android e Ditado).
+- **Nada de rede ou de espera na linha da tela** (página, Android e Ditado). Nem o envio de uma foto
+  segura o salvar: ela entra no item quando terminar de subir.
+- **Uma leitura pode cruzar com um envio.** O que muda na página, e o que acaba de sair da fila, passa
+  por `tocar()`; sem isso, a leitura que já tinha começado traz a versão antiga de volta. Os testes
+  ficam em `testes/integracao.test.mjs`.
+- **`mudado` sempre aumenta** (`depoisDe`): com o relógio de outro aparelho adiantado, o banco
+  recusaria a mudança sem avisar.
 - O que vem do banco passa por `copia()`: os dados chegam congelados.
 - Todo texto do usuário passa por `esc()`; todo controle novo tem "?" em `src/ajuda.js`.
 - Tabela nova: RLS por dono, nada para `anon`. Função nova: só de gatilho, com execução revogada.
