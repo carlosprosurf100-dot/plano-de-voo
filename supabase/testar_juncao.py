@@ -35,7 +35,8 @@ def main() -> int:
     resposta = rodar()
     passou = "TUDO_OK" in resposta
     print("OK    todos os casos (TUDO_OK)" if passou else "FALHA " + resposta[:700])
-    sobra = sql("select count(*)::int n from public.itens where id like 'teste-%'")[0]["n"]
+    sobra = sql("select ((select count(*) from public.itens where id like 'teste-%') + "
+                "(select count(*) from public.planos where id like 'teste-%'))::int n")[0]["n"]
     print(f"{'OK   ' if sobra == 0 else 'FALHA'} {sobra} linhas de teste no banco")
     tem = sql(TEM_RESPOSTAS)[0]["tem"]
     print(f"{'OK   ' if tem == tinha else 'FALHA'} esquema desfeito (respostas existe: antes {tinha}, depois {tem})")

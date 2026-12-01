@@ -54,6 +54,7 @@ begin
   end if;
 end $$;
 alter table public.itens replica identity full;
+alter table public.planos replica identity full;  -- como em itens: a exclusao chega ao vivo aos outros aparelhos
 
 -- fotos: bucket privado, cada um so na propria pasta (<id do dono>/arquivo)
 insert into storage.buckets (id, name, public, file_size_limit)
@@ -88,6 +89,21 @@ revoke all on function public.manter_mais_novo() from public, anon, authenticate
 drop trigger if exists manter_mais_novo on public.itens;
 drop trigger if exists manter_mais_novo on public.planos;
 create trigger manter_mais_novo before update on public.planos for each row execute function public.manter_mais_novo();
+
+-- Plano que ja decolou (ou pousou) nao volta a ser rascunho: um aparelho sem internet pode enviar
+-- o rascunho depois que outro decolou (01/12/2026). A recusa e silenciosa: a pagina le o plano de
+-- novo depois de enviar um rascunho.
+create or replace function public.proteger_plano() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.dados ->> 'estado' = 'rascunho' and (old.dados ->> 'estado') is distinct from 'rascunho' then
+    return null;
+  end if;
+  return new;
+end $$;
+revoke all on function public.proteger_plano() from public, anon, authenticated;
+drop trigger if exists proteger_plano on public.planos;
+create trigger proteger_plano before update on public.planos for each row execute function public.proteger_plano();
 
 -- ============================================================================
 -- Avisos insistentes (30/11/2026)

@@ -6,6 +6,7 @@ declare
   v jsonb;
   n int;
   caso text;
+  passo jsonb;
   base jsonb := '{"titulo":"original","lista":"proximas","quando":"2026-12-01T10:00","feitoEm":null,"mudado":1000}';
 begin
   select id into d from auth.users order by created_at limit 1;
@@ -168,6 +169,64 @@ begin
   update public.tipos_aviso set dados = '{"nome":"velho"}', mudado = to_timestamp(1) where id = 'teste-tipo';
   select dados into v from public.tipos_aviso where id = 'teste-tipo';
   assert v ->> 'nome' = 'novo', 'tipo mais velho nao entra';
+
+  -- planos: quem ja decolou (ou pousou) nao volta a rascunho, nem com uma gravacao mais nova
+  foreach caso in array array['em_voo', 'pousou'] loop
+    insert into public.planos (id, dono, dados, mudado)
+    values ('teste-p-' || caso, d, jsonb_build_object('estado', caso, 'destino', 'certo'), to_timestamp(2));
+    insert into public.planos as p (id, dono, dados, mudado)
+    values ('teste-p-' || caso, d, '{"estado":"rascunho","destino":"errado"}', to_timestamp(3))
+    on conflict (id) do update set dono = excluded.dono, dados = excluded.dados, mudado = excluded.mudado;
+    select dados into v from public.planos where id = 'teste-p-' || caso;
+    assert v ->> 'estado' = caso and v ->> 'destino' = 'certo', 'rascunho_nao_volta: ' || v::text;
+  end loop;
+
+  -- rascunho_segue: rascunho muda, decola, pousa e pode voltar para o ar
+  insert into public.planos (id, dono, dados, mudado) values ('teste-p-segue', d, '{"estado":"rascunho","destino":"um"}', to_timestamp(1));
+  update public.planos set dados = '{"estado":"rascunho","destino":"dois"}', mudado = to_timestamp(2) where id = 'teste-p-segue';
+  select dados into v from public.planos where id = 'teste-p-segue';
+  assert v ->> 'destino' = 'dois', 'rascunho_segue, rascunho: ' || v::text;
+  n := 3;
+  foreach caso in array array['em_voo', 'pousou', 'em_voo'] loop
+    update public.planos set dados = jsonb_build_object('estado', caso, 'destino', 'dois'), mudado = to_timestamp(n) where id = 'teste-p-segue';
+    select dados into v from public.planos where id = 'teste-p-segue';
+    assert v ->> 'estado' = caso, 'rascunho_segue, ' || caso || ': ' || v::text;
+    n := n + 1;
+  end loop;
+
+  -- plano_mais_velho continua recusado
+  update public.planos set dados = '{"estado":"pousou"}', mudado = to_timestamp(1) where id = 'teste-p-segue';
+  select dados into v from public.planos where id = 'teste-p-segue';
+  assert v ->> 'estado' = 'em_voo', 'plano_mais_velho: ' || v::text;
+
+  -- a exclusao de um plano precisa chegar aos outros aparelhos
+  select count(*) into n from pg_class where oid = 'public.planos'::regclass and relreplident = 'f';
+  assert n = 1, 'replica_planos';
+
+  -- passo_vira_tarefa: a lista muda dos dois lados, e a marca da data nunca volta
+  insert into public.itens (id, dono, lista, dados, mudado, formato)
+  values ('teste-passo', d, 'passo', '{"titulo":"t","lista":"passo","quando":null,"feitoEm":null,"mudado":1000}', to_timestamp(1), 2);
+  foreach passo in array array[
+    '{"lista":"proximas","quando":"2026-12-01T10:00","mudado":2000,"marcas":{"quando":2000,"feito":0,"quandoMao":2000}}'::jsonb,
+    '{"lista":"origem","quando":"2026-12-01T10:00","mudado":3000,"marcas":{"quando":2000,"feito":0,"quandoMao":2000}}'::jsonb] loop
+    insert into public.itens as i (id, dono, lista, dados, mudado, formato)
+    values ('teste-passo', d, passo ->> 'lista', '{"titulo":"t","feitoEm":null}'::jsonb || passo, to_timestamp((passo ->> 'mudado')::bigint / 1000), 2)
+    on conflict (id) do update set dono = excluded.dono, lista = excluded.lista, dados = excluded.dados,
+      mudado = excluded.mudado, formato = excluded.formato;
+    select lista, dados into caso, v from public.itens where id = 'teste-passo';
+    assert caso = passo ->> 'lista' and v ->> 'lista' = caso, 'passo_vira_tarefa, lista: ' || caso || ' ' || v::text;
+    assert (v #>> '{marcas,quando}')::bigint = 2000 and v ->> 'quando' = '2026-12-01T10:00', 'passo_vira_tarefa, marca: ' || v::text;
+  end loop;
+
+  -- passo_atrasado: a gravacao antiga nao esconde a tarefa de novo
+  insert into public.itens as i (id, dono, lista, dados, mudado, formato)
+  values ('teste-atrasado', d, 'proximas', '{"titulo":"t","lista":"proximas","quando":null,"feitoEm":null,"mudado":2000}', to_timestamp(2), 2);
+  insert into public.itens as i (id, dono, lista, dados, mudado, formato)
+  values ('teste-atrasado', d, 'passo', '{"titulo":"t","lista":"passo","quando":null,"feitoEm":null,"mudado":1000}', to_timestamp(1), 2)
+  on conflict (id) do update set dono = excluded.dono, lista = excluded.lista, dados = excluded.dados,
+    mudado = excluded.mudado, formato = excluded.formato;
+  select lista, dados into caso, v from public.itens where id = 'teste-atrasado';
+  assert caso = 'proximas' and v ->> 'lista' = 'proximas', 'passo_atrasado: ' || caso || ' ' || v::text;
 
   raise exception 'TUDO_OK';
 end $$;
