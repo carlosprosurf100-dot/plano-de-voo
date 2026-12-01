@@ -37,6 +37,9 @@ function criarRetratos() {
     semRegistro(fim) { return fim && !PV.respostas.has(chaveDoLembrete(fim)) ? fim : null; },
   };
 }
+/* A hora da mudanca, sempre depois da versao que ela substitui: se o relogio do outro aparelho estava
+   adiantado, o banco recusaria esta mudanca sem avisar. */
+const depoisDe = anterior => Math.max(agora(), (anterior || 0) + 1);
 const novaResposta = (dono, r) => Object.assign({ id: "pg-" + novoId(), dono, ate: null, aplicar: false, em: agora() }, r);
 
 function criarBanco(cliente, guarda, opcoes) {
@@ -82,6 +85,9 @@ function criarBanco(cliente, guarda, opcoes) {
   const lerFila = () => ler(CHAVE_FILA, []);
   const gravarFila = f => { gravar(CHAVE_FILA, f); PV.pendentes = f.length; };
   const chave = op => op.tabela + ":" + op.id;
+  /* o nome do que a operacao mudou, em `toques` (a configuracao nao tem) */
+  const toqueDe = op => ({ itens: "i:" + op.id, planos: "p:" + op.id, tipos_aviso: "t:" + op.id,
+    respostas: op.tabela === "respostas" ? "r:" + chaveDoLembrete(op.dados) : "" })[op.tabela];
   const pendente = (tabela, id) => lerFila().some(op => op.tabela === tabela && op.id === id);
 
   function salvarCache() {
@@ -171,7 +177,8 @@ function criarBanco(cliente, guarda, opcoes) {
     const daqui = PV.planos.get(id);
     if (busca.error || !busca.data || !busca.data.length || !daqui || pendente("planos", id)) return;
     const gravado = copia(busca.data[0].dados);
-    if (gravado.estado === daqui.estado && gravado.mudado === daqui.mudado) return;
+    // mesmo estado e nao mais nova: nada foi recusado (ou chegou outra versao ao vivo, mais nova que esta leitura)
+    if (gravado.estado === daqui.estado && (gravado.mudado || 0) <= (daqui.mudado || 0)) return;
     PV.planos.set(id, gravado);
     tocar("p:" + id);
     salvarCache();
@@ -198,6 +205,8 @@ function criarBanco(cliente, guarda, opcoes) {
           break;
         }
         gravarFila(lerFila().filter(o => o.uid !== op.uid));  // se o mesmo item mudou de novo no meio, a versao nova fica
+        // saiu da fila agora: uma leitura que ja tinha comecado traz a versao de antes e nao pode desfazer isto
+        if (toqueDe(op)) tocar(toqueDe(op));
         if (op.tabela === "itens" && !op.apagar) await adotarOGravado(op.id, r && r.data, op.soSeNovo);
         if (op.tabela === "planos" && !op.apagar && op.dados.estado === "rascunho") await adotarPlanoGravado(op.id);
       }
@@ -242,13 +251,13 @@ function criarBanco(cliente, guarda, opcoes) {
     const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
     const [a, b, c, t, resp, dosPlanos, feitas] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
-      cliente.from("planos").select("id,dados").limit(300),
+      cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("config").select("dados").maybeSingle(),
       cliente.from("tipos_aviso").select("id,dados").limit(300),
       cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").order("em", { ascending: false }).limit(1000),
       // separadas da primeira: frescoEm depende de a leitura das listas ativas vir inteira
-      cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).limit(1000),
-      cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).limit(1000),
+      cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).order("mudado", { ascending: false }).limit(1000),
+      cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).order("mudado", { ascending: false }).limit(1000),
     ]);
     if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
@@ -328,7 +337,7 @@ function criarBanco(cliente, guarda, opcoes) {
     item(it, { porAdiar = false, soSeNovo = false } = {}) {
       const fim = retratos.antesDeGravar(it, porAdiar);
       tocar("i:" + it.id);
-      it.mudado = agora();
+      it.mudado = depoisDe(it.mudado);
       if (ficaNaMemoria(it)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
       PV.arquivo = PV.arquivo.map(i => (i.id === it.id ? it : i));
       enfileirar(Object.assign({ tabela: "itens", id: it.id, dados: copia(it) }, soSeNovo ? { soSeNovo } : {}));
@@ -377,7 +386,7 @@ function criarBanco(cliente, guarda, opcoes) {
     },
     plano(p) {
       tocar("p:" + p.id);
-      p.mudado = agora();
+      p.mudado = depoisDe(Math.max(p.mudado || 0, (PV.planos.get(p.id) || {}).mudado || 0));
       PV.planos.set(p.id, p);
       enfileirar({ tabela: "planos", id: p.id, dados: copia(p) });
     },

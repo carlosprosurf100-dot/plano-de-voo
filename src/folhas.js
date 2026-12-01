@@ -36,9 +36,24 @@ const marcado = sel => { const el = document.querySelector("#folha " + sel); ret
 const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-rem="${acaoRemover}">${ids.map((id, k) => `<div class="foto">${imgFoto(id, "")}${acaoRemover === "nada" ? "" : `<button type="button" data-acao="${acaoRemover}" data-k="${k}" aria-label="Tirar esta foto">×</button>`}</div>`).join("")}</div>`;
 const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
 
-/* A foto so se liga ao item depois de subir: sair antes disso a perderia. Quem conta e anexar(), em acoes.js. */
-let fotosSubindo = 0;
-const ESPERE_A_FOTO = "Espere a foto terminar de subir.";
+/* ---------- fotos ---------- */
+/* O envio pode demorar minutos, entao nada espera por ele. Cada folha tem a propria lista de fotos
+   (C.fotos ou E.fotos). Se ela foi salva antes de o envio acabar, a foto entra direto no item salvo. */
+const fotosEmEnvio = new WeakMap(), itemDasFotos = new WeakMap();
+const temFoto = ids => ids.length > 0 || (fotosEmEnvio.get(ids) || 0) > 0;
+/* Devolve o que dizer a ele. Se o envio falhar, o erro vai para quem chamou. */
+async function enviarFoto(ids, arquivo) {
+  fotosEmEnvio.set(ids, (fotosEmEnvio.get(ids) || 0) + 1);
+  try {
+    const { id } = await Cap.fotos.upload(arquivo);
+    if (!itemDasFotos.has(ids)) { ids.push(id); return "Foto anexada."; }
+    const it = acharItem(itemDasFotos.get(ids));
+    if (!it) return "A foto subiu, mas o item dela não está mais aqui.";
+    it.fotos = (it.fotos || []).concat(id);
+    Banco.item(it);
+    return `Foto anexada a “${it.titulo}”.`;
+  } finally { fotosEmEnvio.set(ids, fotosEmEnvio.get(ids) - 1); }
+}
 
 /* ---------- o "+": capturar ---------- */
 const C = { tipo: "entrada", texto: "", fotos: [], quando: "", alarme: "lembrete", naAgenda: true, enviando: false };
@@ -76,7 +91,6 @@ function abrirCaptura(tipo) {
 }
 async function capturar() {
   guardarDigitado();
-  if (fotosSubindo) return brinde(ESPERE_A_FOTO);
   const texto = C.texto.trim(), t = C.tipo;
   if (t === "despejo") {
     const linhas = texto.split(/\n+/).map(s => s.trim()).filter(Boolean);
@@ -84,7 +98,7 @@ async function capturar() {
     linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
     fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
   }
-  if (!texto && !C.fotos.length) return brinde("Escreva alguma coisa primeiro.");
+  if (!texto && !temFoto(C.fotos)) return brinde("Escreva alguma coisa primeiro.");
   const [titulo, ...resto] = texto.split("\n");
   const it = novoItem({ titulo: titulo.trim() || "Foto", nota: resto.join("\n").trim(), fotos: C.fotos.slice() });
   if (t === "tarefa" || t === "hoje") { it.lista = "proximas"; if (t === "hoje") it.hoje = diaISO(); }
@@ -98,6 +112,7 @@ async function capturar() {
     }
   }
   Banco.item(it);
+  itemDasFotos.set(C.fotos, it.id);
   fecharFolha();
   brinde({ entrada: "Guardado na caixa de entrada.", tarefa: "Próxima ação criada.", hoje: "Entrou na lista de hoje.", lembrete: it.agenda ? "Lembrete criado e posto na Google Agenda." : "Lembrete criado." }[t], () => Banco.apagarItem(it.id));
 }
@@ -109,7 +124,7 @@ function abrirEdicao(id) {
   /* lista, datas, plano e tipo como estavam ao abrir: salvar so muda o que ele mudou (outro aparelho
      pode ter adiado, feito o passo virar tarefa, mudado de escala...) */
   const doPlano = PV.planos.get(it.plano);
-  const E = { fotos: (it.fotos || []).slice(), lista: it.lista, plano: it.plano || null, escala: doPlano ? escalaValida(doPlano, it.escala) : null,
+  const E = { fotos: (it.fotos || []).slice(), fotosAoAbrir: (it.fotos || []).slice(), lista: it.lista, plano: it.plano || null, escala: doPlano ? escalaValida(doPlano, it.escala) : null,
     quando: quandoNoCampo(it.quando), dia: it.dia || "", hoje: !!it.hoje, sapo: !!it.sapo, alarme: alarmeInicial(it) };
   E.alarmeAoAbrir = E.alarme;
   const passo = it.lista === "passo", guardado = it.lista === "origem";  // escondidos das listas: nada aqui tem data nem toca
@@ -177,6 +192,15 @@ function alternarConclusao(id, para) {
   if (it.feitoEm) brinde("Concluída.", () => { const x = acharItem(id) || it; x.feitoEm = null; Banco.item(x); });
   return it;
 }
+/* Numa folha que se redesenha (a vez da escala), o passo de baixo sobe para o lugar do concluido. */
+function tocouEmConcluir({ id, para, fecha }) {
+  const viva = folhaAtual && folhaAtual.viva;
+  if ((viva && toqueRepetido()) || !alternarConclusao(id, para)) return;
+  if (fecha) return fecharFolha();
+  if (viva) botoesMudaram();
+  desenhar();
+  atualizarFolhaViva();
+}
 function mandarParaOLixo(id) {
   const it = acharItem(id); if (!it) return;
   const antes = it.lista;
@@ -215,13 +239,14 @@ function guardarConcluidas() {
 async function salvarItem(id) {
   const it = acharItem(id);
   if (!it || !folhaAtual || !folhaAtual.E) return false;
-  if (fotosSubindo) { brinde(ESPERE_A_FOTO); return false; }
   const E = folhaAtual.E, antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
   const lista = valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
   let aviso = "";
   Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), contexto: valor("#e-ctx"),
     urgente: marcado("#e-urg"), importante: marcado("#e-imp"),
-    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim(), fotos: E.fotos.slice() });
+    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim() });
+  const atuais = it.fotos || [], pos = E.fotos.filter(f => !E.fotosAoAbrir.includes(f) && !atuais.includes(f));
+  it.fotos = atuais.filter(f => E.fotos.includes(f) || !E.fotosAoAbrir.includes(f)).concat(pos);  // so o que ele pos ou tirou
   if (lista !== E.lista) it.lista = lista;
   if (E.lista !== "passo") {  // a Ficha do passo nao tem datas
     if (sapo !== E.sapo) it.sapo = sapo;
@@ -245,6 +270,7 @@ async function salvarItem(id) {
   if (it.sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
   if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { aviso = mensagemDaAgenda(e); } }
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
+  itemDasFotos.set(E.fotos, it.id);
   fecharFolha();
   if (aviso) brinde(aviso);
   return true;
@@ -386,8 +412,10 @@ function abrirRevisao() {
 /* ---------- pequenas folhas ---------- */
 /* voltar: o que abrir se ele desistir */
 function confirmar(texto, rotulo, fn, voltar) {
+  botoesMudaram();
   abrirFolha({ fn, aoFechar: voltar, desenhar: () => cabecalho("Confirmar") + `<p>${esc(texto)}</p><div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="confirmar-ok">${esc(rotulo)}</button></div>` });
 }
+function tocouEmConfirmar() { if (!toqueRepetido()) confirmarSim(); }
 function confirmarSim() {
   const f = folhaAtual;
   if (!f || !f.fn) return;

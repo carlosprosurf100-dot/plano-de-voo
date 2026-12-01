@@ -638,18 +638,6 @@ test("no '+', uma linha so nao cria item, mas o texto fica guardado no rascunho;
   assert.deepEqual([n.r("PV.itens.size"), n.r("PV.planos.size")], [0, 0]);
 });
 
-test("foto ainda subindo: no '+' e na Ficha, espera terminar, sem perder nada", async () => {
-  const m = carregar({ itens: [Object.assign({ id: "i", lista: "entrada", titulo: "Antes" }, NAO_LIGADO)] });
-  m.r('abrirCaptura("entrada"); C.texto = "Loja"; fotosSubindo = 1');
-  m.semTrava();
-  m.r("capturarPlano()");
-  assert.deepEqual([m.r("folhaAtual === folhaCaptura"), m.r("C.texto"), m.r("__brindes").pop(), m.r("__gravou")], [true, "Loja", "Espere a foto terminar de subir.", []]);
-  m.r('abrirEdicao("i")');
-  m.preencher({ "e-titulo": "Depois", "e-lista": "entrada" });
-  await m.r('ACOES_PLANOS["ficha-virar-plano"]({ id: "i" })');
-  assert.deepEqual([m.r("!!folhaAtual.E"), m.it("i").titulo, m.r("__brindes").pop()], [true, "Antes", "Espere a foto terminar de subir."]);
-});
-
 test("triagem: virar plano guarda o titulo editado e mantem o item", async () => {
   const m = carregar({ itens: [Object.assign({ id: "i", lista: "entrada", titulo: "Antes" }, NAO_LIGADO)] });
   m.r('abrirTriagem("i")');
@@ -657,4 +645,109 @@ test("triagem: virar plano guarda o titulo editado e mantem o item", async () =>
   m.semTrava();
   await m.r('triar("plano")');
   assert.deepEqual([m.it("i").titulo, m.it("i").lista, W(m, "p.destino"), W(m, "p.origem")], ["Editado", "entrada", "Editado", "i"]);
+});
+
+/* ---------- da revisao de 01/12/2026 ---------- */
+/* uma foto cujo envio so termina quando o teste mandar */
+const fotoLenta = m => m.r('var __fim = []; Cap.fotos = { upload: () => new Promise((ok, erro) => { __fim.push({ ok: id => ok({ id }), erro: () => erro(new Error("rede")) }); }) }');
+const terminarFoto = async (m, codigo) => { m.r(codigo); await new Promise(ok => setTimeout(ok, 5)); };
+
+test("foto lenta: Guardar no '+' salva na hora, e a foto entra no item quando termina de subir", async () => {
+  const m = carregar();
+  fotoLenta(m);
+  m.r('abrirCaptura("entrada"); C.texto = "Com foto"; var __envio = enviarFoto(C.fotos, "arquivo")');
+  await m.r("capturar()");
+  const id = m.r("[...PV.itens.keys()]")[0];
+  assert.deepEqual([m.it(id).titulo, m.it(id).fotos, m.r("folhaAtual")], ["Com foto", [], null]);
+  m.r('abrirCaptura("entrada")');  // outra captura: a foto nao pode cair nela
+  await terminarFoto(m, '__fim[0].ok("f1")');
+  assert.deepEqual([m.it(id).fotos, m.r("C.fotos"), await m.r("__envio")], [["f1"], [], "Foto anexada a “Com foto”."]);
+  // so a foto, sem texto
+  m.r('enviarFoto(C.fotos, "arquivo")');
+  await m.r("capturar()");
+  await terminarFoto(m, '__fim[1].ok("f2")');
+  assert.deepEqual(m.r('[...PV.itens.values()].filter(i => i.titulo === "Foto").map(i => i.fotos)'), [["f2"]]);
+});
+
+test("foto lenta: no '+' com uma linha so, Plano de voo cria o item, e a foto vai para ele", async () => {
+  const m = carregar();
+  fotoLenta(m);
+  m.r('abrirCaptura("entrada"); C.texto = "Abrir loja"; enviarFoto(C.fotos, "arquivo")');
+  m.semTrava();
+  m.r("capturarPlano()");
+  const id = W(m, "p.origem");
+  assert.equal(m.it(id).titulo, "Abrir loja");
+  await terminarFoto(m, '__fim[0].ok("f1")');
+  assert.deepEqual(m.it(id).fotos, ["f1"]);
+});
+
+test("foto lenta: a Ficha salva na hora; outra Ficha aberta antes de a foto chegar nao a apaga", async () => {
+  const m = carregar({ itens: [Object.assign({ id: "i", lista: "entrada", fotos: ["velha", "tirar"] }, NAO_LIGADO)] });
+  fotoLenta(m);
+  m.r('abrirEdicao("i"); enviarFoto(folhaAtual.E.fotos, "arquivo"); folhaAtual.E.fotos.splice(1, 1)');
+  m.preencher({ "e-titulo": "Salvo ja", "e-lista": "entrada" });
+  await m.r('salvarItem("i")');
+  assert.deepEqual([m.it("i").titulo, m.it("i").fotos], ["Salvo ja", ["velha"]]);
+  m.r('abrirEdicao("i")');
+  await terminarFoto(m, '__fim[0].ok("nova")');
+  m.preencher({ "e-titulo": "Segunda vez", "e-lista": "entrada" });
+  await m.r('salvarItem("i")');
+  assert.deepEqual([m.it("i").titulo, m.it("i").fotos], ["Segunda vez", ["velha", "nova"]]);
+});
+
+test("foto que falha ou termina depois de o item sumir nao grava nada; com a folha aberta, entra nela", async () => {
+  const m = carregar({ itens: [Object.assign({ id: "i", lista: "entrada" }, NAO_LIGADO)] });
+  fotoLenta(m);
+  m.r('abrirEdicao("i"); var __envio = enviarFoto(folhaAtual.E.fotos, "arquivo")');
+  await terminarFoto(m, '__fim[0].ok("f1")');
+  assert.deepEqual([m.r("folhaAtual.E.fotos"), m.it("i").fotos, await m.r("__envio")], [["f1"], [], "Foto anexada."]);
+  m.r('__envio = enviarFoto(folhaAtual.E.fotos, "arquivo"); __envio.catch(() => {})');
+  m.preencher({ "e-titulo": "T", "e-lista": "entrada" });
+  await m.r('salvarItem("i")');
+  m.r('PV.itens.delete("i"); __gravou = []');
+  await terminarFoto(m, '__fim[1].ok("f2")');
+  assert.deepEqual([m.r("__gravou"), await m.r("__envio")], [[], "A foto subiu, mas o item dela não está mais aqui."]);
+  m.r('abrirCaptura("entrada"); var __falhou = ""; enviarFoto(C.fotos, "arquivo").catch(e => { __falhou = e.message; })');
+  await terminarFoto(m, "__fim[2].erro()");
+  assert.deepEqual([m.r("__falhou"), m.r("temFoto(C.fotos)")], ["rede", false]);
+});
+
+test("no '+', lembrete com data e sem texto nao cria um lembrete chamado Foto", () => {
+  const m = carregar();
+  m.r('abrirCaptura("lembrete"); Object.assign(C, { texto: " ", quando: "2099-01-01T10:00" })');
+  m.semTrava();
+  m.r("capturarPlano()");
+  assert.deepEqual([m.r("PV.itens.size"), m.r("folhaAtual === folhaCaptura"), m.r("C.quando"), m.r("__brindes").pop()], [0, true, "2099-01-01T10:00", "Escreva alguma coisa primeiro."]);
+});
+
+test("rascunho com o destino apagado guarda o resto e mantem o ultimo destino", () => {
+  const m = carregar();
+  const id = noPasso2(m);
+  acao(m, "w-voltar");
+  m.preencher(P1({ "w-destino": " ", "w-porque": "motivo novo" }));
+  assert.deepEqual([m.r("guardarAssistente()"), m.r("guardarAssistente()")], [true, false]);
+  m.r("fecharFolha()");
+  assert.deepEqual([m.pl(id).destino, m.pl(id).porque, m.r("__brindes").pop()], ["Abrir uma loja", "motivo novo", "Rascunho guardado."]);
+});
+
+test("toque duplo: nao confirma uma pergunta que acabou de abrir nem conclui o passo que subiu para o lugar", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "a" }, { id: "b" }] });
+  m.r('var __fez = 0; confirmar("Apagar?", "Apagar", () => { __fez++; }); tocouEmConfirmar()');
+  assert.deepEqual([m.r("__fez"), m.r("!!folhaAtual")], [0, true]);
+  m.semTrava();
+  m.r("tocouEmConfirmar()");
+  assert.deepEqual([m.r("__fez"), m.r("folhaAtual")], [1, null]);
+  m.r('abrirVez("p")');
+  m.semTrava();
+  m.r('tocouEmConcluir({ id: "a" }); tocouEmConcluir({ id: "b" })');
+  assert.deepEqual([!!m.it("a").feitoEm, !!m.it("b").feitoEm], [true, false]);
+  m.r("fecharFolha()");
+  m.r('tocouEmConcluir({ id: "b" }); tocouEmConcluir({ id: "a" })');  // na tela, tocar em varias seguidas continua valendo
+  assert.deepEqual([!!m.it("a").feitoEm, !!m.it("b").feitoEm], [false, true]);
+});
+
+test("apagar um rascunho cujo item ja tinha sido guardado (decolagem recusada) devolve o item", () => {
+  const m = carregar({ planos: [{ id: "r", estado: "rascunho", origem: "i" }], itens: [{ id: "i", lista: "origem", plano: "r", escala: null, antes: { lista: "umdia", plano: null, escala: null } }] });
+  m.r('apagarPlanoInteiro("r")');
+  assert.deepEqual([m.it("i").lista, m.it("i").plano, "antes" in m.it("i")], ["umdia", null, false]);
 });

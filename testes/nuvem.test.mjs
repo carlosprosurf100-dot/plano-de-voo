@@ -32,7 +32,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
       maybeSingle() { unico = true; return q; },
       then(ok, erro) {
         const todas = [...tabelas[nome].values()].filter(l => filtros.every(f => f(l)));
-        if (ordem) todas.sort((a, b) => (a[ordem[0]] - b[ordem[0]]) * (ordem[1] ? 1 : -1));
+        if (ordem) todas.sort((a, b) => (a[ordem[0]] > b[ordem[0]] ? 1 : a[ordem[0]] < b[ordem[0]] ? -1 : 0) * (ordem[1] ? 1 : -1));
         const linhas = todas.slice(0, lim);
         return Promise.resolve(resposta(unico ? linhas[0] || null : linhas)).then(ok, erro);
       },
@@ -775,7 +775,7 @@ function segurarLeitura(sb, tabela) {
     if (nome !== tabela || !vale) return q;
     vale = false;
     const foto = [...sb.tabelas[tabela].values()].map(l => JSON.parse(JSON.stringify(l)));
-    return { select() { return this; }, in() { return this; }, limit: () => trava.then(() => ({ data: foto, error: null })) };
+    return { select() { return this; }, in() { return this; }, order() { return this; }, limit: () => trava.then(() => ({ data: foto, error: null })) };
   };
   return soltar;
 }
@@ -800,7 +800,7 @@ test("mil passos nao tiram a prova de frescor; mil ativos tiram; se a leitura ex
   const original = sb.from;
   let vez = 0;
   sb.from = nome => (nome === "itens" && ++vez === 2
-    ? { select() { return this; }, in() { return this; }, limit: async () => ({ data: null, error: { message: "sem rede" } }) }
+    ? { select() { return this; }, in() { return this; }, order() { return this; }, limit: async () => ({ data: null, error: { message: "sem rede" } }) }
     : original.call(sb, nome));
   assert.equal(await B.atualizar(), false);
   assert.equal(PV.itens.size, 1001);
@@ -809,6 +809,17 @@ test("mil passos nao tiram a prova de frescor; mil ativos tiram; se a leitura ex
   for (let k = 0; k < 1000; k++) sb.tabelas.itens.set("n" + k, linhaItem("n" + k));
   await B.atualizar();
   assert.equal(B.dadosFrescos(), false);
+});
+
+test("com muitos planos e passos, a leitura traz todos os planos (ate 1000) e os passos mais novos", async () => {
+  const sb = supabaseFalso();
+  for (let k = 0; k < 400; k++) sb.tabelas.planos.set("p" + k, linhaPlano("p" + k));
+  for (let k = 0; k < 1005; k++) sb.tabelas.itens.set("s" + k, linhaItem("s" + k, { lista: "passo", plano: "p1", mudado: 1000 + k * 1000 }));
+  for (let k = 0; k < 1005; k++) sb.tabelas.itens.set("f" + k, linhaItem("f" + k, { lista: "feito", feitoEm: 1, plano: "p1", mudado: 1000 + k * 1000 }));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(PV.planos.size, 400);
+  assert.deepEqual(["s1004", "f1004", "s5", "f5", "s4", "f4"].map(id => PV.itens.has(id)), [true, true, true, true, false, false]);
 });
 
 test("passo, item guardado e concluida do plano ficam na tela, no cache e sem internet", async () => {

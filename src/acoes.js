@@ -112,10 +112,8 @@ async function anexar(arquivo) {
   const ids = listaDeFotosDaFolha();
   if (!ids || !Cap.fotos) return brinde("Entre na sua conta para anexar fotos.");
   brinde("Enviando a foto…");
-  fotosSubindo++;
-  try { const r = await Cap.fotos.upload(arquivo); ids.push(r.id); redesenharFotos(); brinde("Foto anexada."); }
+  try { const texto = await enviarFoto(ids, arquivo); if (listaDeFotosDaFolha() === ids) redesenharFotos(); brinde(texto); desenhar(); }
   catch (e) { brinde(e && e.code === "too_large" ? "A imagem é grande demais (máximo de 20 MB)." : e && e.code === "unsupported_type" ? "Esse tipo de arquivo não é aceito." : "Não consegui enviar a foto."); }
-  finally { fotosSubindo--; }
 }
 function ligarDitado() {
   const d = Cap.ditado; if (!d) return;
@@ -164,10 +162,7 @@ const ACOES = {
   nada() {},
   "timer-iniciar"(d) { guardarDigitado(); iniciarTimer(Number(d.min), C.texto.trim()); fecharFolha(); navegar("hoje"); brinde(`Timer de ${d.min} min ligado.`); },
   "timer-parar"() { pararTimer(); desenhar(); },
-  concluir(d) {
-    if (!alternarConclusao(d.id, d.para)) return;
-    if (d.fecha) fecharFolha(); else { desenhar(); atualizarFolhaViva(); }
-  },
+  concluir: tocouEmConcluir,
   hoje(d) { alternarHoje(d.id); desenhar(); },
   editar(d) { abrirEdicaoDaqui(d.id); },
   "salvar-item"(d) { salvarItem(d.id); },
@@ -219,7 +214,7 @@ const ACOES = {
   "tempestade-apagar"(d) { const p = planoAberto(); if (!p) return; p.tempestades = p.tempestades.filter(x => x.id !== d.id); Banco.plano(p); desenhar(); },
   "decolar-de-novo"() { const p = planoAberto(); if (!p) return; p.estado = "em_voo"; Banco.plano(p); desenhar(); },
   "apagar-plano"() { if (T.planoAberto) pedirParaApagarPlano(T.planoAberto); },
-  "confirmar-ok": confirmarSim,
+  "confirmar-ok": tocouEmConfirmar,
   restaurar(d) { const it = item(d.id); if (!it) return; it.lista = "proximas"; it.feitoEm = null; Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id); desenhar(); brinde("Voltou para as próximas ações."); },
   "esvaziar-lixo"() { confirmar("Apagar de vez tudo o que está no lixo?", "Esvaziar", () => { for (const i of PV.arquivo.filter(x => x.lista === "lixo")) Banco.apagarItem(i.id); desenhar(); }); },
   "limpar-exemplos"() {

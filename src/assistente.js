@@ -47,14 +47,16 @@ function lerCamposDoAssistente(W) {
   ler("w-passo", v => { if (v) t.passos[e.id] = v; else delete t.passos[e.id]; });
 }
 /* criar: cria o rascunho mesmo sem nada ter mudado (ele tocou em "Tracar a rota"). Devolve se gravou. */
+/* Sem destino escrito, o que ele mudou e guardado com o ultimo destino (na tela, o campo continua vazio). */
+const versaoParaGuardar = W => (W.p.destino.trim() || W.base === null ? W.p : Object.assign({}, W.p, { destino: JSON.parse(W.base).destino }));
 function guardarAssistente({ criar = false } = {}) {
   clearTimeout(relogioDoAssistente);
   const W = assistenteAberto();
   if (!W || W.saiu) return false;
   lerCamposDoAssistente(W);
-  const agoraEsta = retratoDoPlano(W.p), novo = W.base === null;
-  if (!W.p.destino.trim() || agoraEsta === (novo ? (criar ? null : W.inicial) : W.base)) return false;
-  Banco.plano(copia(W.p));
+  const versao = versaoParaGuardar(W), agoraEsta = retratoDoPlano(versao), novo = W.base === null;
+  if (!versao.destino.trim() || agoraEsta === (novo ? (criar ? null : W.inicial) : W.base)) return false;
+  Banco.plano(copia(versao));
   W.base = agoraEsta;
   return true;
 }
@@ -124,16 +126,17 @@ function virarPlano(itemId) {
 function capturarComoOrigem() {
   const [titulo, ...resto] = C.texto.trim().split("\n"), nota = resto.join("\n").trim();
   const lembrete = C.tipo === "lembrete" && C.quando;
-  if (!nota && !C.fotos.length && !lembrete) return null;
+  if (!nota && !temFoto(C.fotos) && !lembrete) return null;
   const it = novoItem(Object.assign({ titulo: titulo.trim() || "Foto", nota, fotos: C.fotos.slice() },
     lembrete ? { lista: "proximas", quando: C.quando, alarme: C.alarme } : {}));
   Banco.item(it);
+  itemDasFotos.set(C.fotos, it.id);
   return it;
 }
 function capturarPlano() {
   if (toqueRepetido()) return;
   guardarDigitado();
-  if (fotosSubindo) return brinde(ESPERE_A_FOTO);
+  if (C.tipo === "lembrete" && C.quando && !C.texto.trim() && !temFoto(C.fotos)) return brinde("Escreva alguma coisa primeiro.");
   const it = capturarComoOrigem(), destino = it ? it.titulo : C.texto.trim();
   Object.assign(C, { texto: "", fotos: [], quando: "" });
   abrirAssistente(it ? { destino, deItem: it.id } : { destino, guardar: true });
@@ -226,9 +229,9 @@ function noAssistente(fn, foco) {
 /* Grava a copia de trabalho como esta, sem reler os campos da tela. */
 function gravarAssistente(W, criar) {
   clearTimeout(relogioDoAssistente);
-  const agoraEsta = retratoDoPlano(W.p);
-  if (W.saiu || !W.p.destino.trim() || (W.base === null && !criar) || agoraEsta === W.base) return;
-  Banco.plano(copia(W.p));
+  const versao = versaoParaGuardar(W), agoraEsta = retratoDoPlano(versao);
+  if (W.saiu || !versao.destino.trim() || (W.base === null && !criar) || agoraEsta === W.base) return;
+  Banco.plano(copia(versao));
   W.base = agoraEsta;
 }
 const resolvaOTexto = t => `Você escreveu “${t}”. Escolha “É uma escala” ou “É outro plano”, ou apague o texto.`;

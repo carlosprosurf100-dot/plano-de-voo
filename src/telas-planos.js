@@ -142,13 +142,14 @@ function abrirOutroPlano(planoId, escalaId, { volta = [], tela = null, voltar } 
     },
   });
 }
-/* Os passos vao para o lixo, e o item de origem volta para onde estava (no rascunho, ele nem saiu de la).
+/* Os passos vao para o lixo, e o item de origem volta para onde estava (no rascunho, quase sempre ele
+   nem saiu de la; mas pode ter saido numa decolagem que o banco recusou).
    As tarefas ficam nas listas. A ligacao fica no plano que chega: os outros planos nao mudam. */
 function apagarPlanoInteiro(id) {
   const p = PV.planos.get(id);
   if (!p) return;
   for (const i of acoesDoPlano(id)) if (i.lista === "passo") { i.lista = "lixo"; Banco.item(i); }
-  const origem = p.estado !== "rascunho" && p.origem && acharItem(p.origem);
+  const origem = p.origem && acharItem(p.origem);
   if (origem && devolverDoPlano(origem, id)) Banco.item(origem);
   Banco.apagarPlano(id);
   if (T.planoAberto === id) T.planoAberto = null;
