@@ -85,8 +85,9 @@ function conferirAssistente() {
 
 /* ---------- abrir ---------- */
 /* planoId: continua um rascunho. deItem: o item que vira plano (se ja ha rascunho dele, continua).
-   chega: onde o plano novo chega. volta: ids dos assistentes de cima. tela: o plano em cuja tela se abriu. */
-function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], volta = [], tela = null } = {}) {
+   chega: onde o plano novo chega. volta: ids dos assistentes de cima. tela: o plano em cuja tela se abriu.
+   guardar: cria o rascunho ja (o destino foi digitado por ele, no "+"). */
+function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], volta = [], tela = null, guardar = false } = {}) {
   const existente = planoId ? PV.planos.get(planoId) : deItem ? rascunhoDoItem(deItem) : null;
   if (planoId && (!existente || existente.estado !== "rascunho")) {
     if (folhaAtual) fecharFolha();
@@ -104,6 +105,38 @@ function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], vol
     aoFechar() { if (!W.saiu && W.base !== null) brinde("Rascunho guardado."); },
     desenhar: () => desenharAssistente(W),
   });
+  if (guardar) gravarAssistente(W, true);
+}
+
+/* ---------- item -> plano ---------- */
+const podeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo");
+const planoQueNasceuDe = itemId => [...PV.planos.values()].find(p => p.estado === "em_voo" && p.origem === itemId) || null;
+/* O item so muda quando o plano decola. Se ele ja e de um plano, o novo chega na escala dele. */
+function virarPlano(itemId) {
+  const it = acharItem(itemId);
+  if (!podeVirarPlano(it)) { brinde("Este item já mudou em outro lugar."); return desenhar(); }
+  const pai = PV.planos.get(it.plano);
+  abrirAssistente({ destino: it.titulo, deItem: it.id, tela: T.rota === "planos" ? T.planoAberto : null,
+    chega: pai && pai.origem !== it.id ? [{ plano: pai.id, escala: escalaValida(pai, it.escala) }] : [] });
+}
+/* Do "+": se ha mais do que uma linha de texto, o que foi capturado vira um item ANTES de abrir o
+   assistente, e fica mesmo que ele desista do plano. Devolve o item ou null. */
+function capturarComoOrigem() {
+  const [titulo, ...resto] = C.texto.trim().split("\n"), nota = resto.join("\n").trim();
+  const lembrete = C.tipo === "lembrete" && C.quando;
+  if (!nota && !C.fotos.length && !lembrete) return null;
+  const it = novoItem(Object.assign({ titulo: titulo.trim() || "Foto", nota, fotos: C.fotos.slice() },
+    lembrete ? { lista: "proximas", quando: C.quando, alarme: C.alarme } : {}));
+  Banco.item(it);
+  return it;
+}
+function capturarPlano() {
+  if (toqueRepetido()) return;
+  guardarDigitado();
+  if (fotosSubindo) return brinde(ESPERE_A_FOTO);
+  const it = capturarComoOrigem(), destino = it ? it.titulo : C.texto.trim();
+  Object.assign(C, { texto: "", fotos: [], quando: "" });
+  abrirAssistente(it ? { destino, deItem: it.id } : { destino, guardar: true });
 }
 
 /* ---------- desenhar ---------- */
@@ -200,33 +233,51 @@ function gravarAssistente(W, criar) {
 }
 const resolvaOTexto = t => `Você escreveu “${t}”. Escolha “É uma escala” ou “É outro plano”, ou apague o texto.`;
 
-/* Sobe o plano e os que chegam nele e ja estao prontos. Devolve os que decolaram. */
+/* Sobe o plano e os que chegam nele e ja estao prontos. Devolve os que decolaram.
+   Cada um leva o seu item de origem, a sua primeira acao e o que ficou digitado. Na fila vao primeiro
+   os planos: se so uma parte subir, nenhum item fica apontando para um plano que nao existe. O que se
+   cria aqui tem id fixo: decolar o mesmo plano em dois aparelhos nao duplica nada. */
 function decolar() {
   conferirAssistente();
   const W = assistenteAberto();
   if (!W || W.saiu || toqueRepetido()) return [];
   lerCamposDoAssistente(W);
-  for (const id of Object.keys(W.p.rasc.textos.passos)) adicionarPassoDigitado(W, id);
-  adicionarRiscoDigitado(W);
   gravarAssistente(W, true);
-  const subiram = [W.p, ...decolamJunto(W.p).vao].map(levantarVoo);
+  const subiram = [W.p, ...decolamJunto(W.p).vao].map(x => levantarVoo(x));
+  for (const { p } of subiram) levarOrigem(p);
+  for (const { p, rasc } of subiram) criarDoRascunho(p, rasc);
   W.saiu = true;
   botoesMudaram();
   fecharFolha();
   T.planoAberto = W.tela && PV.planos.has(W.tela) ? W.tela : W.p.id;
   navegarParaPlano();
   brinde("Decolagem autorizada. Boa viagem.");
-  return subiram;
+  return subiram.map(x => x.p);
 }
 function levantarVoo(rascunho) {
-  const p = copia(rascunho);
+  const p = comoRascunho(rascunho), { rasc } = p;
   p.destino = p.destino.trim();
+  if (rasc.textos.risco.trim()) p.tempestades.push({ id: novoId(), nome: rasc.textos.risco.trim(), planoB: rasc.textos.desvio.trim(), escala: null, resolvida: false });
   p.tempestades.forEach((s, k) => { if (!s.escala) s.escala = (p.escalas[Math.min(p.escalas.length - 1, k + 1)] || p.escalas[0] || {}).id || null; });
   p.diario.push({ t: agora(), texto: "Plano traçado de trás para frente." });
   p.estado = "em_voo";
   delete p.rasc;
   Banco.plano(p);
-  return p;
+  return { p, rasc };
+}
+function levarOrigem(p) {
+  const it = p.origem && PV.itens.get(p.origem);
+  if (!podeVirarPlano(it) || (it.antes && it.plano === p.id)) return;
+  const outro = it.antes && PV.planos.get(it.plano);
+  if (outro && outro.origem === it.id && outro.estado !== "rascunho") return;  // ja virou outro plano
+  levarParaOPlano(it, p.id);
+  Banco.item(it);
+}
+function criarDoRascunho(p, { primeira, hoje, textos }) {
+  const criar = (id, titulo, campos) => { if (titulo.trim()) Banco.criarItem(novoItem(Object.assign({ id, titulo: titulo.trim(), plano: p.id }, campos))); };
+  for (const [escala, texto] of Object.entries(textos.passos)) criar(`passo-${p.id}-${escala}`, texto, { lista: "passo", escala: escalaValida(p, escala) });
+  criar(`passo-${p.id}`, textos.escala, { lista: "passo", escala: null });  // resposta que ele nao disse se era escala ou plano
+  criar(`acao-${p.id}`, primeira, { lista: "proximas", escala: p.escalas[0] ? p.escalas[0].id : null, hoje: hoje ? diaISO() : null, importante: true });
 }
 
 const ACOES_ASSISTENTE = {

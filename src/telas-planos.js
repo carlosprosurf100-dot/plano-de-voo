@@ -154,6 +154,19 @@ function apagarPlanoInteiro(id) {
   if (T.planoAberto === id) T.planoAberto = null;
 }
 
+function pedirParaApagarPlano(id) {
+  const p = PV.planos.get(id);
+  if (!p) return;
+  const passos = acoesDoPlano(id).filter(i => i.lista === "passo").length, chegam = planosQueChegam(id).length;
+  const origem = p.origem && acharItem(p.origem);
+  confirmar(["Apagar este plano de voo?",
+    passos ? `${plural(passos, "passo vai", "passos vão")} para o Lixo.` : "",
+    "As tarefas continuam nas suas listas.",
+    origem && origem.plano === id && origem.antes ? `“${origem.titulo}” volta para onde estava.` : "",
+    chegam ? `${plural(chegam, "plano que chega aqui continua, separado", "planos que chegam aqui continuam, separados")}.` : "",
+  ].filter(Boolean).join(" "), "Apagar plano", () => { apagarPlanoInteiro(id); desenhar(); brinde("Plano apagado."); });
+}
+
 /* ---------- toques ---------- */
 const ACOES_PLANOS = {
   "virar-tarefa"(d) { if (!toqueRepetido()) abrirVirarTarefa(d.id); },
@@ -167,11 +180,14 @@ const ACOES_PLANOS = {
     fecharFolha();
     brinde("Plano ligado. Ele agora chega aqui.");
   },
+  /* na Ficha: primeiro salva o que ele escreveu */
   async "ficha-virar-tarefa"(d) {
-    await salvarItem(d.id);
+    if (!(await salvarItem(d.id))) return;
     const it = PV.itens.get(d.id);
     if (it && it.lista === "passo") abrirVirarTarefa(d.id);
   },
+  async "ficha-virar-plano"(d) { if (await salvarItem(d.id)) virarPlano(d.id); },
+  async "ficha-abrir-plano"(d) { if (await salvarItem(d.id)) abrirPlano(d.plano); },
 };
 const FORMS_PLANOS = {
   "op-criar"() {

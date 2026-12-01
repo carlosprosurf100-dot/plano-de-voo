@@ -36,6 +36,10 @@ const marcado = sel => { const el = document.querySelector("#folha " + sel); ret
 const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-rem="${acaoRemover}">${ids.map((id, k) => `<div class="foto">${imgFoto(id, "")}${acaoRemover === "nada" ? "" : `<button type="button" data-acao="${acaoRemover}" data-k="${k}" aria-label="Tirar esta foto">×</button>`}</div>`).join("")}</div>`;
 const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
 
+/* A foto so se liga ao item depois de subir: sair antes disso a perderia. Quem conta e anexar(), em acoes.js. */
+let fotosSubindo = 0;
+const ESPERE_A_FOTO = "Espere a foto terminar de subir.";
+
 /* ---------- o "+": capturar ---------- */
 const C = { tipo: "entrada", texto: "", fotos: [], quando: "", alarme: "lembrete", naAgenda: true, enviando: false };
 const TIPOS = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
@@ -72,6 +76,7 @@ function abrirCaptura(tipo) {
 }
 async function capturar() {
   guardarDigitado();
+  if (fotosSubindo) return brinde(ESPERE_A_FOTO);
   const texto = C.texto.trim(), t = C.tipo;
   if (t === "despejo") {
     const linhas = texto.split(/\n+/).map(s => s.trim()).filter(Boolean);
@@ -128,7 +133,9 @@ function abrirEdicao(id) {
         ${linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
         ${guardado ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala">${opcoesDeEscala(PV.planos.get(it.plano), it.escala)}</select></label></div>`}
-        ${passo && !it.feitoEm ? `<div><button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button></div>` : ""}
+        <div class="av-botoes">${passo && !it.feitoEm ? `<button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${
+          planoQueNasceuDe(it.id) ? `<button class="bt" data-acao="ficha-abrir-plano" data-id="${esc(it.id)}" data-plano="${esc(planoQueNasceuDe(it.id).id)}">${ICO.planos}Abrir o plano de voo</button>`
+          : podeVirarPlano(it) ? `<button class="bt" data-acao="ficha-virar-plano" data-id="${esc(it.id)}">${ICO.planos}${rascunhoDoItem(it.id) ? "Continuar o plano de voo" : "Virar plano de voo"}</button>` : ""}</div>
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto">${ICO.foto}</button>` : ""}<button class="bt perigo" data-acao="item-lixo" data-id="${it.id}">${ICO.lixo}${it.lista === "lixo" ? "Apagar de vez" : "Lixo"}</button></span>
           <span style="display:flex;gap:6px">${guardado ? "" : `<button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button>`}<button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
     },
@@ -204,9 +211,11 @@ function guardarConcluidas() {
     Banco.item(i);
   }
 }
+/* Devolve true se salvou (e fechou a Ficha). */
 async function salvarItem(id) {
   const it = acharItem(id);
-  if (!it || !folhaAtual || !folhaAtual.E) return;
+  if (!it || !folhaAtual || !folhaAtual.E) return false;
+  if (fotosSubindo) { brinde(ESPERE_A_FOTO); return false; }
   const E = folhaAtual.E, antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
   const lista = valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
   let aviso = "";
@@ -238,6 +247,7 @@ async function salvarItem(id) {
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
   fecharFolha();
   if (aviso) brinde(aviso);
+  return true;
 }
 
 /* ---------- triagem da caixa de entrada ---------- */
@@ -295,7 +305,7 @@ async function triar(o) {
     if (Cap.mcp && marcado("#t-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
     Banco.item(it); return avancar();
   }
-  if (o === "plano") { Banco.item(it); return abrirAssistente({ destino: it.titulo, deItem: it.id }); }
+  if (o === "plano") { Banco.item(it); return virarPlano(it.id); }  // ele so sai da entrada quando o plano decolar
   if (o === "hoje") { it.lista = "proximas"; it.hoje = diaISO(); }
   else it.lista = o; // proximas, umdia, referencia, lixo
   Banco.item(it); avancar();

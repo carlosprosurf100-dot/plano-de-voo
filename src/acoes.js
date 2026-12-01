@@ -112,8 +112,10 @@ async function anexar(arquivo) {
   const ids = listaDeFotosDaFolha();
   if (!ids || !Cap.fotos) return brinde("Entre na sua conta para anexar fotos.");
   brinde("Enviando a foto…");
+  fotosSubindo++;
   try { const r = await Cap.fotos.upload(arquivo); ids.push(r.id); redesenharFotos(); brinde("Foto anexada."); }
   catch (e) { brinde(e && e.code === "too_large" ? "A imagem é grande demais (máximo de 20 MB)." : e && e.code === "unsupported_type" ? "Esse tipo de arquivo não é aceito." : "Não consegui enviar a foto."); }
+  finally { fotosSubindo--; }
 }
 function ligarDitado() {
   const d = Cap.ditado; if (!d) return;
@@ -225,10 +227,7 @@ const ACOES = {
   "tempestade-apagar"(d) { const p = planoAberto(); if (!p) return; p.tempestades = p.tempestades.filter(x => x.id !== d.id); Banco.plano(p); desenhar(); },
   pousar() { const p = planoAberto(); if (!p) return; p.estado = "pousou"; p.diario.push({ t: agora(), texto: "Pouso confirmado." }); Banco.plano(p); desenhar(); brinde("Pouso confirmado. Parabéns pelo voo."); },
   "decolar-de-novo"() { const p = planoAberto(); if (!p) return; p.estado = "em_voo"; Banco.plano(p); desenhar(); },
-  "apagar-plano"() {
-    const p = planoAberto(); if (!p) return;
-    confirmar("Apagar este plano de voo? As ações ligadas a ele continuam nas suas listas.", "Apagar plano", () => { Banco.apagarPlano(p.id); T.planoAberto = null; desenhar(); });
-  },
+  "apagar-plano"() { if (T.planoAberto) pedirParaApagarPlano(T.planoAberto); },
   "confirmar-ok": confirmarSim,
   restaurar(d) { const it = item(d.id); if (!it) return; it.lista = "proximas"; it.feitoEm = null; Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id); desenhar(); brinde("Voltou para as próximas ações."); },
   "esvaziar-lixo"() { confirmar("Apagar de vez tudo o que está no lixo?", "Esvaziar", () => { for (const i of PV.arquivo.filter(x => x.lista === "lixo")) Banco.apagarItem(i.id); desenhar(); }); },
@@ -274,7 +273,7 @@ document.addEventListener("click", ev => {
   const tipo = alvo.closest("[data-tipo]");
   if (tipo) {
     guardarDigitado(); const t = tipo.dataset.tipo;
-    if (t === "plano") return abrirAssistente({ destino: C.texto.split("\n")[0].trim() });
+    if (t === "plano") return capturarPlano();
     if (t === "torre") return abrirTorre();
     C.tipo = t; return redesenharFolha("#c-texto");
   }

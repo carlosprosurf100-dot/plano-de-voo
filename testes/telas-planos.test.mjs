@@ -215,3 +215,37 @@ test("nomes com HTML aparecem como texto na ficha, na Ficha, em Virar tarefa e n
     assert.ok(h.includes("&lt;img"));
   }
 });
+
+/* ---------- virar plano na Ficha e apagar o plano ---------- */
+test("Ficha: Virar plano de voo aparece em todo item aberto, salva antes, e some no que nao pode virar plano", async () => {
+  const listas = ["entrada", "proximas", "aguardando", "umdia", "referencia", "passo"];
+  const m = carregar({ planos: [PLANO, { id: "nasceu", origem: "ja" }], itens: [...listas.map(lista => ({ id: lista, lista })),
+    { id: "feita", lista: "proximas", feitoEm: 5 }, { id: "lixo", lista: "lixo" }, { id: "guardado", lista: "origem" }, { id: "ja", lista: "aguardando", plano: "nasceu", escala: null, antes: { lista: "aguardando", plano: null, escala: null } }] });
+  for (const id of listas) { m.r(`abrirEdicao("${id}")`); assert.match(m.html(), /data-acao="ficha-virar-plano"/, id); }
+  for (const id of ["feita", "lixo", "guardado", "ja"]) { m.r(`abrirEdicao("${id}")`); assert.ok(!m.html().includes("ficha-virar-plano"), id); }
+  assert.match(m.html(), /data-acao="ficha-abrir-plano" data-id="ja" data-plano="nasceu"/);
+  m.r('abrirEdicao("umdia")');
+  m.preencher(Object.assign({}, CAMPOS, { "e-titulo": "Escrito agora", "e-nota": "nota nova", "e-lista": "umdia", "e-plano": "p", "e-escala": "e1" }));
+  semTrava(m.r);
+  await m.r('ACOES_PLANOS["ficha-virar-plano"]({ id: "umdia" })');
+  assert.deepEqual([m.it("umdia").titulo, m.it("umdia").nota, m.r("folhaAtual.W.p.destino"), m.r("folhaAtual.W.p.origem")], ["Escrito agora", "nota nova", "Escrito agora", "umdia"]);
+});
+
+test("apagar plano que decolou: passos no lixo, tarefas intactas, item de origem de volta, planos que chegam intactos", () => {
+  for (const ficou of [false, true]) {
+    const antes = { lista: ficou ? "aguardando" : "umdia", plano: null, escala: null };
+    const m = carregar({ planos: [Object.assign({ origem: "o" }, PLANO), { id: "v", chega: [{ plano: "p", escala: "e1" }] }],
+      itens: [{ id: "s1" }, { id: "s2", feitoEm: 5, escala: null }, { id: "t", lista: "proximas" }, { id: "f", lista: "feito", feitoEm: 5 }, { id: "o", lista: ficou ? "aguardando" : "origem", escala: null, antes }] });
+    const iguais = () => JSON.stringify([m.it("t"), m.it("f"), m.pl("v")]), eram = iguais();
+    semTrava(m.r);
+    m.r('T.planoAberto = "p"; pedirParaApagarPlano("p")');
+    assert.match(m.html(), /2 passos vão para o Lixo/);
+    assert.match(m.html(), /1 plano que chega aqui continua/);
+    assert.ok(m.pl("p"));
+    m.r("confirmarSim()");
+    assert.equal(iguais(), eram);
+    assert.deepEqual([m.pl("p"), m.it("s1"), m.it("s2"), m.r("T.planoAberto")], [undefined, undefined, undefined, null]);
+    assert.deepEqual(m.r('__gravou.filter(g => g[0] === "item" && g[1].lista === "lixo").map(g => g[1].id)').sort(), ["s1", "s2"]);
+    assert.deepEqual([m.it("o").lista, m.it("o").plano, "antes" in m.it("o")], [antes.lista, null, false]);
+  }
+});

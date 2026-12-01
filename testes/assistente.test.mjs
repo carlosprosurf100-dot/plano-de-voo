@@ -462,3 +462,199 @@ test("nomes com HTML aparecem como texto em todos os passos e na folha de ligar"
   m.r('abrirOutroPlano("filho", "f1")');
   assert.ok(!m.html().includes("<img src=x") && m.html().includes("&lt;img"));
 });
+
+/* ---------- virar plano de voo ---------- */
+const NAO_LIGADO = { plano: null, escala: null };
+/* abre o assistente do item, poe uma escala e decola */
+function virarEDecolar(m, id) {
+  m.semTrava();
+  m.r(`virarPlano("${id}")`);
+  m.preencher(P1({ "w-destino": "Plano do item" }));
+  acao(m, "w-seguir");
+  escalaNova(m, "Primeira escala");
+  acao(m, "w-seguir");
+  m.preencher({ "w-temp-n": "", "w-temp-b": "" });
+  acao(m, "w-seguir");
+  m.preencher({ "w-primeira": "", "w-hoje": true });
+  const plano = W(m, "p.id");
+  m.semTrava();
+  m.r("decolar()");
+  return plano;
+}
+
+test("defeito 1: em cada lista, o item que vira plano guarda titulo, notas, fotos e datas, e nunca e apagado", () => {
+  for (const [campos, lista] of [
+    [{ lista: "entrada" }, "origem"], [{ lista: "proximas", hoje: "2020-01-01", sapo: true }, "origem"], [{ lista: "umdia" }, "origem"],
+    [{ lista: "proximas", quando: "2020-01-01T10:00", alarme: "urgente" }, "origem"],
+    [{ lista: "proximas", quando: "2099-01-01T10:00", alarme: "urgente", marcas: { quando: 5, feito: 0, quandoMao: 5 } }, "proximas"],
+    [{ lista: "proximas", dia: "2099-01-01" }, "proximas"], [{ lista: "aguardando", quem: "Ana" }, "aguardando"], [{ lista: "referencia" }, "referencia"],
+  ]) {
+    const m = carregar({ itens: [Object.assign({ id: "i", titulo: "Original", nota: "minha nota", fotos: ["f1"] }, NAO_LIGADO, campos)] });
+    const antes = m.it("i"), plano = virarEDecolar(m, "i"), it = m.it("i");
+    assert.deepEqual([it.lista, it.plano, it.escala, it.antes], [lista, plano, null, { lista: campos.lista, plano: null, escala: null }], JSON.stringify(campos));
+    for (const k of ["titulo", "nota", "fotos", "quando", "dia", "hoje", "alarme", "marcas", "quem", "criado"]) assert.deepEqual(it[k], antes[k], k);
+    assert.deepEqual([m.pl(plano).origem, m.pl(plano).estado], ["i", "em_voo"]);
+    assert.equal(m.r('__gravou.some(g => g[0] === "apagarItem")'), false);
+  }
+});
+
+test("o item so muda ao decolar; se mudou antes disso, o plano decola e nao mexe nele", () => {
+  for (const mudanca of ['PV.itens.get("i").feitoEm = 5', 'PV.itens.get("i").lista = "lixo"', 'PV.itens.delete("i")',
+    'Object.assign(PV.itens.get("i"), { lista: "origem", plano: "outro", antes: { lista: "entrada", plano: null, escala: null } })',
+    'Object.assign(PV.itens.get("i"), { lista: "aguardando", plano: "outro", antes: { lista: "aguardando", plano: null, escala: null } })']) {
+    const m = carregar({ planos: [{ id: "outro", origem: "i" }], itens: [Object.assign({ id: "i", lista: "entrada" }, NAO_LIGADO)] });
+    const original = JSON.stringify(m.it("i"));
+    m.r('abrirAssistente({ destino: "Do item", deItem: "i" })');
+    m.preencher(P1({ "w-destino": "Do item" }));
+    acao(m, "w-seguir");
+    escalaNova(m, "Escala");
+    assert.equal(JSON.stringify(m.it("i")), original);
+    m.r(`folhaAtual.W.p.rasc.passo = 4; redesenharFolha(); ${mudanca}`);
+    m.preencher({ "w-primeira": "", "w-hoje": true });
+    const antes = JSON.stringify(m.it("i")), id = W(m, "p.id");
+    m.semTrava();
+    m.r("decolar()");
+    assert.deepEqual([m.pl(id).estado, JSON.stringify(m.it("i"))], ["em_voo", antes], mudanca);
+  }
+});
+
+test("decolar de novo (outro aparelho) nao troca o 'antes' do item ja guardado", () => {
+  const antes = { lista: "umdia", plano: null, escala: null };
+  const m = carregar({ planos: [{ id: "p", estado: "rascunho", origem: "i", escalas: [esc("e1")], rasc: { passo: 4 } }], itens: [{ id: "i", lista: "origem", plano: "p", escala: null, antes }] });
+  m.r('abrirAssistente({ planoId: "p" })');
+  m.preencher({ "w-primeira": "", "w-hoje": true });
+  m.semTrava();
+  m.r("decolar()");
+  assert.deepEqual([m.it("i").lista, m.it("i").antes, m.pl("p").estado], ["origem", antes, "em_voo"]);
+});
+
+test("item de um plano vira plano que chega na escala dele; sem escala ou com escala apagada, no destino", () => {
+  for (const [lista, escala, esperada] of [["passo", "e1", "e1"], ["proximas", "e2", "e2"], ["passo", null, null], ["passo", "apagada", null]]) {
+    const m = carregar({ planos: [PLANO], itens: [{ id: "i", lista, escala }] });
+    m.semTrava();
+    m.r('virarPlano("i")');
+    assert.equal(m.r("PV.planos.size"), 1, "ainda nao criou nada");
+    m.preencher(P1({ "w-destino": "Filho" }));
+    acao(m, "w-seguir");
+    const id = W(m, "p.id");
+    assert.deepEqual([m.pl(id).chega, m.it("i").plano], [[{ plano: "p", escala: esperada }], "p"]);
+  }
+});
+
+test("tocar de novo abre o mesmo rascunho, e o item mostra que tem um", () => {
+  const m = carregar({ itens: [Object.assign({ id: "i", lista: "entrada" }, NAO_LIGADO)] });
+  assert.ok(!m.r('etiquetas(PV.itens.get("i"))').includes("plano em rascunho"));
+  m.r('virarPlano("i")');
+  m.preencher(P1({ "w-destino": "Meu plano" }));
+  acao(m, "w-seguir");
+  m.preencher({ "w-escala": "" });
+  const id = W(m, "p.id");
+  m.r("fecharFolha()");
+  assert.match(m.r('etiquetas(PV.itens.get("i"))'), /plano em rascunho/);
+  m.r('virarPlano("i")');
+  assert.deepEqual([W(m, "p.id"), m.r("PV.planos.size")], [id, 1]);
+});
+
+test("item concluido, no lixo, guardado ou que sumiu nao vira plano", () => {
+  const m = carregar({ itens: [{ id: "a", lista: "proximas", feitoEm: 5 }, { id: "b", lista: "lixo" }, { id: "c", lista: "origem" }, { id: "d", lista: "feito", feitoEm: 5 }] });
+  for (const id of ["a", "b", "c", "d", "sumiu"]) {
+    m.r(`virarPlano("${id}")`);
+    assert.deepEqual([m.r("folhaAtual"), m.r("__brindes").pop()], [null, "Este item já mudou em outro lugar."], id);
+  }
+});
+
+/* ---------- a primeira acao e os textos dos planos que decolam junto ---------- */
+test("primeira acao: id fixo, na primeira escala (ou sem escala); se ja existe, editada ou concluida, nao muda", () => {
+  for (const [escalas, existente] of [[[esc("e1")], false], [[], false], [[esc("e1")], true]]) {
+    const m = carregar({ planos: [{ id: "p", estado: "rascunho", escalas, rasc: { passo: 4 } }], itens: existente ? [{ id: "acao-p", titulo: "editada", lista: "feito", feitoEm: 7 }] : [] });
+    m.r('abrirAssistente({ planoId: "p" })');
+    m.preencher({ "w-primeira": " Ligar ", "w-hoje": true });
+    m.semTrava();
+    m.r("decolar(); decolar()");
+    const it = m.it("acao-p");
+    if (existente) assert.deepEqual([it.titulo, it.feitoEm, it.lista], ["editada", 7, "feito"]);
+    else assert.deepEqual([it.titulo, it.lista, it.plano, it.escala, !!it.hoje, it.importante], ["Ligar", "proximas", "p", escalas.length ? "e1" : null, true, true]);
+    assert.equal(m.r('[...PV.itens.values()].filter(i => i.plano === "p").length'), 1);
+  }
+});
+
+test("quem decola junto leva o seu item, a sua primeira acao e o que ficou digitado; a fila vai em ordem", () => {
+  const textos = { escala: "Pergunta no ar", risco: "Chuva", desvio: "Esperar", passos: { f1: "Passo digitado" } };
+  const m = carregar({
+    planos: [{ id: "pai", estado: "rascunho", escalas: [esc("e1")], rasc: { passo: 4, hoje: false } },
+      { id: "filho", estado: "rascunho", origem: "i", escalas: [esc("f1")], chega: [{ plano: "pai", escala: "e1" }], rasc: { passo: 4, primeira: "Ligar", hoje: false, textos } }],
+    itens: [Object.assign({ id: "i", lista: "entrada" }, NAO_LIGADO)],
+  });
+  m.r('abrirAssistente({ planoId: "pai" })');
+  m.preencher({ "w-primeira": "Pesquisar", "w-hoje": false });
+  m.semTrava();
+  m.r("__gravou = []; decolar()");
+  assert.deepEqual([m.it("i").lista, m.it("i").plano], ["origem", "filho"]);
+  assert.deepEqual([m.it("acao-pai").titulo, m.it("acao-filho").titulo, m.it("acao-filho").escala, m.it("acao-filho").hoje], ["Pesquisar", "Ligar", "f1", null]);
+  assert.deepEqual(m.pl("filho").tempestades.map(t => [t.nome, t.planoB, t.escala]), [["Chuva", "Esperar", "f1"]]);
+  assert.deepEqual(m.r('acoesDoPlano("filho").filter(i => i.lista === "passo")').map(i => [i.titulo, i.escala]).sort(), [["Passo digitado", "f1"], ["Pergunta no ar", null]]);
+  const fila = m.r("__gravou").map(g => (g[0] === "plano" ? "plano" : g[1].id === "i" ? "origem" : g[1].id.startsWith("acao-") ? "acao" : "passo"));
+  assert.ok(fila.lastIndexOf("plano") < fila.indexOf("origem") && fila.indexOf("origem") < fila.indexOf("acao"), fila.join());
+});
+
+/* ---------- o "+" ---------- */
+test("defeito 3: no '+', varias linhas, foto ou lembrete viram item antes, e o item fica se ele desistir", () => {
+  for (const [c, esperado] of [
+    [{ tipo: "entrada", texto: "Loja\nver o metrô\nligar" }, ["entrada", "Loja", "ver o metrô\nligar", [], null]],
+    [{ tipo: "tarefa", texto: "", fotos: ["f1"] }, ["entrada", "Foto", "", ["f1"], null]],
+    [{ tipo: "lembrete", texto: "Loja", quando: "2099-01-01T10:00", alarme: "urgente" }, ["proximas", "Loja", "", [], "2099-01-01T10:00"]],
+  ]) {
+    const m = carregar();
+    m.r(`abrirCaptura("${c.tipo}"); Object.assign(C, ${JSON.stringify(c)})`);
+    m.preencher({});
+    m.semTrava();
+    m.r("capturarPlano()");
+    const it = m.r("[...PV.itens.values()]")[0];
+    assert.deepEqual([it.lista, it.titulo, it.nota, it.fotos, it.quando], esperado);
+    assert.equal(it.alarme, c.alarme);
+    assert.deepEqual([W(m, "p.origem"), W(m, "p.destino")], [it.id, it.titulo]);
+    m.preencher(P1({ "w-destino": it.titulo }));
+    m.r("fecharFolha()");
+    assert.deepEqual([m.r("PV.itens.size"), m.r("PV.planos.size")], [1, 0]);
+    m.r("capturarPlano()");
+    assert.equal(m.r("PV.itens.size"), 1, "a captura ja foi usada");
+  }
+});
+
+test("no '+', uma linha so nao cria item, mas o texto fica guardado no rascunho; sem texto, nada e criado", () => {
+  const m = carregar();
+  m.r('abrirCaptura("entrada"); C.texto = "  Abrir uma loja "');
+  m.semTrava();
+  m.r("capturarPlano()");
+  m.preencher(P1());
+  m.r("fecharFolha()");
+  assert.deepEqual([m.r("PV.itens.size"), m.r("[...PV.planos.values()].map(p => [p.destino, p.estado])")], [0, [["Abrir uma loja", "rascunho"]]]);
+  const n = carregar();
+  n.r('abrirCaptura("entrada")');
+  n.semTrava();
+  n.r("capturarPlano()");
+  n.preencher(P1({ "w-destino": "" }));
+  n.r("fecharFolha()");
+  assert.deepEqual([n.r("PV.itens.size"), n.r("PV.planos.size")], [0, 0]);
+});
+
+test("foto ainda subindo: no '+' e na Ficha, espera terminar, sem perder nada", async () => {
+  const m = carregar({ itens: [Object.assign({ id: "i", lista: "entrada", titulo: "Antes" }, NAO_LIGADO)] });
+  m.r('abrirCaptura("entrada"); C.texto = "Loja"; fotosSubindo = 1');
+  m.semTrava();
+  m.r("capturarPlano()");
+  assert.deepEqual([m.r("folhaAtual === folhaCaptura"), m.r("C.texto"), m.r("__brindes").pop(), m.r("__gravou")], [true, "Loja", "Espere a foto terminar de subir.", []]);
+  m.r('abrirEdicao("i")');
+  m.preencher({ "e-titulo": "Depois", "e-lista": "entrada" });
+  await m.r('ACOES_PLANOS["ficha-virar-plano"]({ id: "i" })');
+  assert.deepEqual([m.r("!!folhaAtual.E"), m.it("i").titulo, m.r("__brindes").pop()], [true, "Antes", "Espere a foto terminar de subir."]);
+});
+
+test("triagem: virar plano guarda o titulo editado e mantem o item", async () => {
+  const m = carregar({ itens: [Object.assign({ id: "i", lista: "entrada", titulo: "Antes" }, NAO_LIGADO)] });
+  m.r('abrirTriagem("i")');
+  m.preencher({ "t-titulo": "Editado" });
+  m.semTrava();
+  await m.r('triar("plano")');
+  assert.deepEqual([m.it("i").titulo, m.it("i").lista, W(m, "p.destino"), W(m, "p.origem")], ["Editado", "entrada", "Editado", "i"]);
+});

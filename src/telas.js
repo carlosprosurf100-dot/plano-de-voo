@@ -11,6 +11,7 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 function etiquetas(i) {
   const e = [];
   if (i.lista === "passo") e.push('<span class="etq">passo</span>');
+  if (rascunhoDoItem(i.id)) e.push('<span class="etq mag">plano em rascunho</span>');
   if (i.sapo && !i.feitoEm) e.push('<span class="etq ver">SAPO</span>');
   const deAntes = [i.hoje, i.dia].filter(d => d && d < diaISO()).sort()[0];
   if (deAntes && !i.feitoEm) e.push(`<span class="etq amb">de ${esc(dataCurta(deAntes))}</span>`);
