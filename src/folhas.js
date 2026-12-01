@@ -2,10 +2,11 @@
 /* As folhas: paineis que sobem na tela para capturar, editar, triar e planejar.
    Cada folha tem um estado proprio e se redesenha sozinha. */
 
-let folhaAtual = null; // { desenhar(): html, aoFechar?() }
+let folhaAtual = null; // { desenhar(): html, antesDeFechar?() (os campos ainda estao na tela), aoFechar?() }
 const Cap = { mcp: null, ditado: null, fotos: null, amostra: null };
 
 function abrirFolha(f) {
+  if (folhaAtual && folhaAtual !== f && folhaAtual.antesDeFechar) folhaAtual.antesDeFechar();  // outra folha por cima
   folhaAtual = f;
   let veu = document.getElementById("veu");
   if (!veu) { veu = document.createElement("div"); veu.id = "veu"; veu.innerHTML = '<div id="folha" role="dialog" aria-modal="true"></div>'; document.body.appendChild(veu); }
@@ -21,6 +22,7 @@ function redesenharFolha(focarEm) {
   if (alvo) { alvo.focus({ preventScroll: true }); if (alvo.value && alvo.setSelectionRange) { try { alvo.setSelectionRange(alvo.value.length, alvo.value.length); } catch (e) { /* tipo sem selecao */ } } }
 }
 function fecharFolha() {
+  if (folhaAtual && folhaAtual.antesDeFechar) folhaAtual.antesDeFechar();
   const f = folhaAtual; folhaAtual = null;
   const veu = document.getElementById("veu"); if (veu) veu.remove();
   document.getElementById("mais").setAttribute("aria-expanded", "false");
@@ -299,111 +301,6 @@ async function triar(o) {
   Banco.item(it); avancar();
 }
 
-/* ---------- assistente: plano de tras para frente ---------- */
-function abrirAssistente(inicio) {
-  const W = Object.assign({ passo: 1, destino: "", porque: "", data: "", rumo: "", escalas: [], tempestades: [], primeira: "", hoje: true, deItem: null, pensando: false }, inicio);
-  const rumos = [...new Set([...PV.planos.values()].map(p => p.rumo).filter(Boolean))];
-  const guardar = () => { for (const k of ["destino", "porque", "data", "rumo", "primeira"]) { const el = document.querySelector("#folha #w-" + k); if (el) W[k] = el.value; } };
-  abrirFolha({
-    W, guardar,
-    desenhar() {
-      const barra = `<div class="passos" aria-label="Passo ${W.passo} de 4">${[1, 2, 3, 4].map(n => `<i class="${n <= W.passo ? "ok" : ""}"></i>`).join("")}</div>`;
-      const nav = (voltar, seguir, rot) => `<div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="${voltar ? "w-voltar" : "fechar-folha"}">${voltar ? "Voltar" : "Cancelar"}</button><button class="bt forte" data-acao="${seguir}">${rot}</button></div>`;
-      if (W.passo === 1) return cabecalho("Novo plano de voo", "planos") + barra + `
-        <label class="campo"><span class="rotulo">Destino: o que você deseja?</span><input type="text" id="w-destino" data-foco value="${esc(W.destino)}" placeholder="Ex.: loja própria vendendo sozinha"></label>
-        <label class="campo"><span class="rotulo">Por que isso importa?</span><input type="text" id="w-porque" value="${esc(W.porque)}" placeholder="O motivo é o combustível"></label>
-        <div class="linha2"><label class="campo"><span class="rotulo">Pouso previsto (opcional)</span><input type="date" id="w-data" value="${esc(W.data)}"></label>
-          <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="w-rumo" list="w-rumos" value="${esc(W.rumo)}" placeholder="Ex.: Crescer a empresa"><datalist id="w-rumos">${rumos.map(r => `<option value="${esc(r)}">`).join("")}</datalist></label></div>
-        ${nav(false, "w-seguir", "Traçar a rota")}`;
-      if (W.passo === 2) {
-        const alvo = W.escalas[0] || W.destino;
-        const cadeia = `<div class="cadeia"><div class="elo destino"><span class="rotulo">Destino</span><span style="overflow-wrap:anywhere">${esc(W.destino)}</span></div>${W.escalas.slice().reverse().map((e, k) => `<div class="seta">↑ logo antes</div><div class="elo"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(e)}</span><button class="bt leve" data-acao="w-tirar" data-k="${W.escalas.length - 1 - k}" aria-label="Tirar esta escala">×</button></div>`).join("")}</div>`;
-        return cabecalho("De trás para frente", "tras") + barra + cadeia + `
-          <form data-form="w-escala" autocomplete="off" style="display:flex;flex-direction:column;gap:8px"><label class="campo"><span class="rotulo">Para chegar em “${esc(alvo.slice(0, 50))}”, o que precisa estar pronto logo antes?</span><input type="text" name="t" id="w-escala" data-foco placeholder="Um resultado concreto"></label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" type="submit">Adicionar e voltar mais um passo</button>${Cap.amostra ? `<button type="button" class="bt ceu" data-acao="w-copiloto"${W.pensando ? " disabled" : ""}>${W.pensando ? "Copiloto pensando…" : "Copiloto: sugerir a rota"}</button>` : ""}</div></form>
-          <p class="sub">Pare quando chegar em algo que dá para começar hoje.</p>${nav(true, "w-seguir", "Daqui eu já começo")}`;
-      }
-      if (W.passo === 3) return cabecalho("Tempestades", "tempestades") + barra + `
-        <div class="fichas">${W.tempestades.map((s, k) => `<div class="tempestade"><div class="ico">${ICO.nuvem}</div><div class="txt"><b>${esc(s.nome)}</b>${s.planoB ? `<small>Desvio: ${esc(s.planoB)}</small>` : ""}</div><span class="lado" style="display:flex"><button class="bt leve" data-acao="w-tirar-temp" data-k="${k}" aria-label="Tirar">×</button></span></div>`).join("") || vazio("Céu limpo por enquanto", "O que pode dar errado no caminho?")}</div>
-        <form data-form="w-temp" autocomplete="off" style="display:flex;flex-direction:column;gap:8px"><input type="text" name="n" id="w-temp-n" placeholder="O que pode atrapalhar?" aria-label="Risco"><input type="text" name="b" id="w-temp-b" placeholder="Se acontecer, eu… (o desvio)" aria-label="Plano B"><div><button class="bt" type="submit">Anotar risco</button></div></form>
-        ${nav(true, "w-seguir", W.tempestades.length ? "Seguir" : "Sem riscos, seguir")}`;
-      return cabecalho("Decolagem") + barra + `<div class="cadeia"><div class="elo"><span class="rotulo">Hoje</span></div>${W.escalas.map(e => `<div class="seta">↓</div><div class="elo"><span style="overflow-wrap:anywhere">${esc(e)}</span></div>`).join("")}<div class="seta">↓</div><div class="elo destino"><span class="rotulo">Destino</span><span style="overflow-wrap:anywhere">${esc(W.destino)}</span></div></div>
-        <label class="campo"><span class="rotulo">Qual é a primeira ação, que dá para fazer já?</span><input type="text" id="w-primeira" data-foco value="${esc(W.primeira)}" placeholder="Um passo físico: ligar, escrever, pesquisar…"></label>
-        <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="w-hoje" ${W.hoje ? "checked" : ""} style="width:20px;height:20px"> Pôr essa ação na lista de hoje</label>
-        ${nav(true, "w-decolar", "Decolar")}`;
-    },
-  });
-}
-function assistente(acao, d, form) {
-  const f = folhaAtual, W = f && f.W; if (!W) return;
-  f.guardar();
-  if (acao === "seguir") {
-    if (W.passo === 1 && !W.destino.trim()) return brinde("Diga qual é o destino.");
-    if (W.passo === 2 && !W.escalas.length) return brinde("Adicione pelo menos uma escala antes do destino.");
-    W.passo++;
-  } else if (acao === "voltar") W.passo = Math.max(1, W.passo - 1);
-  else if (acao === "escala") { const t = form.t.value.trim(); if (t) W.escalas.unshift(t); }
-  else if (acao === "tirar") W.escalas.splice(Number(d.k), 1);
-  else if (acao === "temp") { const n = form.n.value.trim(); if (n) W.tempestades.push({ nome: n, planoB: form.b.value.trim() }); }
-  else if (acao === "tirar-temp") W.tempestades.splice(Number(d.k), 1);
-  else if (acao === "decolar") {
-    W.hoje = marcado("#w-hoje");
-    const escalas = W.escalas.map(n => ({ id: novoId(), nome: n, feita: false }));
-    const p = novoPlano({ destino: W.destino.trim(), porque: W.porque.trim(), data: W.data || null, rumo: W.rumo.trim(), escalas,
-      tempestades: W.tempestades.map((s, k) => ({ id: novoId(), nome: s.nome, planoB: s.planoB, escala: (escalas[Math.min(escalas.length - 1, k + 1)] || escalas[0] || {}).id || null, resolvida: false })),
-      diario: [{ t: agora(), texto: "Plano traçado de trás para frente." }] });
-    Banco.plano(p);
-    if (W.primeira.trim()) Banco.item(novoItem({ titulo: W.primeira.trim(), lista: "proximas", plano: p.id, escala: escalas[0] ? escalas[0].id : null, hoje: W.hoje ? diaISO() : null, importante: true }));
-    if (W.deItem) Banco.apagarItem(W.deItem);
-    T.rota = "planos"; T.planoAberto = p.id; progAnterior.delete(p.id);
-    fecharFolha(); return brinde("Decolagem autorizada. Boa viagem.");
-  }
-  redesenharFolha(acao === "escala" ? "#w-escala" : acao === "temp" ? "#w-temp-n" : undefined);
-}
-async function pedirCopiloto(destino, porque, existentes) {
-  const pedido = `Você é o copiloto de um aplicativo pessoal de planejamento. O usuário quer chegar a este destino (objetivo): "${destino}".` +
-    (porque ? ` Motivo: "${porque}".` : "") + (existentes.length ? ` Etapas que ele já definiu, em ordem: ${JSON.stringify(existentes)}.` : "") +
-    ` Planeje DE TRÁS PARA FRENTE: parta do destino e pergunte o que precisa estar pronto logo antes, até chegar em algo que dá para começar hoje.` +
-    ` Responda SOMENTE com JSON neste formato: {"escalas": ["..."], "tempestades": [{"nome": "...", "planoB": "..."}], "primeira_acao": "..."}.` +
-    ` "escalas": de 3 a 6 etapas na ordem em que acontecem (da primeira até a última antes do destino), cada uma um resultado concreto com até 7 palavras, sem repetir as que ele já definiu.` +
-    ` "tempestades": 2 ou 3 riscos reais do caminho, cada um com um desvio prático em "planoB". "primeira_acao": uma ação física que cabe em 15 minutos. Português do Brasil.`;
-  const r = await Cap.amostra.json(pedido, { modelTier: "default" });
-  const txt = v => (typeof v === "string" ? v.trim().slice(0, 120) : "");
-  return {
-    escalas: (Array.isArray(r && r.escalas) ? r.escalas : []).map(txt).filter(Boolean).slice(0, 6),
-    tempestades: (Array.isArray(r && r.tempestades) ? r.tempestades : []).map(s => ({ nome: txt(s && s.nome), planoB: txt(s && s.planoB) })).filter(s => s.nome).slice(0, 3),
-    primeira: txt(r && r.primeira_acao),
-  };
-}
-async function copilotoNoAssistente() {
-  const W = folhaAtual && folhaAtual.W; if (!W || !Cap.amostra) return;
-  folhaAtual.guardar(); W.pensando = true; redesenharFolha();
-  try {
-    const s = await pedirCopiloto(W.destino, W.porque, W.escalas);
-    if (!folhaAtual || folhaAtual.W !== W) return;
-    W.escalas = s.escalas.concat(W.escalas); if (!W.tempestades.length) W.tempestades = s.tempestades; if (!W.primeira) W.primeira = s.primeira;
-    brinde("O copiloto sugeriu a rota. Tire o que não fizer sentido.");
-  } catch (e) { brinde(e && e.code === "rate_limited" ? "O copiloto está ocupado. Tente daqui a pouco." : "O copiloto não respondeu. Siga na mão."); }
-  W.pensando = false; if (folhaAtual && folhaAtual.W === W) redesenharFolha();
-}
-function abrirCopiloto(p) {
-  const S = { estado: "pensando", sug: null, marca: {} };
-  abrirFolha({
-    S,
-    desenhar() {
-      if (S.estado === "pensando") return cabecalho("Copiloto", "copiloto") + '<div class="vazio"><b>Calculando a rota</b>O copiloto está pensando no seu destino…</div>';
-      if (S.estado === "erro") return cabecalho("Copiloto", "copiloto") + '<div class="aviso">O copiloto não respondeu agora. Tente de novo em instantes.</div><div class="rodape"><button class="bt" data-acao="fechar-folha">Fechar</button></div>';
-      const linha = (k, texto, sub) => `<label class="escolha" style="grid-template-columns:28px minmax(0,1fr)"><input type="checkbox" data-marca="${k}" ${S.marca[k] ? "checked" : ""} style="width:22px;height:22px"><span><b style="text-transform:none;letter-spacing:0;font-family:var(--texto)">${esc(texto)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
-      return cabecalho("Copiloto", "copiloto") + `<div class="rotulo">Escalas sugeridas</div><div class="escolhas">${S.sug.escalas.map((e, k) => linha("e" + k, e)).join("") || '<span class="apagado">Nenhuma sugestão nova.</span>'}</div>
-        <div class="rotulo">Tempestades possíveis</div><div class="escolhas">${S.sug.tempestades.map((s, k) => linha("t" + k, s.nome, s.planoB ? "Desvio: " + s.planoB : "")).join("") || '<span class="apagado">Nenhuma.</span>'}</div>
-        <div class="rodape"><button class="bt" data-acao="fechar-folha">Descartar</button><button class="bt forte" data-acao="copiloto-aceitar">Adicionar as marcadas</button></div>`;
-    },
-  });
-  pedirCopiloto(p.destino, p.porque, p.escalas.map(e => e.nome)).then(s => {
-    S.sug = s; S.estado = "pronto"; s.escalas.forEach((_, k) => { S.marca["e" + k] = true; }); s.tempestades.forEach((_, k) => { S.marca["t" + k] = true; });
-  }).catch(() => { S.estado = "erro"; }).then(() => { if (folhaAtual && folhaAtual.S === S) redesenharFolha(); });
-}
-
 /* ---------- timer ---------- */
 let somCtx = null;
 function iniciarTimer(min, titulo, item) {
@@ -476,8 +373,16 @@ function abrirRevisao() {
 }
 
 /* ---------- pequenas folhas ---------- */
-function confirmar(texto, rotulo, fn) {
-  abrirFolha({ fn, desenhar: () => cabecalho("Confirmar") + `<p>${esc(texto)}</p><div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="confirmar-ok">${esc(rotulo)}</button></div>` });
+/* voltar: o que abrir se ele desistir */
+function confirmar(texto, rotulo, fn, voltar) {
+  abrirFolha({ fn, aoFechar: voltar, desenhar: () => cabecalho("Confirmar") + `<p>${esc(texto)}</p><div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="confirmar-ok">${esc(rotulo)}</button></div>` });
+}
+function confirmarSim() {
+  const f = folhaAtual;
+  if (!f || !f.fn) return;
+  f.aoFechar = null;
+  fecharFolha();
+  f.fn();
 }
 function abrirTempestade(p) {
   abrirFolha({ desenhar: () => cabecalho("Anotar um risco", "tempestades") + `

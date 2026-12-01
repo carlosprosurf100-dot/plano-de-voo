@@ -1,38 +1,8 @@
 // Testes das telas e folhas dos planos (src/telas-planos.js e a Ficha, em src/folhas.js), sem navegador.
-// Os campos da folha sao um mapa { "#e-titulo": { value, checked } }, como em telas-avisos.test.mjs.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import vm from "node:vm";
+import { PLANO, RUIM, carregar, esc } from "./apoio-telas.mjs";
 
-const RAIZ = new URL("../src/", import.meta.url);
-const RUIM = '"><img src=x onerror=1>';
-function carregar({ planos = [], itens = [] } = {}) {
-  const campos = {}, els = {};
-  const elemento = () => ({ innerHTML: "", outerHTML: "", hidden: false, dataset: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {} });
-  const documento = { body: elemento(), activeElement: null, createElement: elemento, getElementById: id => els[id] || (els[id] = elemento()),
-    querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [] };
-  const ctx = vm.createContext({ console, Date, setTimeout, clearTimeout, document: documento });
-  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "ajuda.js", "voo.js", "telas.js", "telas-planos.js", "folhas.js", "telas-avisos.js"]) {
-    if (arq === "voo.js") vm.runInContext("var performance = { now: () => 0 };", ctx);
-    vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
-  }
-  vm.runInContext(`var __gravou = [], __brindes = [], __desfazer = null, __desenhou = 0; var desenhar = () => { __desenhou++; }; var preencherFotos = () => {}; var Nativo = { P: null };
-    var brinde = (t, f) => { __brindes.push(t); __desfazer = f || null; };
-    var Banco = { item: it => { it.mudado = agora(); __gravou.push(["item", copia(it)]); if (ficaNaMemoria(it)) PV.itens.set(it.id, it); else PV.itens.delete(it.id); },
-      criarItem: it => { if (!PV.itens.has(it.id)) Banco.item(it); }, apagarItem: id => { __gravou.push(["apagarItem", id]); PV.itens.delete(id); },
-      plano: p => { p.mudado = agora(); __gravou.push(["plano", copia(p)]); PV.planos.set(p.id, p); },
-      apagarPlano: id => { __gravou.push(["apagarPlano", id]); PV.planos.delete(id); } };
-    PV.pronto = true;`, ctx);
-  const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" && typeof v.then !== "function" ? JSON.parse(JSON.stringify(v)) : v; };
-  planos.forEach((p, k) => r(`PV.planos.set(${JSON.stringify(p.id)}, novoPlano(${JSON.stringify(Object.assign({ destino: p.id, criado: k + 1 }, p))}))`));
-  itens.forEach((i, k) => r(`PV.itens.set(${JSON.stringify(i.id)}, novoItem(${JSON.stringify(Object.assign({ titulo: i.id, lista: "passo", plano: "p", escala: "e1", criado: k + 1 }, i))}))`));
-  return { r, campos, html: () => (els.folha ? els.folha.innerHTML : ""), it: id => r(`PV.itens.get(${JSON.stringify(id)})`), pl: id => r(`PV.planos.get(${JSON.stringify(id)})`),
-    preencher: valores => { for (const k of Object.keys(campos)) delete campos[k]; for (const [k, v] of Object.entries(valores)) campos["#" + k] = typeof v === "boolean" ? { value: "", checked: v } : { value: v, checked: false }; } };
-}
-const esc = (id, mais = {}) => Object.assign({ id, nome: "Escala " + id, feita: false }, mais);
-const PLANO = { id: "p", destino: "Plano P", escalas: [esc("e1"), esc("e2")] };
 const semTrava = r => r("botoesMudaramEm = 0");
 
 /* ---------- a ficha do passo ---------- */

@@ -230,6 +230,22 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .cadeia .elo { border: 1px solid var(--linha); background: var(--folha); padding: 8px 10px; display: flex; gap: 8px; align-items: baseline; }
 .cadeia .elo.destino { border-color: var(--magenta); }
 .cadeia .seta { align-self: center; color: var(--tinta-2); font: 500 .8rem/1.6 var(--mono); }
+.cadeia .nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cadeia .elo.abre { width: 100%; text-align: left; display: grid; gap: 6px; min-height: 44px; }
+.cadeia .elo .meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.cadeia .det { border: 1px solid var(--linha); border-top: 0; background: var(--papel); padding: 10px; display: grid; gap: 10px; }
+.linha-passo { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px dashed var(--linha); min-height: 44px; overflow-wrap: anywhere; }
+.linha-passo .bt { min-width: 44px; justify-content: center; }
+.voo { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; min-height: 48px; border: 1px solid var(--ceu); background: color-mix(in srgb, var(--ceu) 8%, var(--folha)); }
+.voo.pousou { border-color: var(--verde); background: color-mix(in srgb, var(--verde) 8%, var(--folha)); }
+.voo.rascunho { border-style: dashed; background: none; }
+.voo > svg { width: 20px; height: 20px; justify-self: center; color: var(--ceu); }
+.voo.pousou > svg { color: var(--verde); }
+.voo .abrir { border: 0; background: none; text-align: left; padding: 8px 4px; min-height: 48px; min-width: 0; overflow-wrap: anywhere; }
+.voo .abrir small { display: block; color: var(--tinta-2); }
+#folha form.col { display: flex; flex-direction: column; gap: 10px; }
+.pergunta { font: 600 1.2rem/1.25 var(--titulo); overflow-wrap: anywhere; }
+.bt.voltar { text-align: left; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
 .relogio { font: 500 clamp(2.6rem, 14vw, 4.4rem)/1 var(--mono); font-variant-numeric: tabular-nums; text-align: center; letter-spacing: -.02em; }
 .cronometro { border: 1px solid var(--magenta); background: var(--folha); padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .cronometro .t { font: 500 1.6rem/1 var(--mono); font-variant-numeric: tabular-nums; }

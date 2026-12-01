@@ -1,0 +1,464 @@
+// Testes do assistente de planos (src/assistente.js): rascunho salvo, um plano dentro do outro e decolagem.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { PLANO, RUIM, carregar, esc } from "./apoio-telas.mjs";
+
+const planosGravados = m => m.r("__gravou").filter(g => g[0] === "plano").map(g => g[1]);
+const W = (m, campo) => m.r(`folhaAtual.W.${campo}`);
+const acao = (m, nome, dados = {}) => { m.semTrava(); return m.r(`ACOES_ASSISTENTE["${nome}"](${JSON.stringify(dados)})`); };
+const form = (m, nome, dados = {}) => { m.semTrava(); return m.r(`FORMS_ASSISTENTE["${nome}"]({ dataset: ${JSON.stringify(dados)} })`); };
+const P1 = (mais = {}) => Object.assign({ "w-destino": "Abrir uma loja", "w-porque": "", "w-data": "", "w-rumo": "" }, mais);
+/* abre um plano novo e ja vai para o passo 2 */
+function noPasso2(m, destino = "Abrir uma loja") {
+  m.r("abrirAssistente({})");
+  m.preencher(P1({ "w-destino": destino }));
+  acao(m, "w-seguir");
+  m.preencher({ "w-escala": "" });
+  return W(m, "p.id");
+}
+function escalaNova(m, nome) { m.preencher({ "w-escala": nome }); form(m, "w-escala"); m.preencher({ "w-escala": "" }); }
+
+/* ---------- quando o rascunho nasce ---------- */
+test("abrir com titulo e fechar sem mexer nao grava nada; sem destino, nunca grava", () => {
+  const m = carregar({ itens: [{ id: "i", lista: "entrada", plano: null, escala: null }] });
+  m.r('abrirAssistente({ destino: "Abrir uma loja", deItem: "i" })');
+  m.preencher(P1());
+  m.r("fecharFolha()");
+  m.r("abrirAssistente({})");
+  m.preencher(P1({ "w-destino": "   ", "w-porque": "porque sim" }));
+  acao(m, "w-seguir");
+  assert.equal(W(m, "p.rasc.passo"), 1);
+  m.r("fecharFolha()");
+  assert.deepEqual([m.r("__gravou"), m.r("PV.planos.size"), m.r("__brindes")], [[], 0, ["Diga qual é o destino."]]);
+});
+
+test("mudar um campo, ou tocar em Tracar a rota, cria o rascunho uma vez so", () => {
+  const m = carregar();
+  m.r('abrirAssistente({ destino: "Abrir uma loja" })');
+  m.preencher(P1({ "w-porque": "quero" }));
+  assert.deepEqual([m.r("guardarAssistente()"), m.r("guardarAssistente()")], [true, false]);
+  const n = carregar();
+  n.r('abrirAssistente({ destino: "Abrir uma loja" })');
+  n.preencher(P1());
+  acao(n, "w-seguir");
+  n.preencher({ "w-escala": "" });
+  n.r("fecharFolha()");
+  for (const x of [m, n]) {
+    assert.equal(planosGravados(x).length, 1);
+    assert.deepEqual([planosGravados(x)[0].estado, planosGravados(x)[0].destino], ["rascunho", "Abrir uma loja"]);
+  }
+  assert.equal(n.r("__brindes[__brindes.length - 1]"), "Rascunho guardado.");
+});
+
+/* ---------- nada digitado se perde ---------- */
+test("defeito 2: fechar guarda tudo, ate o texto nao adicionado, e reabrir volta ao mesmo ponto", () => {
+  const m = carregar();
+  const id = noPasso2(m);
+  escalaNova(m, "Ponto escolhido");
+  const e = W(m, "p.escalas[0].id");
+  acao(m, "w-abrir", { id: e });
+  m.preencher({ "w-escala": "Contrato as", "w-nome": "Ponto bem escolhido", "w-est": "2099-01-15", "w-passo": "Ligar para" });
+  m.r("fecharFolha()");
+  assert.equal(m.r("folhaAtual"), null);
+  m.r(`abrirAssistente({ planoId: "${id}" })`);
+  assert.equal(W(m, "p.rasc.passo"), 2);
+  assert.match(m.html(), /id="w-escala"[^>]*value="Contrato as"/);
+  acao(m, "w-abrir", { id: e });
+  assert.match(m.html(), /id="w-nome"[^>]*value="Ponto bem escolhido"/);
+  assert.match(m.html(), /id="w-est"[^>]*value="2099-01-15"/);
+  assert.match(m.html(), /id="w-passo"[^>]*value="Ligar para"/);
+  m.r(`folhaAtual.W.p.rasc.passo = 3; redesenharFolha()`);
+  m.preencher({ "w-temp-n": "Chuva", "w-temp-b": "Guarda-chuva" });
+  m.r(`fecharFolha(); abrirAssistente({ planoId: "${id}" })`);
+  assert.match(m.html(), /id="w-temp-n"[^>]*value="Chuva"/);
+  assert.match(m.html(), /id="w-temp-b"[^>]*value="Guarda-chuva"/);
+  m.r(`folhaAtual.W.p.rasc.passo = 4; redesenharFolha()`);
+  m.preencher({ "w-primeira": "Pesquisar", "w-hoje": false });
+  m.r(`fecharFolha(); abrirAssistente({ planoId: "${id}" })`);
+  assert.deepEqual([W(m, "p.rasc.primeira"), W(m, "p.rasc.hoje")], ["Pesquisar", false]);
+});
+
+test("abrir outra folha por cima tambem guarda o que estava escrito", () => {
+  const m = carregar();
+  const id = noPasso2(m);
+  m.preencher({ "w-escala": "Escrevendo" });
+  m.r('abrirFolha({ desenhar: () => "outra" })');
+  assert.equal(m.pl(id).rasc.textos.escala, "Escrevendo");
+});
+
+test("sem mudanca nao grava de novo; a pausa depois da ultima tecla grava uma vez", async () => {
+  const m = carregar();
+  noPasso2(m);
+  const antes = planosGravados(m).length;
+  m.r("guardarAssistente(); guardarAssistente(); fecharFolha()");
+  assert.equal(planosGravados(m).length, antes);
+  const n = carregar();
+  noPasso2(n);
+  const base = planosGravados(n).length;
+  n.r("PAUSA_PARA_GUARDAR = 5");
+  for (const t of ["C", "Co", "Con"]) { n.preencher({ "w-escala": t }); n.r("digitouNoAssistente()"); }
+  await new Promise(ok => setTimeout(ok, 40));
+  assert.equal(planosGravados(n).length, base + 1);
+  assert.equal(planosGravados(n).pop().rasc.textos.escala, "Con");
+});
+
+test("seguir: adiciona uma vez o passo e o risco digitados; texto na pergunta segura e continua no campo", () => {
+  const m = carregar();
+  const id = noPasso2(m);
+  acao(m, "w-seguir");
+  assert.deepEqual([W(m, "p.rasc.passo"), m.r("__brindes").pop()], [2, "Adicione pelo menos uma escala ou outro plano antes do destino."]);
+  escalaNova(m, "Ponto escolhido");
+  const e = W(m, "p.escalas[0].id");
+  m.preencher({ "w-escala": "Contrato assinado" });
+  acao(m, "w-seguir");
+  assert.equal(W(m, "p.rasc.passo"), 2);
+  assert.equal(m.r("__brindes").pop(), "Você escreveu “Contrato assinado”. Escolha “É uma escala” ou “É outro plano”, ou apague o texto.");
+  assert.equal(W(m, "p.rasc.textos.escala"), "Contrato assinado");
+  acao(m, "w-abrir", { id: e });
+  m.preencher({ "w-escala": "", "w-nome": "Ponto escolhido", "w-est": "", "w-passo": "Visitar três" });
+  acao(m, "w-seguir");
+  assert.deepEqual(m.r(`acoesDoPlano("${id}", "${e}")`).map(i => [i.titulo, i.lista]), [["Visitar três", "passo"]]);
+  m.preencher({ "w-temp-n": "Chuva", "w-temp-b": "Guarda-chuva" });
+  acao(m, "w-seguir");
+  assert.deepEqual([W(m, "p.rasc.passo"), W(m, "p.tempestades").map(t => [t.nome, t.planoB])], [4, [["Chuva", "Guarda-chuva"]]]);
+  m.preencher({ "w-primeira": "", "w-hoje": true });
+  acao(m, "w-voltar");
+  m.preencher({ "w-temp-n": "", "w-temp-b": "" });
+  acao(m, "w-seguir");
+  assert.deepEqual([W(m, "p.tempestades").length, m.r(`acoesDoPlano("${id}")`).length], [1, 1]);
+});
+
+/* ---------- escalas ---------- */
+test("detalhes da escala: renomear, estimativa, passo e Tirar com Desfazer, sem apagar nada", () => {
+  const m = carregar();
+  const id = noPasso2(m);
+  escalaNova(m, "Segunda");
+  escalaNova(m, "Primeira");
+  const [a, b] = W(m, "p.escalas").map(x => x.id);
+  acao(m, "w-abrir", { id: b });
+  m.preencher({ "w-escala": "", "w-nome": "  ", "w-est": "2099-01-15", "w-passo": "Fazer isso" });
+  form(m, "w-passo");
+  assert.deepEqual([W(m, "p.escalas[1].nome"), W(m, "p.escalas[1].data"), W(m, "p.rasc.textos.passos")], ["Segunda", "2099-01-15", {}]);
+  const passo = m.r(`acoesDoPlano("${id}", "${b}")`)[0].id;
+  m.preencher({ "w-escala": "", "w-nome": "Nova", "w-est": "", "w-passo": "Digitado" });
+  m.r(`Banco.plano(novoPlano({ id: "voo", destino: "Voo", estado: "rascunho", chega: [{ plano: "${id}", escala: "${b}" }] }))`);
+  acao(m, "w-tirar", { id: b });
+  assert.deepEqual([W(m, "p.escalas").map(x => x.id), m.pl(id).escalas.length], [[a], 1]);
+  assert.deepEqual(m.r(`acoesDoPlano("${id}", null)`).map(i => i.titulo), ["Fazer isso", "Digitado"]);
+  assert.deepEqual(m.r(`planosQueChegam("${id}", null)`).map(q => q.id), ["voo"]);
+  m.r("__desfazer()");
+  assert.deepEqual(W(m, "p.escalas").map(x => [x.id, x.nome, x.data]), [[a, "Primeira", undefined], [b, "Nova", undefined]]);
+  assert.equal(m.r(`acoesDoPlano("${id}", "${b}")`).length, 2);
+  acao(m, "w-passo-tirar", { id: passo });
+  assert.equal(m.it(passo), undefined);
+  assert.deepEqual(m.r("__gravou").pop()[1].lista, "lixo");
+});
+
+/* ---------- um plano dentro do outro ---------- */
+test("E outro plano: nasce chegando na escala mais perto de hoje (ou no destino), com o rumo, e volta ao mesmo ponto em dois niveis", () => {
+  const m = carregar();
+  m.r("abrirAssistente({})");
+  m.preencher(P1({ "w-rumo": "Crescer" }));
+  acao(m, "w-seguir");
+  const avo = W(m, "p.id");
+  m.preencher({ "w-escala": "Licença tirada" });
+  acao(m, "w-outro");
+  const noDestino = W(m, "p.id");
+  assert.deepEqual([W(m, "p.destino"), W(m, "p.chega"), W(m, "p.rumo"), W(m, "p.rasc.passo")], ["Licença tirada", [{ plano: avo, escala: null }], "Crescer", 1]);
+  assert.match(m.html(), /Voltar para “Abrir uma loja”/);
+  m.preencher(P1({ "w-destino": "Licença tirada", "w-rumo": "Crescer" }));
+  acao(m, "w-subir");
+  assert.deepEqual([W(m, "p.id"), W(m, "p.rasc.passo"), W(m, "p.rasc.textos.escala")], [avo, 2, ""]);
+  assert.match(m.html(), /Licença tirada/);
+  escalaNova(m, "Contrato assinado");
+  const e = W(m, "p.escalas[0].id");
+  m.preencher({ "w-escala": "Ponto escolhido" });
+  acao(m, "w-outro");
+  const pai = W(m, "p.id");
+  assert.deepEqual(W(m, "p.chega"), [{ plano: avo, escala: e }]);
+  m.preencher(P1({ "w-destino": "Ponto escolhido" }));
+  acao(m, "w-seguir");
+  m.preencher({ "w-escala": "Bairro definido" });
+  acao(m, "w-outro");
+  assert.deepEqual([W(m, "volta"), W(m, "p.chega")], [[avo, pai], [{ plano: pai, escala: null }]]);
+  m.preencher(P1({ "w-destino": "Bairro definido" }));
+  acao(m, "w-subir");
+  assert.deepEqual([W(m, "p.id"), W(m, "p.rasc.passo"), W(m, "volta")], [pai, 2, [avo]]);
+  m.preencher({ "w-escala": "" });
+  acao(m, "w-subir");
+  assert.equal(W(m, "p.id"), avo);
+  assert.notEqual(noDestino, pai);
+});
+
+test("E outro plano: sem texto, avisa; toque duplo cria um so", () => {
+  const m = carregar();
+  noPasso2(m);
+  acao(m, "w-outro");
+  assert.equal(m.r("__brindes").pop(), "Escreva o que precisa estar pronto antes.");
+  m.preencher({ "w-escala": "Licença" });
+  m.semTrava();
+  m.r('ACOES_ASSISTENTE["w-outro"]({}); ACOES_ASSISTENTE["w-outro"]({}); ACOES_ASSISTENTE["w-seguir"]({})');
+  assert.deepEqual([m.r("PV.planos.size"), W(m, "p.destino"), W(m, "p.rasc.passo")], [2, "Licença", 1]);
+});
+
+test("a folha Outro plano antes cria ou liga, guarda o assistente e volta para ele", () => {
+  const m = carregar({ planos: [{ id: "existe", destino: "Já existe" }] });
+  const id = noPasso2(m);
+  escalaNova(m, "Contrato");
+  const e = W(m, "p.escalas[0].id");
+  m.preencher({ "w-escala": "pela metade" });
+  acao(m, "w-outro-plano", { escala: e });
+  assert.match(m.html(), /chegar em “Contrato”/);
+  assert.equal(m.pl(id).rasc.textos.escala, "pela metade");
+  m.semTrava();
+  m.r('ACOES_PLANOS["op-ligar"]({ id: "existe" }); ACOES_PLANOS["op-ligar"]({ id: "existe" })');
+  assert.deepEqual([m.pl("existe").chega, W(m, "p.id")], [[{ plano: id, escala: e }], id]);
+  assert.match(m.html(), /Já existe/);
+  assert.match(m.html(), /value="pela metade"/);
+  m.preencher({ "w-escala": "pela metade" });
+  acao(m, "w-outro-plano", { escala: "" });
+  m.preencher({ "op-nome": "Novo plano" });
+  m.semTrava();
+  m.r('FORMS_PLANOS["op-criar"]({}); FORMS_PLANOS["op-criar"]({})');
+  assert.deepEqual([W(m, "p.destino"), W(m, "p.chega"), W(m, "volta"), m.r("PV.planos.size")], ["Novo plano", [{ plano: id, escala: null }], [id], 3]);
+  m.preencher(P1({ "w-destino": "Novo plano" }));
+  acao(m, "w-subir");
+  m.preencher({ "w-escala": "pela metade" });
+  acao(m, "w-outro-plano", { escala: "" });
+  m.r("fecharFolha()");  // desistiu: volta para o assistente
+  assert.equal(W(m, "p.id"), id);
+});
+
+test("ligar: nao oferece o proprio plano, um que forma circulo, um ja ligado ali nem um pousado; e confere de novo", () => {
+  const m = carregar({ planos: [PLANO, { id: "pai" }, { id: "avo" }, { id: "ligado", chega: [{ plano: "p", escala: "e1" }] }, { id: "ok", estado: "pousou" }, { id: "livre" }, { id: "rasc", estado: "rascunho" }] });
+  m.r('PV.planos.get("p").chega = [{ plano: "pai", escala: null }]; PV.planos.get("pai").chega = [{ plano: "avo", escala: null }]');
+  assert.deepEqual(m.r('planosParaLigar("p", "e1")').map(q => q.id).sort(), ["livre", "rasc"]);
+  assert.deepEqual(m.r('planosParaLigar("p", null)').map(q => q.id).sort(), ["ligado", "livre", "rasc"]);
+  m.r('abrirOutroPlano("p", "e1"); PV.planos.get("p").chega.push({ plano: "livre", escala: null })');
+  m.semTrava();
+  m.r('ACOES_PLANOS["op-ligar"]({ id: "livre" })');
+  assert.deepEqual([m.pl("livre").chega, m.r("__brindes").pop(), m.r("__gravou")], [[], "Esta ligação formaria um círculo.", []]);
+  for (const [id, pai, escala, texto] of [["ok", "p", "e1", "Este plano já pousou ou não existe mais."], ["sumiu", "p", null, "Este plano já pousou ou não existe mais."],
+    ["rasc", "p", "apagada", "Esta escala não existe mais."], ["rasc", "sumiu", null, "Este plano já pousou ou não existe mais."]]) {
+    assert.equal(m.r(`ligarPlano("${id}", "${pai}", ${JSON.stringify(escala)})`), false);
+    assert.equal(m.r("__brindes").pop(), texto);
+  }
+  assert.deepEqual(m.r("__gravou"), []);
+});
+
+test("abrir um plano que chega: rascunho continua no assistente; em voo fecha (guardando) e vai para a tela dele", () => {
+  const m = carregar({ planos: [{ id: "voando" }] });
+  const id = noPasso2(m);
+  m.r(`Banco.plano(novoPlano({ id: "r", destino: "R", estado: "rascunho", chega: [{ plano: "${id}", escala: null }] })); PV.planos.get("voando").chega = [{ plano: "${id}", escala: null }]`);
+  m.semTrava();
+  m.r('ACOES_PLANOS["voo-abrir"]({ id: "r" })');
+  assert.deepEqual([W(m, "p.id"), W(m, "volta")], ["r", [id]]);
+  m.preencher(P1({ "w-destino": "R" }));
+  acao(m, "w-subir");
+  m.preencher({ "w-escala": "guardar isto" });
+  m.semTrava();
+  m.r('ACOES_PLANOS["voo-abrir"]({ id: "voando" })');
+  assert.deepEqual([m.r("folhaAtual"), m.r("__foi"), m.pl(id).rasc.textos.escala], [null, ["voando"], "guardar isto"]);
+});
+
+test("desligar dentro do assistente tira a linha na hora e mantem o que esta escrito", () => {
+  const m = carregar({ planos: [{ id: "v", destino: "Voo ligado" }] });
+  const id = noPasso2(m);
+  m.r(`PV.planos.get("v").chega = [{ plano: "${id}", escala: null }]; redesenharFolha()`);
+  assert.match(m.html(), /Voo ligado/);
+  m.preencher({ "w-escala": "meu texto" });
+  m.semTrava();
+  m.r(`ACOES_PLANOS["voo-desligar"]({ id: "v", de: "${id}", escala: "" })`);
+  assert.ok(!m.html().includes("Voo ligado"));
+  assert.match(m.html(), /id="w-escala"[^>]*value="meu texto"/);
+});
+
+test("desligar tem Desfazer, que nao refaz uma ligacao que hoje formaria um circulo", () => {
+  const m = carregar({ planos: [PLANO, { id: "v", chega: [{ plano: "p", escala: "e1" }, { plano: "p", escala: null }] }] });
+  m.semTrava();
+  m.r('ACOES_PLANOS["voo-desligar"]({ id: "v", de: "p", escala: "e1" })');
+  assert.deepEqual(m.pl("v").chega, [{ plano: "p", escala: null }]);
+  m.r("__desfazer()");
+  assert.deepEqual(m.pl("v").chega.length, 2);
+  m.semTrava();
+  m.r('ACOES_PLANOS["voo-desligar"]({ id: "v", de: "p", escala: "" }); PV.planos.get("v").chega = []; PV.planos.get("p").chega = [{ plano: "v", escala: null }]; __desfazer()');
+  assert.deepEqual([m.pl("v").chega, m.r("__brindes").pop()], [[], "Esta ligação formaria um círculo."]);
+});
+
+/* ---------- outro aparelho mexeu ---------- */
+test("ao vivo: sem mudanca minha, mostra a versao nova; o eco da minha gravacao nao redesenha nada", () => {
+  const m = carregar();
+  const id = noPasso2(m);
+  const ordemTrocada = `Object.fromEntries(Object.entries(PV.planos.get("${id}")).reverse())`;
+  m.r(`var __vezes = 0, __original = redesenharFolha; redesenharFolha = f => { __vezes++; __original(f); }; PV.planos.set("${id}", ${ordemTrocada}); conferirAssistente()`);
+  assert.equal(m.r("__vezes"), 0);
+  m.r(`PV.planos.set("${id}", Object.assign(copia(PV.planos.get("${id}")), { destino: "Do celular" })); conferirAssistente()`);
+  assert.deepEqual([W(m, "p.destino"), m.r("__vezes"), m.r("guardarAssistente()")], ["Do celular", 1, false]);
+});
+
+test("ao vivo enquanto ele digita: a folha nao e redesenhada, e vale o texto dele", () => {
+  const m = carregar();
+  const id = noPasso2(m);
+  m.preencher({ "w-escala": "estou escrevendo" });
+  m.r(`var __vezes = 0; redesenharFolha = () => { __vezes++; }; PV.planos.set("${id}", Object.assign(copia(PV.planos.get("${id}")), { porque: "outro" })); conferirAssistente()`);
+  assert.deepEqual([m.r("__vezes"), W(m, "p.rasc.textos.escala")], [0, "estou escrevendo"]);
+  m.r("guardarAssistente()");
+  assert.equal(m.pl(id).rasc.textos.escala, "estou escrevendo");
+});
+
+test("se o plano decolou ou foi apagado em outro aparelho, o assistente fecha sem gravar e avisa", () => {
+  for (const [mudanca, texto] of [["PV.planos.get(id).estado = 'em_voo'", "Este plano decolou em outro aparelho."], ["PV.planos.delete(id)", "Este rascunho foi apagado em outro aparelho."]]) {
+    const m = carregar();
+    const id = noPasso2(m);
+    m.preencher({ "w-escala": "texto novo" });
+    m.r(`var id = "${id}"; __gravou = []; ${mudanca}; conferirAssistente()`);
+    assert.deepEqual([m.r("folhaAtual"), m.r("__gravou"), m.r("__brindes").pop()], [null, [], texto]);
+  }
+  const m = carregar({ planos: [{ id: "voando" }] });
+  m.r('abrirAssistente({ planoId: "voando" })');
+  assert.deepEqual([m.r("folhaAtual"), m.r("__foi")], [null, ["voando"]]);
+  m.r('abrirAssistente({ planoId: "sumiu" })');
+  assert.deepEqual([m.r("folhaAtual"), m.r("__brindes").pop()], [null, "Este rascunho não existe mais."]);
+});
+
+/* ---------- decolagem ---------- */
+function prontoParaDecolar(m) {
+  const id = noPasso2(m);
+  escalaNova(m, "Ponto escolhido");
+  acao(m, "w-seguir");
+  m.preencher({ "w-temp-n": "", "w-temp-b": "" });
+  acao(m, "w-seguir");
+  m.preencher({ "w-primeira": "", "w-hoje": true });
+  return id;
+}
+
+test("decolagem: mostra quem vai junto e quem fica, e todos os prontos sobem", () => {
+  const m = carregar();
+  const id = prontoParaDecolar(m);
+  m.r(`Banco.plano(novoPlano({ id: "pronto", destino: "Vai junto", estado: "rascunho", escalas: [{ id: "x", nome: "X", feita: false }], chega: [{ plano: "${id}", escala: null }], rasc: { passo: 2 } }));
+    Banco.plano(novoPlano({ id: "vazio", destino: "Fica aqui", estado: "rascunho", chega: [{ plano: "${id}", escala: null }] })); redesenharFolha()`);
+  assert.match(m.html(), /Decolam junto[\s\S]*Vai junto[\s\S]*Continuam em rascunho[\s\S]*Fica aqui/);
+  m.semTrava();
+  assert.deepEqual(m.r("decolar()").map(p => p.id), [id, "pronto"]);
+  assert.deepEqual([id, "pronto", "vazio"].map(x => [m.pl(x).estado, "rasc" in m.pl(x)]), [["em_voo", false], ["em_voo", false], ["rascunho", false]]);
+  assert.deepEqual([m.r("folhaAtual"), m.r("__foi")], [null, [id]]);
+});
+
+test("o plano em que ele toca em Decolar sempre sobe, mesmo so com um rascunho vazio chegando", () => {
+  const m = carregar();
+  const id = noPasso2(m);
+  m.r(`Banco.plano(novoPlano({ id: "vazio", destino: "Vazio", estado: "rascunho", chega: [{ plano: "${id}", escala: null }] }))`);
+  acao(m, "w-seguir");
+  assert.equal(W(m, "p.rasc.passo"), 3);
+  m.preencher({ "w-temp-n": "", "w-temp-b": "" });
+  acao(m, "w-seguir");
+  m.preencher({ "w-primeira": "", "w-hoje": true });
+  m.semTrava();
+  m.r("decolar()");
+  assert.deepEqual([m.pl(id).estado, m.pl("vazio").estado], ["em_voo", "rascunho"]);
+});
+
+test("dentro de outro assistente: Guardar e voltar adiciona o que foi digitado e nao decola; se o de cima sumiu, pode decolar", () => {
+  const m = carregar();
+  const pai = noPasso2(m);
+  m.preencher({ "w-escala": "Filho" });
+  acao(m, "w-outro");
+  const filho = W(m, "p.id");
+  m.preencher(P1({ "w-destino": "Filho" }));
+  acao(m, "w-seguir");
+  escalaNova(m, "Etapa do filho");
+  acao(m, "w-seguir");
+  m.preencher({ "w-temp-n": "", "w-temp-b": "" });
+  acao(m, "w-seguir");
+  assert.match(m.html(), /Guardar e voltar/);
+  assert.ok(!m.html().includes('data-acao="w-decolar"'));
+  m.preencher({ "w-primeira": "Primeiro passo", "w-hoje": true });
+  acao(m, "w-subir");
+  assert.deepEqual([W(m, "p.id"), m.pl(filho).estado, m.pl(filho).rasc.primeira], [pai, "rascunho", "Primeiro passo"]);
+  m.semTrava();
+  m.r(`ACOES_PLANOS["voo-abrir"]({ id: "${filho}" }); PV.planos.delete("${pai}"); redesenharFolha()`);
+  assert.match(m.html(), /data-acao="w-decolar"/);
+  assert.ok(!m.html().includes("Voltar para “"));
+});
+
+test("aberto na tela de um plano, decolar volta para ela", () => {
+  const m = carregar({ planos: [PLANO] });
+  m.r('abrirOutroPlano("p", "e1", { tela: "p" })');
+  m.preencher({ "op-nome": "Fornecedor" });
+  m.semTrava();
+  m.r('FORMS_PLANOS["op-criar"]({})');
+  const id = W(m, "p.id");
+  assert.deepEqual([W(m, "volta"), W(m, "tela"), m.pl(id).chega], [[], "p", [{ plano: "p", escala: "e1" }]]);
+  m.preencher(P1({ "w-destino": "Fornecedor" }));
+  acao(m, "w-seguir");
+  escalaNova(m, "Lista pronta");
+  acao(m, "w-seguir");
+  m.preencher({ "w-temp-n": "", "w-temp-b": "" });
+  acao(m, "w-seguir");
+  m.preencher({ "w-primeira": "", "w-hoje": true });
+  m.semTrava();
+  m.r("decolar()");
+  assert.deepEqual([m.r("__foi"), m.pl(id).estado], [["p"], "em_voo"]);
+});
+
+/* ---------- apagar rascunho ---------- */
+test("apagar rascunho: pede confirmacao; passos vao para o lixo, o item de origem fica, e os planos que chegam continuam", () => {
+  const m = carregar({ itens: [{ id: "o", lista: "umdia", plano: null, escala: null }] });
+  m.r('abrirAssistente({ destino: "Do item", deItem: "o" })');
+  m.preencher(P1({ "w-destino": "Do item" }));
+  assert.ok(!m.html().includes('data-acao="w-apagar"'));
+  acao(m, "w-seguir");
+  m.preencher({ "w-escala": "" });
+  const id = W(m, "p.id");
+  escalaNova(m, "Escala");
+  m.r(`Banco.item(novoItem({ id: "s", lista: "passo", plano: "${id}", escala: folhaAtual.W.p.escalas[0].id }));
+    Banco.plano(novoPlano({ id: "filho", estado: "rascunho", destino: "Filho", chega: [{ plano: "${id}", escala: null }] }))`);
+  acao(m, "w-apagar");
+  assert.ok(m.pl(id));
+  m.r("fecharFolha()");  // desistiu: volta para o assistente
+  assert.equal(W(m, "p.id"), id);
+  acao(m, "w-apagar");
+  const antes = JSON.stringify([m.it("o"), m.pl("filho")]);
+  m.r("confirmarSim()");
+  assert.deepEqual([m.pl(id), m.it("s"), m.r("folhaAtual")], [undefined, undefined, null]);
+  assert.equal(JSON.stringify([m.it("o"), m.pl("filho")]), antes);
+  assert.equal(m.r('__gravou.find(g => g[0] === "item" && g[1].id === "s" && g[1].lista === "lixo") !== undefined'), true);
+});
+
+/* ---------- item, copiloto e textos ---------- */
+test("rascunho do item: abrir de novo continua o mesmo, e so vale rascunho", () => {
+  const m = carregar({ planos: [{ id: "voando", origem: "i" }, { id: "rasc", estado: "rascunho", origem: "i", destino: "Já comecei" }], itens: [{ id: "i", lista: "entrada", plano: null, escala: null }] });
+  assert.equal(m.r('rascunhoDoItem("i")').id, "rasc");
+  assert.equal(m.r('rascunhoDoItem("outro")'), null);
+  m.r('abrirAssistente({ destino: "Titulo", deItem: "i" })');
+  assert.deepEqual([W(m, "p.id"), W(m, "p.destino")], ["rasc", "Já comecei"]);
+});
+
+test("copiloto: as escalas sugeridas entram com id, antes das outras; sem ele, nada quebra", async () => {
+  const m = carregar();
+  noPasso2(m);
+  escalaNova(m, "Minha escala");
+  assert.ok(!m.html().includes("w-copiloto"));
+  await m.r("copilotoNoAssistente()");
+  m.r('Cap.amostra = { json: async () => ({ escalas: ["Um", "Dois"], tempestades: [{ nome: "Chuva", planoB: "Esperar" }], primeira_acao: "Ligar" }) }; redesenharFolha()');
+  assert.match(m.html(), /w-copiloto/);
+  await m.r("copilotoNoAssistente()");
+  assert.deepEqual(W(m, "p.escalas").map(e => [e.nome, !!e.id, e.feita]), [["Um", true, false], ["Dois", true, false], ["Minha escala", true, false]]);
+  assert.deepEqual([W(m, "p.tempestades").map(t => [t.nome, !!t.id]), W(m, "p.rasc.primeira")], [[["Chuva", true]], "Ligar"]);
+});
+
+test("nomes com HTML aparecem como texto em todos os passos e na folha de ligar", () => {
+  const m = carregar({ planos: [{ id: "pai", estado: "rascunho", destino: RUIM, escalas: [esc("e1", { nome: RUIM })], rumo: RUIM }, { id: "outro", destino: RUIM }],
+    itens: [{ id: "i", titulo: RUIM, lista: "entrada", plano: null, escala: null }, { id: "s", titulo: RUIM, plano: "filho", escala: "f1" }] });
+  m.r(`Banco.plano(novoPlano({ id: "filho", estado: "rascunho", destino: ${JSON.stringify(RUIM)}, origem: "i", escalas: [{ id: "f1", nome: ${JSON.stringify(RUIM)}, feita: false }], chega: [{ plano: "pai", escala: "e1" }],
+    tempestades: [{ id: "t", nome: ${JSON.stringify(RUIM)}, planoB: ${JSON.stringify(RUIM)} }], rasc: { textos: { escala: ${JSON.stringify(RUIM)}, risco: ${JSON.stringify(RUIM)}, passos: { f1: ${JSON.stringify(RUIM)} } }, primeira: ${JSON.stringify(RUIM)} } }));
+    Banco.plano(novoPlano({ id: "neto", estado: "rascunho", destino: ${JSON.stringify(RUIM)}, chega: [{ plano: "filho", escala: "f1" }] }));
+    abrirAssistente({ planoId: "filho", volta: ["pai"] }); folhaAtual.W.aberta = "f1"`);
+  for (const passo of [1, 2, 3, 4]) {
+    m.r(`folhaAtual.W.p.rasc.passo = ${passo}; redesenharFolha()`);
+    assert.ok(!m.html().includes("<img src=x"), "passo " + passo);
+    assert.ok(m.html().includes("&lt;img"), "passo " + passo);
+  }
+  m.r('abrirOutroPlano("filho", "f1")');
+  assert.ok(!m.html().includes("<img src=x") && m.html().includes("&lt;img"));
+});

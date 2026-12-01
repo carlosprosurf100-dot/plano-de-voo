@@ -136,6 +136,7 @@ function aoMudarDados() {
   varrer();
   if (PV.pronto && PV.cfg.agendaLigada && Cap.mcp && !agendaPedida) { agendaPedida = true; ligarAgenda(); }
   desenhar();
+  conferirAssistente();
 }
 
 /* ---------- o que cada botao faz ---------- */
@@ -145,8 +146,9 @@ const ACOES = {
   ...ACOES_NATIVAS,
   ...ACOES_AVISOS,
   ...ACOES_PLANOS,
+  ...ACOES_ASSISTENTE,
   "fechar-folha": fecharFolha,
-  desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); } },
+  desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } } },
   capturar,
   ditar() {
     const d = Cap.ditado; if (!d) return;
@@ -190,9 +192,6 @@ const ACOES = {
     const r = PV.cfg.revisao || {}, emDia = r.ultima && agora() - r.ultima < 10 * 864e5;
     Banco.cfg({ revisao: { ultima: agora(), sequencia: emDia ? (r.sequencia || 1) + 1 : 1 } }); fecharFolha(); brinde("Revisão feita. Sistema em dia.");
   },
-  "novo-plano"() { abrirAssistente({}); },
-  "w-seguir"() { assistente("seguir"); }, "w-voltar"() { assistente("voltar"); }, "w-decolar"() { assistente("decolar"); },
-  "w-tirar"(d) { assistente("tirar", d); }, "w-tirar-temp"(d) { assistente("tirar-temp", d); }, "w-copiloto": copilotoNoAssistente,
   "abrir-plano"(d) { T.planoAberto = d.id; navegarParaPlano(); },
   "fechar-plano"() { T.planoAberto = null; desenhar(); window.scrollTo(0, 0); },
   "editar-plano"() { const p = planoAberto(); if (p) abrirEdicaoDoPlano(p); },
@@ -230,7 +229,7 @@ const ACOES = {
     const p = planoAberto(); if (!p) return;
     confirmar("Apagar este plano de voo? As ações ligadas a ele continuam nas suas listas.", "Apagar plano", () => { Banco.apagarPlano(p.id); T.planoAberto = null; desenhar(); });
   },
-  "confirmar-ok"() { const fn = folhaAtual && folhaAtual.fn; fecharFolha(); if (fn) fn(); },
+  "confirmar-ok": confirmarSim,
   restaurar(d) { const it = item(d.id); if (!it) return; it.lista = "proximas"; it.feitoEm = null; Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id); desenhar(); brinde("Voltou para as próximas ações."); },
   "esvaziar-lixo"() { confirmar("Apagar de vez tudo o que está no lixo?", "Esvaziar", () => { for (const i of PV.arquivo.filter(x => x.lista === "lixo")) Banco.apagarItem(i.id); desenhar(); }); },
   "limpar-exemplos"() {
@@ -261,10 +260,9 @@ const FORMS = {
   "acao-escala"(f) { const p = planoAberto(); if (p) novoDaLinha(f, { lista: "proximas", plano: p.id, escala: f.dataset.escala }); },
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },
   diario(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.diario.push({ t: agora(), texto: t }); Banco.plano(p); },
-  "w-escala"(f) { assistente("escala", null, f); return "folha"; },
   ...FORMS_ENTRAR,
   ...FORMS_PLANOS,
-  "w-temp"(f) { assistente("temp", null, f); return "folha"; },
+  ...FORMS_ASSISTENTE,
 };
 
 /* ---------- ouvir a pagina ---------- */
@@ -294,12 +292,13 @@ document.addEventListener("submit", ev => {
   ev.preventDefault(); const fn = FORMS[f.dataset.form]; if (!fn) return;
   if (fn(f) !== "folha") desenhar();
 });
-document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); });
+document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); digitouNoAssistente(); });
 document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
   if (el.id === "e-plano") mostrarEscalas(el.value);
   mudouNoAviso(el, "change");
+  digitouNoAssistente();
   if (el.id === "arquivo-foto") { for (const a of el.files) anexar(a); el.value = ""; }
 });
 document.addEventListener("keydown", ev => {
@@ -313,6 +312,9 @@ document.addEventListener("paste", ev => {
   const imagens = [...ev.clipboardData.files].filter(a => a.type.startsWith("image/"));
   if (imagens.length) { ev.preventDefault(); imagens.forEach(anexar); }
 });
+/* a pagina saiu da frente (trocou de app, fechou a aba): guarda o que estava escrito no assistente */
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") guardarAssistente(); });
+window.addEventListener("pagehide", () => guardarAssistente());
 window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (["hoje", "entrada", "acoes", "planos", "arquivo"].includes(r) && r !== T.rota) navegar(r); });
 
 /* ---------- partida ---------- */
