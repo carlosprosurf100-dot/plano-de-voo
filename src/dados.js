@@ -49,11 +49,11 @@ function quandoCurto(iso) {
 
 function novoItem(campos) {
   return Object.assign({ id: novoId(), titulo: "", nota: "", lista: "entrada", hoje: null, sapo: false, contexto: "",
-    urgente: false, importante: false, minutos: null, quando: null, quem: "", plano: null, escala: null, fotos: [],
+    urgente: false, importante: false, minutos: null, dia: null, quando: null, quem: "", plano: null, escala: null, fotos: [],
     criado: agora(), mudado: agora(), feitoEm: null, agenda: "" }, campos);
 }
 function novoPlano(campos) {
-  return Object.assign({ id: novoId(), destino: "", porque: "", data: null, rumo: "", escalas: [], tempestades: [], diario: [],
+  return Object.assign({ id: novoId(), destino: "", porque: "", data: null, rumo: "", escalas: [], chega: [], tempestades: [], diario: [],
     estado: "em_voo", criado: agora(), mudado: agora() }, campos);
 }
 
@@ -68,25 +68,6 @@ function listaDeHoje() {
 const agendados = () => [...PV.itens.values()].filter(i => i.quando && !i.feitoEm && ATIVAS.includes(i.lista))
   .sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
 const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_voo").sort((a, b) => b.criado - a.criado);
-const acoesDoPlano = (planoId, escalaId) => [...PV.itens.values()]
-  .filter(i => i.plano === planoId && (escalaId === undefined || i.escala === escalaId) && i.lista !== "lixo")
-  .sort((a, b) => a.criado - b.criado);
-
-/* Quanto do voo ja foi percorrido, de 0 a 1: cada escala vale um trecho; dentro
-   da escala atual, as acoes concluidas contam fracao do trecho. */
-function progressoDoPlano(p) {
-  const n = p.escalas.length;
-  if (p.estado === "pousou") return 1;
-  if (!n) return 0;
-  const feitas = p.escalas.filter(e => e.feita).length;
-  const atual = p.escalas.find(e => !e.feita);
-  let parcial = 0;
-  if (atual) {
-    const acoes = acoesDoPlano(p.id, atual.id);
-    if (acoes.length) parcial = acoes.filter(a => a.feitoEm).length / acoes.length * 0.85;
-  }
-  return Math.min(1, (feitas + parcial) / (n + 1));
-}
 
 /* Dados de exemplo: so aparecem no modo local, quando ainda nao ha nada. */
 function EXEMPLOS() {

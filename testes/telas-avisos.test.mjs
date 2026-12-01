@@ -15,7 +15,7 @@ function carregar() {
     querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [] };
   const ctx = vm.createContext({ console, Date, setTimeout, clearTimeout, document: documento });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "ajuda.js", "telas.js", "folhas.js", "telas-avisos.js"])
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "ajuda.js", "telas.js", "folhas.js", "telas-avisos.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __ch = []; var desenhar = () => {}; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t]); __desfazer = f; }; var __desfazer = null;
     var Nativo = { P: null };
