@@ -130,8 +130,7 @@ function ligarDitado() {
 /* ---------- arrumacao diaria ---------- */
 function varrer() {
   const dia = diaISO(); if (varreuEm === dia || !PV.pronto) return; varreuEm = dia;
-  const corte = inicioDoDia();
-  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia") { i.lista = "feito"; i.hoje = null; i.sapo = false; Banco.item(i); }
+  guardarConcluidas();
 }
 function aoMudarDados() {
   varrer();
@@ -163,7 +162,7 @@ const ACOES = {
     if (!alternarConclusao(d.id, d.para)) return;
     if (d.fecha) fecharFolha(); else desenhar();
   },
-  hoje(d) { const it = item(d.id); if (!it) return; it.hoje = it.hoje ? null : diaISO(); if (!it.hoje) it.sapo = false; Banco.item(it); desenhar(); },
+  hoje(d) { alternarHoje(d.id); desenhar(); },
   editar(d) { abrirEdicao(d.id); },
   "salvar-item"(d) { salvarItem(d.id); },
   "item-lixo"(d) {
@@ -175,19 +174,15 @@ const ACOES = {
   tri(d) { triar(d.o); },
   "tri-ctx"(d, bt) { const Tr = folhaAtual.Tr; Tr.ctx = Tr.ctx === d.c ? "" : d.c; for (const b of bt.parentElement.querySelectorAll("[data-c]")) b.setAttribute("aria-pressed", String(b.dataset.c === Tr.ctx)); },
   dia135: abrirDia135,
-  "dia-alternar"(d) { const it = item(d.id); if (!it) return; it.hoje = it.hoje ? null : diaISO(); if (!it.hoje) it.sapo = false; Banco.item(it); redesenharFolha(); },
-  "dia-sapo"(d) {
-    const it = item(d.id); if (!it) return; const vira = !it.sapo;
-    for (const o of PV.itens.values()) if (o.sapo && o.id !== it.id) { o.sapo = false; Banco.item(o); }
-    it.sapo = vira; if (vira) it.hoje = it.hoje || diaISO(); Banco.item(it); redesenharFolha();
-  },
+  "dia-alternar"(d) { alternarHoje(d.id); redesenharFolha(); },
+  "dia-sapo"(d) { alternarSapo(d.id); redesenharFolha(); },
   torre: abrirTorre,
   "torre-min"(d) { folhaAtual.S.min = Number(d.min); folhaAtual.S.k = 0; redesenharFolha(); },
   "torre-outra"() { folhaAtual.S.k++; redesenharFolha(); },
   "torre-ir"(d) {
     const it = item(d.id), lim = folhaAtual.S.min; if (!it) return;
     const min = Math.max(1, Math.min(it.minutos || 25, lim || 600));
-    it.hoje = it.hoje || diaISO(); Banco.item(it); iniciarTimer(min, it.titulo, it.id); fecharFolha(); navegar("hoje"); brinde(`Missão aceita: ${min} min de foco.`);
+    porEmHoje(it); Banco.item(it); iniciarTimer(min, it.titulo, it.id); fecharFolha(); navegar("hoje"); brinde(`Missão aceita: ${min} min de foco.`);
   },
   revisao: abrirRevisao,
   "revisao-ok"() {

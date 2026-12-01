@@ -3,7 +3,7 @@
 const AJUDA = {
   entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem."],
   triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Referência. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano."],
-  hoje: ["Hoje", "As ações que você escolheu fazer hoje. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
+  hoje: ["Hoje", "As ações que você escolheu fazer hoje e as que têm hoje como dia marcado. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
   sapo: ["Sapo do dia", "A tarefa mais importante ou mais chata do dia. A ideia é fazer primeiro, antes de qualquer outra, porque depois dela o dia fica leve."],
   proximas: ["Próximas ações", "Ações concretas que só dependem de você e podem ser feitas a qualquer momento. Cada uma é um passo físico: ligar, escrever, comprar."],
   aguardando: ["Aguardando", "O que você pediu ou delegou e está esperando alguém devolver. Anote de quem, para saber quem cobrar."],
@@ -22,6 +22,7 @@ const AJUDA = {
   rumo: ["Rumo", "O objetivo maior ou a área da vida a que este plano serve. Exemplo: \"Crescer a empresa\", \"Saúde\", \"Família\". Planos com o mesmo rumo aparecem juntos no mapa."],
   agenda: ["Google Agenda", "Mostra os compromissos de hoje direto da sua agenda. Você autoriza uma vez. Nada é alterado na agenda sem você clicar."],
   lembrete: ["Lembrete", "Uma ação com dia e hora. Marcando \"pôr na Google Agenda\", vira um compromisso com aviso, e o celular toca na hora."],
+  dia: ["Fazer no dia", "Um dia marcado, sem hora. A tarefa aparece em Com data e, quando o dia chega, entra em Hoje sozinha, sem tocar. Marcar a estrela antes traz a tarefa para hoje e guarda o dia. Para tocar, use o lembrete com dia e hora."],
   celular: ["Ajustes do celular", "O lembrete é um alarme do próprio Android: toca com o app fechado e a tela bloqueada. Para isso o celular precisa deixar o app mostrar avisos, marcar alarme na hora certa e não ser posto para dormir pela economia de bateria. Cada botão abre o ajuste certo; é só ligar e voltar."],
   tipoaviso: ["Tipo de aviso", "Diz como o lembrete insiste: quantas vezes avisa, de quanto em quanto tempo e quando passa a tocar mesmo no silencioso. Só para com Feito, Adiar ou Visto. Dá para mudar os tipos em Arquivo ou montar uma sequência só para uma tarefa."],
   naoconfirmada: ["Não confirmada", "A hora passou e você ainda não respondeu. Feito conclui a tarefa. Adiar muda a hora e recomeça os avisos. Visto para os avisos e deixa a tarefa aberta."],

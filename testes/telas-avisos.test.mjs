@@ -353,3 +353,28 @@ test("numeros fora do limite sao ajustados (um numero enorme travava o app)", ()
   muda({ avRepetir: "vezes" }, 500); muda({ avRepetir: "espera" }, 0);
   assert.deepEqual(r("folhaAtual.Av.plano.repetir"), { espera: 1, vezes: 10 });
 });
+
+/* ---------- o dia sem hora, na Ficha ---------- */
+test("Ficha: salvar so o titulo nao mexe no dia, mesmo mudado em outro aparelho", () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ dia: "2099-01-10" })}); abrirEdicao("a")`);
+  r(`PV.itens.get("a").dia = "2099-02-20"`);
+  ficha(campos, { "e-titulo": "Novo titulo", "e-dia": "2099-01-10" });
+  r(`salvarItem("a")`);
+  assert.deepEqual([r(`PV.itens.get("a").titulo`), r(`PV.itens.get("a").dia`)], ["Novo titulo", "2099-02-20"]);
+});
+
+test("Ficha: preencher ou limpar o dia muda so o dia; lembrete e estrela continuam como estavam", () => {
+  const { r, campos, html } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ dia: null, hoje: "2020-01-01" })}); abrirEdicao("a")`);
+  assert.match(html(), /Fazer no dia \(não toca\)/);
+  assert.match(html(), /Lembrete: dia e hora \(toca\)/);
+  ficha(campos, { "e-dia": "2099-01-10" });
+  campos["#e-hoje"] = { value: "", checked: true };
+  r(`salvarItem("a")`);
+  assert.deepEqual(r(`(({ dia, quando, hoje }) => [dia, quando, hoje])(PV.itens.get("a"))`), ["2099-01-10", PASSOU, "2020-01-01"]);
+  r(`abrirEdicao("a")`);
+  ficha(campos, { "e-dia": "" });
+  r(`salvarItem("a")`);
+  assert.deepEqual(r(`(({ dia, quando, hoje }) => [dia, quando, hoje])(PV.itens.get("a"))`), [null, PASSOU, null]);
+});

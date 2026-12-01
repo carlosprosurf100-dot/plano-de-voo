@@ -60,13 +60,18 @@ function novoPlano(campos) {
 /* ---- leituras ---- */
 const itensDe = lista => [...PV.itens.values()].filter(i => i.lista === lista).sort((a, b) => b.criado - a.criado);
 const abertos = lista => itensDe(lista).filter(i => !i.feitoEm);
-const ehDeHoje = i => i.hoje && i.hoje <= diaISO() && ATIVAS.includes(i.lista) && i.lista !== "referencia";
+/* Tres datas independentes: `hoje` (a estrela), `dia` (dia marcado, sem tocar) e `quando` (lembrete,
+   com hora, que toca). E de hoje o que tem a estrela ou cujo dia ja chegou. */
+const marcadaParaHoje = i => !!((i.hoje && i.hoje <= diaISO()) || (i.dia && i.dia <= diaISO()));
+const ehDeHoje = i => marcadaParaHoje(i) && ATIVAS.includes(i.lista) && i.lista !== "referencia";
 function listaDeHoje() {
   return [...PV.itens.values()].filter(ehDeHoje)
     .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (b.sapo - a.sapo) || (a.criado - b.criado));
 }
-const agendados = () => [...PV.itens.values()].filter(i => i.quando && !i.feitoEm && ATIVAS.includes(i.lista))
-  .sort((a, b) => String(a.quando).localeCompare(String(b.quando)));
+/* Com data: todo lembrete e todo dia marcado que ainda nao chegou; com os dois, vale o primeiro. */
+const primeiraData = i => [i.quando, i.dia && i.dia > diaISO() ? i.dia : null].filter(Boolean).map(String).sort()[0] || "";
+const agendados = () => [...PV.itens.values()].filter(i => primeiraData(i) && !i.feitoEm && ATIVAS.includes(i.lista))
+  .sort((a, b) => primeiraData(a).localeCompare(primeiraData(b)));
 const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_voo").sort((a, b) => b.criado - a.criado);
 
 /* Dados de exemplo: so aparecem no modo local, quando ainda nao ha nada. */

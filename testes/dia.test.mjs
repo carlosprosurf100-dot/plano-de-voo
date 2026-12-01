@@ -1,0 +1,110 @@
+// Testes do dia sem hora (campo `dia`): Hoje, Com data, estrela, sapo, torre e arrumacao diaria.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const RAIZ = new URL("../src/", import.meta.url);
+/* a pagina com um relogio de mentira: agora e 10/12/2026, 12:00, e da para avancar */
+function carregar(itens = []) {
+  const elemento = () => ({ innerHTML: "", dataset: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {} });
+  const els = {};
+  const documento = { body: elemento(), createElement: elemento, getElementById: id => els[id] || (els[id] = elemento()), querySelector: () => null, querySelectorAll: () => [] };
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, document: documento });
+  vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
+    Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "ajuda.js", "telas.js", "folhas.js", "telas-avisos.js"])
+    vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  vm.runInContext(`var __gravou = [], __brindes = [], __desfazer = null; var desenhar = () => {}; var preencherFotos = () => {}; var Nativo = { P: null };
+    var brinde = (t, f) => { __brindes.push(t); __desfazer = f || null; };
+    var Banco = { item: it => __gravou.push(copia(it)) }; PV.pronto = true;`, ctx);
+  const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
+  itens.forEach((i, k) => r(`PV.itens.set(${JSON.stringify(i.id)}, novoItem(${JSON.stringify(Object.assign({ titulo: i.id, lista: "proximas", criado: k + 1 }, i))}))`));
+  return { r, html: () => els.folha ? els.folha.innerHTML : "" };
+}
+const amanha = "2026-12-11";
+const viraODia = r => r("__agora += 864e5");
+const datas = (r, id = "a") => r(`(({ hoje, dia, sapo }) => [hoje, dia, sapo])(PV.itens.get("${id}"))`);
+
+test("na virada do dia, a tarefa entra em Hoje sem mudar nada nela; atrasada, continua e diz de quando e", () => {
+  const { r } = carregar([{ id: "a", dia: amanha }]);
+  const antes = JSON.stringify(r('PV.itens.get("a")'));
+  assert.deepEqual([r("paraHoje()").length, r('ehDeHoje(PV.itens.get("a"))')], [0, false]);
+  viraODia(r);
+  assert.deepEqual([r("paraHoje()").length, r('ehDeHoje(PV.itens.get("a"))')], [1, true]);
+  assert.ok(!r('etiquetas(PV.itens.get("a"))').includes(">de "));
+  viraODia(r); viraODia(r);
+  assert.equal(r("paraHoje()").length, 1);
+  assert.match(r('etiquetas(PV.itens.get("a"))'), />de 11\/12</);
+  assert.equal(JSON.stringify(r('PV.itens.get("a")')), antes);
+});
+
+test("dia nao entra em Hoje fora das listas de acao (referencia, passo, item guardado)", () => {
+  const { r } = carregar(["referencia", "passo", "origem", "lixo"].map(lista => ({ id: lista, lista, dia: "2026-12-10" })));
+  assert.equal(r("paraHoje()").length, 0);
+  assert.equal(r("[...PV.itens.values()].some(ehDeHoje)"), false);
+});
+
+test("Com data: so o dia aparece com a etiqueta; dia e lembrete juntos aparecem uma vez, no primeiro", () => {
+  const { r } = carregar([
+    { id: "so-dia", dia: "2026-12-20" }, { id: "dia-antes", dia: "2026-12-12", quando: "2026-12-30T10:00" }, { id: "hora-antes", dia: "2026-12-29", quando: "2026-12-15T10:00" },
+    { id: "dia-passou", dia: "2026-12-10" }, { id: "feita", dia: "2026-12-20", feitoEm: 5 }, { id: "passo", dia: "2026-12-20", lista: "passo" }, { id: "vencida", quando: "2026-12-01T10:00" }]);
+  assert.deepEqual(r("agendados()").map(i => i.id), ["vencida", "dia-antes", "hora-antes", "so-dia"]);
+  assert.match(r('etiquetas(PV.itens.get("so-dia"))'), />dia 20\/12</);
+  r('PV.itens.get("so-dia").dia = "2026-12-11"');
+  assert.match(r('etiquetas(PV.itens.get("so-dia"))'), />amanhã</);
+});
+
+test("estrela num dia futuro: traz para hoje e mantem o dia; desmarcar volta para o dia", () => {
+  const { r } = carregar([{ id: "a", dia: amanha }]);
+  assert.match(r('ficha(PV.itens.get("a"))'), /data-acao="hoje"[^>]*aria-pressed="false"/);
+  r('alternarHoje("a")');
+  assert.deepEqual(datas(r), ["2026-12-10", amanha, false]);
+  assert.match(r('ficha(PV.itens.get("a"))'), /data-acao="hoje"[^>]*aria-pressed="true"/);
+  r('alternarHoje("a")');
+  assert.deepEqual(datas(r), [null, amanha, false]);
+  assert.equal(r("__desfazer"), null);
+});
+
+test("estrela quando o dia ja chegou: sai de Hoje de verdade, com Desfazer", () => {
+  const { r } = carregar([{ id: "a", dia: "2026-12-09", hoje: "2026-12-09", sapo: true }]);
+  r('alternarHoje("a")');
+  assert.deepEqual(datas(r), [null, null, false]);
+  assert.equal(r('ehDeHoje(PV.itens.get("a"))'), false);
+  r("__desfazer()");
+  assert.deepEqual(datas(r), ["2026-12-09", "2026-12-09", true]);
+  r('alternarHoje("a"); PV.itens.get("a").dia = "2027-01-05"; __desfazer()');  // ele marcou outro dia antes do Desfazer
+  assert.deepEqual(datas(r), [null, "2027-01-05", false]);
+});
+
+test("sapo traz para hoje, mantem o dia e tira o sapo dos outros", () => {
+  const { r } = carregar([{ id: "a", dia: amanha }, { id: "b", sapo: true, hoje: "2026-12-10" }, { id: "c", dia: "2026-12-10" }]);
+  r('alternarSapo("a")');
+  assert.deepEqual([datas(r, "a"), datas(r, "b")], [["2026-12-10", amanha, true], ["2026-12-10", null, false]]);
+  r('alternarSapo("c")');
+  assert.deepEqual([datas(r, "c"), datas(r, "a")[2]], [[null, "2026-12-10", true], false]);
+  r('alternarSapo("c")');
+  assert.equal(datas(r, "c")[2], false);
+});
+
+test("torre e Montar o dia contam o dia que ja chegou, e nao o futuro; comecar com timer mantem o dia", () => {
+  const { r, html } = carregar([{ id: "futura", dia: amanha, criado: 1 }, { id: "de-hoje", dia: "2026-12-10", criado: 2 }]);
+  r("abrirTorre()");
+  assert.ok(html().includes('data-acao="torre-ir" data-id="de-hoje"'));
+  r("abrirDia135()");
+  assert.match(html(), /data-id="de-hoje"[^>]*aria-pressed="true"/);
+  assert.match(html(), /data-id="futura"[^>]*aria-pressed="false"/);
+  assert.match(html(), /1\/3/);
+  r('porEmHoje(PV.itens.get("futura")); porEmHoje(PV.itens.get("de-hoje"))');
+  assert.deepEqual([datas(r, "futura"), datas(r, "de-hoje")], [["2026-12-10", amanha, false], [null, "2026-12-10", false]]);
+});
+
+test("arrumacao diaria: a concluida de ontem vai para o arquivo sem hoje, dia e sapo; passo concluido fica no plano", () => {
+  const ontem = new Date(2026, 11, 9, 10, 0).getTime();
+  const { r } = carregar([{ id: "a", feitoEm: ontem, hoje: "2026-12-09", dia: "2026-12-09", sapo: true, plano: "p" }, { id: "s", lista: "passo", feitoEm: ontem, plano: "p" },
+    { id: "agora", feitoEm: new Date(2026, 11, 10, 9, 0).getTime() }]);
+  r("guardarConcluidas()");
+  assert.deepEqual([r('PV.itens.get("a").lista'), ...datas(r)], ["feito", null, null, false]);
+  assert.deepEqual([r('PV.itens.get("s").lista'), r('PV.itens.get("agora").lista'), r("__gravou.length")], ["passo", "proximas", 1]);
+});

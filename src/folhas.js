@@ -100,7 +100,7 @@ function abrirEdicao(id) {
   const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
   if (!it) return;
   /* data e tipo como estavam ao abrir: salvar so muda o que ele mudou (outro aparelho pode ter adiado) */
-  const E = { fotos: (it.fotos || []).slice(), quando: quandoNoCampo(it.quando), alarme: alarmeInicial(it) };
+  const E = { fotos: (it.fotos || []).slice(), quando: quandoNoCampo(it.quando), dia: it.dia || "", alarme: alarmeInicial(it) };
   E.alarmeAoAbrir = E.alarme;
   const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Referência"]];
   abrirFolha({
@@ -117,7 +117,8 @@ function abrirEdicao(id) {
         <div class="linha2">${chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje")}${chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}${chk("e-urg", "Urgente", !!it.urgente)}${chk("e-imp", "Importante", !!it.importante, "matriz")}</div>
         <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
           <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
-        <label class="campo"><span class="rotulo">Dia e hora ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
+        <label class="campo"><span class="rotulo">Fazer no dia (não toca) ${ajuda("dia")}</span><input type="date" id="e-dia" value="${esc(E.dia)}"></label>
+        <label class="campo"><span class="rotulo">Lembrete: dia e hora (toca) ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
         ${caixaTipo("e", E.alarme, !E.quando)}
         ${linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
         <div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano"><option value="">Nenhum</option>${planos.map(x => `<option value="${x.id}"${it.plano === x.id ? " selected" : ""}>${esc(x.destino.slice(0, 40))}</option>`).join("")}</select></label>
@@ -150,6 +151,34 @@ function mandarParaOLixo(id) {
   it.lista = "lixo"; Banco.item(it);
   brinde("Foi para o lixo.", () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); });
 }
+/* Estrela: tira de hoje ou poe em hoje. Um dia marcado que ainda nao chegou nunca se perde. */
+function alternarHoje(id) {
+  const it = acharItem(id); if (!it) return;
+  if (!ehDeHoje(it)) { it.hoje = diaISO(); Banco.item(it); return; }
+  const antes = { hoje: it.hoje, dia: it.dia, sapo: it.sapo }, perdeODia = it.dia && it.dia <= diaISO();
+  Object.assign(it, { hoje: null, sapo: false }, perdeODia ? { dia: null } : {});
+  Banco.item(it);
+  if (perdeODia) brinde("Saiu de hoje, e o dia marcado foi tirado.", () => {
+    const x = acharItem(id);
+    if (x && !x.hoje && !x.dia) { Object.assign(x, antes); Banco.item(x); }
+  });
+}
+function porEmHoje(it) { if (!ehDeHoje(it)) it.hoje = diaISO(); }
+function alternarSapo(id) {
+  const it = acharItem(id); if (!it) return;
+  for (const o of PV.itens.values()) if (o.sapo && o.id !== it.id) { o.sapo = false; Banco.item(o); }
+  it.sapo = !it.sapo;
+  if (it.sapo) porEmHoje(it);
+  Banco.item(it);
+}
+/* Uma vez por dia: o que foi concluido ate ontem vai para o arquivo. O passo concluido fica no plano. */
+function guardarConcluidas() {
+  const corte = inicioDoDia();
+  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia") {
+    Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false });
+    Banco.item(i);
+  }
+}
 async function salvarItem(id) {
   const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
   if (!it || !folhaAtual) return;
@@ -158,7 +187,8 @@ async function salvarItem(id) {
     hoje: hoje || sapo ? (it.hoje || diaISO()) : null, sapo, urgente: marcado("#e-urg"), importante: marcado("#e-imp"),
     minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim(),
     plano, escala: plano && plano === it.plano ? (valor("#e-escala") || null) : null, fotos: folhaAtual.E.fotos.slice() });
-  const E = folhaAtual.E, quando = valor("#e-quando");
+  const E = folhaAtual.E, quando = valor("#e-quando"), dia = valor("#e-dia");
+  if (dia !== E.dia) it.dia = dia || null;
   if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
   if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
   if (sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
@@ -357,7 +387,7 @@ function atualizarCronometro() {
 function abrirTorre() {
   const S = { min: 0, k: 0 };
   const candidatos = () => {
-    const pts = i => (i.sapo ? 100 : 0) + (i.hoje ? 50 : 0) + (i.urgente && i.importante ? 40 : 0) + (i.importante ? 20 : 0) + (i.urgente ? 15 : 0) + (i.plano ? 5 : 0) + (i.quando && String(i.quando).slice(0, 10) <= diaISO() ? 60 : 0);
+    const pts = i => (i.sapo ? 100 : 0) + (ehDeHoje(i) ? 50 : 0) + (i.urgente && i.importante ? 40 : 0) + (i.importante ? 20 : 0) + (i.urgente ? 15 : 0) + (i.plano ? 5 : 0) + (i.quando && String(i.quando).slice(0, 10) <= diaISO() ? 60 : 0);
     return abertos("proximas").filter(i => !S.min || !i.minutos || i.minutos <= S.min).sort((a, b) => pts(b) - pts(a) || a.criado - b.criado);
   };
   abrirFolha({
@@ -377,8 +407,8 @@ function abrirDia135() {
   const tam = i => (i.minutos >= 60 || (!i.minutos && i.importante && i.urgente) ? "g" : i.minutos && i.minutos <= 15 ? "p" : "m");
   abrirFolha({
     desenhar() {
-      const prox = abertos("proximas"), hoje = prox.filter(i => i.hoje), n = t => hoje.filter(i => tam(i) === t).length;
-      const grupo = (t, nome, teto) => { const l = prox.filter(i => tam(i) === t); return `<div class="rotulo">${nome} · <span class="mono">${n(t)}/${teto}</span></div><div class="fichas">${l.map(i => `<div class="ficha${i.sapo ? " sapo" : ""}"><button class="caixa" data-acao="dia-alternar" data-id="${i.id}" aria-label="Pôr ou tirar de hoje" aria-pressed="${!!i.hoje}" style="color:${i.hoje ? "var(--magenta)" : "var(--tinta-2)"}">${ICO.estrela}</button><button class="corpo" data-acao="dia-alternar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}</span></button><span class="lado"><button data-acao="dia-sapo" data-id="${i.id}" aria-pressed="${!!i.sapo}" title="Sapo do dia" style="width:58px;font:600 .7rem var(--mono)">SAPO</button></span></div>`).join("") || '<span class="apagado" style="font-size:.9rem">Nenhuma deste tamanho.</span>'}</div>`; };
+      const prox = abertos("proximas"), hoje = prox.filter(ehDeHoje), n = t => hoje.filter(i => tam(i) === t).length;
+      const grupo = (t, nome, teto) => { const l = prox.filter(i => tam(i) === t); return `<div class="rotulo">${nome} · <span class="mono">${n(t)}/${teto}</span></div><div class="fichas">${l.map(i => `<div class="ficha${i.sapo ? " sapo" : ""}"><button class="caixa" data-acao="dia-alternar" data-id="${i.id}" aria-label="Pôr ou tirar de hoje" aria-pressed="${ehDeHoje(i)}" style="color:${ehDeHoje(i) ? "var(--magenta)" : "var(--tinta-2)"}">${ICO.estrela}</button><button class="corpo" data-acao="dia-alternar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}</span></button><span class="lado"><button data-acao="dia-sapo" data-id="${i.id}" aria-pressed="${!!i.sapo}" title="Sapo do dia" style="width:58px;font:600 .7rem var(--mono)">SAPO</button></span></div>`).join("") || '<span class="apagado" style="font-size:.9rem">Nenhuma deste tamanho.</span>'}</div>`; };
       return cabecalho("Montar o dia", "dia135") + `<p class="sub">Toque na estrela para escolher. O tamanho vem dos minutos estimados de cada ação.</p>
         ${grupo("g", "1 grande (1 hora ou mais)", 1)}${grupo("m", "3 médias", 3)}${grupo("p", "5 pequenas (até 15 min)", 5)}
         <div class="rodape">${ajuda("sapo")}<button class="bt forte" data-acao="fechar-folha">Pronto</button></div>`;

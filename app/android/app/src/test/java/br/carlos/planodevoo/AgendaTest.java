@@ -27,6 +27,21 @@ public class AgendaTest {
     }
 
     @Test
+    public void widgetContaODiaSemHora() throws Exception {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        String hoje = f.format(new Date()), ontem = f.format(new Date(System.currentTimeMillis() - 86400000L)), depois = "2099-01-01";
+        JSONArray itens = new JSONArray()
+            .put(new JSONObject().put("lista", "proximas").put("dia", hoje))
+            .put(new JSONObject().put("lista", "proximas").put("dia", ontem))
+            .put(new JSONObject().put("lista", "proximas").put("dia", hoje).put("hoje", hoje).put("quando", hoje + "T10:00"))  // conta uma vez
+            .put(new JSONObject().put("lista", "proximas").put("dia", depois))
+            .put(new JSONObject().put("lista", "proximas").put("dia", JSONObject.NULL))
+            .put(new JSONObject().put("lista", "referencia").put("dia", hoje))
+            .put(new JSONObject().put("lista", "proximas").put("dia", hoje).put("feitoEm", 5L));
+        assertEquals(3, Agenda.paraHoje(itens));
+    }
+
+    @Test
     public void lembreteCriadoOfflineSobreviveAoConferidor() throws Exception {
         // o banco ainda nao tem "novo" (esta na fila do celular); a pagina ja o armou
         JSONArray banco = new JSONArray().put(l("velho", 100));

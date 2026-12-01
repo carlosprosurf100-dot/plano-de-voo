@@ -11,7 +11,9 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 function etiquetas(i) {
   const e = [];
   if (i.sapo && !i.feitoEm) e.push('<span class="etq ver">SAPO</span>');
-  if (i.hoje && i.hoje < diaISO() && !i.feitoEm) e.push(`<span class="etq amb">de ${esc(dataCurta(i.hoje))}</span>`);
+  const deAntes = [i.hoje, i.dia].filter(d => d && d < diaISO()).sort()[0];
+  if (deAntes && !i.feitoEm) e.push(`<span class="etq amb">de ${esc(dataCurta(deAntes))}</span>`);
+  if (i.dia && i.dia > diaISO() && !i.feitoEm) { const d = dataCurta(i.dia); e.push(`<span class="etq">${/\d/.test(d) ? "dia " : ""}${esc(d)}</span>`); }
   if (i.quando) e.push(`<span class="etq ceu">${esc(quandoCurto(i.quando))}${i.agenda ? " · agenda" : ""}</span>`);
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
   if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
@@ -30,7 +32,7 @@ function ficha(i, modo) {
     ? `<button class="caixa" data-acao="triar" data-id="${i.id}" title="Decidir o que fazer com isto" aria-label="Fazer a triagem deste item">${ICO.seta}</button>`
     : `<button class="caixa" data-acao="concluir" data-id="${i.id}" aria-label="${feita ? "Reabrir" : "Concluir"}"><i></i></button>`;
   const direita = modo === "triar" || modo === "simples" ? "" :
-    `<span class="lado"><button data-acao="hoje" data-id="${i.id}" aria-pressed="${!!(i.hoje && !feita)}" title="Fazer hoje" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button></span>`;
+    `<span class="lado"><button data-acao="hoje" data-id="${i.id}" aria-pressed="${ehDeHoje(i) && !feita}" title="Fazer hoje" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button></span>`;
   return `<div class="ficha${feita ? " feita" : ""}${i.sapo && !feita ? " sapo" : ""}">${esquerda}
     <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo) || "<span class='apagado'>(sem título)</span>"}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</button>${direita}</div>`;
 }
@@ -43,7 +45,7 @@ const rapido = (form, dica, botao) => `<form class="rapido" data-form="${form}" 
 function paraHoje() {
   const hoje = diaISO();
   return [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
-    ((i.hoje && i.hoje <= hoje) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
+    (marcadaParaHoje(i) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
     (!i.feitoEm || i.feitoEm >= inicioDoDia()))
     .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (b.sapo - a.sapo) || String(a.quando || "9").localeCompare(String(b.quando || "9")) || (a.criado - b.criado));
 }
