@@ -216,6 +216,16 @@ test("marca nova e sempre maior que a anterior, mesmo com o relogio atrasado", (
 
 /* ---------- fim do lembrete pelo app ---------- */
 const encerra = (antes, it, agora) => r(`encerraLembrete(${j(antes)}, ${j(it)}, ${agora})`);
+
+test("sair das listas ativas (passo, item guardado ou lixo) depois da hora encerra o lembrete; antes da hora, nao", () => {
+  const antes = { id: "a", quando: "2020-01-01T10:00", feitoEm: null, lista: "proximas" };
+  for (const lista of ["passo", "origem", "lixo"]) {
+    assert.deepEqual(encerra(antes, { ...antes, lista }, Date.now()), { item: "a", quando: antes.quando }, lista);
+    assert.equal(encerra({ ...antes, quando: "2099-01-01T10:00" }, { ...antes, quando: "2099-01-01T10:00", lista }, Date.now()), null, lista);
+    assert.equal(encerra({ ...antes, lista }, { ...antes, lista }, Date.now()), null, "ja estava fora: " + lista);
+  }
+  assert.equal(encerra(antes, { ...antes, lista: "aguardando" }, Date.now()), null);
+});
 test("depois da hora, as quatro formas de terminar registram a chave antiga", () => {
   const antes = { id: "a", quando: HORA, feitoEm: null, lista: "proximas" }, depois = T + 60000;
   const esperado = { item: "a", quando: HORA };

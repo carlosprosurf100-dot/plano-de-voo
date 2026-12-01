@@ -25,6 +25,10 @@ function acoesDoPlano(planoId, escalaId) {
 }
 const passosAbertos = (planoId, escalaId) => acoesDoPlano(planoId, escalaId).filter(i => i.lista === "passo" && !i.feitoEm);
 
+/* O que a pagina guarda na memoria e no cache: as listas ativas, os passos, os itens guardados nos
+   planos e as tarefas concluidas de um plano (sem elas, o aviao andaria para tras no dia seguinte). */
+const ficaNaMemoria = it => ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "origem" || (it.lista === "feito" && !!it.plano);
+
 /* ---- ligacoes entre planos ---- */
 function ondeChega(p) {
   const vistos = new Set(), saida = [];

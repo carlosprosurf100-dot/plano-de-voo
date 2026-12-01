@@ -159,7 +159,7 @@ function conferirLembretes() {
   if (!PV.pronto) return;
   const agoraMs = agora();
   for (const i of PV.itens.values()) {
-    if (!i.quando || i.feitoEm || lembretesAvisados.has(i.id + i.quando)) continue;
+    if (!i.quando || i.feitoEm || !ATIVAS.includes(i.lista) || lembretesAvisados.has(i.id + i.quando)) continue;
     const t = new Date(i.quando).getTime();
     if (t <= agoraMs && agoraMs - t < 5 * 60000) {
       lembretesAvisados.add(i.id + i.quando); brinde("Lembrete: " + i.titulo); avisarNoSistema("Lembrete: " + i.titulo);

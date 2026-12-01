@@ -157,7 +157,7 @@ function encerraLembrete(antes, it, agoraMs) {
   if (!antes || antes.feitoEm) return null;
   const hora = msDoQuando(antes.quando);
   if (hora < 0 || hora > agoraMs) return null;
-  const acabou = !it || it.feitoEm || vazioOuValor(it.quando) !== vazioOuValor(antes.quando) || (it.lista === "lixo" && antes.lista !== "lixo");
+  const acabou = !it || it.feitoEm || vazioOuValor(it.quando) !== vazioOuValor(antes.quando) || (ATIVAS.includes(antes.lista) && !ATIVAS.includes(it.lista));
   return acabou ? { item: antes.id, quando: antes.quando } : null;
 }
 /* O que o banco faria com uma resposta da notificacao, para a tela mostrar ja (mesmo sem internet). */

@@ -9,7 +9,8 @@
    - duas mudancas do mesmo item na fila viram uma (vale a mais nova);
    - tarefa nunca e trocada as cegas: o que chega e o que ja esta aqui passam por juntarItem
      (avisos.js), igual ao que o banco faz. Depois de subir, a pagina adota o que o banco guardou;
-   - respostas aos lembretes so se acrescentam; tipos de aviso valem pela gravacao mais nova. */
+   - respostas aos lembretes so se acrescentam; planos e tipos de aviso valem pela gravacao mais nova.
+     O banco ainda recusa, SEM dar erro, um rascunho por cima de um plano que ja decolou. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
 const VALIDADE_DOS_DADOS = 30000;  // depois disso, o que veio do banco nao serve de prova para calar um aviso
@@ -92,7 +93,7 @@ function criarBanco(cliente, guarda, opcoes) {
     let x = it;
     for (const resp of doAparelho) if (resp.item === x.id) x = aplicarRespostaLocal(x, resp);
     retratos.guardar(x);
-    if (ATIVAS.includes(x.lista)) PV.itens.set(x.id, x); else PV.itens.delete(x.id);
+    if (ficaNaMemoria(x)) PV.itens.set(x.id, x); else PV.itens.delete(x.id);
     PV.arquivo = PV.arquivo.map(i => (i.id === x.id ? x : i));
   }
   function porResposta(linha) {
@@ -140,11 +141,13 @@ function criarBanco(cliente, guarda, opcoes) {
     if (op.tabela !== "itens") return cliente.from(op.tabela).upsert(linha);
     linha.lista = op.dados.lista;
     linha.formato = 2;  // avisa o banco que esta gravacao traz as marcas
+    if (op.soSeNovo) return cliente.from("itens").upsert(linha, { onConflict: "id", ignoreDuplicates: true }).select("dados");
     return cliente.from("itens").upsert(linha).select("dados");
   }
   /* O banco pode ter juntado a tarefa com uma resposta ou com outro aparelho: mostra o que ficou la. */
-  async function adotarOGravado(id, linhas) {
+  async function adotarOGravado(id, linhas, soSeNovo) {
     if (pendente("itens", id)) return;  // mudou de novo: a versao nova sobe na vez dela
+    const jaExistia = !!soSeNovo && !(linhas && linhas.length);
     if (!linhas || !linhas.length) {    // nada mudou no banco (ele nao devolve a linha): busca
       let busca;
       try { busca = await cliente.from("itens").select("id,dados").eq("id", id).limit(1); } catch (e) { return; }
@@ -152,11 +155,27 @@ function criarBanco(cliente, guarda, opcoes) {
       linhas = busca.data;
     }
     const daqui = PV.itens.get(id), gravado = copia(linhas[0].dados);
-    const x = daqui ? juntarItem(daqui, gravado) : gravado, antes = JSON.stringify(daqui);
-    if (!daqui && ATIVAS.includes(x.lista)) return;  // saiu da tela no meio do caminho: nao traz de volta
+    // ja existia (so se cria se for novo): vale o do banco, mesmo sendo mais velho que o daqui
+    const x = daqui && !jaExistia ? juntarItem(daqui, gravado) : gravado, antes = JSON.stringify(daqui);
+    if (!daqui && ficaNaMemoria(x)) return;  // saiu da tela no meio do caminho: nao traz de volta
     adotar(x);
     tocar("i:" + id);
     if (JSON.stringify(PV.itens.get(id)) !== antes) { salvarCache(); avisar(); }
+  }
+  /* O rascunho pode ter sido recusado em silencio (o plano ja decolou em outro aparelho): le o plano
+     de novo e mostra o que esta no banco. */
+  async function adotarPlanoGravado(id) {
+    if (pendente("planos", id)) return;
+    let busca;
+    try { busca = await cliente.from("planos").select("id,dados").eq("id", id).limit(1); } catch (e) { return; }
+    const daqui = PV.planos.get(id);
+    if (busca.error || !busca.data || !busca.data.length || !daqui || pendente("planos", id)) return;
+    const gravado = copia(busca.data[0].dados);
+    if (gravado.estado === daqui.estado && gravado.mudado === daqui.mudado) return;
+    PV.planos.set(id, gravado);
+    tocar("p:" + id);
+    salvarCache();
+    avisar();
   }
   async function enviar() {
     if (enviando || !dono) return;
@@ -179,7 +198,8 @@ function criarBanco(cliente, guarda, opcoes) {
           break;
         }
         gravarFila(lerFila().filter(o => o.uid !== op.uid));  // se o mesmo item mudou de novo no meio, a versao nova fica
-        if (op.tabela === "itens" && !op.apagar) await adotarOGravado(op.id, r && r.data);
+        if (op.tabela === "itens" && !op.apagar) await adotarOGravado(op.id, r && r.data, op.soSeNovo);
+        if (op.tabela === "planos" && !op.apagar && op.dados.estado === "rascunho") await adotarPlanoGravado(op.id);
       }
     } finally {
       enviando = false;
@@ -197,7 +217,7 @@ function criarBanco(cliente, guarda, opcoes) {
     if (tabela === "tipos_aviso") { if (evento.new && evento.new.dados) { porTipo(id, evento.new.dados); tocar("t:" + id); salvarCache(); avisar(); } return; }
     const naFila = pendente(tabela, id), atual = mapa.get(id);
     if (naFila && (tabela !== "itens" || evento.eventType === "DELETE" || !atual)) return;
-    if (tabela === "itens") tocar("i:" + id);
+    tocar((tabela === "itens" ? "i:" : "p:") + id);
     if (evento.eventType === "DELETE") { mapa.delete(id); avisar(); return; }
     const novo = copia(evento.new.dados);
     if (tabela === "itens") {
@@ -220,28 +240,38 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   async function recarregar() {
     const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
-    const [a, b, c, t, resp] = await Promise.all([
+    const [a, b, c, t, resp, dosPlanos, feitas] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").limit(300),
       cliente.from("config").select("dados").maybeSingle(),
       cliente.from("tipos_aviso").select("id,dados").limit(300),
       cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").order("em", { ascending: false }).limit(1000),
+      // separadas da primeira: frescoEm depende de a leitura das listas ativas vir inteira
+      cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).limit(1000),
+      cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).limit(1000),
     ]);
-    if (a.error || b.error || c.error || t.error || resp.error) {
+    if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
       if (!PV.pronto) PV.erro = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
       avisar();
       return false;
     }
-    const aqui = PV.itens, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
+    const aqui = PV.itens, planosDaqui = PV.planos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
     PV.itens = new Map();
-    for (const l of a.data) {
+    for (const l of [...a.data, ...dosPlanos.data, ...feitas.data]) {
       const x = copia(l.dados);
-      if (!mexeu("i:" + l.id)) adotar(x);
+      // mudou de lista entre uma leitura e outra: veio duas vezes
+      if (!mexeu("i:" + l.id)) adotar(PV.itens.has(l.id) ? juntarItem(PV.itens.get(l.id), x) : x);
       else if (aqui.has(l.id)) adotar(juntarItem(x, aqui.get(l.id)));
     }
     for (const [id, it] of aqui) if (mexeu("i:" + id) && !PV.itens.has(id)) PV.itens.set(id, it);
-    PV.planos = new Map(b.data.map(l => [l.id, copia(l.dados)]));
+    PV.planos = new Map();
+    for (const l of b.data) {
+      const daqui = planosDaqui.get(l.id);
+      if (!mexeu("p:" + l.id)) PV.planos.set(l.id, copia(l.dados));
+      else if (daqui) PV.planos.set(l.id, (daqui.mudado || 0) >= (l.dados.mudado || 0) ? daqui : copia(l.dados));
+    }
+    for (const [id, p] of planosDaqui) if (mexeu("p:" + id) && !PV.planos.has(id)) PV.planos.set(id, p);
     PV.cfg = c.data ? copia(c.data.dados) : {};
     PV.tipos = new Map();
     for (const l of t.data) porTipo(l.id, l.dados);
@@ -294,16 +324,18 @@ function criarBanco(cliente, guarda, opcoes) {
     async atualizar() { if (!dono) return false; try { return await recarregar(); } catch (e) { PV.frescoEm = 0; return false; } },
     dadosFrescos() { return PV.frescoEm > 0 && agora() - PV.frescoEm <= VALIDADE_DOS_DADOS; },
     idsPendentes() { return lerFila().filter(op => op.tabela === "itens").map(op => op.id); },
-    /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao */
-    item(it, { porAdiar = false } = {}) {
+    /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao. soSeNovo: veja criarItem. */
+    item(it, { porAdiar = false, soSeNovo = false } = {}) {
       const fim = retratos.antesDeGravar(it, porAdiar);
       tocar("i:" + it.id);
       it.mudado = agora();
-      if (ATIVAS.includes(it.lista)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
+      if (ficaNaMemoria(it)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
       PV.arquivo = PV.arquivo.map(i => (i.id === it.id ? it : i));
-      enfileirar({ tabela: "itens", id: it.id, dados: copia(it) });
+      enfileirar(Object.assign({ tabela: "itens", id: it.id, dados: copia(it) }, soSeNovo ? { soSeNovo } : {}));
       if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
     },
+    /* Cria um item de id fixo. Se ele ja existe (aqui ou no banco, mesmo editado), nada muda. */
+    criarItem(it) { if (!PV.itens.has(it.id)) this.item(it, { soSeNovo: true }); },
     resposta(r) {
       const linha = novaResposta(dono, r);
       porResposta(linha);
@@ -344,11 +376,12 @@ function criarBanco(cliente, guarda, opcoes) {
       if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
     },
     plano(p) {
+      tocar("p:" + p.id);
       p.mudado = agora();
       PV.planos.set(p.id, p);
       enfileirar({ tabela: "planos", id: p.id, dados: copia(p) });
     },
-    apagarPlano(id) { PV.planos.delete(id); enfileirar({ tabela: "planos", id, apagar: true }); },
+    apagarPlano(id) { tocar("p:" + id); PV.planos.delete(id); enfileirar({ tabela: "planos", id, apagar: true }); },
     cfg(parcial) {
       PV.cfg = Object.assign({}, PV.cfg, parcial);
       enfileirar({ tabela: "config", id: dono, dados: copia(PV.cfg) });
@@ -433,6 +466,7 @@ function criarBancoLocal() {
       it.mudado = agora(); PV.itens.set(it.id, it); gravarLocal();
       if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
     },
+    criarItem(it) { if (!PV.itens.has(it.id)) this.item(it); },
     resposta(r) { PV.respostas.set(chaveDoLembrete(r), novaResposta("local", r)); gravarLocal(); },
     tipo(id, plano) { PV.tipos.set(id, Object.assign(copia(plano), { mudado: agora() })); gravarLocal(); },
     respostasDoAparelho() {},

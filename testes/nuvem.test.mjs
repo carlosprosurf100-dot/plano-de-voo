@@ -26,6 +26,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
       select() { return q; },
       in(campo, valores) { filtros.push(l => valores.includes(l[campo])); return q; },
       eq(campo, valor) { filtros.push(l => l[campo] === valor); return q; },
+      not(campo) { const [a, b] = campo.split("->>"); filtros.push(l => (b ? (l[a] || {})[b] : l[a]) != null); return q; },  // so "is null"
       limit(n) { lim = n; return q; },
       order(campo, { ascending = true } = {}) { ordem = [campo, ascending]; return q; },
       maybeSingle() { unico = true; return q; },
@@ -758,4 +759,215 @@ test("guarda quando leu o banco pela ultima vez; erro nao apaga nem renova", asy
   assert.equal(PV.leuEm, lido);
   await B.sair();
   assert.equal(PV.leuEm, 0);
+});
+
+/* ---------- planos dentro de planos: passos, itens guardados e planos ---------- */
+const linhaPlano = (id, campos = {}) => {
+  const dados = Object.assign({ id, destino: "d " + id, estado: "em_voo", escalas: [], mudado: 1000 }, campos);
+  return { id, dono: "u1", dados, mudado: new Date(dados.mudado).toISOString() };
+};
+/* segura a proxima leitura da tabela (ja com a foto de agora) ate `soltar` */
+function segurarLeitura(sb, tabela) {
+  let soltar, vale = true;
+  const trava = new Promise(ok => { soltar = ok; }), original = sb.from;
+  sb.from = nome => {
+    const q = original.call(sb, nome);
+    if (nome !== tabela || !vale) return q;
+    vale = false;
+    const foto = [...sb.tabelas[tabela].values()].map(l => JSON.parse(JSON.stringify(l)));
+    return { select() { return this; }, in() { return this; }, limit: () => trava.then(() => ({ data: foto, error: null })) };
+  };
+  return soltar;
+}
+
+test("a leitura traz passos, itens guardados e concluidas do plano; nao traz outras concluidas nem o lixo", async () => {
+  const sb = supabaseFalso();
+  for (const [id, campos] of [["ativo", {}], ["passo", { lista: "passo", plano: "p" }], ["orig", { lista: "origem", plano: "p" }], ["feitaDoPlano", { lista: "feito", feitoEm: 1, plano: "p" }],
+    ["feita", { lista: "feito", feitoEm: 1, plano: null }], ["lixo", { lista: "lixo", plano: "p" }]]) sb.tabelas.itens.set(id, linhaItem(id, campos));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.deepEqual([...PV.itens.keys()].sort(), ["ativo", "feitaDoPlano", "orig", "passo"]);
+  assert.equal(B.dadosFrescos(), true);
+});
+
+test("mil passos nao tiram a prova de frescor; mil ativos tiram; se a leitura extra falhar, nada muda", async () => {
+  const sb = supabaseFalso();
+  for (let k = 0; k < 1000; k++) sb.tabelas.itens.set("s" + k, linhaItem("s" + k, { lista: "passo", plano: "p" }));
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(B.dadosFrescos(), true);
+  const original = sb.from;
+  let vez = 0;
+  sb.from = nome => (nome === "itens" && ++vez === 2
+    ? { select() { return this; }, in() { return this; }, limit: async () => ({ data: null, error: { message: "sem rede" } }) }
+    : original.call(sb, nome));
+  assert.equal(await B.atualizar(), false);
+  assert.equal(PV.itens.size, 1001);
+  assert.equal(PV.frescoEm, 0);
+  sb.from = original;
+  for (let k = 0; k < 1000; k++) sb.tabelas.itens.set("n" + k, linhaItem("n" + k));
+  await B.atualizar();
+  assert.equal(B.dadosFrescos(), false);
+});
+
+test("passo, item guardado e concluida do plano ficam na tela, no cache e sem internet", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  for (const id of ["a", "b", "c", "d"]) sb.tabelas.itens.set(id, linhaItem(id, { lista: "proximas", plano: "p" }));
+  const um = carregar(sb, guarda);
+  await um.B.ligar(() => {});
+  um.r(`for (const [id, lista] of [["a", "passo"], ["b", "origem"], ["c", "feito"]]) { const x = PV.itens.get(id); x.lista = lista; if (lista === "feito") x.feitoEm = 5; B.item(x); }
+    var d = PV.itens.get("d"); d.lista = "feito"; d.feitoEm = 5; d.plano = null; B.item(d);`);
+  await varias(10);
+  assert.deepEqual([...um.PV.itens.keys()].sort(), ["a", "b", "c"]);
+  assert.equal(sb.tabelas.itens.get("a").lista, "passo");
+  sb.estado.foraDoAr = true;
+  const dois = carregar(sb, guarda);
+  await dois.B.ligar(() => {});
+  assert.deepEqual([...dois.PV.itens.keys()].sort(), ["a", "b", "c"]);
+});
+
+test("ao vivo: tarefa de outro aparelho que vira passo continua na memoria; a que vai para o lixo sai", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  sb.aoVivo("itens", linhaItem("a", { lista: "passo", plano: "p", mudado: 2000 }));
+  assert.equal(PV.itens.get("a").lista, "passo");
+  sb.aoVivo("itens", linhaItem("a", { lista: "lixo", plano: "p", mudado: 3000 }));
+  assert.equal(PV.itens.has("a"), false);
+});
+
+test("passo apagado enquanto subia nao volta para a tela", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a", { lista: "passo", plano: "p" }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  let vez = 0;
+  sb.estado.aoSubir = nome => { if (nome === "itens" && !vez++) r("PV.itens.delete('a')"); };
+  r("var a = PV.itens.get('a'); a.titulo = 'novo'; B.item(a);");
+  await varias(10);
+  assert.equal(PV.itens.has("a"), false);
+});
+
+test("dois aparelhos: mudar passos diferentes, um deles sem internet, nao apaga nada", async () => {
+  const sb = supabaseFalso();
+  for (const id of ["s1", "s2"]) sb.tabelas.itens.set(id, linhaItem(id, { lista: "passo", plano: "p" }));
+  const a = carregar(sb), b = carregar(sb);
+  await a.B.ligar(() => {});
+  await b.B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  a.r("var x = PV.itens.get('s1'); x.titulo = 'mudei no celular'; B.item(x);");
+  await varias(5);
+  sb.estado.foraDoAr = false;
+  b.r("var x = PV.itens.get('s2'); x.titulo = 'mudei no PC'; B.item(x);");
+  await varias(5);
+  await a.B.voltouRede();
+  await b.B.voltouRede();
+  for (const { PV } of [a, b]) assert.deepEqual(["s1", "s2"].map(id => PV.itens.get(id).titulo), ["mudei no celular", "mudei no PC"]);
+});
+
+test("recarga: plano editado, apagado ou recebido durante a leitura nao e desfeito pela foto antiga", async () => {
+  const sb = supabaseFalso();
+  for (const id of ["editado", "apagado", "outro", "ganhou"]) sb.tabelas.planos.set(id, linhaPlano(id));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  const soltar = segurarLeitura(sb, "planos");
+  const leitura = B.atualizar();
+  r("var p = PV.planos.get('editado'); p.destino = 'novo'; B.plano(p); B.apagarPlano('apagado'); B.plano(novoPlano({ id: 'criado', destino: 'c' }));");
+  sb.aoVivo("planos", linhaPlano("outro", { destino: "de outro aparelho", mudado: 5000 }));
+  sb.aoVivo("planos", { id: "ganhou" }, "DELETE");
+  await varias(20);
+  soltar();
+  await leitura;
+  assert.deepEqual([...PV.planos.keys()].sort(), ["criado", "editado", "outro"]);
+  assert.deepEqual([PV.planos.get("editado").destino, PV.planos.get("outro").destino], ["novo", "de outro aparelho"]);
+});
+
+test("recarga: se o banco tem uma versao mais nova do plano que mudei, vale a mais nova", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.planos.set("p", linhaPlano("p"));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  sb.tabelas.planos.set("p", linhaPlano("p", { destino: "mais novo", mudado: 9000 }));
+  const soltar = segurarLeitura(sb, "planos");
+  const leitura = B.atualizar();
+  sb.aoVivo("planos", linhaPlano("p", { destino: "do meio", mudado: 5000 }));
+  soltar();
+  await leitura;
+  assert.equal(PV.planos.get("p").destino, "mais novo");
+});
+
+test("rascunho recusado em silencio: a pagina mostra o plano que esta no banco", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  sb.tabelas.planos.set("p", linhaPlano("p", { estado: "rascunho" }));
+  const { B, PV, r } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  // outro aparelho decolou; o banco recusa o rascunho sem dar erro
+  const noBanco = linhaPlano("p", { estado: "em_voo", destino: "decolou", mudado: 2000 });
+  const original = sb.from;
+  sb.from = nome => {
+    const q = original.call(sb, nome);
+    if (nome === "planos") q.upsert = () => { sb.tabelas.planos.set("p", JSON.parse(JSON.stringify(noBanco))); return Promise.resolve({ data: null, error: null }); };
+    return q;
+  };
+  r("var p = PV.planos.get('p'); p.destino = 'meu rascunho'; B.plano(p);");
+  await varias(10);
+  assert.deepEqual([PV.planos.get("p").estado, PV.planos.get("p").destino], ["em_voo", "decolou"]);
+  assert.equal(JSON.parse(guarda.getItem("pv:cache")).planos[0].estado, "em_voo");
+  assert.doesNotThrow(() => r("PV.planos.get('p').destino = 'da para mexer'"));
+});
+
+test("rascunho que mudou de novo durante o envio espera a vez dele", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.planos.set("p", linhaPlano("p", { estado: "rascunho" }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  let vez = 0;
+  sb.estado.aoSubir = nome => { if (nome === "planos" && !vez++) r("var m = copia(PV.planos.get('p')); m.destino = 'segundo'; B.plano(m);"); };
+  r("var p = PV.planos.get('p'); p.destino = 'primeiro'; B.plano(p);");
+  await varias(15);
+  assert.equal(PV.planos.get("p").destino, "segundo");
+  assert.equal(sb.tabelas.planos.get("p").dados.destino, "segundo");
+});
+
+test("criarItem so cria: se ja existe no banco, nada muda la e a pagina mostra o que esta la", async () => {
+  const sb = supabaseFalso();
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("B.criarItem(novoItem({ id: 'acao-1', titulo: 'nova', lista: 'proximas' }))");
+  await varias(10);
+  assert.equal(sb.tabelas.itens.get("acao-1").dados.titulo, "nova");
+  sb.tabelas.itens.set("acao-2", linhaItem("acao-2", { titulo: "editada", lista: "proximas", feitoEm: 7, mudado: 2000 }));
+  r("B.criarItem(novoItem({ id: 'acao-2', titulo: 'outra vez', lista: 'proximas' }))");
+  await varias(10);
+  assert.deepEqual([sb.tabelas.itens.get("acao-2").dados.titulo, sb.tabelas.itens.get("acao-2").dados.feitoEm], ["editada", 7]);
+  assert.deepEqual([PV.itens.get("acao-2").titulo, PV.itens.get("acao-2").feitoEm], ["editada", 7]);
+  const antes = sb.estado.chamadas.length;
+  r("B.criarItem(novoItem({ id: 'acao-1', titulo: 'de novo', lista: 'proximas' }))");
+  await varias(5);
+  assert.equal(sb.estado.chamadas.length, antes, "se ja esta aqui, nem tenta");
+  assert.equal(PV.itens.get("acao-1").titulo, "nova");
+});
+
+test("modo local: guarda passo e item de origem, e criarItem nao troca o que existe", () => {
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, localStorage: guardaFalsa() });
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  const r = codigo => vm.runInContext(codigo, ctx);
+  r(`var L = criarBancoLocal(); L.item(novoItem({ id: "s", lista: "passo", plano: "p" })); L.item(novoItem({ id: "o", lista: "origem", plano: "p" }));
+    L.criarItem(novoItem({ id: "s", titulo: "outro" })); L.criarItem(novoItem({ id: "n", titulo: "novo" }));`);
+  assert.deepEqual([r("PV.itens.get('s').lista"), r("PV.itens.get('o').lista"), r("PV.itens.get('n').titulo")], ["passo", "origem", "novo"]);
+});
+
+test("virar passo ou item guardado com o aviso tocando registra o fim do lembrete", async () => {
+  for (const lista of ["passo", "origem"]) {
+    const sb = supabaseFalso();
+    sb.tabelas.itens.set("a", linhaItem("a", { lista: "proximas", quando: passou }));
+    const { B, PV, r } = carregar(sb);
+    await B.ligar(() => {});
+    r(`var a = PV.itens.get('a'); a.lista = '${lista}'; a.plano = 'p'; B.item(a);`);
+    await varias(10);
+    assert.equal(PV.respostas.get("a@" + passou).resposta, "encerrado");
+  }
 });
