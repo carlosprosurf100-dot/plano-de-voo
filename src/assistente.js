@@ -252,6 +252,7 @@ function decolar() {
   T.planoAberto = W.tela && PV.planos.has(W.tela) ? W.tela : W.p.id;
   navegarParaPlano();
   brinde("Decolagem autorizada. Boa viagem.");
+  abrirVezSePendente(subiram.map(x => x.p.id));
   return subiram.map(x => x.p);
 }
 function levantarVoo(rascunho) {

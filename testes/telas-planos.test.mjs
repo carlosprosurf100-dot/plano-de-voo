@@ -249,3 +249,252 @@ test("apagar plano que decolou: passos no lixo, tarefas intactas, item de origem
     assert.deepEqual([m.it("o").lista, m.it("o").plano, "antes" in m.it("o")], [antes.lista, null, false]);
   }
 });
+
+/* ---------- a tela do plano ---------- */
+const toque = (m, nome, dados = {}) => { semTrava(m.r); return m.r(`ACOES_PLANOS["${nome}"](${JSON.stringify(dados)})`); };
+const tela = (m, id) => m.r(`telaPlano(PV.planos.get("${id}"))`);
+const emOrdemNaTela = (h, textos) => { let i = -1; for (const t of textos) { const k = h.indexOf(t, i + 1); assert.ok(k > i, "fora de ordem ou faltando: " + t); i = k; } };
+
+test("a tela mostra tudo na ordem; defeito 7: item sem escala ou de escala apagada aparece", () => {
+  const m = carregar({
+    planos: [{ id: "pai", destino: "Plano Pai", escalas: [esc("x1", { nome: "Escala do pai" })] }, Object.assign({ chega: [{ plano: "pai", escala: "x1" }], origem: "o" }, PLANO, { tempestades: [], diario: [] }),
+      { id: "v1", destino: "Voo na escala", chega: [{ plano: "p", escala: "e2" }] }, { id: "v2", destino: "Voo no destino", estado: "rascunho", chega: [{ plano: "p", escala: null }] }],
+    itens: [{ id: "s1", titulo: "Passo da um" }, { id: "solto", titulo: "Sem nenhuma", escala: null }, { id: "apagada", titulo: "De escala apagada", escala: "sumiu" },
+      { id: "o", titulo: "Item original", lista: "origem", escala: null, antes: {} }],
+  });
+  const h = tela(m, "p");
+  emOrdemNaTela(h, ["Chega em “Escala do pai”", "De onde veio", "Item original", 'id="mapa"', "Escala e1", "Passo da um", "Escala e2", "Voo na escala", "Antes do destino", "Voo no destino", "Sem escala", "Sem nenhuma", "De escala apagada", "Tempestades", "Diário de bordo"]);
+  assert.equal(h.split("Item original").length, 2, "o item de origem aparece uma vez so");
+  assert.match(h, /data-form="passo-escala" data-escala="e1"/);
+  assert.match(h, /data-acao="outro-plano" data-escala="e2"/);
+  assert.match(h, /data-acao="outro-plano" data-escala=""/);
+  assert.match(h, /data-acao="voo-desligar" data-id="v1" data-de="p" data-escala="e2"/);
+  const limpo = carregar({ planos: [PLANO] });
+  for (const t of ["De onde veio", "Sem escala", "Chega em"]) assert.ok(!tela(limpo, "p").includes(t), t);
+});
+
+test("De onde veio: notas, links, fotos, datas e de quem espera; abre a Ficha; item apagado avisa", () => {
+  const m = carregar({ planos: [Object.assign({ origem: "o" }, PLANO)],
+    itens: [{ id: "o", titulo: "Original", lista: "aguardando", escala: null, nota: "linha um\nver https://exemplo.com/a", fotos: ["foto9"], quem: "Ana", quando: "2099-01-01T10:00", dia: "2099-01-05" }] });
+  const h = m.r('blocoDeOndeVeio(PV.planos.get("p"))');
+  for (const t of ['data-acao="editar" data-id="o"', "linha um", 'href="https://exemplo.com/a"', "foto9", "de Ana", "01/01/99 10:00", "dia 05/01/99", "Aguardando"]) assert.ok(h.includes(t), t);
+  assert.ok(!h.includes('id="f-fotos"'), "esse id e das folhas");
+  m.r('PV.itens.delete("o")');
+  assert.match(m.r('blocoDeOndeVeio(PV.planos.get("p"))'), /foi apagado ou está no Lixo/);
+});
+
+test("estimativa: vazia, futura e passada, sem cor de alerta; placa e cartao falam em estimativa", () => {
+  const m = carregar({ planos: [Object.assign({}, PLANO, { data: "2020-03-01", escalas: [esc("e1"), esc("e2", { data: "2099-01-15" }), esc("e3", { data: "2020-01-15" })] })] });
+  const h = tela(m, "p");
+  assert.match(h, /data-acao="escala-editar" data-id="e1"[^>]*>pôr estimativa/);
+  assert.match(h, /estimativa 15\/01\/99</);
+  assert.match(h, /<button class="est"[^>]*>estimativa 15\/01\/20, já passou</);
+  assert.match(h, /ESTIMATIVA PASSOU/);
+  assert.ok(!/TURBUL|PRAZO/.test(h));
+});
+
+test("editar a escala: muda so o que ele mudou, e pode tirar a estimativa", () => {
+  const m = carregar({ planos: [Object.assign({}, PLANO, { escalas: [esc("e1", { data: "2099-01-15" }), esc("e2")] })] });
+  m.r('abrirEscala("p", "e1"); PV.planos.get("p").escalas[0].nome = "Mudou no celular"');
+  m.preencher({ "es-nome": "Escala e1", "es-data": "" });
+  m.r('FORMS_PLANOS["escala-salvar"]({})');
+  assert.deepEqual(m.pl("p").escalas[0], { id: "e1", nome: "Mudou no celular", feita: false });
+  m.r('abrirEscala("p", "e1")');
+  m.preencher({ "es-nome": " Novo nome ", "es-data": "2099-02-01" });
+  m.r('FORMS_PLANOS["escala-salvar"]({})');
+  assert.deepEqual(m.pl("p").escalas[0], { id: "e1", nome: "Novo nome", feita: false, data: "2099-02-01" });
+  m.r('abrirEscala("p", "e2"); PV.planos.get("p").escalas.pop()');
+  m.preencher({ "es-nome": "X", "es-data": "" });
+  m.r('FORMS_PLANOS["escala-salvar"]({})');
+  assert.deepEqual([m.pl("p").escalas.length, m.r("__brindes").pop()], [1, "Esta escala não existe mais."]);
+});
+
+test("Esperando so no trecho da vez; novo passo cria passo, e nao tarefa", () => {
+  const voos = [{ id: "v1", destino: "Voo um", chega: [{ plano: "p", escala: "e1" }] }, { id: "v2", destino: "Voo dois", chega: [{ plano: "p", escala: "e2" }] }];
+  const m = carregar({ planos: [PLANO, ...voos] });
+  assert.match(tela(m, "p"), /Esperando “Voo um”/);
+  assert.ok(!tela(m, "p").includes("Esperando “Voo dois”"));
+  m.r('PV.planos.get("p").escalas.forEach(e => { e.feita = true; }); PV.planos.get("v2").chega = [{ plano: "p", escala: null }]');
+  assert.match(tela(m, "p"), /Esperando “Voo dois”/);
+  m.r('T.planoAberto = "p"; FORMS_PLANOS["passo-escala"]({ t: { value: " Ligar " }, dataset: { escala: "e2" } })');
+  assert.deepEqual(m.r('acoesDoPlano("p", "e2")').map(i => [i.titulo, i.lista]), [["Ligar", "passo"]]);
+});
+
+test("defeito 6: tarefa do plano concluida ontem continua na escala, e o aviao nao volta", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "t", lista: "proximas", feitoEm: Date.now() - 2 * 864e5 }, { id: "s" }] });
+  const antes = m.r('progressoDoPlano(PV.planos.get("p"))');
+  m.r("guardarConcluidas()");
+  assert.deepEqual([m.it("t").lista, m.r('progressoDoPlano(PV.planos.get("p"))')], ["feito", antes]);
+  assert.ok(tela(m, "p").includes('data-id="t"'));
+});
+
+/* ---------- concluir escala e pousar ---------- */
+test("concluir escala: direto quando nada falta; senao, confirma com nomes e numeros e muda so o plano", () => {
+  const m = carregar({ planos: [PLANO, { id: "v", destino: "Fornecedor", chega: [{ plano: "p", escala: "e1" }] }], itens: [{ id: "s" }, { id: "t", lista: "proximas" }] });
+  toque(m, "escala-feita", { plano: "p", id: "e1" });
+  assert.match(m.html(), /“Fornecedor” ainda não pousou\. 2 passos ou tarefas continuam abertos\./);
+  m.r("fecharFolha()");
+  assert.deepEqual([m.pl("p").escalas[0].feita, m.r("__gravou")], [false, []]);
+  toque(m, "escala-feita", { plano: "p", id: "e1" });
+  m.r("confirmarSim()");
+  assert.deepEqual([m.pl("p").escalas[0].feita, m.r("__gravou").map(g => g[0] + g[1].id)], [true, ["planop"]]);
+  toque(m, "escala-feita", { plano: "p", id: "e2" });
+  assert.equal(m.pl("p").escalas[1].feita, true);
+});
+
+test("reabrir a escala nao pergunta e tira o 'depois' dos passos dela", () => {
+  const m = carregar({ planos: [Object.assign({}, PLANO, { escalas: [esc("e1", { feita: true }), esc("e2")] })], itens: [{ id: "a", depois: true }, { id: "b", escala: "e2", depois: true }] });
+  toque(m, "escala-feita", { plano: "p", id: "e1" });
+  assert.deepEqual([m.r("folhaAtual"), m.pl("p").escalas[0].feita, m.it("a").depois, m.it("b").depois], [null, false, undefined, true]);
+});
+
+test("pousar: confirma tudo o que falta no plano inteiro; vale sem escalas, e o vazio avisa", () => {
+  const m = carregar({ planos: [Object.assign({}, PLANO, { escalas: [esc("e1", { feita: true })] }), { id: "v", destino: "Fornecedor", estado: "rascunho", chega: [{ plano: "p", escala: "e1" }] }, { id: "vazio" },
+    { id: "com-escala", escalas: [esc("k")] }], itens: [{ id: "s" }, { id: "t", lista: "proximas", escala: null }] });
+  assert.ok(tela(m, "p").includes('data-acao="pousar"') && tela(m, "vazio").includes('data-acao="pousar"') && !tela(m, "com-escala").includes('data-acao="pousar"'));
+  toque(m, "pousar", { id: "p" });
+  assert.match(m.html(), /“Fornecedor” ainda não pousou\. 2 passos ou tarefas continuam abertos\./);
+  m.r("confirmarSim()");
+  assert.deepEqual([m.pl("p").estado, m.it("s").lista, m.it("t").lista, m.r("__brindes").pop()], ["pousou", "passo", "proximas", "Pouso confirmado. Parabéns pelo voo."]);
+  toque(m, "pousar", { id: "vazio" });
+  assert.match(m.html(), /Este plano está vazio\./);
+  m.r("confirmarSim()");
+  assert.equal(m.pl("vazio").estado, "pousou");
+  toque(m, "pousar", { id: "com-escala" });
+  assert.deepEqual([m.pl("com-escala").estado, m.r("folhaAtual")], ["em_voo", null]);
+});
+
+test("pousar nao conclui a escala do plano principal: diz qual ficou livre ou o que ela ainda espera", () => {
+  const m = carregar({ planos: [PLANO, { id: "a", destino: "A", escalas: [esc("a1", { feita: true })], chega: [{ plano: "p", escala: "e1" }] }, { id: "b", destino: "B", escalas: [esc("b1", { feita: true })], chega: [{ plano: "p", escala: "e1" }] }] });
+  toque(m, "pousar", { id: "a" });
+  assert.deepEqual([m.r("__brindes").pop(), m.pl("p").escalas[0].feita], ["Pousou. “Escala e1” ainda espera “B”.", false]);
+  toque(m, "pousar", { id: "b" });
+  assert.deepEqual([m.r("__brindes").pop(), m.pl("p").escalas[0].feita], ["Pousou. “Escala e1” não espera mais nenhum plano.", false]);
+});
+
+test("apagar a escala: os itens vao para Sem escala, e os planos passam a chegar no destino, sem regravar nenhum", () => {
+  const m = carregar({ planos: [PLANO, { id: "v", chega: [{ plano: "p", escala: "e1" }] }], itens: [{ id: "s" }] });
+  toque(m, "escala-apagar", { plano: "p", id: "e1" });
+  assert.match(m.html(), /Sem escala/);
+  m.r("confirmarSim()");
+  assert.deepEqual([m.r("__gravou").map(g => g[0] + g[1].id), m.r('acoesDoPlano("p", null)').map(i => i.id), m.r('planosQueChegam("p", null)').map(q => q.id)], [["planop"], ["s"], ["v"]]);
+});
+
+/* ---------- chegou a vez ---------- */
+test("a folha da vez abre ao concluir a escala anterior, e nunca por mudanca ao vivo", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "a", titulo: "Passo dois", escala: "e2" }] });
+  toque(m, "escala-feita", { plano: "p", id: "e1" });
+  assert.match(m.html(), /Chegou a vez de “Escala e2”[\s\S]*Passo dois[\s\S]*Agora não[\s\S]*Virar todas, sem data/);
+  m.r("__gravou = []; fecharFolha()");  // o x nao grava nada
+  assert.deepEqual([m.r("__gravou"), m.r('!!vezPendente(PV.planos.get("p"))')], [[], true]);
+});
+
+test("ao pousar, abre a vez do plano principal; ao decolar, a do plano que esta na tela", () => {
+  const m = carregar({ planos: [PLANO, { id: "v", escalas: [esc("v1", { feita: true })], chega: [{ plano: "p", escala: "e1" }] }], itens: [{ id: "a" }] });
+  toque(m, "pousar", { id: "v" });
+  assert.match(m.html(), /Chegou a vez de “Escala e1”/);
+  const n = carregar({ planos: [{ id: "pai", estado: "rascunho", escalas: [esc("e1")], rasc: { passo: 4 } }, { id: "filho", destino: "Filho", estado: "rascunho", escalas: [esc("f1")], chega: [{ plano: "pai", escala: null }] }],
+    itens: [{ id: "a", plano: "filho", escala: "f1" }, { id: "b", plano: "pai", escala: "e1" }] });
+  n.r('abrirAssistente({ planoId: "pai" })');
+  n.preencher({ "w-primeira": "", "w-hoje": true });
+  semTrava(n.r);
+  n.r("decolar()");
+  assert.match(n.html(), /Plano: pai/);
+  assert.match(n.r("blocoDaVez()"), /Filho/);
+});
+
+test("virar tarefa dentro da vez volta para ela com um passo a menos; todas, so as que ainda sao passo, com Desfazer", () => {
+  const m = carregar({ planos: [PLANO], itens: ["a", "b", "c", "d"].map(id => ({ id })) });
+  m.r('abrirVez("p")');
+  assert.equal(m.html().split('data-acao="virar-tarefa"').length - 1, 4);
+  toque(m, "virar-tarefa", { id: "a" });
+  toque(m, "vt", { modo: "sem" });
+  assert.equal(m.html().split('data-acao="virar-tarefa"').length - 1, 3);
+  m.r('ACOES_PLANOS["vez-todas"]({})');  // segundo toque de um toque duplo
+  assert.equal(m.it("b").lista, "passo");
+  m.r('Object.assign(PV.itens.get("b"), { lista: "aguardando", quem: "Ana" }); __gravou = []');
+  toque(m, "vez-todas");
+  assert.deepEqual([m.r("__gravou").map(g => g[1].id), m.it("b").lista, m.it("c").lista, m.r("folhaAtual")], [["c", "d"], "aguardando", "proximas", null]);
+  m.r('PV.itens.get("d").feitoEm = 5; __desfazer()');
+  assert.deepEqual([m.it("c").lista, m.it("d").lista, m.it("a").lista], ["passo", "proximas", "proximas"]);
+});
+
+test("Agora nao adia so os passos abertos daquele trecho; um passo novo volta a chamar, e Escolher mostra todos", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "a", titulo: "Passo A" }, { id: "feito", feitoEm: 5 }, { id: "outra", escala: "e2" }] });
+  assert.match(m.r("blocoDaVez()"), /Escala e1[\s\S]*1 passo pode virar tarefa[\s\S]*data-acao="vez-abrir" data-id="p"[\s\S]*data-acao="vez-depois" data-id="p"/);
+  toque(m, "vez-depois", { id: "p" });
+  assert.deepEqual([m.it("a").depois, m.it("feito").depois, m.it("outra").depois, m.r("blocoDaVez()")], [true, undefined, undefined, ""]);
+  m.r('Banco.item(novoItem({ id: "n", titulo: "Novo", lista: "passo", plano: "p", escala: "e1" }))');
+  assert.match(m.r("blocoDaVez()"), /1 passo pode virar tarefa/);
+  toque(m, "vez-abrir", { id: "p" });
+  assert.ok(m.html().includes("Passo A") && m.html().includes("Novo"));
+  toque(m, "vez-depois", { id: "p" });
+  assert.deepEqual([m.r("folhaAtual"), m.it("n").depois], [null, true]);
+});
+
+test("a folha da vez acompanha outro aparelho: escala concluida ou plano pousado la mostra o que vale agora", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "a", titulo: "Da um" }, { id: "b", titulo: "Da dois", escala: "e2" }] });
+  m.r('abrirVez("p"); PV.planos.get("p").escalas[0].feita = true; atualizarFolhaViva()');
+  assert.ok(m.html().includes("Da dois") && !m.html().includes("Da um"));
+  m.r('PV.planos.get("p").estado = "pousou"; atualizarFolhaViva()');
+  assert.match(m.html(), /Nenhum passo para decidir/);
+  m.r("__gravou = []");
+  toque(m, "vez-todas");
+  assert.deepEqual(m.r("__gravou"), []);
+});
+
+test("Hoje: Falta montar para cada rascunho esperado, uma vez; so voos em voo nao mostra nada", () => {
+  const m = carregar({ planos: [PLANO, { id: "q", escalas: [esc("q1")] }, { id: "r1", destino: "Rascunho um", estado: "rascunho", chega: [{ plano: "p", escala: "e1" }, { plano: "q", escala: "q1" }] },
+    { id: "r2", destino: "Rascunho dois", estado: "rascunho", chega: [{ plano: "p", escala: "e1" }] }, { id: "longe", destino: "De outra escala", estado: "rascunho", chega: [{ plano: "p", escala: "e2" }] }], itens: [{ id: "s" }] });
+  const h = m.r("blocoDaVez()");
+  assert.equal(h.split("Falta montar").length - 1, 2);
+  assert.ok(h.includes("Rascunho um") && h.includes("Rascunho dois") && !h.includes("De outra escala") && !h.includes("virar tarefa"));
+  assert.match(h, /data-acao="voo-abrir" data-id="r1"/);
+  m.r('PV.planos.get("r1").estado = "em_voo"; PV.planos.get("r2").estado = "em_voo"');
+  assert.equal(m.r("blocoDaVez()"), "");
+});
+
+/* ---------- revisao, arquivo e circulo ---------- */
+test("revisao: conta planos sem andamento e passos parados; a lista deixa virar tarefa e abrir a Ficha, e volta para ela", () => {
+  const m = carregar({ planos: [Object.assign({}, PLANO, { escalas: [esc("e1", { feita: true }), esc("e2")] })], itens: [{ id: "a", titulo: "Ficou para tras" }, { id: "b", titulo: "Adiado", escala: "e2", depois: true }] });
+  m.r("abrirRevisao()");
+  assert.match(m.html(), /1 plano está sem andamento/);
+  assert.match(m.html(), /2 passos parados/);
+  toque(m, "passos-parados");
+  assert.ok(m.html().includes("Plano P") && m.html().includes("Ficou para tras") && m.html().includes("Adiado"));
+  toque(m, "virar-tarefa", { id: "a" });
+  toque(m, "vt", { modo: "sem" });
+  assert.ok(!m.html().includes("Ficou para tras") && m.html().includes("Adiado"));
+  m.r('abrirEdicaoDaqui("b"); fecharFolha()');
+  assert.match(m.html(), /Passos parados/);
+});
+
+test("itens sem plano: so depois de ler o banco, e abrir a tela nao grava nada", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "s", titulo: "Passo perdido", plano: "sumiu" }, { id: "o", titulo: "Guardado perdido", plano: "sumiu", lista: "origem" }, { id: "ok" }] });
+  m.r("PV.leuEm = 0; var blocoPrograma = () => ''");
+  assert.ok(!m.r("telaArquivo()").includes("Passo perdido"));
+  m.r("PV.leuEm = 5");
+  const h = m.r("telaArquivo()");
+  assert.ok(h.includes("Passos sem plano") && h.includes("Passo perdido") && h.includes("Guardado perdido"));
+  assert.deepEqual(m.r("__gravou"), []);
+});
+
+test("circulo gravado: a tela abre, avisa e deixa desligar", () => {
+  const m = carregar({ planos: [{ id: "a", destino: "A", chega: [{ plano: "b", escala: null }] }, { id: "b", destino: "B", chega: [{ plano: "a", escala: null }] }] });
+  const h = tela(m, "a");
+  assert.match(h, /Ligação em círculo/);
+  assert.match(h, /data-acao="voo-desligar" data-id="a" data-de="b" data-escala=""[^>]*>Desligar de “B”/);
+  toque(m, "voo-desligar", { id: "a", de: "b", escala: "" });
+  assert.ok(!tela(m, "a").includes("Ligação em círculo") && !tela(m, "b").includes("Ligação em círculo"));
+});
+
+test("nomes com HTML aparecem como texto na tela, nas folhas, em Hoje e nas confirmacoes", () => {
+  const m = carregar({ planos: [{ id: "pai", destino: RUIM, escalas: [esc("x", { nome: RUIM })] }, { id: "p", destino: RUIM, porque: RUIM, rumo: RUIM, origem: "o", escalas: [esc("e1", { nome: RUIM }), esc("e2", { nome: RUIM })], chega: [{ plano: "pai", escala: "x" }] },
+    { id: "v", destino: RUIM, estado: "rascunho", chega: [{ plano: "p", escala: "e2" }, { plano: "pai", escala: "x" }] }],
+  itens: [{ id: "s", titulo: RUIM }, { id: "solto", titulo: RUIM, escala: null }, { id: "o", titulo: RUIM, nota: RUIM, quem: RUIM, lista: "origem", antes: {} }] });
+  const ver = (nome, h) => { assert.ok(!h.includes("<img src=x"), nome); assert.ok(h.includes("&lt;img"), nome); };
+  ver("tela", tela(m, "p"));
+  ver("hoje", m.r("blocoDaVez()"));
+  for (const [nome, codigo] of [["vez", 'abrirVez("p")'], ["escala", 'abrirEscala("p", "e1")'], ["outro", 'abrirOutroPlano("p", "e1")'], ["parados", 'PV.itens.get("s").depois = true; abrirPassosParados()'],
+    ["apagar", 'pedirParaApagarPlano("p")'], ["concluir", 'concluirEscala("p", "e2")'], ["pousar", 'PV.planos.get("p").escalas.forEach(e => { e.feita = true; }); pousarPlano("p")']]) { m.r(codigo); ver(nome, m.html()); }
+});

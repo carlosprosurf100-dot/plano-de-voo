@@ -368,15 +368,16 @@ function abrirDia135() {
 function abrirRevisao() {
   abrirFolha({
     desenhar() {
-      const semAcao = planosVivos().filter(p => !acoesDoPlano(p.id).some(a => !a.feitoEm)).length;
+      const semAcao = planosVivos().filter(semAndamento).length, parados = passosParados().reduce((n, g) => n + g.itens.length, 0);
       const passo = (n, titulo, sub, botao) => `<div class="escolha" style="grid-template-columns:34px minmax(0,1fr) auto"><span class="mono" style="font-size:1.2rem;color:var(--ceu)">${n}</span><span><b>${titulo}</b><small>${sub}</small></span>${botao}</div>`;
       const ir = (rota, sub, rot, acao) => `<button class="bt" ${acao ? `data-acao="${acao}"` : `data-ir="${rota}" data-sub="${sub || ""}" data-fecha="1"`}>${rot}</button>`;
       return cabecalho("Revisão semanal", "revisao") + `<div class="escolhas">
         ${passo(1, "Esvaziar a caixa de entrada", plural(abertos("entrada").length, "item esperando", "itens esperando"), ir("", "", "Triar", "triar"))}
         ${passo(2, "Repassar as próximas ações", `${plural(abertos("proximas").length, "ação", "ações")}: alguma já foi feita ou perdeu o sentido?`, ir("acoes", "proximas", "Ver"))}
         ${passo(3, "Cobrar o que está aguardando", plural(abertos("aguardando").length, "pendência com outra pessoa", "pendências com outras pessoas"), ir("acoes", "aguardando", "Ver"))}
-        ${passo(4, "Olhar cada plano em voo", semAcao ? `${plural(semAcao, "plano está", "planos estão")} sem próxima ação: avião parado no ar` : "Todos os planos têm próxima ação", ir("planos", "", "Ver"))}
-        ${passo(5, "Passear pelo Um dia", `${plural(abertos("umdia").length, "ideia guardada", "ideias guardadas")}: alguma amadureceu?`, ir("acoes", "umdia", "Ver"))}</div>
+        ${passo(4, "Olhar cada plano em voo", semAcao ? `${plural(semAcao, "plano está", "planos estão")} sem andamento: avião parado no ar` : "Todos os planos têm uma tarefa ou outro plano a caminho", ir("planos", "", "Ver"))}
+        ${passo(5, "Decidir os passos parados", parados ? `${plural(parados, "passo parado", "passos parados")}: adiados, de uma escala já concluída ou sem escala` : "Nenhum passo parado", ir("", "", "Ver", "passos-parados"))}
+        ${passo(6, "Passear pelo Um dia", `${plural(abertos("umdia").length, "ideia guardada", "ideias guardadas")}: alguma amadureceu?`, ir("acoes", "umdia", "Ver"))}</div>
         <div class="rodape"><button class="bt forte" data-acao="revisao-ok">Revisão concluída</button></div>`;
     },
   });
@@ -405,7 +406,7 @@ function abrirEdicaoDoPlano(p) {
   abrirFolha({ desenhar: () => cabecalho("Editar plano") + `
     <label class="campo"><span class="rotulo">Destino</span><input type="text" id="p-destino" value="${esc(p.destino)}"></label>
     <label class="campo"><span class="rotulo">Por que importa</span><input type="text" id="p-porque" value="${esc(p.porque || "")}"></label>
-    <div class="linha2"><label class="campo"><span class="rotulo">Pouso previsto</span><input type="date" id="p-data" value="${esc(p.data || "")}"></label>
+    <div class="linha2"><label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="p-data" value="${esc(p.data || "")}"></label>
       <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="p-rumo" value="${esc(p.rumo || "")}"></label></div>
     <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="plano-salvar">Salvar</button></div>` });
 }

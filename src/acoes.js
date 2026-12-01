@@ -139,6 +139,7 @@ function aoMudarDados() {
   if (PV.pronto && PV.cfg.agendaLigada && Cap.mcp && !agendaPedida) { agendaPedida = true; ligarAgenda(); }
   desenhar();
   conferirAssistente();
+  atualizarFolhaViva();
 }
 
 /* ---------- o que cada botao faz ---------- */
@@ -150,7 +151,7 @@ const ACOES = {
   ...ACOES_PLANOS,
   ...ACOES_ASSISTENTE,
   "fechar-folha": fecharFolha,
-  desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } } },
+  desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } atualizarFolhaViva(); } },
   capturar,
   ditar() {
     const d = Cap.ditado; if (!d) return;
@@ -165,10 +166,10 @@ const ACOES = {
   "timer-parar"() { pararTimer(); desenhar(); },
   concluir(d) {
     if (!alternarConclusao(d.id, d.para)) return;
-    if (d.fecha) fecharFolha(); else desenhar();
+    if (d.fecha) fecharFolha(); else { desenhar(); atualizarFolhaViva(); }
   },
   hoje(d) { alternarHoje(d.id); desenhar(); },
-  editar(d) { abrirEdicao(d.id); },
+  editar(d) { abrirEdicaoDaqui(d.id); },
   "salvar-item"(d) { salvarItem(d.id); },
   "item-lixo"(d) {
     const it = item(d.id); if (!it) return;
@@ -194,7 +195,7 @@ const ACOES = {
     const r = PV.cfg.revisao || {}, emDia = r.ultima && agora() - r.ultima < 10 * 864e5;
     Banco.cfg({ revisao: { ultima: agora(), sequencia: emDia ? (r.sequencia || 1) + 1 : 1 } }); fecharFolha(); brinde("Revisão feita. Sistema em dia.");
   },
-  "abrir-plano"(d) { T.planoAberto = d.id; navegarParaPlano(); },
+  "abrir-plano"(d) { abrirPlano(d.id); },
   "fechar-plano"() { T.planoAberto = null; desenhar(); window.scrollTo(0, 0); },
   "editar-plano"() { const p = planoAberto(); if (p) abrirEdicaoDoPlano(p); },
   "plano-salvar"() {
@@ -209,15 +210,6 @@ const ACOES = {
     S.sug.tempestades.forEach((s, k) => { if (S.marca["t" + k]) p.tempestades.push({ id: novoId(), nome: s.nome, planoB: s.planoB, escala: (p.escalas[p.escalas.length - 1] || {}).id || null, resolvida: false }); });
     Banco.plano(p); fecharFolha(); brinde("Sugestões adicionadas ao plano.");
   },
-  "escala-feita"(d) {
-    const p = planoAberto(), e = p && p.escalas.find(x => x.id === d.id); if (!e) return;
-    e.feita = !e.feita; Banco.plano(p); desenhar();
-    if (e.feita) brinde(p.escalas.every(x => x.feita) ? "Última escala feita. Pista de pouso à vista." : "Escala concluída. O avião avançou.");
-  },
-  "escala-apagar"(d) {
-    const p = planoAberto(); if (!p) return;
-    confirmar("Apagar esta escala? As ações dela continuam no plano.", "Apagar", () => { p.escalas = p.escalas.filter(x => x.id !== d.id); Banco.plano(p); desenhar(); });
-  },
   "nova-tempestade"() { const p = planoAberto(); if (p) abrirTempestade(p); },
   "tempestade-salvar"() {
     const p = planoAberto(), nome = valor("#s-nome").trim(); if (!p) return; if (!nome) return brinde("Dê um nome ao risco.");
@@ -225,7 +217,6 @@ const ACOES = {
   },
   "tempestade-passou"(d) { const p = planoAberto(), s = p && p.tempestades.find(x => x.id === d.id); if (!s) return; s.resolvida = !s.resolvida; Banco.plano(p); desenhar(); if (s.resolvida) brinde("Tempestade ficou para trás."); },
   "tempestade-apagar"(d) { const p = planoAberto(); if (!p) return; p.tempestades = p.tempestades.filter(x => x.id !== d.id); Banco.plano(p); desenhar(); },
-  pousar() { const p = planoAberto(); if (!p) return; p.estado = "pousou"; p.diario.push({ t: agora(), texto: "Pouso confirmado." }); Banco.plano(p); desenhar(); brinde("Pouso confirmado. Parabéns pelo voo."); },
   "decolar-de-novo"() { const p = planoAberto(); if (!p) return; p.estado = "em_voo"; Banco.plano(p); desenhar(); },
   "apagar-plano"() { if (T.planoAberto) pedirParaApagarPlano(T.planoAberto); },
   "confirmar-ok": confirmarSim,
@@ -256,7 +247,6 @@ const FORMS = {
   proximas: f => novoDaLinha(f, { lista: "proximas", contexto: T.ctx }),
   aguardando: f => novoDaLinha(f, { lista: "aguardando" }),
   umdia: f => novoDaLinha(f, { lista: "umdia" }),
-  "acao-escala"(f) { const p = planoAberto(); if (p) novoDaLinha(f, { lista: "proximas", plano: p.id, escala: f.dataset.escala }); },
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },
   diario(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.diario.push({ t: agora(), texto: t }); Banco.plano(p); },
   ...FORMS_ENTRAR,

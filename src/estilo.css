@@ -236,6 +236,16 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .cadeia .det { border: 1px solid var(--linha); border-top: 0; background: var(--papel); padding: 10px; display: grid; gap: 10px; }
 .linha-passo { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px dashed var(--linha); min-height: 44px; overflow-wrap: anywhere; }
 .linha-passo .bt { min-width: 44px; justify-content: center; }
+.escala > header .nome { padding-bottom: 4px; }
+.est { border: 0; background: none; text-align: left; padding: 4px 10px 10px; min-height: 36px; color: var(--ceu); font: 500 .8rem/1.3 var(--mono); }
+.origem { border: 1px solid var(--linha); background: var(--folha); padding: 10px; display: grid; gap: 10px; }
+.origem .corpo { border: 0; background: none; text-align: left; padding: 0; display: grid; gap: 6px; min-width: 0; min-height: 44px; align-content: center; }
+.origem .titulo, .origem .nota { overflow-wrap: anywhere; }
+.origem .nota { white-space: pre-wrap; color: var(--tinta-2); }
+.origem .meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.linha-voo { border: 1px solid var(--ceu); background: var(--folha); padding: 10px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; overflow-wrap: anywhere; }
+.linha-voo > span:first-child { flex: 1 1 180px; min-width: 0; }
+.linha-voo small { display: block; color: var(--tinta-2); }
 .voo { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; min-height: 48px; border: 1px solid var(--ceu); background: color-mix(in srgb, var(--ceu) 8%, var(--folha)); }
 .voo.pousou { border-color: var(--verde); background: color-mix(in srgb, var(--verde) 8%, var(--folha)); }
 .voo.rascunho { border-style: dashed; background: none; }

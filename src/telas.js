@@ -89,6 +89,7 @@ function telaHoje() {
     <div class="voo-do-dia" title="O avião anda conforme você conclui as ações de hoje"><div class="pista"></div>
       <div class="aviao" style="left:${(5 + frac * 78).toFixed(1)}%">${ICO.aviao}</div><div class="txt">${total ? `${feitas} de ${total}` : "dia livre"}</div></div>
     ${blocoNaoConfirmados()}
+    ${blocoDaVez()}
     ${blocoAjustesDoCelular()}
     ${blocoTimer()}
     ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
@@ -155,7 +156,8 @@ function mapaDeRumos() {
   ${soltas ? `<p class="sub">${plural(soltas, "próxima ação não está ligada", "próximas ações não estão ligadas")} a nenhum plano.</p>` : ""}`;
 }
 function telaPlanos() {
-  if (T.planoAberto && PV.planos.get(T.planoAberto)) return telaPlano(PV.planos.get(T.planoAberto));
+  const aberto = PV.planos.get(T.planoAberto);
+  if (aberto && aberto.estado !== "rascunho") return telaPlano(aberto);
   const subs = [["voos", "Em voo"], ["rumos", "Mapa de rumos"], ["hangar", "Pousados"]];
   let corpo;
   if (T.planosSub === "rumos") corpo = secao("Mapa de rumos", "organograma", mapaDeRumos());
@@ -168,36 +170,6 @@ function telaPlanos() {
       <div class="acoes-topo"><button class="bt forte" data-acao="novo-plano">${ICO.planos}Novo plano</button>${ajuda("tras")}</div></header>
     <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-psub="${s}" aria-selected="${T.planosSub === s}">${n}</button>`).join("")}</div>${corpo}`;
 }
-function telaPlano(p) {
-  const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length, prox = p.escalas.find(e => !e.feita);
-  const pct = Math.round(progressoDoPlano(p) * 100), atrasado = p.estado === "em_voo" && p.data && p.data < diaISO();
-  const escalas = p.escalas.map((e, i) => {
-    const ac = acoesDoPlano(p.id, e.id);
-    return `<div class="escala${e.feita ? " feita" : ""}" id="escala-${e.id}"><header><button class="num" data-acao="escala-feita" data-id="${e.id}" title="${e.feita ? "Reabrir esta escala" : "Marcar escala como concluída"}" aria-label="Concluir ou reabrir a escala ${i + 1}">${e.feita ? "✓" : i + 1}</button>
-      <div class="nome">${esc(e.nome)}</div><span class="lado" style="display:flex"><button class="bt leve" data-acao="escala-apagar" data-id="${e.id}" aria-label="Apagar escala" title="Apagar escala">${ICO.lixo}</button></span></header>
-      <div class="dentro">${ac.length ? fichas(ac) : '<span class="apagado" style="font-size:.9rem">Nenhuma ação nesta escala ainda.</span>'}
-      <form class="rapido" data-form="acao-escala" data-escala="${e.id}" autocomplete="off"><input type="text" name="t" id="acao-${e.id}" placeholder="Próxima ação desta escala…" aria-label="Nova ação desta escala"><button class="bt" type="submit">Adicionar</button></form></div></div>`;
-  }).join("");
-  const temp = p.tempestades.map(s => {
-    const e = p.escalas.find(x => x.id === s.escala);
-    return `<div class="tempestade${s.resolvida ? " passou" : ""}"><div class="ico">${s.resolvida ? ICO.sol : ICO.nuvem}</div>
-      <div class="txt"><b>${esc(s.nome)}</b>${e ? `<small>antes de: ${esc(e.nome)}</small>` : ""}${s.planoB ? `<small>Desvio: ${esc(s.planoB)}</small>` : ""}</div>
-      <span class="lado" style="display:flex"><button class="bt leve" data-acao="tempestade-passou" data-id="${s.id}">${s.resolvida ? "Voltou" : "Passou"}</button><button class="bt leve" data-acao="tempestade-apagar" data-id="${s.id}" aria-label="Apagar">${ICO.lixo}</button></span></div>`;
-  }).join("");
-  const diario = (p.diario || []).slice().reverse().map(d => `<li><span class="mono apagado" style="font-size:.78rem">${new Date(d.t).toLocaleDateString("pt-BR")}</span><br>${esc(d.texto).replace(/\n/g, "<br>")}</li>`).join("");
-  const podePousar = p.estado === "em_voo" && n > 0 && feitas === n;
-  return `<header class="topo"><div style="min-width:0"><button class="bt leve" data-acao="fechar-plano">${ICO.voltar}Planos</button>
-      <h1 style="overflow-wrap:anywhere">${esc(p.destino)}</h1>${p.porque ? `<p class="sub">Porque: ${esc(p.porque)}</p>` : ""}</div>
-      <div class="acoes-topo"><button class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button>${Cap.amostra ? `<button class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}` : ""}</div></header>
-    <div class="mapa"><div class="ceu"><canvas id="mapa" aria-label="Mapa do plano de voo: ${pct}% do caminho, ${feitas} de ${n} escalas"></canvas></div>
-      <div class="placa">${p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${atrasado ? " · TURBULÊNCIA: PRAZO PASSOU" : ""}`}<br>${prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS"}${p.data ? "<br>POUSO PREVISTO: " + esc(dataCurta(p.data).toUpperCase()) : ""}</div></div>
-    ${podePousar ? `<div class="aviso"><span>Todas as escalas concluídas. Pista liberada.</span><button class="bt forte" data-acao="pousar">Pousar</button></div>` : ""}
-    ${secao("Escalas", "escalas", `<div class="fichas">${escalas || vazio("Sem escalas", "Adicione a primeira etapa abaixo, ou peça ao copiloto.")}</div>` + rapido("escala", "Nova escala (etapa)…"))}
-    ${secao("Tempestades", "tempestades", `<div class="fichas">${temp || vazio("Céu limpo", "Nenhum risco anotado. O que pode dar errado no caminho?")}</div><button class="bt" data-acao="nova-tempestade">${ICO.nuvem}Anotar um risco</button>`)}
-    ${secao("Diário de bordo", "diario", `<form data-form="diario" style="display:flex;flex-direction:column;gap:6px"><textarea name="t" id="diario-t" placeholder="Decisão, link, anotação…" aria-label="Nova anotação"></textarea><div><button class="bt" type="submit">Anotar</button></div></form><ul class="diario">${diario}</ul>`)}
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${p.estado === "pousou" ? '<button class="bt" data-acao="decolar-de-novo">Voltar para o ar</button>' : ""}<button class="bt perigo" data-acao="apagar-plano">${ICO.lixo}Apagar plano</button></div>`;
-}
-
 /* ---------- Arquivo ---------- */
 function telaArquivo() {
   const subs = [["referencia", "Referência"], ["feito", "Concluídos"], ["lixo", "Lixo"]];
@@ -214,6 +186,7 @@ function telaArquivo() {
     <div class="fichas" id="arquivo-lista">${lista.length ? lista.map(linha).join("") : vazio("Nada aqui", termo ? "Nenhum item com esse texto." : "Ainda não há itens nesta parte do arquivo.")}</div>
     ${T.arquivoSub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}
     ${temExemplo ? '<div class="aviso"><span>Os itens marcados “Exemplo” são só para você ver como funciona.</span><button class="bt" data-acao="limpar-exemplos">Apagar os exemplos</button></div>' : ""}
+    ${blocoItensSemPlano()}
     ${secao("Rotina", "revisao", `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" data-acao="revisao">Fazer a revisão semanal</button></div>${PV.cfg.revisao && PV.cfg.revisao.ultima ? `<p class="sub">Última revisão: ${new Date(PV.cfg.revisao.ultima).toLocaleDateString("pt-BR")} · sequência de ${plural(PV.cfg.revisao.sequencia || 1, "semana", "semanas")}.</p>` : ""}`)}
     ${secao("Avisos", "tipoaviso", '<p class="sub">Como os lembretes insistem até você responder.</p><div><button class="bt" data-acao="av-tipos">Tipos de aviso</button></div>')}
     ${blocoPrograma()}
