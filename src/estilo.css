@@ -118,6 +118,8 @@ p { margin: 0; }
 .ficha .lado button[aria-pressed="true"] { color: var(--magenta); }
 .ficha .lado svg { width: 20px; height: 20px; }
 .ficha.sapo { border-color: var(--verde); }
+.ficha.passo { border-style: dashed; }
+.ficha .lado button.virar { width: auto; max-width: 92px; padding: 6px 10px; color: var(--ceu); font: 600 .84rem/1.15 var(--titulo); letter-spacing: .05em; text-transform: uppercase; }
 .etq { font: 500 .7rem/1 var(--mono); padding: 3px 5px; border: 1px solid var(--linha); color: var(--tinta-2); white-space: nowrap; }
 .etq.mag { border-color: var(--magenta); color: var(--magenta); }
 .etq.amb { border-color: var(--ambar); color: var(--ambar); }
@@ -128,7 +130,7 @@ p { margin: 0; }
 .vazio b { display: block; font: 600 1.05rem/1.2 var(--titulo); letter-spacing: .1em; text-transform: uppercase; color: var(--tinta); margin-bottom: 4px; }
 .rapido { display: flex; gap: 6px; }
 .rapido input { flex: 1; min-width: 0; }
-input[type="text"], input[type="date"], input[type="datetime-local"], input[type="number"], input[type="search"], select, textarea {
+input[type="text"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="number"], input[type="search"], select, textarea {
   background: var(--folha); border: 1px solid var(--linha); padding: 10px 12px; min-height: 44px; width: 100%; border-radius: 0; }
 textarea { resize: vertical; min-height: 96px; line-height: 1.4; }
 input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outline-offset: 0; }

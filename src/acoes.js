@@ -144,6 +144,7 @@ const item = acharItem;
 const ACOES = {
   ...ACOES_NATIVAS,
   ...ACOES_AVISOS,
+  ...ACOES_PLANOS,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); } },
   capturar,
@@ -262,6 +263,7 @@ const FORMS = {
   diario(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.diario.push({ t: agora(), texto: t }); Banco.plano(p); },
   "w-escala"(f) { assistente("escala", null, f); return "folha"; },
   ...FORMS_ENTRAR,
+  ...FORMS_PLANOS,
   "w-temp"(f) { assistente("temp", null, f); return "folha"; },
 };
 

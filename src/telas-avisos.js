@@ -2,7 +2,7 @@
 /* As telas dos avisos insistentes: o campo "Tipo de aviso", a lista e o editor de tipos, e o bloco
    "Nao confirmada" da tela Hoje. As regras moram em avisos.js; aqui so se desenha e se responde aos toques.
 
-   A folha que tem o campo guarda a escolha em `alarme`: C (criar), E (ficha) ou Tr (triagem). */
+   A folha que tem o campo guarda a escolha em `alarme`: C (criar), E (ficha), VT (virar tarefa) ou Tr (triagem). */
 
 const SO_NESTA = "__so";
 const DE_FABRICA = ["lembrete", "urgente"];  // mudam e voltam ao padrao, mas nao se apagam
@@ -22,6 +22,7 @@ function ondeFicaOAlarme() {
   if (!folhaAtual) return null;
   if (folhaAtual === folhaCaptura) return { dono: C, prefixo: "c" };
   if (folhaAtual.E) return { dono: folhaAtual.E, prefixo: "e" };
+  if (folhaAtual.VT) return { dono: folhaAtual.VT, prefixo: "vt" };
   return folhaAtual.Tr ? { dono: folhaAtual.Tr, prefixo: "t" } : null;
 }
 
@@ -40,10 +41,11 @@ function refazerCampoTipo() {
   const f = ondeFicaOAlarme(), el = f && document.getElementById(f.prefixo + "-campo-alarme");
   if (el) el.innerHTML = campoTipo(f.prefixo, f.dono.alarme);
 }
-/* Na ficha, o tipo so faz sentido com dia e hora. */
+/* Na ficha e em Virar tarefa, o tipo so faz sentido com hora. */
 function acertarCampoTipo() {
-  const el = document.getElementById("e-campo-alarme");
-  if (el && folhaAtual && folhaAtual.E) el.hidden = !valor("#e-quando");
+  const campo = !folhaAtual ? "" : folhaAtual.E ? "#e-quando" : folhaAtual.VT ? "#vt-hora" : "";
+  const el = campo && document.getElementById(folhaAtual.E ? "e-campo-alarme" : "vt-campo-alarme");
+  if (el) el.hidden = !valor(campo);
 }
 
 /* Ao abrir o editor por cima de uma ficha, o que estava digitado volta depois. */
@@ -184,7 +186,7 @@ const ajeitarEsperas = passos => passos.forEach((a, k) => { a.espera = k ? a.esp
 /* Chamada pelos ouvintes da pagina (acoes.js) em "input" e "change". */
 function mudouNoAviso(el, evento) {
   const d = el.dataset || {};
-  if (el.id === "e-quando") return acertarCampoTipo();
+  if (el.id === "e-quando" || el.id === "vt-hora") return acertarCampoTipo();
   if (d.avCampo !== undefined) {
     const f = ondeFicaOAlarme();
     if (evento !== "change" || !f) return;

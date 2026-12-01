@@ -10,6 +10,7 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 function etiquetas(i) {
   const e = [];
+  if (i.lista === "passo") e.push('<span class="etq">passo</span>');
   if (i.sapo && !i.feitoEm) e.push('<span class="etq ver">SAPO</span>');
   const deAntes = [i.hoje, i.dia].filter(d => d && d < diaISO()).sort()[0];
   if (deAntes && !i.feitoEm) e.push(`<span class="etq amb">de ${esc(dataCurta(deAntes))}</span>`);
@@ -31,9 +32,11 @@ function ficha(i, modo) {
   const esquerda = modo === "triar"
     ? `<button class="caixa" data-acao="triar" data-id="${i.id}" title="Decidir o que fazer com isto" aria-label="Fazer a triagem deste item">${ICO.seta}</button>`
     : `<button class="caixa" data-acao="concluir" data-id="${i.id}" aria-label="${feita ? "Reabrir" : "Concluir"}"><i></i></button>`;
-  const direita = modo === "triar" || modo === "simples" ? "" :
+  const passo = i.lista === "passo";  // escondido das listas: no lugar da estrela, o botao de virar tarefa
+  const direita = modo === "triar" || modo === "simples" || (passo && feita) ? "" : passo
+    ? `<span class="lado"><button class="virar" data-acao="virar-tarefa" data-id="${esc(i.id)}">Virar tarefa</button></span>` :
     `<span class="lado"><button data-acao="hoje" data-id="${i.id}" aria-pressed="${ehDeHoje(i) && !feita}" title="Fazer hoje" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button></span>`;
-  return `<div class="ficha${feita ? " feita" : ""}${i.sapo && !feita ? " sapo" : ""}">${esquerda}
+  return `<div class="ficha${feita ? " feita" : ""}${passo ? " passo" : ""}${i.sapo && !feita ? " sapo" : ""}">${esquerda}
     <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo) || "<span class='apagado'>(sem título)</span>"}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</button>${direita}</div>`;
 }
 const fichas = (lista, modo) => `<div class="fichas">${lista.map(i => ficha(i, modo)).join("")}</div>`;

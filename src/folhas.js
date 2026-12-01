@@ -99,38 +99,61 @@ async function capturar() {
 function abrirEdicao(id) {
   const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
   if (!it) return;
-  /* data e tipo como estavam ao abrir: salvar so muda o que ele mudou (outro aparelho pode ter adiado) */
-  const E = { fotos: (it.fotos || []).slice(), quando: quandoNoCampo(it.quando), dia: it.dia || "", alarme: alarmeInicial(it) };
+  /* lista, datas, plano e tipo como estavam ao abrir: salvar so muda o que ele mudou (outro aparelho
+     pode ter adiado, feito o passo virar tarefa, mudado de escala...) */
+  const doPlano = PV.planos.get(it.plano);
+  const E = { fotos: (it.fotos || []).slice(), lista: it.lista, plano: it.plano || null, escala: doPlano ? escalaValida(doPlano, it.escala) : null,
+    quando: quandoNoCampo(it.quando), dia: it.dia || "", hoje: !!it.hoje, sapo: !!it.sapo, alarme: alarmeInicial(it) };
   E.alarmeAoAbrir = E.alarme;
-  const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Referência"]];
+  const passo = it.lista === "passo", guardado = it.lista === "origem";  // escondidos das listas: nada aqui tem data nem toca
   abrirFolha({
     E, id,
     desenhar() {
-      const planos = planosVivos(), p = it.plano && PV.planos.get(it.plano);
       const chk = (idc, rot, on, chave) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="${idc}" ${on ? "checked" : ""} style="width:20px;height:20px"> ${rot} ${chave ? ajuda(chave) : ""}</label>`;
       return cabecalho("Ficha") + `
         <label class="campo"><span class="rotulo">O quê</span><input type="text" id="e-titulo" value="${esc(it.titulo)}"></label>
         <label class="campo"><span class="rotulo">Anotações</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
         ${blocoLinks(it)}${blocoFotos(E.fotos, "tirar-foto-edicao")}
-        <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listas.map(([k, n]) => `<option value="${k}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}${ATIVAS.includes(it.lista) ? "" : `<option value="${esc(it.lista)}" selected>${it.lista === "feito" ? "Concluídos" : "Lixo"}</option>`}</select></label>
+        <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listasDaFicha(it).map(([k, n]) => `<option value="${esc(k)}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
           <label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
-        <div class="linha2">${chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje")}${chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}${chk("e-urg", "Urgente", !!it.urgente)}${chk("e-imp", "Importante", !!it.importante, "matriz")}</div>
+        ${passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
+        <div class="linha2">${passo ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}${chk("e-urg", "Urgente", !!it.urgente)}${chk("e-imp", "Importante", !!it.importante, "matriz")}</div>
         <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
           <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
-        <label class="campo"><span class="rotulo">Fazer no dia (não toca) ${ajuda("dia")}</span><input type="date" id="e-dia" value="${esc(E.dia)}"></label>
+        ${passo ? "" : `<label class="campo"><span class="rotulo">Fazer no dia (não toca) ${ajuda("dia")}</span><input type="date" id="e-dia" value="${esc(E.dia)}"></label>
         <label class="campo"><span class="rotulo">Lembrete: dia e hora (toca) ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
-        ${caixaTipo("e", E.alarme, !E.quando)}
+        ${caixaTipo("e", E.alarme, !E.quando)}`}
         ${linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
-        <div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano"><option value="">Nenhum</option>${planos.map(x => `<option value="${x.id}"${it.plano === x.id ? " selected" : ""}>${esc(x.destino.slice(0, 40))}</option>`).join("")}</select></label>
-          <label class="campo"><span class="rotulo">Escala</span><select id="e-escala"><option value="">—</option>${p ? p.escalas.map(x => `<option value="${x.id}"${it.escala === x.id ? " selected" : ""}>${esc(x.nome.slice(0, 40))}</option>`).join("") : ""}</select></label></div>
+        ${guardado ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
+          <label class="campo"><span class="rotulo">Escala</span><select id="e-escala">${opcoesDeEscala(PV.planos.get(it.plano), it.escala)}</select></label></div>`}
+        ${passo && !it.feitoEm ? `<div><button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button></div>` : ""}
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto">${ICO.foto}</button>` : ""}<button class="bt perigo" data-acao="item-lixo" data-id="${it.id}">${ICO.lixo}${it.lista === "lixo" ? "Apagar de vez" : "Lixo"}</button></span>
-          <span style="display:flex;gap:6px"><button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button><button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
+          <span style="display:flex;gap:6px">${guardado ? "" : `<button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button>`}<button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
     },
   });
 }
+/* As listas que a Ficha oferece: as ativas, mais a lista escondida em que o item esta. Uma tarefa do
+   plano pode voltar a ser passo, menos o item que deu origem a ele (sumiria da tela do plano). */
+function listasDaFicha(it) {
+  const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Referência"]];
+  const p = PV.planos.get(it.plano);
+  if (it.lista === "passo" || (p && p.origem !== it.id && ATIVAS.includes(it.lista))) listas.push(["passo", "Passo do plano"]);
+  else if (it.lista === "origem") listas.push(["origem", "Guardado no plano"]);
+  else if (!ATIVAS.includes(it.lista)) listas.push([it.lista, it.lista === "feito" ? "Concluídos" : "Lixo"]);
+  return listas;
+}
+/* Os planos em voo e o plano atual do item, em qualquer situacao (ate um que ainda nao chegou aqui):
+   sem ele na lista, salvar desligaria o item do plano. */
+function opcoesDePlano(it) {
+  const atual = it.plano && PV.planos.get(it.plano), planos = planosVivos();
+  if (atual && !planos.includes(atual)) planos.unshift(atual);
+  return `<option value="">Nenhum</option>${it.plano && !atual ? `<option value="${esc(it.plano)}" selected>Plano não encontrado</option>` : ""}${
+    planos.map(x => `<option value="${esc(x.id)}"${it.plano === x.id ? " selected" : ""}>${esc(x.destino.slice(0, 40))}</option>`).join("")}`;
+}
+const opcoesDeEscala = (p, atual) => '<option value="">—</option>' + (p ? p.escalas.map(x => `<option value="${esc(x.id)}"${atual === x.id ? " selected" : ""}>${esc(x.nome.slice(0, 40))}</option>`).join("") : "");
 function mostrarEscalas(planoId) {
-  const p = PV.planos.get(planoId), s = document.querySelector("#e-escala");
-  if (s) s.innerHTML = '<option value="">—</option>' + (p ? p.escalas.map(x => `<option value="${x.id}">${esc(x.nome.slice(0, 40))}</option>`).join("") : "");
+  const s = document.querySelector("#e-escala");
+  if (s) s.innerHTML = opcoesDeEscala(PV.planos.get(planoId));
 }
 /* Concluir e jogar no lixo, com Desfazer. O Desfazer busca a tarefa de novo: entre um toque e outro
    ela pode ter mudado em outro aparelho, e a copia antiga desfaria essa mudanca. */
@@ -180,21 +203,39 @@ function guardarConcluidas() {
   }
 }
 async function salvarItem(id) {
-  const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
-  if (!it || !folhaAtual) return;
-  const hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), plano = valor("#e-plano") || null;
-  Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), lista: valor("#e-lista"), contexto: valor("#e-ctx"),
-    hoje: hoje || sapo ? (it.hoje || diaISO()) : null, sapo, urgente: marcado("#e-urg"), importante: marcado("#e-imp"),
-    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim(),
-    plano, escala: plano && plano === it.plano ? (valor("#e-escala") || null) : null, fotos: folhaAtual.E.fotos.slice() });
-  const E = folhaAtual.E, quando = valor("#e-quando"), dia = valor("#e-dia");
-  if (dia !== E.dia) it.dia = dia || null;
-  if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
-  if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
-  if (sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
-  if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
+  const it = acharItem(id);
+  if (!it || !folhaAtual || !folhaAtual.E) return;
+  const E = folhaAtual.E, antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
+  const lista = valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
+  let aviso = "";
+  Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), contexto: valor("#e-ctx"),
+    urgente: marcado("#e-urg"), importante: marcado("#e-imp"),
+    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim(), fotos: E.fotos.slice() });
+  if (lista !== E.lista) it.lista = lista;
+  if (E.lista !== "passo") {  // a Ficha do passo nao tem datas
+    if (sapo !== E.sapo) it.sapo = sapo;
+    if (hoje !== E.hoje) it.hoje = hoje ? diaISO() : null;
+    if (it.sapo && !it.hoje) it.hoje = diaISO();
+    if (dia !== E.dia) it.dia = dia || null;
+    if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
+    if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
+  }
+  if (E.lista !== "origem") {  // o item guardado nao troca de plano: quem manda nele e o plano que nasceu dele
+    const plano = valor("#e-plano") || null, escala = valor("#e-escala") || null, p = PV.planos.get(plano);
+    if (plano !== E.plano || escala !== E.escala) Object.assign(it, { plano, escala: p ? escalaValida(p, escala) : null });
+  }
+  if (antes.lista === "origem" && it.lista !== "origem") delete it.antes;  // ele devolveu para uma lista
+  if (it.lista === "passo" && !it.plano) { it.lista = "proximas"; aviso = "Sem plano, o passo virou próxima ação."; }
+  if (it.lista === "passo") {  // passo nunca tem data, nem a que estava numa Ficha velha
+    if (antes.lista !== "passo") aviso = "Voltou a ser passo do plano, sem datas.";
+    voltarAPasso(it);
+  }
+  if (it.lista !== antes.lista || it.plano !== antes.plano || it.escala !== antes.escala) delete it.depois;
+  if (it.sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
+  if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { aviso = mensagemDaAgenda(e); } }
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
   fecharFolha();
+  if (aviso) brinde(aviso);
 }
 
 /* ---------- triagem da caixa de entrada ---------- */

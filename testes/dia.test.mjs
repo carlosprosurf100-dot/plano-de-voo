@@ -14,7 +14,7 @@ function carregar(itens = []) {
   vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
     Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "ajuda.js", "telas.js", "folhas.js", "telas-avisos.js"])
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "telas-avisos.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __gravou = [], __brindes = [], __desfazer = null; var desenhar = () => {}; var preencherFotos = () => {}; var Nativo = { P: null };
     var brinde = (t, f) => { __brindes.push(t); __desfazer = f || null; };
