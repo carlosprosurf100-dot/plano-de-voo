@@ -5451,7 +5451,9 @@ function criarBanco(cliente, guarda, opcoes) {
       async url(caminho) {
         const guardada = URLS_DE_FOTO.get(caminho);
         if (guardada && guardada.vale > Date.now()) return guardada.url;
-        const r = await cliente.storage.from("fotos").createSignedUrl(caminho, 3600);
+        /* foto HEIC (Samsung "alta eficiencia"): navegador e app nao a mostram, o Supabase converte */
+        const opcoes = /\.hei[cf]$/i.test(caminho) ? { transform: { width: 2000, resize: "contain" } } : undefined;
+        const r = await cliente.storage.from("fotos").createSignedUrl(caminho, 3600, opcoes);
         if (r.error) throw r.error;
         URLS_DE_FOTO.set(caminho, { url: r.data.signedUrl, vale: Date.now() + 50 * 60000 });
         return r.data.signedUrl;

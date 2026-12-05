@@ -112,6 +112,26 @@ test("liga, le os itens ativos e deixa alterar o que veio congelado", async () =
   assert.doesNotThrow(() => r("PV.itens.get('a').lista = 'lixo'"));
 });
 
+test("foto HEIC vem convertida pelo Supabase; PNG e JPG vem como estao", async () => {
+  const sb = supabaseFalso();
+  const pedidos = [];
+  sb.storage = { from: () => ({ createSignedUrl: async (caminho, segundos, opcoes) => {
+    pedidos.push([caminho, segundos, opcoes]);
+    return { data: { signedUrl: "https://x/" + caminho }, error: null };
+  } }) };
+  const { B } = carregar(sb);
+  await B.fotos.url("u1/a.heic");
+  await B.fotos.url("u1/b.HEIF");
+  await B.fotos.url("u1/c.png");
+  await B.fotos.url("u1/d.jpg");
+  assert.deepEqual(JSON.parse(JSON.stringify(pedidos.map(p => [p[0], p[2] || null]))), [
+    ["u1/a.heic", { transform: { width: 2000, resize: "contain" } }],
+    ["u1/b.HEIF", { transform: { width: 2000, resize: "contain" } }],
+    ["u1/c.png", null],
+    ["u1/d.jpg", null],
+  ]);
+});
+
 test("sem sessao, pede para entrar e nao le nada", async () => {
   const sb = supabaseFalso({ sessao: null });
   const { B, PV } = carregar(sb);
