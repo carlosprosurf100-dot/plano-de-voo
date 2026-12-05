@@ -205,6 +205,17 @@ test("Qualquer hora sempre solta o bloco: um bloco velho nao volta a mandar quan
   assert.equal(r("fimDeBlocoPendente(Date.now())"), null, "nenhum fim de bloco avisa por ela");
 });
 
+test("a estrela vai junto quando a tarefa passa para outro dia", () => {
+  const m = (item, hora, para, cfg) => mundo({ hora, cfg }).r(`mudarDeBloco(${JSON.stringify(item)}, ${JSON.stringify(para)}, Date.now())`);
+  const estrela = { id: "x", titulo: "x", quando: "2026-12-10T16:00", hoje: "2026-12-10" };
+  assert.deepEqual(m(estrela, [17, 30], "proximo"), { quando: "2026-12-11T07:00", hoje: "2026-12-11" }, "Amanhã cedo");
+  assert.deepEqual(m(estrela, [12, 0], "amanha"), { quando: "2026-12-11T07:00", hoje: "2026-12-11" });
+  assert.deepEqual(m(estrela, [16, 58], { id: "h1630" }), { quando: "2026-12-11T07:00", hoje: "2026-12-11" }, "passou do fim do bloco: amanha cedo");
+  assert.deepEqual(m(estrela, [16, 58], { id: "h1630" }, { "grade.5": null }), { quando: "2026-12-11T16:00", hoje: "2026-12-11" }, "amanha sem grade");
+  assert.deepEqual(m(estrela, [14, 42], "proximo"), { quando: "2026-12-10T14:45" }, "no mesmo dia a estrela fica como esta");
+  assert.deepEqual(m({ id: "x", titulo: "x", quando: "2026-12-10T16:00" }, [17, 30], "proximo"), { quando: "2026-12-11T07:00" }, "sem estrela nao ganha estrela");
+});
+
 test("com horario, o destino nunca fica fora do bloco: passou do fim, vale o seguinte; sem seguinte, amanha cedo", () => {
   const i = { id: "x", titulo: "x", quando: "2026-12-10T16:00" };
   const m = (hora, para, cfg) => mundo({ hora, cfg }).r(`mudarDeBloco(${JSON.stringify(i)}, ${JSON.stringify(para)}, Date.now())`);

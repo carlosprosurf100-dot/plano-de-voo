@@ -177,6 +177,14 @@ function fimDeBlocoPendente(agoraMs) {
   return { bloco: ult.b, itens: ordenarPorPontos(ult.lista.slice().sort((a, b) => hora(a) - hora(b)), agoraMs) };
 }
 
+/* A estrela segue a tarefa: se `i` tinha estrela e `campos` leva o horario para outro dia, a estrela vai para esse dia
+   (senao ficaria em "Qualquer hora" de hoje com o horario de amanha). Devolve `campos`, com `hoje` quando muda. */
+function estrelaNoDia(i, campos) {
+  const dia = campos.quando ? String(campos.quando).slice(0, 10) : "";
+  if (i.hoje && dia && dia !== i.hoje) campos.hoje = dia;
+  return campos;
+}
+
 /* Agora, arredondado para cima de 5 em 5 minutos, "HH:MM" local. */
 function horaArredondada(agoraMs) {
   const d = new Date(Math.ceil(agoraMs / 300000) * 300000);
@@ -191,7 +199,7 @@ function mudarDeBloco(i, para, agoraMs) {
   const hhmm = min => dois(Math.floor(min / 60)) + ":" + dois(min % 60);
   const amanha = () => {
     const dia = diaMais(agoraMs, 1), bs = blocosDoDia(dia);
-    if (comHora) return { quando: bs ? dia + "T" + hhmm(minDeHora(bs[0].inicio)) : adiarPara(i.quando, "amanha", agoraMs) };
+    if (comHora) return estrelaNoDia(i, { quando: bs ? dia + "T" + hhmm(minDeHora(bs[0].inicio)) : adiarPara(i.quando, "amanha", agoraMs) });
     return { bloco: bs ? { dia, id: bs[0].id } : null, hoje: dia, dia };
   };
   /* sempre solta o bloco: com o horario apagado, um bloco velho guardado junto voltaria a mandar */

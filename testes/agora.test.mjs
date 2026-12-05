@@ -277,6 +277,44 @@ test("quando: amanha, escolher dia e hora e proximo bloco gravam o certo e calam
   assert.equal(itens(f.r)[0][0].titulo, "Outro titulo");
 });
 
+test("a estrela segue a tarefa que vai para outro dia", () => {
+  const dias = (r, k = 0) => { const it = itens(r)[k][0]; return [it.quando, it.hoje || null, it.bloco || null]; };
+  // Amanha, com horario e a estrela de hoje
+  const a = carregar();
+  aberto(a.r, { quando: "2026-12-10T16:00", hoje: "2026-12-10" });
+  ACAO(a.r, "quando-amanha");
+  assert.deepEqual(dias(a.r), ["2026-12-11T16:00", "2026-12-11", null]);
+  // Escolher dia e hora para outro dia
+  const b = carregar();
+  aberto(b.r, { quando: "2026-12-10T16:00", hoje: "2026-12-10" });
+  b.campos["#q-quando"] = { value: "2026-12-14T09:00" };
+  b.r(`botoesMudaramEm = 0; FORMS_AGORA["quando-escolher"]()`);
+  assert.deepEqual(dias(b.r), ["2026-12-14T09:00", "2026-12-14", null]);
+  // sem horario, num bloco, com estrela: vira com horario, solta o bloco e leva a estrela
+  const c = carregar();
+  aberto(c.r, { hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h0900" } });
+  c.campos["#q-quando"] = { value: "2026-12-14T09:00" };
+  c.r(`botoesMudaramEm = 0; FORMS_AGORA["quando-escolher"]()`);
+  assert.deepEqual(dias(c.r), ["2026-12-14T09:00", "2026-12-14", null]);
+  // hoje mesmo, mais tarde: a estrela fica
+  const d = carregar();
+  aberto(d.r, { quando: "2026-12-10T16:00", hoje: "2026-12-10" });
+  d.campos["#q-quando"] = { value: "2026-12-10T18:00" };
+  d.r(`botoesMudaramEm = 0; FORMS_AGORA["quando-escolher"]()`);
+  assert.deepEqual(dias(d.r), ["2026-12-10T18:00", "2026-12-10", null]);
+  // sem estrela nao ganha estrela
+  const e = carregar();
+  aberto(e.r, { quando: "2026-12-10T16:00" });
+  ACAO(e.r, "quando-amanha");
+  assert.deepEqual(dias(e.r), ["2026-12-11T16:00", null, null]);
+  // Amanha cedo no Fim de bloco, 17:30: a tarefa com horario e estrela vai inteira para amanha
+  const f = carregar();
+  f.r(`__agora = new __Data(2026, 11, 10, 17, 30).getTime(); PV.itens.set("a", ${tarefa({ quando: "2026-12-10T16:45", hoje: "2026-12-10" })}); abrirFimDeBloco("2026-12-10", "h1630")`);
+  assert.ok(f.html().includes("Amanhã cedo"));
+  ACAO(f.r, "fim-mover", { id: "a", para: "proximo" });
+  assert.deepEqual(dias(f.r), ["2026-12-11T07:00", "2026-12-11", null]);
+});
+
 test("quando sem bloco nao mostra proximo bloco", () => {
   const a = carregar();
   aberto(a.r);

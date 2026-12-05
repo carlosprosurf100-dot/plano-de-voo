@@ -144,7 +144,7 @@ const ACOES_AGORA = {
   "quando-amanha"() {
     const f = quandoAberto(); if (!f) return;
     const it = acharItem(f.id); if (!it) return fecharFolha();
-    if (it.quando) return adiarDaFolha({ quando: adiarPara(it.quando, "amanha", agora()) });
+    if (it.quando) return adiarDaFolha(estrelaNoDia(it, { quando: adiarPara(it.quando, "amanha", agora()) }));
     const dia = diaMais(agora(), 1);
     adiarDaFolha({ hoje: dia, dia, bloco: null });  // outro dia: solta o bloco, senao ainda contaria no fim do bloco de hoje
   },
@@ -223,7 +223,8 @@ const FORMS_AGORA = {
     const v = valor("#q-quando").trim();
     if (!v) { brinde("Escolha o dia e a hora."); return "folha"; }
     const it = acharItem(f.id);
-    adiarDaFolha(it && !it.quando ? { quando: v, bloco: null } : { quando: v });
+    if (!it) { fecharFolha(); return "folha"; }
+    adiarDaFolha(estrelaNoDia(it, it.quando ? { quando: v } : { quando: v, bloco: null }));
     return "folha";
   },
   "agora-tempo"() { comecarDaAgora(); return "folha"; },
