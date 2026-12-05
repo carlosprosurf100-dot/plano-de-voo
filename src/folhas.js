@@ -101,14 +101,21 @@ async function capturar() {
   const texto = C.texto.trim(), t = C.tipo;
   if (t === "despejo") {
     const linhas = texto.split(/\n+/).map(s => s.trim()).filter(Boolean);
-    if (!linhas.length) return brinde("Escreva ou dite alguma coisa primeiro.");
-    if (C.vira === "entrada") {
-      linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
-      fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
-    }
-    const rota = rotaPorId(C.rota) ? C.rota : "", sub = rota && subDaRota(rota, C.sub) ? C.sub : "";
-    linhas.forEach((l, k) => Banco.item(paraAnotacao(novoItem({ titulo: l, criado: agora() + k, rota: rota || null, sub: sub || null }))));
-    fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "anotação guardada" : "anotações guardadas"} em ${nomeDaPasta(rota, sub)}.`);
+    if (!linhas.length && !temFoto(C.fotos)) return brinde("Escreva ou dite alguma coisa primeiro.");
+    if (!linhas.length) linhas.push("Foto");  // so o print: um item, como nos outros tipos
+    /* as fotos vao para o PRIMEIRO item; a que ainda esta subindo cai nele tambem (itemDasFotos) */
+    const anotacao = C.vira !== "entrada";
+    const rota = anotacao && rotaPorId(C.rota) ? C.rota : "", sub = rota && subDaRota(rota, C.sub) ? C.sub : "";
+    const itens = linhas.map((l, k) => {
+      const it = novoItem(anotacao ? { titulo: l, criado: agora() + k, rota: rota || null, sub: sub || null } : { titulo: l, criado: agora() + k });
+      if (k === 0) it.fotos = C.fotos.slice();
+      return anotacao ? paraAnotacao(it) : it;
+    });
+    itens.forEach(it => Banco.item(it));
+    itemDasFotos.set(C.fotos, itens[0].id);
+    fecharFolha();
+    return brinde(anotacao ? `${itens.length} ${itens.length === 1 ? "anotação guardada" : "anotações guardadas"} em ${nomeDaPasta(rota, sub)}.`
+      : `${itens.length} ${itens.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
   }
   if (!texto && !temFoto(C.fotos)) return brinde("Escreva alguma coisa primeiro.");
   const [titulo, ...resto] = texto.split("\n");

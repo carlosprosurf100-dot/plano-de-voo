@@ -135,6 +135,67 @@ test("despejo pode mandar para a caixa de entrada", () => {
   assert.equal(t.r(`__brindes`).pop(), "2 itens guardados na caixa de entrada.");
 });
 
+/* O print do despejo vai para o PRIMEIRO item que ele cria; o envio que ainda estiver no ar cai nele tambem. */
+const gravados = t => t.r(`__gravou`).filter(x => x[0] === "item").map(x => x[1]);
+test("despejo com print: uma linha leva a foto", () => {
+  const t = ap(carregar());
+  t.r(`abrirCaptura("despejo"); C.fotos.push("f1")`);
+  t.preencher({ "c-texto": "exame de sangue" }); t.r(`capturar()`);
+  const g = gravados(t);
+  assert.equal(g.length, 1);
+  assert.deepEqual([g[0].titulo, g[0].lista, g[0].fotos], ["exame de sangue", "referencia", ["f1"]]);
+  assert.equal(t.r(`__brindes`).pop(), "1 anotação guardada em Sem pasta.");
+});
+
+test("despejo com print e tres linhas: so a primeira leva a foto (anotacao ou caixa de entrada)", () => {
+  for (const vira of ["anotacao", "entrada"]) {
+    const t = ap(carregar());
+    t.r(`abrirCaptura("despejo"); C.vira = ${JSON.stringify(vira)}; C.fotos.push("f1", "f2")`);
+    t.preencher({ "c-texto": "um\ndois\ntres" }); t.r(`capturar()`);
+    const g = gravados(t);
+    assert.deepEqual(g.map(i => i.titulo), ["um", "dois", "tres"], vira);
+    assert.deepEqual(g.map(i => i.fotos), [["f1", "f2"], [], []], vira);
+    assert.deepEqual(g.map(i => i.lista), Array(3).fill(vira === "anotacao" ? "referencia" : "entrada"), vira);
+  }
+});
+
+test("despejo so com print (sem texto) guarda um item chamado Foto", () => {
+  for (const [vira, lista, brinde] of [["anotacao", "referencia", "1 anotação guardada em Sem pasta."], ["entrada", "entrada", "1 item guardado na caixa de entrada."]]) {
+    const t = ap(carregar());
+    t.r(`abrirCaptura("despejo"); C.vira = ${JSON.stringify(vira)}; C.fotos.push("f1")`);
+    t.preencher({ "c-texto": "  \n " }); t.r(`capturar()`);
+    const g = gravados(t);
+    assert.equal(g.length, 1, vira);
+    assert.deepEqual([g[0].titulo, g[0].lista, g[0].fotos], ["Foto", lista, ["f1"]], vira);
+    assert.equal(t.r(`__brindes`).pop(), brinde);
+  }
+  // sem texto e sem foto continua recusando
+  const t = ap(carregar());
+  t.r(`abrirCaptura("despejo")`); t.preencher({ "c-texto": "" }); t.r(`capturar()`);
+  assert.equal(gravados(t).length, 0);
+  assert.equal(t.r(`__brindes`).pop(), "Escreva ou dite alguma coisa primeiro.");
+});
+
+test("despejo: o print que ainda esta subindo cai no primeiro item salvo", async () => {
+  const t = ap(carregar());
+  t.r(`var __soltar; Cap.fotos = { upload: () => new Promise(ok => { __soltar = () => ok({ id: "f9" }); }) }`);
+  t.r(`abrirCaptura("despejo"); var __envio = enviarFoto(C.fotos, {})`);
+  t.preencher({ "c-texto": "" }); t.r(`capturar()`);  // so a foto no ar: guarda um item "Foto"
+  const primeiro = gravados(t)[0];
+  assert.deepEqual([primeiro.titulo, primeiro.fotos], ["Foto", []]);
+  t.r(`__soltar()`);
+  assert.equal(await t.r(`__envio`), "Foto anexada a “Foto”.");
+  assert.deepEqual(t.it(primeiro.id).fotos, ["f9"]);
+  // com texto e mais de uma linha, o envio no ar cai so no primeiro
+  const u = ap(carregar());
+  u.r(`var __soltar; Cap.fotos = { upload: () => new Promise(ok => { __soltar = () => ok({ id: "f8" }); }) }`);
+  u.r(`abrirCaptura("despejo"); var __envio = enviarFoto(C.fotos, {})`);
+  u.preencher({ "c-texto": "a\nb" }); u.r(`capturar()`);
+  u.r(`__soltar()`); await u.r(`__envio`);
+  const [a, b] = gravados(u).slice(0, 2);
+  assert.deepEqual([u.it(a.id).fotos, u.it(b.id).fotos], [["f8"], []]);
+});
+
 test("despejo mostra Onde guardar e Cada linha vira, com ?", () => {
   const t = ap(carregar());
   t.r(`abrirCaptura("despejo")`);
