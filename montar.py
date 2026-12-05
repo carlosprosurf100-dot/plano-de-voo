@@ -5,10 +5,16 @@
 Sai:
   dist/plano-de-voo.html  a pagina que e publicada como artefato
   dist/previa.html        a mesma pagina com cabecalho proprio, para abrir no navegador
-  dist/app.js             so o JavaScript, para conferir a sintaxe (node --check)
+  dist/app.js             so o JavaScript, conferido no fim com node --check
+
+Recusa montar se um nome de primeiro nivel (function, class, const, let, var) aparece em dois
+lugares, e falha se o node --check recusar dist/app.js.
 """
 import json
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
@@ -18,12 +24,14 @@ ORDEM = ["config.js", "dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js
 # os tipos de aviso de fabrica: um arquivo so, usado pela pagina, pelo app Android e pelo Ditado
 TIPOS = (SRC / "tipos-padrao.json").read_text(encoding="utf-8")
 partes = [(SRC / nome).read_text(encoding="utf-8") for nome in ORDEM]
-# tudo vira um script so: uma `function` com o nome de outra a substitui sem erro nenhum
+# tudo vira um script so: uma `function` com o nome de outra a substitui sem erro nenhum, e um
+# const/let/class repetido impede a pagina inteira de abrir. Vale o primeiro nome da linha (coluna 0).
+DECLARACAO = re.compile(r"^(?:(?:async\s+)?function\s*\*?\s*|class\s+|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)", re.M)
 onde = {}
 for nome, texto in zip(ORDEM, partes):
-    for funcao in re.findall(r"^(?:async\s+)?function\s+(\w+)", texto, re.M):
-        assert funcao not in onde, f"a funcao {funcao} existe em {onde[funcao]} e em {nome}: uma apagaria a outra"
-        onde[funcao] = nome
+    for declarado in DECLARACAO.findall(texto):
+        assert declarado not in onde, f"o nome {declarado} existe em {onde[declarado]} e em {nome}: no script unico, um apagaria o outro ou a pagina nem abriria"
+        onde[declarado] = nome
 partes.insert(1, "const TIPOS_PADRAO = " + json.dumps(json.loads(TIPOS), ensure_ascii=False) + ";")
 js = "\n".join(partes)
 assert "</script" not in js.lower(), "o JavaScript nao pode conter </script"
@@ -58,3 +66,13 @@ APP.mkdir(exist_ok=True)
 for nome in ("index.html", "supabase.js", "icone.png"):
     if (DIST / nome).exists():
         (APP / nome).write_bytes((DIST / nome).read_bytes())
+
+# a pagina inteira tem de abrir: o que escapar da conta de nomes acima aparece aqui
+node = shutil.which("node")
+if not node:
+    print("aviso: node nao esta no PATH; dist/app.js nao foi conferido (node --check)")
+else:
+    conferido = subprocess.run([node, "--check", str(DIST / "app.js")], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if conferido.returncode != 0:
+        print((conferido.stderr or conferido.stdout).strip(), file=sys.stderr)
+        sys.exit("erro: dist/app.js nao passa no node --check; a pagina nao abriria")

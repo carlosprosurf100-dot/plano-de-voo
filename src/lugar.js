@@ -101,7 +101,7 @@ function pedirPosicao(forcar) {
 }
 
 /* "lat,lon,precisao": 5 casas (cerca de 1 m) e a precisao em metros inteiros. */
-const textoDoLugar = p => p.lat.toFixed(5) + "," + p.lon.toFixed(5) + "," + Math.round(p.precisao);
+const lugarParaRecado = p => p.lat.toFixed(5) + "," + p.lon.toFixed(5) + "," + Math.round(p.precisao);
 
 /* O recado desta gravacao, com o que ja se sabe. Nunca falha e nunca espera. */
 function recadoAgora() {
@@ -112,7 +112,7 @@ function recadoAgora() {
     if (lugarLigado()) {
       if (!Lugar.pos) Lugar.pos = posicaoGuardada();
       const p = Lugar.pos;
-      if (p && [p.lat, p.lon, p.precisao, p.em].every(numeroFinito) && Math.abs(agora() - p.em) <= LUGAR_VALE) rec.lugar = textoDoLugar(p);
+      if (p && [p.lat, p.lon, p.precisao, p.em].every(numeroFinito) && Math.abs(agora() - p.em) <= LUGAR_VALE) rec.lugar = lugarParaRecado(p);
       pedirPosicao();  // para a proxima: esta gravacao nao espera
     }
   } catch (e) { rec.lugar = ""; }
