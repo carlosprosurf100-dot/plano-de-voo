@@ -44,7 +44,7 @@ const AJUDA = {
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
   despejo: ["Despejo mental", "Fale ou escreva tudo o que está na cabeça, uma coisa por linha. Cada linha vira um item separado na caixa de entrada."],
   rota: ["Rota", "A área da vida a que esta tarefa serve, como Trabalho, Família ou Saúde. Cada rota tem um peso, e tarefas de rota mais pesada sobem na fila. Sem rota, a tarefa conta com o peso normal."],
-  sub: ["Subcategoria", "Um jeito de agrupar as tarefas dentro de uma rota, por exemplo Exames dentro de Saúde. Escolha \"+ nova\" para criar uma aqui mesmo."],
+  sub: ["Subcategoria", "Um jeito de agrupar as tarefas dentro de uma rota, por exemplo Exames dentro de Saúde. Crie uma escolhendo \"+ nova\" na ficha da tarefa ou pelo campo Nova subcategoria na folha da rota, no Hangar."],
   milhas: ["Milhas", "Quanto esta tarefa leva você para perto do destino. 100 é um passo pequeno, 250 médio e 500 grande. Sem escolha, conta como 250."],
   prazo: ["Prazo", "O dia (e, se quiser, a hora) em que isto precisa estar pronto. Não toca: só aumenta a prioridade conforme chega perto e entra na conta do congestionamento."],
   vencehoje: ["Vence hoje", "Tarefas cujo prazo é hoje ou já passou. Elas entram em Hoje sozinhas, no topo, sem acender a estrela. O prazo nunca toca: se precisa de aviso, marque um lembrete."],

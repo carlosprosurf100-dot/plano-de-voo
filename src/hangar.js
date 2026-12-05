@@ -61,7 +61,8 @@ function abrirRotaDoHangar(id) {
       return cabecalho("Rota", "rotahangar") + `<form data-form="hangar-rota-salvar">
         <label class="campo"><span class="rotulo">Nome</span><input type="text" id="hr-nome" value="${esc(r.nome)}"></label>
         <label class="campo"><span class="rotulo">Peso ${ajuda("peso")}</span><select id="hr-peso">${PESOS_DA_ROTA.map(([v, n]) => `<option value="${v}"${v === r.peso ? " selected" : ""}>${n}</option>`).join("")}</select></label>
-        <div class="campo"><span class="rotulo">Subcategorias ${ajuda("sub")}</span>${r.subs.length ? r.subs.map(s => `<div class="linha2"><input type="text" id="hr-sub-${esc(s.id)}" value="${esc(s.nome)}" aria-label="Nome da subcategoria"><button type="button" class="bt perigo" data-acao="hangar-sub-apagar" data-id="${esc(r.id)}" data-sub="${esc(s.id)}">Apagar</button></div>`).join("") : '<p class="sub">Nenhuma ainda. Crie uma ao escolher “+ nova” na ficha de uma tarefa.</p>'}</div>
+        <div class="campo"><span class="rotulo">Subcategorias ${ajuda("sub")}</span>${r.subs.length ? r.subs.map(s => `<div class="linha2"><input type="text" id="hr-sub-${esc(s.id)}" value="${esc(s.nome)}" aria-label="Nome da subcategoria"><button type="button" class="bt perigo" data-acao="hangar-sub-apagar" data-id="${esc(r.id)}" data-sub="${esc(s.id)}">Apagar</button></div>`).join("") : '<p class="sub">Nenhuma ainda.</p>'}
+          <div class="linha2"><input type="text" id="hr-nova-sub" placeholder="Nova subcategoria" aria-label="Nome da nova subcategoria"><button type="button" class="bt" data-acao="hangar-sub-nova" data-id="${esc(r.id)}">Criar</button></div></div>
         <div class="rodape"><button type="button" class="bt perigo" data-acao="hangar-rota-apagar" data-id="${esc(r.id)}">Apagar rota</button><button class="bt forte" type="submit">Salvar</button></div></form>`;
     },
   });
@@ -90,6 +91,13 @@ const ACOES_HANGAR = {
     const r = rotaPorId(d.id); if (!r || toqueRepetido()) return;
     confirmar(`Apagar a rota “${r.nome}”? As tarefas dela vão para “Sem rota”.`, "Apagar rota",
       () => { Banco.cfg({ ["rota." + r.id]: null }); botoesMudaram(); desenhar(); }, () => abrirRotaDoHangar(r.id));
+  },
+  "hangar-sub-nova"(d) {
+    const r = rotaPorId(d.id); if (!r || toqueRepetido()) return;
+    const nome = valor("#hr-nova-sub").trim();
+    if (!nome) return brinde("Escreva o nome da subcategoria.");
+    if (!r.subs.some(s => semAcento(s.nome) === semAcento(nome))) Banco.cfg({ ["rota." + r.id]: rotaParaGravar(r, { subs: [...r.subs, { id: novoId(), nome }] }) });
+    botoesMudaram(); abrirRotaDoHangar(r.id);
   },
   "hangar-sub-apagar"(d) {
     const r = rotaPorId(d.id), s = r && r.subs.find(x => x.id === d.sub); if (!s || toqueRepetido()) return;

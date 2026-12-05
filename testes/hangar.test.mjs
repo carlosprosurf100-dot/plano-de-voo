@@ -112,3 +112,20 @@ test("pousados continua com os planos pousados", () => {
   assert.match(h, /data-psub="pousados"[^>]*aria-selected="true"/);
   assert.match(h, /data-psub="hangar"[^>]*aria-selected="false">Hangar/);
 });
+
+test("nova subcategoria na folha da rota: um cfg so, sem tocar em item; vazio e repetido nao gravam", () => {
+  const m = carregar({ itens: [solto("a", { rota: "saude" })] });
+  m.r('PV.cfg = { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "exames", nome: "Exames" }] } }');
+  m.r('abrirRotaDoHangar("saude")');
+  assert.match(m.html(), /data-acao="hangar-sub-nova" data-id="saude"/);
+  m.preencher({ "hr-nova-sub": "  " }); acao(m, "hangar-sub-nova", { id: "saude" });
+  m.preencher({ "hr-nova-sub": "éxames" }); acao(m, "hangar-sub-nova", { id: "saude" });
+  assert.deepEqual(m.r("__cfg"), []);
+  m.preencher({ "hr-nova-sub": "Dentista" }); acao(m, "hangar-sub-nova", { id: "saude" });
+  const g = m.r("__cfg");
+  assert.equal(g.length, 1);
+  const subs = g[0]["rota.saude"].subs;
+  assert.deepEqual(subs.map(s => s.nome), ["Exames", "Dentista"]);
+  assert.deepEqual([g[0]["rota.saude"].nome, g[0]["rota.saude"].peso, g[0]["rota.saude"].ordem], ["Saúde", 2, 3]);
+  assert.equal(m.r("__gravou.length"), 0);
+});
