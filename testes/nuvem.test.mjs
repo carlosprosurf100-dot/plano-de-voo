@@ -96,7 +96,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
 function carregar(cliente, guarda = guardaFalsa()) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, setInterval, clearInterval });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "anotacoes.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext("var B = criarBanco(__cliente, __guarda, { espera: 3600000 });", Object.assign(ctx, { __cliente: cliente, __guarda: guarda }));
   const r = codigo => vm.runInContext(codigo, ctx);
   return { ctx, r, B: r("B"), PV: r("PV"), guarda };
@@ -1056,7 +1056,7 @@ test("criarItem so cria: se ja existe no banco, nada muda la e a pagina mostra o
 test("modo local: guarda passo e item de origem, e criarItem nao troca o que existe", () => {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, localStorage: guardaFalsa() });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "anotacoes.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   const r = codigo => vm.runInContext(codigo, ctx);
   r(`var L = criarBancoLocal(); L.item(novoItem({ id: "s", lista: "passo", plano: "p" })); L.item(novoItem({ id: "o", lista: "origem", plano: "p" }));
     L.criarItem(novoItem({ id: "s", titulo: "outro" })); L.criarItem(novoItem({ id: "n", titulo: "novo" }));`);
@@ -1127,4 +1127,21 @@ test("apagar, cfg, resposta, plano e tipo tambem levam o recado", async () => {
   }
   assert.equal(sb.tabelas.itens.has("a"), false);
   assert.equal(sb.tabelas.planos.has("p0"), false);
+});
+
+test("virar anotacao tira o lembrete de vez, mesmo contra a versao do banco", async () => {
+  const sb = supabaseFalso();
+  const quando = "2030-01-01T10:00";
+  const noBanco = { id: "x", titulo: "lembrar", lista: "proximas", quando, mudado: 1000, feitoEm: null, fotos: [], marcas: { quando: 1000 } };
+  sb.tabelas.itens.set("x", linhaItem("x", noBanco));
+  const { B, r } = carregar(sb);
+  await B.ligar(() => {});
+  r(`paraAnotacao(PV.itens.get("x")); B.item(PV.itens.get("x"));`);
+  await varias(10);
+  const fila = JSON.parse(JSON.stringify(sb.tabelas.itens.get("x").dados));
+  assert.equal(fila.quando, null);
+  assert.equal(fila.lista, "referencia");
+  assert.ok(fila.marcas.quando > 1000, "marcas.quando avancou");
+  const junto = r(`juntarItem(${JSON.stringify(noBanco)}, ${JSON.stringify(fila)})`);
+  assert.equal(junto.quando, null);
 });
