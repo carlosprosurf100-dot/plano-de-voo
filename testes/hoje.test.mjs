@@ -126,3 +126,13 @@ test("passo nunca tem prazo", () => {
   assert.equal(r('PV.itens.get("a").lista'), "passo");
   assert.ok(!r('PV.itens.get("a").prazo'));
 });
+
+test("prazo so, concluido hoje, continua em Hoje no grupo das feitas, no fim", () => {
+  const r = carregar([
+    { id: "aberta", hoje: null, prazo: "2026-12-10" },
+    { id: "feitaPrazo", hoje: null, prazo: "2026-12-10", feitoEm: new Date(2026, 11, 10, 9, 0).getTime() },
+    { id: "feitaOntem", hoje: null, prazo: "2026-12-10", feitoEm: new Date(2026, 11, 9, 9, 0).getTime() },
+  ]);
+  assert.deepEqual(ids(r), ["aberta", "feitaPrazo"]);
+  assert.deepEqual(r("grupoVenceHoje(paraHoje()).map(i => i.id)"), ["aberta"]);
+});

@@ -62,7 +62,7 @@ const rapido = (form, dica, botao) => `<form class="rapido" data-form="${form}" 
 function paraHoje() {
   const hoje = diaISO(), agoraMs = agora();
   const todas = [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
-    (marcadaParaHoje(i) || venceHoje(i, agoraMs) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
+    (marcadaParaHoje(i) || (diaDoPrazo(i) && diaDoPrazo(i) <= diaISO(new Date(agoraMs))) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
     (!i.feitoEm || i.feitoEm >= inicioDoDia()));
   const abertas = todas.filter(i => !i.feitoEm), vence = abertas.filter(i => venceHoje(i, agoraMs));
   const resto = abertas.filter(i => !vence.includes(i)), soltas = resto.filter(i => !i.quando), comHora = resto.filter(i => i.quando);
