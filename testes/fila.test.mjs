@@ -326,3 +326,30 @@ test("matriz nunca escreve quando", () => {
     assert.equal("quando" in solta(r, i, para), false, JSON.stringify(i) + " -> " + para);
   }
 });
+
+test("soltar sem horario muda de bloco; com horario recusa e nao grava", () => {
+  const { r, it } = pagina([["a", { hoje: "2026-12-10" }], ["t", { hoje: "2026-12-10", quando: "2026-12-10T15:00" }]]);
+  assert.equal(r('zonaAceita("bloco:h1200", "bloco:h1430")'), true);
+  assert.equal(r('zonaAceita("bloco:h1200", "bloco:")'), true);
+  assert.equal(r('zonaAceita("bloco:", "bloco:h1200")'), true);
+  assert.equal(r('zonaAceita("bloco:h1200", "q1")'), false);
+  assert.equal(r('zonaAceita("q1", "bloco:h1200")'), false);
+  r("var blocoAjustesDoCelular = () => ''");
+  const h = r("telaHoje()");
+  assert.match(h, /data-secao="h1430" data-solta="bloco:h1430"/, "o bloco e uma zona");
+  assert.match(h, /data-secao="h1630" data-solta="bloco:h1630"/, "ate o bloco vazio recebe");
+  assert.match(h, /data-secao="qualquer" data-solta="bloco:"/, "Qualquer hora e a zona sem bloco");
+  assert.match(h, /data-arrasta="a"/);
+  r('aoSoltar("bloco:h1430", "a", null)');
+  assert.equal(r("__gravou.length"), 1);
+  assert.deepEqual([it("a").bloco, it("a").hoje], [{ dia: "2026-12-10", id: "h1430" }, "2026-12-10"]);
+  r('aoSoltar("bloco:h1430", "a", null)');
+  assert.equal(r("__gravou.length"), 1, "o mesmo bloco: nada a gravar");
+  r('soltarNoBloco("a", "")');
+  assert.equal(it("a").bloco, null);
+  assert.equal(r("__gravou.length"), 2);
+  r('soltarNoBloco("t", "h1430")');
+  assert.equal(r("__gravou.length"), 2, "com horario nada e gravado");
+  assert.deepEqual(r("__brindes"), ["Tem horário marcado. Mude o horário na ficha"]);
+  assert.equal(it("t").quando, "2026-12-10T15:00");
+});

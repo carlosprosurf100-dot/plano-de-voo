@@ -5,7 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const RAIZ = new URL("../src/", import.meta.url);
-function carregar() {
+function carregar({ relogio = false } = {}) {
   const campos = {};
   const elemento = () => ({ innerHTML: "", textContent: "", hidden: false, dataset: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {} });
   const els = {};
@@ -13,6 +13,8 @@ function carregar() {
     getElementById: id => els[id] || (els[id] = elemento()),
     querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [] };
   const ctx = vm.createContext({ console, Date, setTimeout, clearTimeout, document: documento });
+  if (relogio) vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
+    Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
   for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
@@ -191,4 +193,67 @@ test("aviso da grade na triagem usa o contexto escolhido", () => {
   r(`folhaAtual.Tr.ctx = ""`);
   r("atualizarAvisoDaGrade()");
   assert.match(el("t-grade").textContent, /^13:00 cai em Escola e almoço/);
+});
+
+/* ---------- a tarefa num bloco do dia (pacote 3) ---------- */
+test("ficha: escolher bloco poe a estrela e grava so se mudou", async () => {
+  const { r, campos, html } = carregar({ relogio: true });
+  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
+  const h = html();
+  assert.match(h, /data-acao="ficha-bloco" data-v=""[^>]*aria-pressed="true">Qualquer hora</);
+  for (const [id, nome] of [["h0700", "Rotina pessoal"], ["h1200", "Escola e almoço"], ["h1630", "Rotina"]]) assert.ok(h.includes(`data-acao="ficha-bloco" data-v="${id}"`) && h.includes(nome), id);
+  assert.match(h, /data-ajuda="bloco"/);
+  ficha(campos, { "e-hoje": "" });
+  r(`ACOES_DESTINO["ficha-bloco"]({ v: "h1200" })`);
+  assert.equal(r("folhaAtual.E.bloco"), "h1200");
+  assert.equal(campos["#e-hoje"].checked, true, "escolher o bloco poe a estrela");
+  await r("salvarItem('a')");
+  let it = gravado(r);
+  assert.deepEqual(it.bloco, { dia: "2026-12-10", id: "h1200" });
+  assert.equal(it.hoje, "2026-12-10");
+  // abriu ja no bloco; outro aparelho mudou o bloco: salvar sem mexer nele nao desfaz
+  r(`PV.itens.set("a", ${tarefa({ hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h1200" } })}); abrirEdicao("a");`);
+  assert.equal(r("folhaAtual.E.bloco"), "h1200");
+  r(`PV.itens.get("a").bloco = { dia: "2026-12-10", id: "h1430" }`);
+  ficha(campos, { "e-hoje": "" });
+  campos["#e-hoje"].checked = true;
+  await r("salvarItem('a')");
+  assert.deepEqual(gravado(r).bloco, { dia: "2026-12-10", id: "h1430" });
+  // Qualquer hora tira do bloco
+  r(`PV.itens.set("a", ${tarefa({ hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h1200" } })}); abrirEdicao("a");`);
+  ficha(campos, { "e-hoje": "" });
+  campos["#e-hoje"].checked = true;
+  r(`ACOES_DESTINO["ficha-bloco"]({ v: "" })`);
+  await r("salvarItem('a')");
+  assert.equal(gravado(r).bloco, null);
+  // sem mexer em nada, nenhum bloco e gravado
+  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
+  ficha(campos, { "e-hoje": "" });
+  await r("salvarItem('a')");
+  assert.equal("bloco" in gravado(r), false);
+});
+
+test("ficha com horario mostra o bloco do horario", () => {
+  const { r, html } = carregar({ relogio: true });
+  r(`PV.itens.set("a", ${tarefa({ quando: "2026-12-10T13:00" })}); abrirEdicao("a");`);
+  assert.match(html(), /No bloco do horário: Escola e almoço/);
+  assert.doesNotMatch(html(), /data-acao="ficha-bloco"/);
+  r(`PV.itens.set("b", ${tarefa({ id: "b", quando: "2026-12-11T13:00" })}); abrirEdicao("b");`);
+  assert.doesNotMatch(html(), /No bloco do horário|ficha-bloco/, "outro dia: nao pertence a bloco de hoje");
+  r(`PV.itens.set("p", ${tarefa({ id: "p", lista: "passo", plano: "x" })}); abrirEdicao("p");`);
+  assert.doesNotMatch(html(), /ficha-bloco/, "passo nao tem bloco");
+});
+
+test("tirar a estrela tira o bloco de hoje", () => {
+  const { r } = carregar({ relogio: true });
+  r(`PV.itens.set("a", ${tarefa({ hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h1200" } })}); alternarHoje("a");`);
+  let it = gravado(r);
+  assert.deepEqual([it.hoje, it.bloco], [null, null]);
+  // um bloco de outro dia nao e tocado
+  r(`PV.itens.set("b", ${tarefa({ id: "b", hoje: "2026-12-10", bloco: { dia: "2026-12-11", id: "h1200" } })}); alternarHoje("b");`);
+  it = gravado(r);
+  assert.deepEqual(it.bloco, { dia: "2026-12-11", id: "h1200" });
+  // pondo a estrela nao mexe no bloco
+  r(`PV.itens.set("c", ${tarefa({ id: "c" })}); alternarHoje("c");`);
+  assert.equal("bloco" in gravado(r), false);
 });

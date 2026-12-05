@@ -66,7 +66,7 @@ const gradeLimpa = lista => lista.map(blocoLimpo).sort((a, b) => minDeHora(a.ini
 const copiaPadrao = (G, dia) => new Set([1, 2, 3, 4, 5].filter(d => d !== dia));
 const gradeEmEdicao = () => (folhaAtual && folhaAtual.G) || null;
 /* A grade de hoje vem do cfg ou da fabrica, que e compartilhada: a folha so mexe numa copia. */
-function blocosDoDia(G, dow) {
+function blocosDaGradeEditada(G, dow) {
   if (!G.dias[dow]) { G.dias[dow] = copia(gradeDoDia(dataDoDiaDaSemana(dow)) || []); G.antes[dow] = JSON.stringify(gradeLimpa(G.dias[dow])); }
   return G.dias[dow];
 }
@@ -74,7 +74,7 @@ function blocosDoDia(G, dow) {
 function lerGrade() {
   const G = gradeEmEdicao(); if (!G) return null;
   const campo = sel => document.querySelector("#folha " + sel);
-  blocosDoDia(G, G.dia).forEach((b, k) => {
+  blocosDaGradeEditada(G, G.dia).forEach((b, k) => {
     const i = campo("#gr-i-" + k), f = campo("#gr-f-" + k), n = campo("#gr-n-" + k), t = campo("#gr-t-" + k);
     if (i) b.inicio = i.value;
     if (f) b.fim = f.value;
@@ -91,7 +91,7 @@ function abrirGrade() {
   abrirFolha({
     G,
     desenhar() {
-      const blocos = blocosDoDia(G, G.dia);
+      const blocos = blocosDaGradeEditada(G, G.dia);
       const linhas = blocos.map((b, k) => `<div class="bloco-grade">
           <div class="linha2"><label class="campo"><span class="rotulo">Início</span><input type="time" id="gr-i-${k}" value="${esc(b.inicio)}"></label><label class="campo"><span class="rotulo">Fim</span><input type="time" id="gr-f-${k}" value="${esc(b.fim)}"></label></div>
           <div class="linha2"><label class="campo"><span class="rotulo">Nome</span><input type="text" id="gr-n-${k}" value="${esc(b.nome)}"></label><label class="campo"><span class="rotulo">Tipo</span><select id="gr-t-${k}">${TIPOS_DE_BLOCO.map(([v, n]) => `<option value="${v}"${v === b.tipo ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
@@ -136,7 +136,7 @@ const ACOES_GRADE = {
   "grade-bloco"() {
     if (toqueRepetido()) return;
     const G = lerGrade(); if (!G) return;
-    const b = blocosDoDia(G, G.dia), fimDoUltimo = b.length ? b.map(x => minDeHora(x.fim)).reduce((a, c) => Math.max(a, Number.isFinite(c) ? c : 0), 0) : 9 * 60;
+    const b = blocosDaGradeEditada(G, G.dia), fimDoUltimo = b.length ? b.map(x => minDeHora(x.fim)).reduce((a, c) => Math.max(a, Number.isFinite(c) ? c : 0), 0) : 9 * 60;
     const hh = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"), ini = Math.min(fimDoUltimo, 23 * 60);
     b.push({ inicio: hh(ini), fim: hh(Math.min(ini + 60, 24 * 60 - 1)), nome: "Tarefas", tipo: "tarefas", contextos: [] });
     redesenharFolha();
@@ -145,12 +145,12 @@ const ACOES_GRADE = {
   "grade-remover"(d) {
     if (toqueRepetido()) return;
     const G = lerGrade(); if (!G) return;
-    blocosDoDia(G, G.dia).splice(Number(d.k), 1);
+    blocosDaGradeEditada(G, G.dia).splice(Number(d.k), 1);
     redesenharFolha();
     botoesMudaram();
   },
   "grade-ctx"(d) {
-    const G = lerGrade(), b = G && blocosDoDia(G, G.dia)[Number(d.k)]; if (!b) return;
+    const G = lerGrade(), b = G && blocosDaGradeEditada(G, G.dia)[Number(d.k)]; if (!b) return;
     b.contextos = b.contextos.includes(d.c) ? b.contextos.filter(c => c !== d.c) : [...b.contextos, d.c];
     redesenharFolha();
   },
@@ -159,8 +159,8 @@ const ACOES_GRADE = {
     const G = lerGrade(); if (!G) return;
     const para = [...G.copiar].filter(d => d !== G.dia).sort();
     if (!para.length) return brinde("Escolha os dias que vão receber esta grade.");
-    const origem = gradeLimpa(blocosDoDia(G, G.dia));
-    for (const d of para) { blocosDoDia(G, d); G.dias[d] = copia(origem); }
+    const origem = gradeLimpa(blocosDaGradeEditada(G, G.dia));
+    for (const d of para) { blocosDaGradeEditada(G, d); G.dias[d] = copia(origem); }
     brinde("Copiado para " + para.map(d => DIAS_CURTOS[d]).join(", ") + ". Toque em Salvar para guardar.");
     redesenharFolha();
   },

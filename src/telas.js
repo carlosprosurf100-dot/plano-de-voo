@@ -39,7 +39,7 @@ function etiquetas(i) {
   if (i.nota) e.push('<span class="etq">nota</span>');
   return e.join("");
 }
-function ficha(i, modo, etqExtra) {
+function ficha(i, modo, etqExtra, arrastavel) {
   const feita = !!i.feitoEm, meta = etiquetas(i) + (etqExtra || "");
   const esquerda = modo === "triar"
     ? `<button class="caixa" data-acao="triar" data-id="${i.id}" title="Decidir o que fazer com isto" aria-label="Fazer a triagem deste item">${ICO.seta}</button>`
@@ -48,10 +48,10 @@ function ficha(i, modo, etqExtra) {
   const direita = modo === "triar" || modo === "simples" || (passo && feita) ? "" : passo
     ? `<span class="lado"><button class="virar" data-acao="virar-tarefa" data-id="${esc(i.id)}">Virar tarefa</button></span>` :
     `<span class="lado"><button data-acao="hoje" data-id="${i.id}" aria-pressed="${marcadaParaHoje(i) && !feita}" title="Fazer hoje" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button></span>`;
-  return `<div class="ficha${feita ? " feita" : ""}${passo ? " passo" : ""}${i.sapo && !feita ? " sapo" : ""}">${esquerda}
+  return `<div class="ficha${feita ? " feita" : ""}${passo ? " passo" : ""}${i.sapo && !feita ? " sapo" : ""}"${arrastavel ? ` data-arrasta="${esc(i.id)}"` : ""}>${esquerda}
     <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo) || "<span class='apagado'>(sem título)</span>"}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</button>${direita}</div>`;
 }
-const fichas = (lista, modo) => `<div class="fichas">${lista.map(i => ficha(i, modo)).join("")}</div>`;
+const fichas = (lista, modo, arrastavel) => `<div class="fichas">${lista.map(i => ficha(i, modo, "", arrastavel)).join("")}</div>`;
 const vazio = (titulo, texto) => `<div class="vazio"><b>${titulo}</b>${texto}</div>`;
 const secao = (titulo, chave, corpo, extra) => `<section class="secao"><header><div class="esq"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div>${extra || ""}</header>${corpo}</section>`;
 const rapido = (form, dica, botao) => `<form class="rapido" data-form="${form}" autocomplete="off"><input type="text" id="rapido-${form}" name="t" placeholder="${dica}" aria-label="${dica}" enterkeyhint="done"><button class="bt" type="submit">${botao || "Adicionar"}</button></form>`;
@@ -90,13 +90,14 @@ function secoesDoHoje(agoraMs) {
   return { vence, qualquer, blocos, feitas: lista.filter(i => i.feitoEm) };
 }
 const tituloDoBloco = b => `${esc(b.inicio)}–${esc(b.fim)} · ${esc(b.nome)}`;
-const secaoDoHoje = (id, titulo, chave, corpo, classe) =>
-  `<section class="secao ${classe || ""}" data-secao="${id}"><header><div class="esq"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div></header>${corpo}</section>`;
+/* `zona`: onde soltar uma tarefa arrastada ("bloco:<id>"; "bloco:" = Qualquer hora). */
+const secaoDoHoje = (id, titulo, chave, corpo, classe, zona) =>
+  `<section class="secao ${classe || ""}" data-secao="${id}"${zona != null ? ` data-solta="${zona}"` : ""}><header><div class="esq"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div></header>${corpo}</section>`;
 function blocoDeHoje(g, comAjuda) {
   const b = g.bloco, classe = "bloco-hoje " + g.estado;
-  if (!g.itens.length) return `<div class="bloco-vazio ${g.estado}" data-secao="${b.id}">${tituloDoBloco(b)}${g.estado === "agora" ? ' <span class="marca-agora">agora</span>' : ""}</div>`;
+  if (!g.itens.length) return `<div class="bloco-vazio ${g.estado}" data-secao="${b.id}" data-solta="bloco:${b.id}">${tituloDoBloco(b)}${g.estado === "agora" ? ' <span class="marca-agora">agora</span>' : ""}</div>`;
   const titulo = tituloDoBloco(b) + (g.estado === "agora" ? ' <span class="marca-agora">agora</span>' : "");
-  return `<section class="secao ${classe}" data-secao="${b.id}"><header><div class="esq"><h2>${titulo}</h2>${comAjuda ? ajuda("blocohoje") : ""}</div></header>${fichas(g.itens)}</section>`;
+  return `<section class="secao ${classe}" data-secao="${b.id}" data-solta="bloco:${b.id}"><header><div class="esq"><h2>${titulo}</h2>${comAjuda ? ajuda("blocohoje") : ""}</div></header>${fichas(g.itens, undefined, true)}</section>`;
 }
 /* O aviso do bloco que acabou com tarefa aberta. Os botoes so aparecem aqui; quem os atende e acoes.js. */
 function faixaFimDeBloco(agoraMs) {
@@ -154,7 +155,7 @@ function corpoEmBlocos(em) {
   const tudoVazio = !em.vence.length && !em.qualquer.length && primeiro < 0 && !em.feitas.length;
   return [
     em.vence.length ? secaoDoHoje("vence", "Vence hoje", "vencehoje", `<div class="fichas">${em.vence.map(i => ficha(i, undefined, nomeDe(i))).join("")}</div>`) : "",
-    secaoDoHoje("qualquer", "Qualquer hora", "qualquerhora", (em.qualquer.length ? fichas(em.qualquer) : tudoVazio ? vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.") : "") + rapido("hoje", "Algo para fazer hoje…")),
+    secaoDoHoje("qualquer", "Qualquer hora", "qualquerhora", (em.qualquer.length ? fichas(em.qualquer, undefined, true) : tudoVazio ? vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.") : "") + rapido("hoje", "Algo para fazer hoje…"), "", "bloco:"),
     ...em.blocos.map((g, k) => blocoDeHoje(g, k === primeiro)),
     em.feitas.length ? secaoDoHoje("feitas", "Feitas", "", fichas(em.feitas)) : "",
   ].join("\n    ");

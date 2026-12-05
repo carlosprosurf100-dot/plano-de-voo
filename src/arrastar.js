@@ -20,7 +20,8 @@ let engolirCliqueAte = 0, ouvindoAPagina = false, desenhoAdiado = false;
 
 const ehQuadrante = z => /^q[1-4]$/.test(z);
 /* Onde pode soltar: um quadrante aceita outro; a lista do plano so aceita ela mesma. */
-const zonaAceita = (origem, alvo) => (ehQuadrante(origem) ? ehQuadrante(alvo) : alvo === origem);
+const ehBloco = z => z.startsWith("bloco:");
+const zonaAceita = (origem, alvo) => (ehQuadrante(origem) ? ehQuadrante(alvo) : ehBloco(origem) ? ehBloco(alvo) : alvo === origem);
 
 /* true = arrastando agora: quem ia desenhar desiste, e a tela e refeita quando ele soltar. */
 function adiarDesenho() {
@@ -111,7 +112,7 @@ function moverArrasto() {
   }
   /* na lista do plano, uma linha mostra onde ele vai cair; na matriz a ordem e a dos pontos */
   let marca = null;
-  if (alvo && !ehQuadrante(gesto.origem)) {
+  if (alvo && !ehQuadrante(gesto.origem) && !ehBloco(gesto.origem)) {
     const antes = itemAntesDe(alvo, gesto.y, gesto.el), outros = [...alvo.querySelectorAll("[data-arrasta]")].filter(o => o !== gesto.el);
     marca = antes ? { el: antes, cls: "antes-daqui" } : outros.length ? { el: outros[outros.length - 1], cls: "depois-daqui" } : null;
   }
@@ -181,6 +182,7 @@ function limparArrasto() {
 function aoSoltar(zona, id, antesDeId) {
   if (ehQuadrante(zona)) soltarNaMatriz(id, zona);
   else if (zona.startsWith("ordem:")) soltarNaOrdem(zona, id, antesDeId);
+  else if (ehBloco(zona)) soltarNoBloco(id, zona.slice(6));
 }
 
 /* ---------- a matriz ---------- */
@@ -201,6 +203,19 @@ function soltarNaMatriz(id, quadrante) {
   if (recusa) return mostrarRecusa(id, recusa);
   if (perguntarPrazo) return abrirNovoPrazo(id, perguntarPrazo, campos);
   if (!Object.keys(campos).length) return;  // o mesmo quadrante
+  gravarNaMatriz(id, campos);
+  botoesMudaram();
+  desenhar();
+}
+/* ---------- os blocos do Hoje ---------- */
+/* Soltou num bloco ("" = Qualquer hora). Com horario marcado o horario manda: recusa e nao grava. Sem horario grava
+   so {bloco, hoje} numa copia nova da tarefa como ela esta agora, e so se algo mudou. */
+function soltarNoBloco(id, blocoId) {
+  const it = PV.itens.get(id);
+  if (!it || it.feitoEm) return desenhar();
+  if (it.quando) { brinde("Tem horário marcado. Mude o horário na ficha"); return; }
+  const campos = mudarDeBloco(it, blocoId ? { id: blocoId } : "qualquer", agora());
+  if (!Object.keys(campos).some(k => JSON.stringify(campos[k]) !== JSON.stringify(it[k] == null ? null : it[k]))) return;
   gravarNaMatriz(id, campos);
   botoesMudaram();
   desenhar();
