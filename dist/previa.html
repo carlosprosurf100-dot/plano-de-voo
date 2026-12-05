@@ -79,6 +79,13 @@ p { margin: 0; }
 .aviso.congest { flex-wrap: nowrap; }
 .aviso.congest .abre { flex: 1; min-width: 0; min-height: 36px; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
 
+.aviso.fim-bloco .botoes-aviso { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+/* Hoje em blocos: o que passou esmaece, o vazio vira uma linha fina, o atual leva a marca */
+.bloco-hoje.passou { opacity: .6; }
+.bloco-vazio { font: 500 .78rem/1 var(--mono); color: var(--tinta-2); padding: 6px 2px; border-bottom: 1px dashed var(--linha); }
+.bloco-vazio.passou { opacity: .6; }
+.marca-agora { font: 600 .7rem/1.2 var(--mono); padding: 2px 6px; margin-left: 6px; border: 1px solid var(--verde); color: var(--verde); text-transform: uppercase; letter-spacing: .06em; vertical-align: middle; }
+
 /* ---------- botoes ---------- */
 .bt { border: 1px solid var(--linha); background: var(--folha); padding: 9px 14px; min-height: 42px; font: 600 .95rem/1.1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -359,6 +366,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 .cong-item .titulo { overflow-wrap: anywhere; }
 .cong-item .meta { font-size: .85rem; color: var(--tinta-2); }
 .cong-item .trilho { flex-wrap: wrap; overflow-x: visible; }
+.passo-linha { display: flex; gap: 8px; align-items: center; margin: 4px 0; } .passo-linha > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 </style>
 <div id="app">
@@ -459,19 +467,22 @@ function EXEMPLOS() {
   const hoje = diaISO(), p = "ex-plano", e1 = "ex-e1", e2 = "ex-e2", e3 = "ex-e3", daqui = dias => diaISO(new Date(agora() + dias * 864e5));
   const it = c => novoItem(Object.assign({ exemplo: true }, c));
   return {
-    cfg: { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "ex-sub", nome: "Exames" }] } },
+    cfg: { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "ex-sub", nome: "Exames" }] },
+      /* a grade de hoje existe mesmo no fim de semana, para a previa mostrar o Hoje em blocos */
+      ["grade." + new Date(agora()).getDay()]: GRADE_DE_FABRICA.map(b => Object.assign({}, b)) },
     itens: [
       it({ id: "ex-1", titulo: "Exemplo: ideia de vitrine nova para o site", lista: "entrada" }),
       it({ id: "ex-2", titulo: "Exemplo: print do concorrente que vi no Instagram", lista: "entrada" }),
-      it({ id: "ex-3", titulo: "Exemplo: ligar para a transportadora", lista: "proximas", hoje, sapo: true, contexto: "celular", minutos: 10, urgente: true, importante: true }),
-      it({ id: "ex-4", titulo: "Exemplo: revisar preços da coleção nova", lista: "proximas", hoje, contexto: "pc", minutos: 45, importante: true, prazo: hoje }),
+      it({ id: "ex-3", titulo: "Exemplo: ligar para a transportadora", lista: "proximas", hoje, sapo: true, contexto: "celular", minutos: 10, urgente: true, importante: true, quando: hoje + "T10:00" }),
+      it({ id: "ex-4", titulo: "Exemplo: revisar preços da coleção nova", lista: "proximas", hoje, contexto: "pc", minutos: 45, importante: true, prazo: hoje,
+        subtarefas: [{ id: "ex-s1", texto: "Separar a planilha de custos", feito: agora() }, { id: "ex-s2", texto: "Comparar com o preço do concorrente", feito: null }] }),
       it({ id: "ex-5", titulo: "Exemplo: escolher 3 fornecedores para pedir amostra", lista: "proximas", contexto: "pc", minutos: 30, plano: p, escala: e1, importante: true }),
       it({ id: "ex-8", titulo: "Exemplo: enviar as medidas das modelos", lista: "proximas", dia: daqui(6), plano: p, escala: e1 }),
       it({ id: "ex-9", titulo: "Exemplo: pedir as peças-piloto", lista: "passo", plano: p, escala: e2 }),
       it({ id: "ex-10", titulo: "Exemplo: testar o tecido", lista: "passo", plano: p, escala: e2 }),
       it({ id: "ex-11", titulo: "Exemplo: comparar preço e prazo", lista: "passo", plano: "ex-voo", escala: "ex-v2" }),
       it({ id: "ex-12", titulo: "Exemplo: marcar o check-up", lista: "proximas", rota: "saude", sub: "ex-sub", milhas: 500, prazo: daqui(1), minutos: 15 }),
-      it({ id: "ex-13", titulo: "Exemplo: arrumar a gaveta de cabos", lista: "proximas", contexto: "casa", minutos: 20 }),
+      it({ id: "ex-13", titulo: "Exemplo: arrumar a gaveta de cabos", lista: "proximas", contexto: "casa", minutos: 20, hoje, bloco: { dia: hoje, id: "h1430" } }),
       it({ id: "ex-6", titulo: "Exemplo: resposta do contador sobre o DAS", lista: "aguardando", quem: "Contador" }),
       it({ id: "ex-7", titulo: "Exemplo: curso de fotografia de produto", lista: "umdia" }),
     ],
@@ -1179,6 +1190,146 @@ function nomeDoDia(dataISO) {
 const textoDoCongestionamento = c =>
   "Congestionamento: " + fmtHoras(c.esforco) + " de tarefas com prazo até " + nomeDoDia(c.ate) + ", e você tem " + fmtHoras(c.livre) + " livres até lá";
 
+/* ---------- Blocos do dia: id, quem pertence a qual, e mudar de bloco ----------
+   O id sai do inicio ("12:00" -> "h1200"), nunca e gravado: a grade salva sem id (o editor 1.5 descarta campos
+   desconhecidos) continua valendo. A mesma regra de pertencer existe em Java (Agenda.noBloco): mude nas duas. */
+const idDoBloco = b => { const m = minDeHora(b.inicio); return "h" + dois(Math.floor(m / 60)) + dois(m % 60); };
+
+/* Os blocos do dia como objetos NOVOS, ja com `id`; null sem grade. Nunca mexe na cfg nem na grade de fabrica. */
+function blocosDoDia(dataISO) {
+  const g = gradeDoDia(dataISO);
+  /* No relogio: pelo inicio em minutos ("9:00" vem antes de "10:00"); a grade gravada pode estar fora de ordem. */
+  return g ? g.map(b => Object.assign({}, b, { contextos: (b.contextos || []).slice(), id: idDoBloco(b) })).sort((a, b) => minDeHora(a.inicio) - minDeHora(b.inicio)) : null;
+}
+
+/* "HH:MM" do lembrete; so a data vale 09:00 (como msDoQuando). */
+const horaDoQuando = quando => String(quando).length >= 16 ? String(quando).slice(11, 16) : "09:00";
+
+/* O item `i` pertence ao bloco `b` ({id, inicio, fim}) do dia `dia`? Com `quando`, pela data e hora; sem, pelo campo `bloco`. */
+function noBloco(i, dia, b) {
+  if (!i || i.feitoEm || !ATIVAS.includes(i.lista) || i.lista === "referencia") return false;
+  if (i.quando) {
+    if (String(i.quando).slice(0, 10) !== dia) return false;
+    const t = minDeHora(horaDoQuando(i.quando));
+    return minDeHora(b.inicio) <= t && t < minDeHora(b.fim);
+  }
+  return !!i.bloco && i.bloco.dia === dia && i.bloco.id === b.id;
+}
+
+function blocoDoItem(i, dia) {
+  const bs = blocosDoDia(dia);
+  const b = bs && bs.find(x => noBloco(i, dia, x));
+  return b ? b.id : null;
+}
+
+const minDeAgora = agoraMs => { const a = new Date(agoraMs); return a.getHours() * 60 + a.getMinutes(); };
+
+/* O primeiro bloco de hoje que ainda nao acabou. */
+function proximoBloco(agoraMs) {
+  const bs = blocosDoDia(diaDeAgora(agoraMs)), m = minDeAgora(agoraMs);
+  return (bs && bs.find(b => minDeHora(b.fim) > m)) || null;
+}
+function blocoEmAndamento(agoraMs) {
+  const bs = blocosDoDia(diaDeAgora(agoraMs)), m = minDeAgora(agoraMs);
+  return (bs && bs.find(b => minDeHora(b.inicio) <= m && m < minDeHora(b.fim))) || null;
+}
+
+const abertosNoBloco = (dia, b) => [...PV.itens.values()].filter(i => noBloco(i, dia, b));
+
+/* O bloco de hoje que acabou mais recentemente e ainda tem tarefa aberta. Os itens vem por pontos; no empate, pelo relogio. */
+function fimDeBlocoPendente(agoraMs) {
+  const dia = diaDeAgora(agoraMs), bs = blocosDoDia(dia), m = minDeAgora(agoraMs);
+  if (!bs) return null;
+  const achados = bs.filter(b => minDeHora(b.fim) <= m).map(b => ({ b, lista: abertosNoBloco(dia, b) })).filter(x => x.lista.length);
+  if (!achados.length) return null;
+  const ult = achados.reduce((a, x) => (minDeHora(x.b.fim) >= minDeHora(a.b.fim) ? x : a));
+  const hora = i => i.quando ? msDoQuando(i.quando) : Infinity;
+  return { bloco: ult.b, itens: ordenarPorPontos(ult.lista.slice().sort((a, b) => hora(a) - hora(b)), agoraMs) };
+}
+
+/* Agora, arredondado para cima de 5 em 5 minutos, "HH:MM" local. */
+function horaArredondada(agoraMs) {
+  const d = new Date(Math.ceil(agoraMs / 300000) * 300000);
+  return dois(d.getHours()) + ":" + dois(d.getMinutes());
+}
+
+/* Os campos a gravar para levar `i` a `para` ("proximo" | "amanha" | "qualquer" | {id}). Nunca muda `i`; `quando` nunca fica no passado
+   nem fora do bloco de destino: se "agora arredondado" ja passou do fim dele, vale o bloco seguinte do dia e, sem outro, amanha cedo.
+   Tudo em minutos (minDeHora), nunca texto: "7:00" sem zero e a virada da meia-noite contam certo. */
+function mudarDeBloco(i, para, agoraMs) {
+  const hoje = diaDeAgora(agoraMs), comHora = !!i.quando;
+  const hhmm = min => dois(Math.floor(min / 60)) + ":" + dois(min % 60);
+  const amanha = () => {
+    const dia = diaMais(agoraMs, 1), bs = blocosDoDia(dia);
+    if (comHora) return { quando: bs ? dia + "T" + hhmm(minDeHora(bs[0].inicio)) : adiarPara(i.quando, "amanha", agoraMs) };
+    return { bloco: bs ? { dia, id: bs[0].id } : null, hoje: dia, dia };
+  };
+  if (para === "qualquer") return comHora ? { quando: null, hoje } : { bloco: null, hoje };
+  if (para === "amanha") return amanha();
+  const bs = blocosDoDia(hoje);
+  let b;
+  if (para === "proximo") { b = proximoBloco(agoraMs); if (!b) return amanha(); }
+  else {
+    b = para && bs && bs.find(x => x.id === para.id);
+    if (!b) return {};
+  }
+  if (comHora) {
+    const arred = new Date(Math.ceil(agoraMs / 300000) * 300000);
+    if (diaISO(arred) !== hoje) return amanha();  // passou da meia-noite
+    const m = arred.getHours() * 60 + arred.getMinutes();
+    const alvo = bs.slice(bs.findIndex(x => x.id === b.id)).find(x => m < minDeHora(x.fim));
+    if (!alvo) return amanha();
+    return { quando: hoje + "T" + hhmm(Math.max(m, minDeHora(alvo.inicio))) };
+  }
+  return { bloco: { dia: hoje, id: b.id }, hoje };
+}
+
+/* Os fins de bloco dos proximos `dias` dias, para o aparelho avisar. `ids` e a foto de quem estava no bloco agora. */
+function finsDeBlocoParaOAparelho(agoraMs, dias = 7) {
+  const hoje = new Date(agoraMs), saida = [];
+  for (let k = 0; k < dias; k++) {
+    const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + k), dia = diaISO(d), bs = blocosDoDia(dia);
+    if (!bs) continue;
+    for (const b of bs) {
+      const f = minDeHora(b.fim), fim = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(f / 60), f % 60).getTime();
+      if (fim <= agoraMs) continue;
+      saida.push({ fim, dia, id: b.id, nome: b.nome, horaInicio: b.inicio, horaFim: b.fim, ids: abertosNoBloco(dia, b).map(i => i.id) });
+    }
+  }
+  return saida;
+}
+
+/* Passos dentro de uma tarefa: item.subtarefas = [{id, texto, feito: ms|null}].
+   ("passo" de plano de voo e outra coisa: lista "passo".) Regras puras: devolvem copias, nunca mexem no item recebido. */
+
+const novaSubtarefa = texto => ({ id: novoId(), texto: String(texto).trim(), feito: null });
+
+const subtarefasDe = it => (it && Array.isArray(it.subtarefas) ? it.subtarefas : []);
+
+/* Marca ou desmarca um passo. Marcar o ultimo aberto conclui a tarefa; desmarcar um passo de tarefa concluida reabre. */
+function marcarSubtarefa(it, subId, feito, agoraMs) {
+  const antes = subtarefasDe(it);
+  const feitoEm = it && it.feitoEm ? it.feitoEm : null;
+  const alvo = antes.find(s => s.id === subId);
+  if (!alvo) return { subtarefas: antes.map(s => Object.assign({}, s)), feitoEm, concluiu: false, reabriu: false };
+  const subtarefas = antes.map(s => s.id === subId ? Object.assign({}, s, { feito: feito ? agoraMs : null }) : Object.assign({}, s));
+  if (feito) {
+    const concluiu = alvo.feito == null && !feitoEm && subtarefas.every(s => s.feito != null);
+    return { subtarefas, feitoEm: concluiu ? agoraMs : feitoEm, concluiu, reabriu: false };
+  }
+  const reabriu = !!feitoEm;
+  return { subtarefas, feitoEm: null, concluiu: false, reabriu };
+}
+
+/* Tirar um passo nunca conclui a tarefa, nem se era o unico aberto. */
+const tirarSubtarefa = (it, subId) => subtarefasDe(it).filter(s => s.id !== subId).map(s => Object.assign({}, s));
+
+/* "2/5": passos feitos / total. Vazio quando nao ha passos. */
+function contagemDeSubtarefas(it) {
+  const l = subtarefasDe(it);
+  return l.length ? l.filter(s => s.feito != null).length + "/" + l.length : "";
+}
+
 "use strict";
 /* Todas as explicacoes do "?" moram aqui, num lugar so. Mudou a regra, muda aqui. */
 const AJUDA = {
@@ -1231,6 +1382,14 @@ const AJUDA = {
   milhas: ["Milhas", "Quanto esta tarefa leva você para perto do destino. 100 é um passo pequeno, 250 médio e 500 grande. Sem escolha, conta como 250."],
   prazo: ["Prazo", "O dia (e, se quiser, a hora) em que isto precisa estar pronto. Não toca: só aumenta a prioridade conforme chega perto e entra na conta do congestionamento."],
   vencehoje: ["Vence hoje", "Tarefas cujo prazo é hoje ou já passou. Elas entram em Hoje sozinhas, no topo, sem acender a estrela. O prazo nunca toca: se precisa de aviso, marque um lembrete."],
+  qualquerhora: ["Qualquer hora", "As tarefas de hoje sem horário e sem bloco, mais as de dias anteriores que ficaram atrasadas. Aqui também fica o campo para anotar algo novo para hoje."],
+  blocohoje: ["Blocos do dia", "Cada bloco da sua grade vira um grupo, na ordem do relógio. A tarefa com horário entra no bloco em que o horário cai; a sem horário entra no bloco que você escolheu na ficha. O bloco em andamento leva a marca agora; os que já passaram ficam esmaecidos mas mostram o que sobrou."],
+  bloco: ["Bloco de hoje", "Em qual bloco do seu dia você pretende fazer esta tarefa. Escolher um bloco já põe a tarefa em Hoje; Qualquer hora tira do bloco. Tarefa com horário marcado fica no bloco em que o horário cai, e para mudar é preciso mudar o horário."],
+  subtarefas: ["Passos da tarefa", "Quebre a tarefa em pedaços pequenos e marque cada um ao terminar. Os passos valem na hora, sem precisar salvar a ficha. Ao marcar o último, a tarefa é concluída (dá para desfazer), e na lista ela mostra quantos já foram, como 2/5."],
+  fimdebloco: ["Fim de bloco", "Avisa quando um bloco da grade terminou e ficou tarefa aberta nele. Passar para o próximo leva todas de uma vez; Ver uma a uma deixa você decidir tarefa por tarefa: Próximo bloco (ou Amanhã cedo, se hoje não há mais), Escolher dia e hora, ou Qualquer hora."],
+  quando: ["Adiar para quando", "Amanhã leva a tarefa para o dia seguinte, na mesma hora se ela toca. Escolher dia e hora deixa você marcar o momento exato e adiar. Próximo bloco aparece quando a tarefa está num bloco de hoje e a leva para o bloco seguinte ao dela (ou para amanhã cedo, se não houver). Adiar silencia o aviso que estava tocando."],
+  agora: ["Faço agora", "Três jeitos de começar já. Em 2 min liga um timer curto, a regra do GTD: o que leva isso, faça na hora. Definir tempo deixa você escolher os minutos (de 1 a 600; a pílula marcada é o tempo estimado da tarefa). Dividir mostra os passos da tarefa, e Fazer este liga o timer só daquele passo."],
+  tempo: ["Terminou?", "O timer chegou a zero. Feito conclui a tarefa, ou só o passo, se o timer era de um passo. Mais 5 min liga outro timer para a mesma coisa. Ainda não fecha esta folha e deixa tudo como está."],
   torre: ["Torre, o que faço agora?", "Você diz quanto tempo tem e a torre monta a fila de decolagem: primeiro o sapo, depois o que rende mais milhas pelo peso da rota, o prazo chegando e o que é de hoje."],
   congestionamento: ["Congestionamento", "Soma o tempo das tarefas com prazo nos próximos 14 dias e compara com o tempo livre da sua grade. Quando o prazo não cabe, esta faixa aparece. Ela some sozinha quando a conta volta a fechar: conclua, adie ou mude o prazo de algo."],
   grade: ["Grade de slots", "O seu dia típico em blocos: rotina, agenda e tarefas, um dia da semana por vez. Só avisa, nunca trava: mostra no Montar o dia quanto cabe, avisa ao escolher a hora de um lembrete e conta o tempo livre do congestionamento. Só os blocos de tarefas contam como tempo livre; um bloco com contextos só vale para tarefas desses contextos."],
@@ -1527,6 +1686,7 @@ function etiquetas(i) {
   if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
   if (i.contexto) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
   if (i.minutos) e.push(`<span class="etq">${Number(i.minutos)} min</span>`);
+  const passos = contagemDeSubtarefas(i); if (passos) e.push(`<span class="etq">${esc(passos)}</span>`);
   const p = i.plano && PV.planos.get(i.plano);
   if (p && i.lista !== "passo") e.push(`<span class="etq mag">${esc(p.destino.replace(/^Exemplo: /, "").slice(0, 22))}</span>`);
   if (i.urgente && i.importante) e.push('<span class="etq mag">urgente + importante</span>');
@@ -1534,8 +1694,8 @@ function etiquetas(i) {
   if (i.nota) e.push('<span class="etq">nota</span>');
   return e.join("");
 }
-function ficha(i, modo) {
-  const feita = !!i.feitoEm, meta = etiquetas(i);
+function ficha(i, modo, etqExtra, arrastavel) {
+  const feita = !!i.feitoEm, meta = etiquetas(i) + (etqExtra || "");
   const esquerda = modo === "triar"
     ? `<button class="caixa" data-acao="triar" data-id="${i.id}" title="Decidir o que fazer com isto" aria-label="Fazer a triagem deste item">${ICO.seta}</button>`
     : `<button class="caixa" data-acao="concluir" data-id="${i.id}" aria-label="${feita ? "Reabrir" : "Concluir"}"><i></i></button>`;
@@ -1543,10 +1703,10 @@ function ficha(i, modo) {
   const direita = modo === "triar" || modo === "simples" || (passo && feita) ? "" : passo
     ? `<span class="lado"><button class="virar" data-acao="virar-tarefa" data-id="${esc(i.id)}">Virar tarefa</button></span>` :
     `<span class="lado"><button data-acao="hoje" data-id="${i.id}" aria-pressed="${marcadaParaHoje(i) && !feita}" title="Fazer hoje" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button></span>`;
-  return `<div class="ficha${feita ? " feita" : ""}${passo ? " passo" : ""}${i.sapo && !feita ? " sapo" : ""}">${esquerda}
+  return `<div class="ficha${feita ? " feita" : ""}${passo ? " passo" : ""}${i.sapo && !feita ? " sapo" : ""}"${arrastavel ? ` data-arrasta="${esc(i.id)}"` : ""}>${esquerda}
     <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo) || "<span class='apagado'>(sem título)</span>"}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</button>${direita}</div>`;
 }
-const fichas = (lista, modo) => `<div class="fichas">${lista.map(i => ficha(i, modo)).join("")}</div>`;
+const fichas = (lista, modo, arrastavel) => `<div class="fichas">${lista.map(i => ficha(i, modo, "", arrastavel)).join("")}</div>`;
 const vazio = (titulo, texto) => `<div class="vazio"><b>${titulo}</b>${texto}</div>`;
 const secao = (titulo, chave, corpo, extra) => `<section class="secao"><header><div class="esq"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div>${extra || ""}</header>${corpo}</section>`;
 const rapido = (form, dica, botao) => `<form class="rapido" data-form="${form}" autocomplete="off"><input type="text" id="rapido-${form}" name="t" placeholder="${dica}" aria-label="${dica}" enterkeyhint="done"><button class="bt" type="submit">${botao || "Adicionar"}</button></form>`;
@@ -1568,6 +1728,40 @@ function paraHoje() {
 }
 /* O grupo do topo do Hoje: o que ja venceu ou vence hoje, ainda aberto. */
 const grupoVenceHoje = lista => lista.filter(i => venceHoje(i, agora()));
+/* O Hoje em blocos: Vence hoje, Qualquer hora, um grupo por bloco da grade (na ordem do relogio), feitas no fim.
+   Cada aberta cai em exatamente um grupo. Dia sem grade: null, e a tela fica como era. A ordem dentro de cada grupo
+   e a de paraHoje (sem hora pelos pontos, depois pelo relogio), que so e filtrada aqui. */
+function secoesDoHoje(agoraMs) {
+  const dia = diaDeAgora(agoraMs), bs = blocosDoDia(dia);
+  if (!bs) return null;
+  const lista = paraHoje(), abertas = lista.filter(i => !i.feitoEm), m = minDeAgora(agoraMs);
+  const vence = grupoVenceHoje(abertas), resto = abertas.filter(i => !vence.includes(i));
+  const blocos = bs.map(b => ({ bloco: b, itens: [], estado: minDeHora(b.fim) <= m ? "passou" : minDeHora(b.inicio) <= m ? "agora" : "depois" }));
+  const qualquer = [];
+  for (const i of resto) {
+    const g = blocos.find(x => noBloco(i, dia, x.bloco));
+    (g ? g.itens : qualquer).push(i);
+  }
+  return { vence, qualquer, blocos, feitas: lista.filter(i => i.feitoEm) };
+}
+const tituloDoBloco = b => `${esc(b.inicio)}–${esc(b.fim)} · ${esc(b.nome)}`;
+/* `zona`: onde soltar uma tarefa arrastada ("bloco:<id>"; "bloco:" = Qualquer hora). */
+const secaoDoHoje = (id, titulo, chave, corpo, classe, zona) =>
+  `<section class="secao ${classe || ""}" data-secao="${id}"${zona != null ? ` data-solta="${zona}"` : ""}><header><div class="esq"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div></header>${corpo}</section>`;
+function blocoDeHoje(g, comAjuda) {
+  const b = g.bloco, classe = "bloco-hoje " + g.estado;
+  if (!g.itens.length) return `<div class="bloco-vazio ${g.estado}" data-secao="${b.id}" data-solta="bloco:${b.id}">${tituloDoBloco(b)}${g.estado === "agora" ? ' <span class="marca-agora">agora</span>' : ""}</div>`;
+  const titulo = tituloDoBloco(b) + (g.estado === "agora" ? ' <span class="marca-agora">agora</span>' : "");
+  return `<section class="secao ${classe}" data-secao="${b.id}" data-solta="bloco:${b.id}"><header><div class="esq"><h2>${titulo}</h2>${comAjuda ? ajuda("blocohoje") : ""}</div></header>${fichas(g.itens, undefined, true)}</section>`;
+}
+/* O aviso do bloco que acabou com tarefa aberta. Os botoes so aparecem aqui; quem os atende e acoes.js. */
+function faixaFimDeBloco(agoraMs) {
+  const f = fimDeBlocoPendente(agoraMs);
+  if (!f) return "";
+  const prox = proximoBloco(agoraMs), n = f.itens.length;
+  return `<div class="aviso fim-bloco"><span>${esc(f.bloco.nome)} terminou com ${plural(n, "tarefa aberta", "tarefas abertas")}</span>
+    <span class="botoes-aviso"><button class="bt" data-acao="bloco-passar" data-dia="${diaDeAgora(agoraMs)}" data-id="${f.bloco.id}">Passar para ${prox ? esc(prox.nome) : "amanhã cedo"}</button><button class="bt" data-acao="bloco-ver">Ver uma a uma</button>${ajuda("fimdebloco")}</span></div>`;
+}
 /* O quanto falta para a hora: neutro com mais de 60 min, ambar ate 60, laranja ate 15, vermelho depois. */
 const UM_MINUTO = 60000;
 function faixaDoHorario(quando, agoraMs) {
@@ -1583,8 +1777,14 @@ function faixaDoHorario(quando, agoraMs) {
   return { classe: min <= 15 ? "hora-perto" : "hora-breve", texto: `em ${min} min` };
 }
 /* Muda so quando algum sinal do Hoje muda: o relogio redesenha a tela so nessa hora. */
-const marcaDosHorarios = () => paraHoje().filter(i => i.quando && !i.feitoEm)
-  .map(i => { const f = faixaDoHorario(i.quando, agora()); return `${i.id}:${f.classe}:${f.texto}`; }).join("|");
+const marcaDosHorarios = () => {
+  const itens = paraHoje().filter(i => i.quando && !i.feitoEm)
+    .map(i => { const f = faixaDoHorario(i.quando, agora()); return `${i.id}:${f.classe}:${f.texto}`; }).join("|");
+  /* o estado de cada bloco e o fim de bloco pendente tambem dependem do relogio */
+  const em = secoesDoHoje(agora()), fim = fimDeBlocoPendente(agora());
+  const blocos = em ? em.blocos.map(g => g.bloco.id + g.estado[0]).join(",") : "";
+  return itens + "#" + blocos + "#" + (fim ? fim.bloco.id + ":" + fim.itens.length : "");
+};
 function blocoAgenda() {
   if (Agenda.estado === "indisponivel") return "";
   let corpo;
@@ -1604,6 +1804,17 @@ function blocoTimer() {
   return `<div class="cronometro" id="cronometro"><div><div class="rotulo">Foco${t.titulo ? " · " + esc(String(t.titulo).slice(0, 40)) : ""}</div><div class="t" id="cronometro-t">--:--</div></div>
     <div style="display:flex;gap:6px"><button class="bt" data-acao="timer-parar">Parar</button></div></div>`;
 }
+function corpoEmBlocos(em) {
+  const dia = diaISO(), nomeDe = i => { const g = em.blocos.find(x => noBloco(i, dia, x.bloco)); return g ? `<span class="etq">${esc(g.bloco.nome)}</span>` : ""; };
+  const primeiro = em.blocos.findIndex(g => g.itens.length);
+  const tudoVazio = !em.vence.length && !em.qualquer.length && primeiro < 0 && !em.feitas.length;
+  return [
+    em.vence.length ? secaoDoHoje("vence", "Vence hoje", "vencehoje", `<div class="fichas">${em.vence.map(i => ficha(i, undefined, nomeDe(i))).join("")}</div>`) : "",
+    secaoDoHoje("qualquer", "Qualquer hora", "qualquerhora", (em.qualquer.length ? fichas(em.qualquer, undefined, true) : tudoVazio ? vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.") : "") + rapido("hoje", "Algo para fazer hoje…"), "", "bloco:"),
+    ...em.blocos.map((g, k) => blocoDeHoje(g, k === primeiro)),
+    em.feitas.length ? secaoDoHoje("feitas", "Feitas", "", fichas(em.feitas)) : "",
+  ].join("\n    ");
+}
 function telaHoje() {
   const lista = paraHoje(), feitas = lista.filter(i => i.feitoEm).length, total = lista.length;
   const vence = grupoVenceHoje(lista), restante = lista.filter(i => !vence.includes(i));
@@ -1611,10 +1822,12 @@ function telaHoje() {
   const semana = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][d.getDay()];
   const nEntrada = abertos("entrada").length, ultima = (PV.cfg.revisao && PV.cfg.revisao.ultima) || 0;
   const congest = congestionamento(agora());
+  const em = secoesDoHoje(agora());
   const pedeRevisao = PV.pronto && (PV.itens.size > 0) && (agora() - ultima > 7 * 864e5);
   return `<header class="topo"><div><div class="rotulo mono">${semana} · ${dois(d.getDate())}/${dois(d.getMonth() + 1)}</div><h1>Hoje</h1></div>
       <div class="acoes-topo"><button class="bt" data-acao="dia135">Montar o dia</button><button class="bt ceu" data-acao="torre">${ICO.torre}O que faço agora?</button></div></header>
     ${congest ? `<div class="aviso congest"><button type="button" class="abre" data-acao="congestionamento">${esc(textoDoCongestionamento(congest))}</button>${ajuda("congestionamento")}</div>` : ""}
+    ${em ? faixaFimDeBloco(agora()) : ""}
     <div class="torre" role="group" aria-label="Painel">
       <button data-ir="entrada"><span class="n${nEntrada ? " alerta" : ""}">${nEntrada}</span><span class="rotulo">Entrada</span></button>
       <button data-ir="hoje"><span class="n">${total - feitas}</span><span class="rotulo">Para hoje</span></button>
@@ -1628,8 +1841,8 @@ function telaHoje() {
     ${blocoAjustesDoCelular()}
     ${blocoTimer()}
     ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
-    ${vence.length ? secao("Vence hoje", "vencehoje", fichas(vence)) : ""}
-    ${secao("Para hoje", "hoje", (restante.length ? fichas(restante) : vence.length ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}
+    ${em ? corpoEmBlocos(em) : `${vence.length ? secao("Vence hoje", "vencehoje", fichas(vence)) : ""}
+    ${secao("Para hoje", "hoje", (restante.length ? fichas(restante) : vence.length ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}`}
     ${blocoAgenda()}`;
 }
 
@@ -2335,7 +2548,7 @@ const gradeLimpa = lista => lista.map(blocoLimpo).sort((a, b) => minDeHora(a.ini
 const copiaPadrao = (G, dia) => new Set([1, 2, 3, 4, 5].filter(d => d !== dia));
 const gradeEmEdicao = () => (folhaAtual && folhaAtual.G) || null;
 /* A grade de hoje vem do cfg ou da fabrica, que e compartilhada: a folha so mexe numa copia. */
-function blocosDoDia(G, dow) {
+function blocosDaGradeEditada(G, dow) {
   if (!G.dias[dow]) { G.dias[dow] = copia(gradeDoDia(dataDoDiaDaSemana(dow)) || []); G.antes[dow] = JSON.stringify(gradeLimpa(G.dias[dow])); }
   return G.dias[dow];
 }
@@ -2343,7 +2556,7 @@ function blocosDoDia(G, dow) {
 function lerGrade() {
   const G = gradeEmEdicao(); if (!G) return null;
   const campo = sel => document.querySelector("#folha " + sel);
-  blocosDoDia(G, G.dia).forEach((b, k) => {
+  blocosDaGradeEditada(G, G.dia).forEach((b, k) => {
     const i = campo("#gr-i-" + k), f = campo("#gr-f-" + k), n = campo("#gr-n-" + k), t = campo("#gr-t-" + k);
     if (i) b.inicio = i.value;
     if (f) b.fim = f.value;
@@ -2360,7 +2573,7 @@ function abrirGrade() {
   abrirFolha({
     G,
     desenhar() {
-      const blocos = blocosDoDia(G, G.dia);
+      const blocos = blocosDaGradeEditada(G, G.dia);
       const linhas = blocos.map((b, k) => `<div class="bloco-grade">
           <div class="linha2"><label class="campo"><span class="rotulo">Início</span><input type="time" id="gr-i-${k}" value="${esc(b.inicio)}"></label><label class="campo"><span class="rotulo">Fim</span><input type="time" id="gr-f-${k}" value="${esc(b.fim)}"></label></div>
           <div class="linha2"><label class="campo"><span class="rotulo">Nome</span><input type="text" id="gr-n-${k}" value="${esc(b.nome)}"></label><label class="campo"><span class="rotulo">Tipo</span><select id="gr-t-${k}">${TIPOS_DE_BLOCO.map(([v, n]) => `<option value="${v}"${v === b.tipo ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
@@ -2405,7 +2618,7 @@ const ACOES_GRADE = {
   "grade-bloco"() {
     if (toqueRepetido()) return;
     const G = lerGrade(); if (!G) return;
-    const b = blocosDoDia(G, G.dia), fimDoUltimo = b.length ? b.map(x => minDeHora(x.fim)).reduce((a, c) => Math.max(a, Number.isFinite(c) ? c : 0), 0) : 9 * 60;
+    const b = blocosDaGradeEditada(G, G.dia), fimDoUltimo = b.length ? b.map(x => minDeHora(x.fim)).reduce((a, c) => Math.max(a, Number.isFinite(c) ? c : 0), 0) : 9 * 60;
     const hh = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"), ini = Math.min(fimDoUltimo, 23 * 60);
     b.push({ inicio: hh(ini), fim: hh(Math.min(ini + 60, 24 * 60 - 1)), nome: "Tarefas", tipo: "tarefas", contextos: [] });
     redesenharFolha();
@@ -2414,12 +2627,12 @@ const ACOES_GRADE = {
   "grade-remover"(d) {
     if (toqueRepetido()) return;
     const G = lerGrade(); if (!G) return;
-    blocosDoDia(G, G.dia).splice(Number(d.k), 1);
+    blocosDaGradeEditada(G, G.dia).splice(Number(d.k), 1);
     redesenharFolha();
     botoesMudaram();
   },
   "grade-ctx"(d) {
-    const G = lerGrade(), b = G && blocosDoDia(G, G.dia)[Number(d.k)]; if (!b) return;
+    const G = lerGrade(), b = G && blocosDaGradeEditada(G, G.dia)[Number(d.k)]; if (!b) return;
     b.contextos = b.contextos.includes(d.c) ? b.contextos.filter(c => c !== d.c) : [...b.contextos, d.c];
     redesenharFolha();
   },
@@ -2428,8 +2641,8 @@ const ACOES_GRADE = {
     const G = lerGrade(); if (!G) return;
     const para = [...G.copiar].filter(d => d !== G.dia).sort();
     if (!para.length) return brinde("Escolha os dias que vão receber esta grade.");
-    const origem = gradeLimpa(blocosDoDia(G, G.dia));
-    for (const d of para) { blocosDoDia(G, d); G.dias[d] = copia(origem); }
+    const origem = gradeLimpa(blocosDaGradeEditada(G, G.dia));
+    for (const d of para) { blocosDaGradeEditada(G, d); G.dias[d] = copia(origem); }
     brinde("Copiado para " + para.map(d => DIAS_CURTOS[d]).join(", ") + ". Toque em Salvar para guardar.");
     redesenharFolha();
   },
@@ -2602,6 +2815,7 @@ function fecharFolha() {
   if (Cap.ditado && Cap.ditado.active()) Cap.ditado.stop().catch(() => {});
   if (f && f.aoFechar) f.aoFechar();
   desenhar();
+  abrirTempoPendente();
 }
 const cabecalho = (titulo, chave) => `<header><div style="display:flex;gap:8px;align-items:center;min-width:0"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div><button class="fechar" data-acao="fechar-folha" aria-label="Fechar">×</button></header>`;
 const valor = sel => { const el = document.querySelector("#folha " + sel); return el ? el.value : ""; };
@@ -2753,6 +2967,14 @@ const ACOES_DESTINO = {
     est.milhas = est.milhas === Number(d.v) ? null : milhasValidas(d.v);
     redesenharDestino(d.p);
   },
+  /* Escolher um bloco poe a estrela (a caixa "Fazer hoje"); E.hoje continua sendo o que havia ao abrir. */
+  "ficha-bloco"(d) {
+    const E = folhaAtual && folhaAtual.E; if (!E) return;
+    E.bloco = d.v || "";
+    if (E.bloco) { const c = document.querySelector("#folha #e-hoje"); if (c) c.checked = true; }
+    const el = document.getElementById("e-bloco");
+    if (el && el.querySelector) el.innerHTML = campoDoBloco(acharItem(folhaAtual.id) || {}, E);
+  },
   "dest-sub-nova"(d) {
     const est = estadoDoDestino(d.p), rota = est && rotaPorId(est.rota); if (!rota || toqueRepetido()) return;
     const nome = valor(`#${d.p}-sub-nome`).trim();
@@ -2794,6 +3016,7 @@ function abrirEdicao(id) {
     quando: quandoNoCampo(it.quando), dia: it.dia || "", hoje: !!it.hoje, sapo: !!it.sapo, alarme: alarmeInicial(it),
     rota: it.rota || "", sub: it.sub || "", milhas: milhasValidas(it.milhas), prazo: String(it.prazo || "").slice(0, 16) };
   E.alarmeAoAbrir = E.alarme;
+  E.bloco = E.blocoAoAbrir = it.bloco && it.bloco.dia === diaISO() ? it.bloco.id : "";  // o bloco de hoje; "" = Qualquer hora
   Object.assign(E, { rotaAoAbrir: E.rota, subAoAbrir: E.sub, milhasAoAbrir: E.milhas, prazoAoAbrir: E.prazo });
   const passo = it.lista === "passo", guardado = it.lista === "origem";  // escondidos das listas: nada aqui tem data nem toca
   abrirFolha({
@@ -2808,6 +3031,8 @@ function abrirEdicao(id) {
           <label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
         ${passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
         <div class="linha2">${passo ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
+        ${passo || guardado ? "" : `<div id="e-bloco">${campoDoBloco(it, E)}</div>`}
+        ${passo || guardado ? "" : `<div id="e-subs">${campoDeSubtarefas(it)}</div>`}
         ${camposDeDestino("e", E, { semPrazo: passo })}
         <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
           <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
@@ -2825,6 +3050,67 @@ function abrirEdicao(id) {
           <span style="display:flex;gap:6px">${guardado ? "" : `<button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button>`}<button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
     },
   });
+}
+/* Os passos da tarefa na Ficha. Valem na hora (nao esperam o Salvar): salvarItem nunca escreve `subtarefas`. */
+function campoDeSubtarefas(it, rascunho = "", comFazer = false) {
+  const linhas = subtarefasDe(it).map(s => `<div class="passo-linha"><button type="button" class="pilula" data-acao="sub-marcar" data-id="${esc(it.id)}" data-sub="${esc(s.id)}" data-feito="${s.feito != null ? "" : "1"}" aria-pressed="${s.feito != null}" aria-label="${s.feito != null ? "Desmarcar" : "Marcar como feito"}">${s.feito != null ? "✓" : "○"}</button>
+    <span${s.feito != null ? ' style="text-decoration:line-through;opacity:.6"' : ""}>${esc(s.texto)}</span>
+ ${comFazer && s.feito == null ? `<button type="button" class="bt" data-acao="agora-passo" data-id="${esc(it.id)}" data-sub="${esc(s.id)}">Fazer este</button>` : ""}
+    <button type="button" class="mic" data-acao="sub-tirar" data-id="${esc(it.id)}" data-sub="${esc(s.id)}" aria-label="Tirar este passo">×</button></div>`).join("");
+  const conta = contagemDeSubtarefas(it);
+  return `<div class="campo"><span class="rotulo">Passos${conta ? " " + conta : ""} ${ajuda("subtarefas")}</span>${linhas}
+    <div class="linha2"><input type="text" id="e-sub-novo" placeholder="Um passo desta tarefa" aria-label="Novo passo" value="${esc(rascunho)}"><button type="button" class="bt" data-acao="sub-add" data-id="${esc(it.id)}">+ passo</button></div></div>`;
+}
+/* Redesenha so o bloco dos passos: o titulo e a nota que ele esta digitando ficam como estao. */
+function redesenharSubtarefas(id) {
+  if (!folhaAtual || folhaAtual.id !== id) return;
+  const el = document.getElementById("e-subs"), it = acharItem(id);
+  if (!el || !it) return;
+  el.innerHTML = campoDeSubtarefas(it, valor("#e-sub-novo"), !!folhaAtual.fazerPasso);
+}
+/* Le o item vivo, aplica a regra pura, grava uma copia nova e redesenha os passos. `fn(it)` devolve
+   { subtarefas, feitoEm? } como as funcoes de subtarefas.js. */
+function mexerNasSubtarefas(id, fn) {
+  const vivo = acharItem(id); if (!vivo) return null;
+  const r = fn(vivo), novo = copia(vivo);
+  novo.subtarefas = r.subtarefas;
+  if ("feitoEm" in r) novo.feitoEm = r.feitoEm;
+  Banco.item(novo);
+  redesenharSubtarefas(id);
+  botoesMudaram();
+  return r;
+}
+const ACOES_SUBTAREFAS = {
+  "sub-add"(d) {
+    if (toqueRepetido()) return;
+    const texto = valor("#e-sub-novo").trim(); if (!texto) return;
+    mexerNasSubtarefas(d.id, it => ({ subtarefas: subtarefasDe(it).concat([novaSubtarefa(texto)]) }));
+    const c = document.querySelector("#folha #e-sub-novo"); if (c) { c.value = ""; if (c.focus) c.focus({ preventScroll: true }); }
+  },
+  "sub-marcar"(d) {
+    if (toqueRepetido()) return;
+    const feito = !!d.feito, r = mexerNasSubtarefas(d.id, it => marcarSubtarefa(it, d.sub, feito, agora()));
+    if (!r || !r.concluiu) return;
+    brinde("Todos os passos feitos — tarefa concluída", () => {  // le o item de novo: outro aparelho pode ter mexido
+      mexerNasSubtarefas(d.id, it => marcarSubtarefa(it, d.sub, false, agora()));
+    });
+  },
+  "sub-tirar"(d) {
+    if (toqueRepetido()) return;
+    mexerNasSubtarefas(d.id, it => ({ subtarefas: tirarSubtarefa(it, d.sub) }));
+  },
+};
+/* O bloco do dia na Ficha: com horario hoje, so diz em que bloco o horario cai; sem horario, as pilulas escolhem. */
+function campoDoBloco(it, E) {
+  const dia = diaISO(), bs = blocosDoDia(dia);
+  if (!bs || !ATIVAS.includes(it.lista) || it.lista === "referencia") return "";
+  if (it.quando) {
+    const id = blocoDoItem(it, dia), b = id && bs.find(x => x.id === id);
+    return b ? `<p class="sub">No bloco do horário: ${esc(b.nome)} ${ajuda("bloco")}</p>` : "";
+  }
+  const pil = (v, rot) => `<button type="button" class="pilula" data-acao="ficha-bloco" data-v="${esc(v)}" aria-pressed="${E.bloco === v}">${esc(rot)}</button>`;
+  return `<div class="campo"><span class="rotulo">Bloco de hoje ${ajuda("bloco")}</span><div class="trilho" role="group" aria-label="Bloco de hoje">${
+    pil("", "Qualquer hora") + bs.map(b => pil(b.id, `${b.inicio} ${b.nome}`)).join("")}</div></div>`;
 }
 /* As listas que a Ficha oferece: as ativas, mais a lista escondida em que o item esta. Uma tarefa do
    plano pode voltar a ser passo, menos o item que deu origem a ele (sumiria da tela do plano). */
@@ -2881,8 +3167,9 @@ function mandarParaOLixo(id) {
 function alternarHoje(id) {
   const it = acharItem(id); if (!it) return;
   if (!marcadaParaHoje(it)) { it.hoje = diaISO(); Banco.item(it); return; }
-  const antes = { hoje: it.hoje, dia: it.dia, sapo: it.sapo }, perdeODia = it.dia && it.dia <= diaISO();
+  const antes = { hoje: it.hoje, dia: it.dia, sapo: it.sapo, bloco: it.bloco }, perdeODia = it.dia && it.dia <= diaISO();
   Object.assign(it, { hoje: null, sapo: false }, perdeODia ? { dia: null } : {});
+  if (it.bloco && it.bloco.dia === diaISO()) it.bloco = null;  // sem estrela, sem bloco de hoje
   Banco.item(it);
   if (perdeODia) brinde("Saiu de hoje, e o dia marcado foi tirado.", () => {
     const x = acharItem(id);
@@ -2921,6 +3208,8 @@ async function salvarItem(id) {
     if (sapo !== E.sapo) it.sapo = sapo;
     if (hoje !== E.hoje) it.hoje = hoje ? diaISO() : null;
     if (it.sapo && !it.hoje) it.hoje = diaISO();
+    const bloco = hoje ? E.bloco : "";  // sem a estrela nao ha bloco; so grava se mudou em relacao ao que havia ao abrir
+    if (bloco !== E.blocoAoAbrir) it.bloco = bloco ? { dia: diaISO(), id: bloco } : null;
     if (dia !== E.dia) it.dia = dia || null;
     if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
     if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
@@ -3018,9 +3307,10 @@ async function triar(o) {
 
 /* ---------- timer ---------- */
 let somCtx = null;
-function iniciarTimer(min, titulo, item) {
+function iniciarTimer(min, titulo, item, sub) {
+  tempoPendente = null;  // um "Terminou?" antigo que esperava uma folha nao pode aparecer por cima do timer novo
   try { somCtx = somCtx || new (window.AudioContext || window.webkitAudioContext)(); if (somCtx.state === "suspended") somCtx.resume(); } catch (e) { somCtx = null; }
-  Banco.cfg({ timer: { fim: agora() + min * 60000, minutos: min, titulo: titulo || "", item: item || null } });
+  Banco.cfg({ timer: { fim: agora() + min * 60000, minutos: min, titulo: titulo || "", item: item || null, sub: sub || null } });
 }
 function pararTimer() { if (PV.cfg.timer) Banco.cfg({ timer: null }); }
 function apitar() {
@@ -3033,7 +3323,22 @@ function atualizarCronometro() {
   const t = PV.cfg.timer; if (!t || !t.fim) return;
   const resta = Math.max(0, t.fim - agora()), txt = `${Math.floor(resta / 60000)}:${dois(Math.floor(resta / 1000) % 60)}`;
   for (const id of ["cronometro-t", "t-relogio"]) { const el = document.getElementById(id); if (el) el.textContent = txt; }
-  if (resta <= 0) { apitar(); const titulo = t.titulo; pararTimer(); brinde(titulo ? `Tempo! “${String(titulo).slice(0, 40)}”` : "Tempo!"); avisarNoSistema(titulo ? "Tempo! " + titulo : "Tempo do timer acabou."); }
+  if (resta <= 0) {
+    apitar(); const titulo = t.titulo; pararTimer();
+    avisarNoSistema(titulo ? "Tempo! " + titulo : "Tempo do timer acabou.");
+    const it = t.item && acharItem(t.item), aberta = !!it && !it.feitoEm && ATIVAS.includes(it.lista);
+    if (aberta && !folhaAtual) return abrirTempo(t);  // o timer carregava uma tarefa: pergunta se terminou
+    if (aberta) tempoPendente = t;  // ele esta numa folha: nao a derrubo, o Tempo! abre quando ela fechar
+    brinde(titulo ? `Tempo! “${String(titulo).slice(0, 40)}”` : "Tempo!");
+  }
+}
+/* O Tempo! que esperou por uma folha aberta. So abre se a tarefa ainda estiver aberta e nada mais estiver na frente. */
+let tempoPendente = null;
+function abrirTempoPendente() {
+  const t = tempoPendente; if (!t || folhaAtual) return;
+  tempoPendente = null;
+  const it = acharItem(t.item);
+  if (it && !it.feitoEm && ATIVAS.includes(it.lista)) abrirTempo(t);
 }
 
 /* ---------- torre: o que faco agora ---------- */
@@ -3716,7 +4021,7 @@ function blocoNaoConfirmados() {
   return secao(lista.length === 1 ? "Não confirmada" : "Não confirmadas", "naoconfirmada", `<div class="fichas">${lista.map(it => `<div class="av-pendente">
       <button class="corpo" data-acao="editar" data-id="${esc(it.id)}"><span class="titulo">${esc(it.titulo)}</span><span class="meta"><span class="etq amb">${esc(quandoCurto(it.quando))}</span></span></button>
       <div class="av-botoes">${adiandoAviso === it.id
-        ? bt(it, "adiado", "10 min", ' data-o="10"') + bt(it, "adiado", "1 hora", ' data-o="60"') + bt(it, "adiado", "Amanhã", ' data-o="amanha"')
+        ? bt(it, "adiado", "10 min", ' data-o="10"') + bt(it, "adiado", "1 hora", ' data-o="60"') + bt(it, "adiado", "Amanhã", ' data-o="amanha"') + `<button class="bt" data-acao="aviso-horario" data-id="${esc(it.id)}">Escolher horário</button>`
         : bt(it, "feito", "Feito", "", true) + `<button class="bt" data-acao="aviso-adiar" data-id="${esc(it.id)}">Adiar</button>` + bt(it, "visto", "Visto")}</div></div>`).join("")}</div>`);
 }
 function responderAviso(id, resposta, opcao) {
@@ -3857,6 +4162,7 @@ function mudouNoAviso(el, evento) {
 
 const ACOES_AVISOS = {
   "aviso-resp"(d) { if (!toqueRepetido()) responderAviso(d.id, d.r, d.o); },
+  "aviso-horario"(d) { if (!toqueRepetido()) { adiandoAviso = null; abrirQuando(d.id); } },
   "aviso-adiar"(d) { if (!toqueRepetido()) { adiandoAviso = d.id; desenhar(); } },
   "av-tipos"() { abrirTipos(); },
   "av-mudar-so"() { abrirSoNesta(); },
@@ -3916,6 +4222,237 @@ const ACOES_AVISOS = {
     Nativo.P.testar({ plano: copia(Av.plano) }).catch(() => brinde("Não consegui tocar o teste agora."));
   },
   "av-parar"() { const Av = editor(); if (Av && Nativo.P) { Av.testando = false; Nativo.P.pararTeste().catch(() => {}); } },
+};
+
+"use strict";
+/* As folhas de agir na hora: "Agora" (fazer ja, com timer ou dividindo em passos) e "Tempo!" (o timer acabou:
+   terminou?). Os links dos avisos abrem a Agora por abrirAgora(id). O timer carrega a tarefa (e o passo) em
+   cfg.timer, entao o Tempo! sabe o que perguntar. */
+
+const PILULAS_DE_TEMPO = [5, 15, 25, 45, 60];
+
+/* A folha Agora: tres caminhos. A = { vista: "menu" | "tempo" | "dividir", sub: id do passo ou null, min: texto do campo } */
+function abrirAgora(id) {
+  const it = acharItem(id); if (!it) return;
+  const A = { vista: "menu", sub: null, min: it.minutos ? String(it.minutos) : "" };
+  botoesMudaram();
+  abrirFolha({
+    id, A,
+    fazerPasso: true,  // a lista de passos desta folha leva "Fazer este" (redesenharSubtarefas)
+    desenhar: () => {
+      const vivo = acharItem(id); if (!vivo) return cabecalho("Agora", "agora") + `<p class="sub">Esta tarefa não está mais aqui.</p>`;
+      return cabecalho("Agora", "agora") + `<p class="sub">${esc(vivo.titulo)}</p>` + corpoDaAgora(vivo, A);
+    },
+  });
+}
+function corpoDaAgora(it, A) {
+  const voltar = `<div class="rodape"><button type="button" class="bt" data-acao="agora-voltar">Voltar</button></div>`;
+  if (A.vista === "menu") return `<div class="av-botoes">
+      <button type="button" class="bt forte" data-acao="agora-2" data-id="${esc(it.id)}">Em 2 min</button>
+      <button type="button" class="bt" data-acao="agora-definir" data-id="${esc(it.id)}">Definir tempo</button>
+      <button type="button" class="bt" data-acao="agora-dividir" data-id="${esc(it.id)}">Dividir</button></div>`;
+  if (A.vista === "dividir") return `<div id="e-subs">${campoDeSubtarefas(it, "", true)}</div>${voltar}`;
+  const passo = A.sub && subtarefasDe(it).find(s => s.id === A.sub);
+  return `${passo ? `<p class="sub">Passo: ${esc(passo.texto)}</p>` : ""}${camposDeTempo(A)}${voltar}`;
+}
+/* As pilulas e o campo de minutos. O campo e um formulario: Enter tambem comeca. */
+function camposDeTempo(A) {
+  const pil = m => `<button type="button" class="pilula" data-acao="agora-min" data-v="${m}" aria-pressed="${Number(A.min) === m}">${m}</button>`;
+  return `<div class="trilho" role="group" aria-label="Minutos">${PILULAS_DE_TEMPO.map(pil).join("")}</div>
+    <form data-form="agora-tempo"><div class="linha2"><label class="campo"><span class="rotulo">Minutos (1 a 600)</span><input type="number" id="a-min" min="1" max="600" inputmode="numeric" value="${esc(A.min)}"></label>
+    <button type="submit" class="bt forte">Começar</button></div></form>`;
+}
+const agoraAberta = () => (folhaAtual && folhaAtual.A ? folhaAtual : null);
+/* Liga o timer da folha Agora, com o tempo que esta no campo. Titulo "tarefa › passo" quando e um passo. */
+function comecarDaAgora() {
+  const f = agoraAberta(); if (!f || toqueRepetido()) return;
+  const texto = valor("#a-min").trim(), min = Number(texto);
+  if (!/^\d+$/.test(texto) || min < 1 || min > 600) { f.A.min = texto; return brinde("Digite entre 1 e 600 minutos."); }
+  const it = acharItem(f.id); if (!it) return fecharFolha();
+  const passo = f.A.sub && subtarefasDe(it).find(s => s.id === f.A.sub);
+  iniciarTimer(min, passo ? `${it.titulo} › ${passo.texto}` : it.titulo, it.id, passo ? passo.id : null);
+  fecharFolha();
+  brinde(`Timer de ${min} min ligado.`);
+}
+
+/* A folha Tempo!: o timer acabou. `t` e o cfg.timer: { item, sub, titulo }. */
+function abrirTempo(t) {
+  const item = t.item, sub = t.sub || null;
+  const it = acharItem(item), titulo = String(t.titulo || (it && it.titulo) || "a tarefa");
+  botoesMudaram();
+  abrirFolha({
+    item, sub, titulo,
+    desenhar: () => cabecalho("Tempo!", "tempo") + `<p>Terminou ${esc(titulo)}?</p>
+      <div class="rodape"><button type="button" class="bt" data-acao="tempo-ainda-nao">Ainda não</button><button type="button" class="bt" data-acao="tempo-mais">Mais 5 min</button><button type="button" class="bt forte" data-acao="tempo-feito">Feito</button></div>`,
+  });
+}
+const tempoAberto = () => (folhaAtual && folhaAtual.item && !folhaAtual.A ? folhaAtual : null);
+
+/* ---------- Quando: adiar para um dia/hora de verdade ---------- */
+const quandoAberto = () => (folhaAtual && folhaAtual.Q ? folhaAtual : null);
+/* voltar: o que fazer ao fechar esta folha (a lista de Fim de bloco, quando foi ela que a abriu). */
+function abrirQuando(id, voltar) {
+  if (!acharItem(id)) return;
+  botoesMudaram();
+  abrirFolha({
+    id, Q: true, aoFechar: voltar || null,
+    desenhar: () => {
+      const it = acharItem(id); if (!it) return cabecalho("Quando", "quando") + `<p class="sub">Esta tarefa não está mais aqui.</p>`;
+      const noBloco = !!blocoDoItem(it, diaDeAgora(agora()));
+      return cabecalho("Quando", "quando") + `<p class="sub">${esc(it.titulo)}</p>
+        <div class="av-botoes"><button type="button" class="bt forte" data-acao="quando-amanha">Amanhã</button>${noBloco ? `<button type="button" class="bt" data-acao="quando-proximo">Próximo bloco</button>` : ""}</div>
+        <form data-form="quando-escolher"><div class="linha2"><label class="campo"><span class="rotulo">Escolher dia e hora</span><input type="datetime-local" id="q-quando" value=""></label>
+        <button type="submit" class="bt">Adiar</button></div></form>`;
+    },
+  });
+}
+/* Grava `campos` numa copia fresca do item vivo. Se ele tinha lembrete, cala o aparelho (a hora antiga) e conta como adiado. */
+function gravarMudanca(id, campos) {
+  const vivo = acharItem(id); if (!vivo) return false;
+  const antes = vivo.quando;
+  if (antes && typeof pararNoAparelho === "function") pararNoAparelho(chaveDoLembrete({ id: vivo.id, quando: antes }));
+  Banco.item(Object.assign(copia(vivo), campos), { porAdiar: !!antes });
+  return true;
+}
+/* "para onde foi", para o "Adiada para …" */
+function nomeDoDestino(c) {
+  if (c.quando) return quandoCurto(c.quando);
+  if (c.bloco) {
+    const b = (blocosDoDia(c.bloco.dia) || []).find(x => x.id === c.bloco.id);
+    return (b ? b.nome : "outro bloco") + (c.bloco.dia === diaDeAgora(agora()) ? "" : " " + nomeDoDia(c.bloco.dia));
+  }
+  return c.dia ? nomeDoDia(c.dia) : "qualquer hora";
+}
+function adiarDaFolha(campos) {
+  const f = quandoAberto(); if (!f || toqueRepetido()) return;
+  if (!gravarMudanca(f.id, campos)) return fecharFolha();
+  fecharFolha();
+  brinde(`Adiada para ${nomeDoDestino(campos)}.`);
+}
+
+/* ---------- Fim de bloco: as tarefas que ficaram abertas, uma a uma ---------- */
+const fimAberto = () => (folhaAtual && folhaAtual.F ? folhaAtual : null);
+const abertasDoBloco = (dia, blocoId) => {
+  const b = (blocosDoDia(dia) || []).find(x => x.id === blocoId);
+  return b ? { bloco: b, itens: ordenarPorPontos(abertosNoBloco(dia, b), agora()) } : { bloco: null, itens: [] };
+};
+function abrirFimDeBloco(dia, blocoId) {
+  if (!abertasDoBloco(dia, blocoId).itens.length) return brinde("Pista livre.");
+  botoesMudaram();
+  abrirFolha({
+    F: { dia, blocoId },
+    desenhar: () => {
+      const { bloco, itens } = abertasDoBloco(dia, blocoId);
+      if (!bloco) return cabecalho("Fim de bloco", "fimdebloco");
+      const prox = proximoBloco(agora());
+      const linha = i => `<div class="av-pendente"><span class="corpo"><span class="titulo">${esc(i.titulo)}</span></span>
+        <div class="av-botoes"><button type="button" class="bt forte" data-acao="fim-mover" data-id="${esc(i.id)}" data-para="proximo">${prox ? "Próximo bloco" : "Amanhã cedo"}</button>
+        <button type="button" class="bt" data-acao="fim-quando" data-id="${esc(i.id)}">Escolher dia e hora</button>
+        <button type="button" class="bt" data-acao="fim-mover" data-id="${esc(i.id)}" data-para="qualquer">Qualquer hora</button></div></div>`;
+      return cabecalho("Fim de bloco", "fimdebloco") + `<p class="sub">${esc(bloco.nome)} · ${esc(bloco.inicio)}–${esc(bloco.fim)}</p><div class="fichas">${itens.map(linha).join("")}</div>`;
+    },
+  });
+}
+/* Depois de cada tarefa tratada: redesenha, ou fecha com "Pista livre." quando nao sobrou nenhuma. */
+function seguirNoFim(f, texto) {
+  if (abertasDoBloco(f.F.dia, f.F.blocoId).itens.length) { botoesMudaram(); redesenharFolha(); return brinde(texto); }
+  fecharFolha();
+  brinde("Pista livre.");
+}
+/* O que o banner da Hoje mostra: o bloco que acabou. Sem dia/id no botao, vale o que esta pendente agora. */
+function blocoDoBanner(d) {
+  if (d && d.dia && d.id) return { dia: d.dia, id: d.id };
+  const p = fimDeBlocoPendente(agora());
+  return p ? { dia: diaDeAgora(agora()), id: p.bloco.id } : null;
+}
+
+const ACOES_AGORA = {
+  "quando-amanha"() {
+    const f = quandoAberto(); if (!f) return;
+    const it = acharItem(f.id); if (!it) return fecharFolha();
+    if (it.quando) return adiarDaFolha({ quando: adiarPara(it.quando, "amanha", agora()) });
+    const dia = diaMais(agora(), 1);
+    adiarDaFolha({ hoje: dia, dia, bloco: null });  // outro dia: solta o bloco, senao ainda contaria no fim do bloco de hoje
+  },
+  "quando-proximo"() {
+    const f = quandoAberto(); if (!f) return;
+    const it = acharItem(f.id); if (!it) return fecharFolha();
+    /* o bloco SEGUINTE ao da propria tarefa (o "proximo" do relogio costuma ser o bloco atual, e faria a tarefa andar para tras) */
+    const bs = blocosDoDia(diaDeAgora(agora())) || [], meu = blocoDoItem(it, diaDeAgora(agora()));
+    const seguinte = bs[bs.findIndex(b => b.id === meu) + 1];
+    adiarDaFolha(mudarDeBloco(it, meu && seguinte ? { id: seguinte.id } : "amanha", agora()));
+  },
+  "bloco-passar"(d) {
+    if (toqueRepetido()) return;
+    const alvo = blocoDoBanner(d); if (!alvo) return;
+    const { itens } = abertasDoBloco(alvo.dia, alvo.id);
+    let destino = "";
+    for (const i of itens) { const c = mudarDeBloco(i, "proximo", agora()); if (gravarMudanca(i.id, c)) destino = nomeDoDestino(c); }
+    desenhar();
+    if (destino) brinde(`${itens.length === 1 ? "1 tarefa passada" : itens.length + " tarefas passadas"} para ${destino}.`);
+  },
+  "bloco-ver"(d) { if (toqueRepetido()) return; const alvo = blocoDoBanner(d); if (alvo) abrirFimDeBloco(alvo.dia, alvo.id); },
+  "fim-mover"(d) {
+    const f = fimAberto(); if (!f || toqueRepetido()) return;
+    const it = acharItem(d.id);
+    const c = it ? mudarDeBloco(it, d.para, agora()) : null;
+    if (c && gravarMudanca(it.id, c)) return seguirNoFim(f, `Adiada para ${nomeDoDestino(c)}.`);
+    botoesMudaram(); redesenharFolha();
+  },
+  "fim-quando"(d) {
+    const f = fimAberto(); if (!f || toqueRepetido()) return;
+    const { dia, blocoId } = f.F;
+    abrirQuando(d.id, () => abrirFimDeBloco(dia, blocoId));
+  },
+  "agora-2"(d) {
+    if (toqueRepetido()) return;
+    const it = acharItem(d.id); if (!it) return;
+    iniciarTimer(2, it.titulo, it.id);
+    fecharFolha();
+    brinde("Timer de 2 min ligado.");
+  },
+  "agora-definir"() { const f = agoraAberta(); if (!f) return; f.A.vista = "tempo"; f.A.sub = null; botoesMudaram(); redesenharFolha(); },
+  "agora-dividir"() { const f = agoraAberta(); if (!f) return; f.A.vista = "dividir"; f.A.sub = null; botoesMudaram(); redesenharFolha(); },
+  "agora-passo"(d) { const f = agoraAberta(); if (!f) return; f.A.vista = "tempo"; f.A.sub = d.sub; botoesMudaram(); redesenharFolha(); },
+  "agora-voltar"() {
+    const f = agoraAberta(); if (!f) return;
+    f.A.vista = f.A.vista === "tempo" && f.A.sub ? "dividir" : "menu"; f.A.sub = null; botoesMudaram(); redesenharFolha();
+  },
+  "agora-min"(d) {  // a pilula poe o valor no campo; o que ele ja digitou ali some, de proposito
+    const f = agoraAberta(); if (!f) return;
+    f.A.min = String(d.v); redesenharFolha();
+  },
+  "tempo-feito"() {
+    const f = tempoAberto(); if (!f || toqueRepetido()) return;
+    const { item, sub } = f;
+    fecharFolha();
+    if (!sub) { alternarConclusao(item, "feita"); return; }
+    const r = mexerNasSubtarefas(item, it => marcarSubtarefa(it, sub, true, agora()));
+    if (r && r.concluiu) brinde("Todos os passos feitos — tarefa concluída", () => {
+      mexerNasSubtarefas(item, it => marcarSubtarefa(it, sub, false, agora()));
+    });
+    else if (r) brinde("Passo feito.");
+  },
+  "tempo-mais"() {
+    const f = tempoAberto(); if (!f || toqueRepetido()) return;
+    const it = acharItem(f.item);  // so religa se a tarefa ainda esta aberta (ela pode ter sido concluida enquanto a folha esperava)
+    if (!it || it.feitoEm || !ATIVAS.includes(it.lista)) return fecharFolha();
+    iniciarTimer(5, f.titulo, f.item, f.sub);
+    fecharFolha();
+    brinde("Timer de 5 min ligado.");
+  },
+  "tempo-ainda-nao"() { if (tempoAberto()) fecharFolha(); },
+};
+const FORMS_AGORA = {
+  "quando-escolher"() {
+    const f = quandoAberto(); if (!f) return "folha";
+    const v = valor("#q-quando").trim();
+    if (!v) { brinde("Escolha o dia e a hora."); return "folha"; }
+    const it = acharItem(f.id);
+    adiarDaFolha(it && !it.quando ? { quando: v, bloco: null } : { quando: v });
+    return "folha";
+  },
+  "agora-tempo"() { comecarDaAgora(); return "folha"; },
 };
 
 "use strict";
@@ -4280,15 +4817,18 @@ function enviarAoAndroid() {
   conciliarNoAparelho();
   const { lembretes, vencidos } = planejarLembretes(PV.itens.values(), Date.now(), PV.tipos, PV.respostas);
   const paraHojeN = paraHoje().filter(i => !i.feitoEm).length;
-  const t = PV.cfg.timer, timer = t && t.fim > Date.now() ? { quando: t.fim, titulo: String(t.titulo || "") } : { quando: 0, titulo: "" };
+  const t = PV.cfg.timer, timer = t && t.fim > Date.now() ? { quando: t.fim, titulo: String(t.titulo || ""), item: t.item || "", sub: t.sub || "" } : { quando: 0, titulo: "", item: "", sub: "" };
+  /* o app 1.5 nao tem o metodo blocos: so manda se existir */
+  const blocos = Nativo.P.blocos ? finsDeBlocoParaOAparelho(Date.now()) : null;
   const pendentes = Banco.idsPendentes();  // sem internet: o conferidor de fundo respeita a pagina nesses
   /* sem ter lido o banco desde que abriu, a copia daqui pode ser velha: o Android nao troca a lista inteira */
   const leuBanco = PV.leuEm >= Nativo.voltouEm;
-  const marca = JSON.stringify([lembretes, vencidos, paraHojeN, timer, pendentes, leuBanco]);
+  const marca = JSON.stringify([lembretes, vencidos, paraHojeN, timer, pendentes, leuBanco, blocos]);
   if (marca === Nativo.ultimo) return;
   Nativo.ultimo = marca;
   Nativo.P.agendar({ lembretes, vencidos, paraHoje: paraHojeN, pendentes, leuBanco }).catch(() => { Nativo.ultimo = ""; });
   Nativo.P.timer(timer).catch(() => { Nativo.ultimo = ""; });
+  if (blocos) { try { Promise.resolve(Nativo.P.blocos({ fins: blocos })).catch(() => { Nativo.ultimo = ""; }); } catch (e) { Nativo.ultimo = ""; } }
 }
 
 /* O link espera a conta abrir; sem conta, e descartado. */
@@ -4306,36 +4846,87 @@ function abrirLinkDoApp(url) {
   const rota = m[1].toLowerCase(), tipo = new URLSearchParams(m[2] || "").get("tipo");
   if (rota === "hoje" || rota === "entrada") { if (folhaAtual) fecharFolha(); navegar(rota); return; }
   if (rota === "item") {
-    const id = new URLSearchParams(m[2] || "").get("id");
+    const ped = lerPedido(new URLSearchParams(m[2] || ""));
+    if (ped) abrirPedido(ped);
+    else { if (folhaAtual) fecharFolha(); navegar("hoje"); }
+    return;
+  }
+  if (rota === "bloco") {
+    const b = blocoDoLink(new URLSearchParams(m[2] || ""));
     if (folhaAtual) fecharFolha();
-    if (id && PV.itens.has(id)) abrirEdicao(id); else navegar("hoje");
+    navegar("hoje");
+    if (b) abrirFimDeBloco(b.dia, b.id);
     return;
   }
   if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
 }
-/* #item=<id>: o aviso do PC (Ditado) abre a tarefa no site. O id espera os dados e a conta. */
-function itemDoEndereco(hash) {
-  const m = /^#item=([^&#]{1,300})$/.exec(String(hash || ""));
+/* Links de acao: o id e o sub usam o mesmo padrao; q e um quando (dia ou dia+hora); acao fora da lista vira null. */
+const ACOES_DO_LINK = ["agora", "quando", "fim-timer"];
+const ID_DO_LINK = /^[\w.:-]{1,100}$/;
+function lerPedido(params) {
+  const id = params.get("id");
+  if (!id || !ID_DO_LINK.test(id)) return null;
+  const acao = params.get("acao"), q = params.get("q"), sub = params.get("sub");
+  return {
+    id,
+    acao: ACOES_DO_LINK.includes(acao) ? acao : null,
+    q: /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(q || "") ? q : null,
+    sub: sub && ID_DO_LINK.test(sub) ? sub : null,
+  };
+}
+/* #item=<id>[&acao=..&q=..&sub=..]: o aviso do PC abre a tarefa no site. O id vem primeiro; chave desconhecida recusa o link. */
+function pedidoDoEndereco(hash) {
+  const m = /^#item=([^&#]{1,300})((?:&(?:acao|q|sub)=[^&#]{0,300}){0,3})$/.exec(String(hash || ""));
   if (!m) return null;
   let id;
   try { id = decodeURIComponent(m[1]); } catch (e) { return null; }
-  return /^[\w.:-]{1,100}$/.test(id) ? id : null;
+  const params = new URLSearchParams(m[2].slice(1));
+  params.set("id", id);
+  return lerPedido(params);
+}
+/* planodevoo://bloco?dia=..&id=..: so dia valido e id de bloco (h + HHMM). */
+function blocoDoLink(params) {
+  const dia = params.get("dia"), id = params.get("id");
+  return /^\d{4}-\d{2}-\d{2}$/.test(dia || "") && /^h\d{4}$/.test(id || "") ? { dia, id } : null;
+}
+/* Abre o que o link pediu. Espera os dados (o pedido fica guardado ate PV.pronto). Com acao, o aviso que tocou
+   para: o "visto" so vale se a tarefa ainda tem o mesmo quando e ninguem respondeu (adiada em outro lugar = nada). */
+function abrirPedido(ped) {
+  if (!ped || !ped.id) return;
+  if (!PV.pronto) { Nativo.itemDoEndereco = ped; return; }
+  if (folhaAtual) fecharFolha();
+  const it = acharItem(ped.id);
+  if (!it) { navegar("hoje"); brinde("Essa tarefa não está mais aqui."); return; }
+  if (ped.acao && ped.q && it.quando === ped.q && !PV.respostas.has(ped.id + "@" + ped.q)) {
+    Banco.resposta({ item: ped.id, quando: ped.q, resposta: "visto" });
+    pararNoAparelho(ped.id + "@" + ped.q);
+  }
+  if (ped.acao === "agora") abrirAgora(ped.id);
+  else if (ped.acao === "quando") abrirQuando(ped.id);
+  else if (ped.acao === "fim-timer") {
+    if (it.feitoEm) { abrirEdicao(ped.id); return; }  // ja concluida: nao pergunta "terminou?"
+    /* este link e o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo */
+    const t = PV.cfg && PV.cfg.timer, meu = t && t.item === ped.id;
+    const passo = ped.sub && subtarefasDe(it).find(x => x.id === ped.sub);
+    const titulo = meu && t.titulo ? String(t.titulo) : passo ? `${it.titulo} › ${passo.texto}` : it.titulo;
+    if (meu) { tempoPendente = null; pararTimer(); }
+    abrirTempo({ item: ped.id, sub: ped.sub, titulo });
+  }
+  else abrirEdicao(ped.id);
 }
 function lerItemDoEndereco() {
-  const id = itemDoEndereco(location.hash);
-  if (!id) return false;
-  Nativo.itemDoEndereco = id;
+  const ped = pedidoDoEndereco(location.hash);
+  if (!ped) return false;
+  Nativo.itemDoEndereco = ped;
   try { history.replaceState(null, "", "#" + T.rota); } catch (e) { /* sem historico: o endereco fica */ }
   abrirItemDoEndereco();
   return true;
 }
 function abrirItemDoEndereco() {
-  const id = Nativo.itemDoEndereco;
-  if (!id || !PV.pronto || PV.precisaEntrar) return;
+  const ped = Nativo.itemDoEndereco;
+  if (!ped || !PV.pronto || PV.precisaEntrar) return;
   Nativo.itemDoEndereco = null;
-  if (folhaAtual) fecharFolha();
-  if (acharItem(id)) abrirEdicao(id);
-  else { navegar("hoje"); brinde("Essa tarefa não está mais aqui."); }
+  abrirPedido(ped);
 }
 /* Sobra da versao 1.0: print compartilhado sem internet que ainda espera para subir. Na 1.1 quem
    cuida disso e a fila do Android; isto so termina o que ficou. */
@@ -5140,7 +5731,8 @@ let engolirCliqueAte = 0, ouvindoAPagina = false, desenhoAdiado = false;
 
 const ehQuadrante = z => /^q[1-4]$/.test(z);
 /* Onde pode soltar: um quadrante aceita outro; a lista do plano so aceita ela mesma. */
-const zonaAceita = (origem, alvo) => (ehQuadrante(origem) ? ehQuadrante(alvo) : alvo === origem);
+const ehBloco = z => z.startsWith("bloco:");
+const zonaAceita = (origem, alvo) => (ehQuadrante(origem) ? ehQuadrante(alvo) : ehBloco(origem) ? ehBloco(alvo) : alvo === origem);
 
 /* true = arrastando agora: quem ia desenhar desiste, e a tela e refeita quando ele soltar. */
 function adiarDesenho() {
@@ -5231,7 +5823,7 @@ function moverArrasto() {
   }
   /* na lista do plano, uma linha mostra onde ele vai cair; na matriz a ordem e a dos pontos */
   let marca = null;
-  if (alvo && !ehQuadrante(gesto.origem)) {
+  if (alvo && !ehQuadrante(gesto.origem) && !ehBloco(gesto.origem)) {
     const antes = itemAntesDe(alvo, gesto.y, gesto.el), outros = [...alvo.querySelectorAll("[data-arrasta]")].filter(o => o !== gesto.el);
     marca = antes ? { el: antes, cls: "antes-daqui" } : outros.length ? { el: outros[outros.length - 1], cls: "depois-daqui" } : null;
   }
@@ -5301,6 +5893,7 @@ function limparArrasto() {
 function aoSoltar(zona, id, antesDeId) {
   if (ehQuadrante(zona)) soltarNaMatriz(id, zona);
   else if (zona.startsWith("ordem:")) soltarNaOrdem(zona, id, antesDeId);
+  else if (ehBloco(zona)) soltarNoBloco(id, zona.slice(6));
 }
 
 /* ---------- a matriz ---------- */
@@ -5321,6 +5914,19 @@ function soltarNaMatriz(id, quadrante) {
   if (recusa) return mostrarRecusa(id, recusa);
   if (perguntarPrazo) return abrirNovoPrazo(id, perguntarPrazo, campos);
   if (!Object.keys(campos).length) return;  // o mesmo quadrante
+  gravarNaMatriz(id, campos);
+  botoesMudaram();
+  desenhar();
+}
+/* ---------- os blocos do Hoje ---------- */
+/* Soltou num bloco ("" = Qualquer hora). Com horario marcado o horario manda: recusa e nao grava. Sem horario grava
+   so {bloco, hoje} numa copia nova da tarefa como ela esta agora, e so se algo mudou. */
+function soltarNoBloco(id, blocoId) {
+  const it = PV.itens.get(id);
+  if (!it || it.feitoEm) return desenhar();
+  if (it.quando) { brinde("Tem horário marcado. Mude o horário na ficha"); return; }
+  const campos = mudarDeBloco(it, blocoId ? { id: blocoId } : "qualquer", agora());
+  if (!Object.keys(campos).some(k => JSON.stringify(campos[k]) !== JSON.stringify(it[k] == null ? null : it[k]))) return;
   gravarNaMatriz(id, campos);
   botoesMudaram();
   desenhar();
@@ -5540,6 +6146,8 @@ const ACOES = {
   ...ACOES_PLANOS,
   ...ACOES_ASSISTENTE,
   ...ACOES_DESTINO,
+  ...ACOES_SUBTAREFAS,
+  ...ACOES_AGORA,
   ...ACOES_ARRASTAR,
   ...ACOES_HANGAR,
   "fechar-folha": fecharFolha,
@@ -5643,6 +6251,7 @@ const FORMS = {
   ...FORMS_ASSISTENTE,
   ...FORMS_ARRASTAR,
   ...FORMS_HANGAR,
+  ...FORMS_AGORA,
 };
 
 /* ---------- ouvir a pagina ---------- */
@@ -5692,6 +6301,7 @@ document.addEventListener("keydown", ev => {
   }
   if (ev.key === "Escape") { if ($("#balao")) return fecharBalao(); if (folhaAtual) return fecharFolha(); }
   if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && ev.target.id === "c-texto") { ev.preventDefault(); capturar(); }
+  if (ev.key === "Enter" && ev.target.id === "e-sub-novo") { ev.preventDefault(); ACOES_SUBTAREFAS["sub-add"]({ id: folhaAtual && folhaAtual.id }); }
   if (ev.key === "Enter" && !ev.shiftKey && ev.target.id === "c-texto" && ev.target.tagName === "INPUT" && C.tipo === "lembrete") { ev.preventDefault(); capturar(); }
   if (!folhaAtual && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === "+" || ev.key === "n") && !/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) { ev.preventDefault(); abrirCaptura(); }
 });
