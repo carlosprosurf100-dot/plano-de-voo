@@ -434,8 +434,8 @@ function listaEmVoo() {
   const rotaDe = p => rotaDoPlano(p), nomes = [...rotas().map(r => [r.id, r.nome]), [null, "Sem rota"]];
   const dosFinais = nomes.map(([id, nome]) => [nome, finais.filter(p => rotaDe(p) === id)]).filter(([, l]) => l.length)
     .map(([nome, l]) => `<div class="rotulo">${esc(nome)}</div><div class="cartoes">${l.map(grupo).join("")}</div>`).join("");
-  return (rascunhos.length ? secao("Rascunhos", "rascunho", `<div class="fichas">${rascunhos.map(linhaDoRascunho).join("")}</div>`) : "")
-    + (finais.length ? secao("Destinos finais", "destinofinal", dosFinais) : "")
+  return (finais.length ? secao("Destinos finais", "destinofinal", dosFinais) : "")
+    + (rascunhos.length ? secao("Rascunhos", "rascunho", `<div class="fichas">${rascunhos.map(linhaDoRascunho).join("")}</div>`) : "")
     + (principais.length ? `<div class="cartoes">${principais.map(grupo).join("")}</div>`
       : finais.length ? "" : vazio("Nenhum voo no ar", "Tem um desejo que pede mais de um passo? Monte o plano de trás para frente."));
 }

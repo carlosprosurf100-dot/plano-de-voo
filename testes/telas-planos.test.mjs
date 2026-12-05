@@ -502,14 +502,15 @@ test("nomes com HTML aparecem como texto na tela, nas folhas, em Hoje e nas conf
 });
 
 /* ---------- listas de planos ---------- */
-test("Em voo: rascunhos primeiro e uma vez so; quem chega vem recuado; todo plano em voo aparece, ate em circulo", () => {
+test("Em voo: destinos finais no topo, depois os rascunhos (uma vez so), depois os outros; quem chega vem recuado; todo plano em voo aparece, ate em circulo", () => {
   const m = carregar({ planos: [
     { id: "pai", destino: "Plano Pai", escalas: [esc("e1")] }, { id: "filho", destino: "Plano Filho", chega: [{ plano: "pai", escala: "e1" }] }, { id: "neto", destino: "Plano Neto", chega: [{ plano: "filho", escala: null }] },
     { id: "r", destino: "Meu rascunho", estado: "rascunho", chega: [{ plano: "pai", escala: "e1" }, { plano: "filho", escala: null }] }, { id: "ok", destino: "Ja pousou", estado: "pousou", chega: [{ plano: "pai", escala: "e1" }] },
-    { id: "x", destino: "Circulo X", chega: [{ plano: "y", escala: null }] }, { id: "y", destino: "Circulo Y", chega: [{ plano: "x", escala: null }] }] });
+    { id: "x", destino: "Circulo X", chega: [{ plano: "y", escala: null }] }, { id: "y", destino: "Circulo Y", chega: [{ plano: "x", escala: null }] },
+    { id: "f", destino: "Meta final", final: true, rota: "saude" }] });
   m.r('T.planosSub = "voos"; T.planoAberto = null');
   const h = m.r("telaPlanos()");
-  assert.ok(h.indexOf("Meu rascunho") < h.indexOf("Plano Pai"));
+  emOrdemNaTela(h, ["Destinos finais", "Meta final", "Rascunhos", "Meu rascunho", "Plano Pai"]);
   assert.equal(h.split("Meu rascunho").length, 2);
   assert.match(h, /data-acao="voo-abrir" data-id="r"[^>]*>Continuar/);
   assert.match(h, /data-acao="rascunho-apagar" data-id="r"/);
