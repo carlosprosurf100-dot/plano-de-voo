@@ -47,6 +47,7 @@ const AJUDA = {
   despejo: ["Despejo mental", "Escreva ou dite tudo o que está na cabeça, uma coisa por linha. Cada linha vira uma anotação na pasta que você escolher em Onde guardar, ou um item da caixa de entrada, se você quiser decidir depois o que fazer."],
   ondeguardar: ["Onde guardar", "A pasta das anotações: a rota e, se quiser, a subcategoria, as mesmas do Hangar. Sem escolha, ficam em Sem pasta."],
   cadalinha: ["Cada linha vira", "Anotação guarda sem virar tarefa: não toca e não conta. Item da Caixa de entrada vai para a triagem, para você decidir depois."],
+  anotacao: ["Anotação", "Fica guardada na pasta da rota e da subcategoria: não toca, não entra em Hoje e não conta em nada. Virar tarefa leva para Próximas ações, na mesma rota e subcategoria."],
   rota: ["Rota", "A área da vida a que esta tarefa serve, como Trabalho, Família ou Saúde. Cada rota tem um peso, e tarefas de rota mais pesada sobem na fila. Sem rota, a tarefa conta com o peso normal."],
   sub: ["Subcategoria", "Um jeito de agrupar as tarefas dentro de uma rota, por exemplo Exames dentro de Saúde. Crie uma escolhendo \"+ nova\" na ficha da tarefa ou pelo campo Nova subcategoria na folha da rota, no Hangar."],
   milhas: ["Milhas", "Quanto esta tarefa leva você para perto do destino. 100 é um passo pequeno, 250 médio e 500 grande. Sem escolha, conta como 250."],

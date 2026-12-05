@@ -73,5 +73,11 @@ function telaAnotacoes(lista, abrirTudo) {
 const ACOES_ANOTACOES = {
   "anot-recolher"(d) { if (T.anotFechado.has(d.k)) T.anotFechado.delete(d.k); else T.anotFechado.add(d.k); desenhar(); },
   "anot-nova"() { abrirCaptura("despejo"); },
+  /* Salva o que ele digitou e leva para Proximas acoes, na mesma pasta; abre a ficha de tarefa. */
+  async "anot-virar-tarefa"(d) {
+    if (toqueRepetido()) return;
+    botoesMudaram();
+    if (await salvarItem(d.id, { lista: "proximas" })) { abrirEdicao(d.id); brinde("Virou tarefa em Próximas ações."); }
+  },
   "despejo-vira"(d) { C.vira = d.v === "entrada" ? "entrada" : "anotacao"; guardarDigitado(); botoesMudaram(); redesenharFolha("#c-texto"); },
 };

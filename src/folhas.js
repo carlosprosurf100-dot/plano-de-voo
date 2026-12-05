@@ -167,7 +167,7 @@ function redesenharDestino(p) {
   if (!est || !folhaAtual) return;
   if (!el || !el.querySelector) return redesenharFolha();
   const semPrazo = p === "e" && est.lista === "passo";
-  el.innerHTML = camposDeDestinoMiolo(p, est, semPrazo, p === "c");
+  el.innerHTML = camposDeDestinoMiolo(p, est, semPrazo, p === "c" || (p === "e" && est.lista === "referencia"));
   const foco = el.querySelector("[data-foco]"); if (foco) foco.focus({ preventScroll: true });
 }
 /* O que estava nos campos de prazo passa para o estado antes de redesenhar o bloco. */
@@ -241,36 +241,36 @@ function abrirEdicao(id) {
   E.alarmeAoAbrir = E.alarme;
   E.bloco = E.blocoAoAbrir = it.bloco && it.bloco.dia === diaISO() ? it.bloco.id : "";  // o bloco de hoje; "" = Qualquer hora
   Object.assign(E, { rotaAoAbrir: E.rota, subAoAbrir: E.sub, milhasAoAbrir: E.milhas, prazoAoAbrir: E.prazo });
-  const passo = it.lista === "passo", guardado = it.lista === "origem";  // escondidos das listas: nada aqui tem data nem toca
+  const passo = it.lista === "passo", guardado = it.lista === "origem", anot = it.lista === "referencia";  // escondidos das listas: nada aqui tem data nem toca
   abrirFolha({
     E, id,
     desenhar() {
       const chk = (idc, rot, on, chave) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="${idc}" ${on ? "checked" : ""} style="width:20px;height:20px"> ${rot} ${chave ? ajuda(chave) : ""}</label>`;
       return cabecalho("Ficha") + `
         <label class="campo"><span class="rotulo">O quê</span><input type="text" id="e-titulo" value="${esc(it.titulo)}"></label>
-        <label class="campo"><span class="rotulo">Anotações</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
+        <label class="campo"><span class="rotulo">Detalhes</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
         ${blocoLinks(it)}${blocoFotos(E.fotos, "tirar-foto-edicao")}
         <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listasDaFicha(it).map(([k, n]) => `<option value="${esc(k)}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
-          <label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
-        ${passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
-        <div class="linha2">${passo ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
-        ${passo || guardado ? "" : `<div id="e-bloco">${campoDoBloco(it, E)}</div>`}
-        ${passo || guardado ? "" : `<div id="e-subs">${campoDeSubtarefas(it)}</div>`}
-        ${camposDeDestino("e", E, { semPrazo: passo })}
-        <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
-          <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
-        ${passo ? "" : `<label class="campo"><span class="rotulo">Fazer no dia (não toca) ${ajuda("dia")}</span><input type="date" id="e-dia" value="${esc(E.dia)}"></label>
+          ${anot ? "" : `<label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>`}</div>
+        ${anot ? `<p class="sub">Anotação: não toca, não entra em Hoje e não conta em nada. ${ajuda("anotacao")}</p>` : passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
+        <div class="linha2">${passo || anot ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
+        ${passo || guardado || anot ? "" : `<div id="e-bloco">${campoDoBloco(it, E)}</div>`}
+        ${passo || guardado || anot ? "" : `<div id="e-subs">${campoDeSubtarefas(it)}</div>`}
+        ${camposDeDestino("e", E, { semPrazo: passo, soPasta: anot })}
+        ${anot ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
+          <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>`}
+        ${passo || anot ? "" : `<label class="campo"><span class="rotulo">Fazer no dia (não toca) ${ajuda("dia")}</span><input type="date" id="e-dia" value="${esc(E.dia)}"></label>
         <label class="campo"><span class="rotulo">Lembrete: dia e hora (toca) ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
         <p class="sub" id="e-grade"${avisoDoCampo(E.quando, it.contexto) ? "" : " hidden"}>${esc(avisoDoCampo(E.quando, it.contexto))}</p>
         ${caixaTipo("e", E.alarme, !E.quando)}`}
-        ${linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
-        ${guardado ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
+        ${anot ? "" : linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
+        ${guardado || anot ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala">${opcoesDeEscala(PV.planos.get(it.plano), it.escala)}</select></label></div>`}
-        <div class="av-botoes">${passo && !it.feitoEm ? `<button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${
+        <div class="av-botoes">${passo && !it.feitoEm ? `<button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${anot ? `<button class="bt ceu" data-acao="anot-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${
           planoQueNasceuDe(it.id) ? `<button class="bt" data-acao="ficha-abrir-plano" data-id="${esc(it.id)}" data-plano="${esc(planoQueNasceuDe(it.id).id)}">${ICO.planos}Abrir o plano de voo</button>`
-          : podeVirarPlano(it) ? `<button class="bt" data-acao="ficha-virar-plano" data-id="${esc(it.id)}">${ICO.planos}${rascunhoDoItem(it.id) ? "Continuar o plano de voo" : "Virar plano de voo"}</button>` : ""}</div>
+          : anot ? "" : podeVirarPlano(it) ? `<button class="bt" data-acao="ficha-virar-plano" data-id="${esc(it.id)}">${ICO.planos}${rascunhoDoItem(it.id) ? "Continuar o plano de voo" : "Virar plano de voo"}</button>` : ""}</div>
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto">${ICO.foto}</button>` : ""}<button class="bt perigo" data-acao="item-lixo" data-id="${it.id}">${ICO.lixo}${it.lista === "lixo" ? "Apagar de vez" : "Lixo"}</button></span>
-          <span style="display:flex;gap:6px">${guardado ? "" : `<button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button>`}<button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
+          <span style="display:flex;gap:6px">${guardado || anot ? "" : `<button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button>`}<button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
     },
   });
 }
@@ -415,19 +415,23 @@ function guardarConcluidas() {
     Banco.item(i);
   }
 }
-/* Devolve true se salvou (e fechou a Ficha). */
-async function salvarItem(id) {
+/* Ha este campo na folha aberta? */
+const temCampo = sel => !!document.querySelector("#folha " + sel);
+/* Devolve true se salvou (e fechou a Ficha). `forcar.lista` vale no lugar do campo Lista. */
+async function salvarItem(id, forcar = {}) {
   const it = acharItem(id);
   if (!it || !folhaAtual || !folhaAtual.E) return false;
   const E = folhaAtual.E, antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
-  const lista = valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
+  const lista = forcar.lista || valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
   let aviso = "";
-  Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), contexto: valor("#e-ctx"),
-    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim() });
+  Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim() });
+  if (temCampo("#e-ctx")) it.contexto = valor("#e-ctx");  // so o que estava na tela: a Ficha da anotacao nao tem estes
+  if (temCampo("#e-min")) it.minutos = Number(valor("#e-min")) || null;
+  if (temCampo("#e-quem")) it.quem = valor("#e-quem").trim();
   const atuais = it.fotos || [], pos = E.fotos.filter(f => !E.fotosAoAbrir.includes(f) && !atuais.includes(f));
   it.fotos = atuais.filter(f => E.fotos.includes(f) || !E.fotosAoAbrir.includes(f)).concat(pos);  // so o que ele pos ou tirou
   if (lista !== E.lista) it.lista = lista;
-  if (E.lista !== "passo") {  // a Ficha do passo nao tem datas
+  if (E.lista !== "passo" && E.lista !== "referencia") {  // a Ficha do passo e a da anotacao nao tem datas
     if (sapo !== E.sapo) it.sapo = sapo;
     if (hoje !== E.hoje) it.hoje = hoje ? diaISO() : null;
     if (it.sapo && !it.hoje) it.hoje = diaISO();
@@ -443,7 +447,7 @@ async function salvarItem(id) {
   if (E.rota !== E.rotaAoAbrir) it.rota = E.rota || null;
   if (E.sub !== E.subAoAbrir) it.sub = E.sub || null;
   if (E.milhas !== E.milhasAoAbrir) it.milhas = E.milhas;
-  if (E.lista !== "origem") {  // o item guardado nao troca de plano: quem manda nele e o plano que nasceu dele
+  if (E.lista !== "origem" && E.lista !== "referencia") {  // o item guardado nao troca de plano: quem manda nele e o plano que nasceu dele
     const plano = valor("#e-plano") || null, escala = valor("#e-escala") || null, p = PV.planos.get(plano);
     if (plano !== E.plano || escala !== E.escala) Object.assign(it, { plano, escala: p ? escalaValida(p, escala) : null });
   }
@@ -456,6 +460,7 @@ async function salvarItem(id) {
   if (it.lista !== antes.lista || it.plano !== antes.plano || it.escala !== antes.escala) delete it.depois;
   if (it.sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
   if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { aviso = mensagemDaAgenda(e); } }
+  if (it.lista === "referencia") paraAnotacao(it);  // virou anotacao (ou ja era): nada de data, plano ou lembrete
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
   itemDasFotos.set(E.fotos, it.id);
   fecharFolha();

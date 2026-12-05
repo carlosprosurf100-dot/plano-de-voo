@@ -219,11 +219,11 @@ test("nomes com HTML aparecem como texto na ficha, na Ficha, em Virar tarefa e n
 
 /* ---------- virar plano na Ficha e apagar o plano ---------- */
 test("Ficha: Virar plano de voo aparece em todo item aberto, salva antes, e some no que nao pode virar plano", async () => {
-  const listas = ["entrada", "proximas", "aguardando", "umdia", "referencia", "passo"];
-  const m = carregar({ planos: [PLANO, { id: "nasceu", origem: "ja" }], itens: [...listas.map(lista => ({ id: lista, lista })),
+  const listas = ["entrada", "proximas", "aguardando", "umdia", "passo"];
+  const m = carregar({ planos: [PLANO, { id: "nasceu", origem: "ja" }], itens: [...listas.map(lista => ({ id: lista, lista })), { id: "nota", lista: "referencia" },
     { id: "feita", lista: "proximas", feitoEm: 5 }, { id: "lixo", lista: "lixo" }, { id: "guardado", lista: "origem" }, { id: "ja", lista: "aguardando", plano: "nasceu", escala: null, antes: { lista: "aguardando", plano: null, escala: null } }] });
   for (const id of listas) { m.r(`abrirEdicao("${id}")`); assert.match(m.html(), /data-acao="ficha-virar-plano"/, id); }
-  for (const id of ["feita", "lixo", "guardado", "ja"]) { m.r(`abrirEdicao("${id}")`); assert.ok(!m.html().includes("ficha-virar-plano"), id); }
+  for (const id of ["nota", "feita", "lixo", "guardado", "ja"]) { m.r(`abrirEdicao("${id}")`); assert.ok(!m.html().includes("ficha-virar-plano"), id); }
   assert.match(m.html(), /data-acao="ficha-abrir-plano" data-id="ja" data-plano="nasceu"/);
   m.r('abrirEdicao("umdia")');
   m.preencher(Object.assign({}, CAMPOS, { "e-titulo": "Escrito agora", "e-nota": "nota nova", "e-lista": "umdia", "e-plano": "p", "e-escala": "e1" }));

@@ -16,7 +16,7 @@ function carregar({ relogio = false } = {}) {
   if (relogio) vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
     Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "anotacoes.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __ch = []; var desenhar = () => {}; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t]); };
     var Nativo = { P: null };
@@ -357,4 +357,59 @@ test("texto do passo passa por esc", () => {
   r(`PV.itens.set("a", ${tarefa({ subtarefas: [{ id: "s1", texto: "<img src=x onerror=1>", feito: null }] })}); abrirEdicao("a");`);
   assert.doesNotMatch(html(), /<img src=x/);
   assert.match(html(), /&lt;img src=x onerror=1&gt;/);
+});
+
+const nota = (mais = {}) => tarefa(Object.assign({ lista: "referencia", contexto: "pc", minutos: 10, quem: "Ana", rota: "saude", sub: "s1" }, mais));
+
+test("ficha da anotacao mostra so titulo, detalhes, fotos, lista e pasta", () => {
+  const { r, html } = carregar();
+  r(`PV.cfg = { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "s1", nome: "Exames" }] } };
+     PV.itens.set("a", ${nota()}); abrirEdicao("a");`);
+  const h = html();
+  for (const t of ["Detalhes", "Rota", "Subcategoria", "Virar tarefa", "Anotação: não toca", 'data-ajuda="anotacao"', 'value="referencia" selected>Anotações<'])
+    assert.ok(h.includes(t), t);
+  for (const t of ["e-ctx", "e-hoje", "e-sapo", "e-bloco", "e-subs", "Milhas", "e-prazo", "e-min", "e-quem", "e-dia", "e-quando", "e-plano", "Concluir", "Virar plano de voo"])
+    assert.ok(!h.includes(t), t);
+});
+
+test("o campo de notas se chama Detalhes em toda ficha", () => {
+  const { r, html } = carregar();
+  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
+  assert.ok(html().includes("Detalhes"));
+  assert.doesNotMatch(html(), /rotulo">Anotações<\/span><textarea id="e-nota"/);
+});
+
+test("salvar a anotacao nao grava contexto, minutos nem quem que nao estavam na tela", async () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${nota()}); abrirEdicao("a");`);
+  for (const k of Object.keys(campos)) delete campos[k];
+  Object.assign(campos, { "#e-titulo": { value: "Novo", checked: false }, "#e-nota": { value: "texto", checked: false }, "#e-lista": { value: "referencia", checked: false } });
+  await r("salvarItem('a')");
+  const it = gravado(r);
+  assert.deepEqual([it.titulo, it.nota, it.contexto, it.minutos, it.quem], ["Novo", "texto", "pc", 10, "Ana"]);
+});
+
+test("mudar a lista para Anotacoes limpa as datas e o plano ao salvar", async () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ hoje: "2026-12-10", quando: "2026-12-10T09:00", plano: "px" })}); abrirEdicao("a");`);
+  ficha(campos, { "e-lista": "referencia", "e-quando": "2026-12-10T09:00", "e-plano": "px" });
+  await r("salvarItem('a')");
+  const it = gravado(r);
+  assert.equal(it.lista, "referencia");
+  assert.ok(!it.hoje && !it.quando && !it.dia && !it.prazo && !it.plano && !it.escala && !it.sapo && !it.bloco);
+});
+
+test("Virar tarefa leva para Proximas acoes, mantem rota e subcategoria e abre a ficha de tarefa", async () => {
+  const { r, html } = carregar();
+  r(`PV.itens.set("a", ${nota()}); abrirEdicao("a");`);
+  r(`document.querySelector = s => ({ "#e-titulo": { value: "Titulo digitado" }, "#e-nota": { value: "" }, "#e-lista": { value: "referencia" } })[s.replace("#folha ", "")] || null;`);
+  r("botoesMudaramEm = 0");
+  await r(`ACOES_ANOTACOES["anot-virar-tarefa"]({ id: "a" })`);
+  const it = r(`PV.itens.get("a")`);
+  assert.deepEqual([it.lista, it.rota, it.sub, it.titulo], ["proximas", "saude", "s1", "Titulo digitado"]);
+  assert.ok(html().includes('id="e-quando"'));
+  assert.equal(r(`__ch.filter(c => c[0] === "brinde").pop()[1]`), "Virou tarefa em Próximas ações.");
+  const n = r(`__ch.length`);
+  await r(`ACOES_ANOTACOES["anot-virar-tarefa"]({ id: "a" })`);  // toque repetido
+  assert.equal(r(`__ch.length`), n);
 });
