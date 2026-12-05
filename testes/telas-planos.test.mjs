@@ -734,3 +734,14 @@ test("cartao do plano nao mostra mais o rumo, e nenhum ? fala do mapa de rumos",
   assert.ok(!m.r('cartaoPlano(PV.planos.get("p"))').includes("Crescer a empresa"));
   assert.equal(m.r('Object.values(AJUDA).some(([, t]) => /mapa/.test(t) && /rumo/i.test(t))'), false);
 });
+
+test("voo filho leva a rota do pai, ate o Sem rota escolhido, e o rumo antigo nao o leva para outra rota", () => {
+  const { r } = carregar({ planos: [{ id: "a", destino: "A", rota: "familia", rumo: "Saúde" }, { id: "b", destino: "B", rota: "", rumo: "Saúde" }] });
+  assert.deepEqual([r('criarVoo("a", null, "X").rota'), r('criarVoo("b", null, "Y").rota')], ["familia", ""]);
+  assert.deepEqual([r('rotaDoPlano(criarVoo("a", null, "X"))'), r('rotaDoPlano(criarVoo("b", null, "Y"))')], ["familia", null]);
+  for (const [pai, esperada] of [["a", "familia"], ["b", ""]]) {
+    const m = carregar({ planos: [{ id: pai, destino: "Pai", rota: esperada, rumo: "Saúde", escalas: [esc("e1")] }], itens: [{ id: "i", lista: "proximas", plano: pai, escala: "e1" }] });
+    m.r('botoesMudaramEm = 0; virarPlano("i")');
+    assert.deepEqual([m.r("folhaAtual.W.p.chega"), m.r("folhaAtual.W.p.rota"), m.r("folhaAtual.W.p.rumo")], [[{ plano: pai, escala: "e1" }], esperada, "Saúde"], pai);
+  }
+});

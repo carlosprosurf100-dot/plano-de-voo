@@ -99,7 +99,8 @@ function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], vol
     return navegarParaPlano();
   }
   const pai = chega.length && PV.planos.get(chega[0].plano);
-  const p = comoRascunho(existente || novoPlano(Object.assign({ estado: "rascunho", destino, chega, rumo: pai ? pai.rumo || "" : "" },
+  /* o plano que chega leva a rota do pai, ate o "" de Sem rota (como criarVoo) */
+  const p = comoRascunho(existente || novoPlano(Object.assign({ estado: "rascunho", destino, chega, rumo: pai ? pai.rumo || "" : "" }, pai && pai.rota != null ? { rota: pai.rota } : {},
     deItem ? { origem: deItem } : {}, final ? { final: true } : {}, porque ? { porque } : {}, rota ? { rota } : {}, data ? { data } : {})));
   const inicial = retratoDoPlano(p), W = { p, base: existente ? inicial : null, inicial, volta, tela, aberta: "", saiu: false, pensando: false };
   botoesMudaram();
