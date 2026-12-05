@@ -132,14 +132,23 @@ function salvarGrade() {
 const ACOES_GRADE = {
   "grade-abrir"() { if (!toqueRepetido()) abrirGrade(); },
   "grade-dia"(d) { const G = lerGrade(); if (!G) return; G.dia = Number(d.d); G.copiar = copiaPadrao(G, G.dia); redesenharFolha(); },
+  /* + Bloco e Remover mudam as linhas de lugar: o segundo toque de um toque duplo nao conta */
   "grade-bloco"() {
+    if (toqueRepetido()) return;
     const G = lerGrade(); if (!G) return;
     const b = blocosDoDia(G, G.dia), fimDoUltimo = b.length ? b.map(x => minDeHora(x.fim)).reduce((a, c) => Math.max(a, Number.isFinite(c) ? c : 0), 0) : 9 * 60;
     const hh = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"), ini = Math.min(fimDoUltimo, 23 * 60);
     b.push({ inicio: hh(ini), fim: hh(Math.min(ini + 60, 24 * 60 - 1)), nome: "Tarefas", tipo: "tarefas", contextos: [] });
     redesenharFolha();
+    botoesMudaram();
   },
-  "grade-remover"(d) { const G = lerGrade(); if (!G) return; blocosDoDia(G, G.dia).splice(Number(d.k), 1); redesenharFolha(); },
+  "grade-remover"(d) {
+    if (toqueRepetido()) return;
+    const G = lerGrade(); if (!G) return;
+    blocosDoDia(G, G.dia).splice(Number(d.k), 1);
+    redesenharFolha();
+    botoesMudaram();
+  },
   "grade-ctx"(d) {
     const G = lerGrade(), b = G && blocosDoDia(G, G.dia)[Number(d.k)]; if (!b) return;
     b.contextos = b.contextos.includes(d.c) ? b.contextos.filter(c => c !== d.c) : [...b.contextos, d.c];

@@ -341,3 +341,24 @@ test("congestionamento: folha velha nao mexe em tarefa concluida ou sumida em ou
   assert.equal(m.r("__brindes[__brindes.length - 1]"), "Essa tarefa não existe mais.");
   assert.ok(!m.html().includes("Item b") && m.html().includes("Item c"));
 });
+
+/* os campos como a folha redesenhada os mostra agora (o que esta no estado G) */
+const camposDoEstado = m => {
+  const c = { "gr-livre": "2" };
+  m.r("folhaAtual.G.dias[folhaAtual.G.dia]").forEach((b, k) => Object.assign(c, { ["gr-i-" + k]: b.inicio, ["gr-f-" + k]: b.fim, ["gr-n-" + k]: b.nome, ["gr-t-" + k]: b.tipo }));
+  return c;
+};
+test("grade: dois toques rapidos em Remover tiram um bloco so; em + Bloco, criam um so", () => {
+  const m = abrirAGrade();
+  m.preencher(camposDaGrade());
+  acao(m, "grade-remover", { k: "1" });
+  m.preencher(camposDoEstado(m));
+  m.r('ACOES_HANGAR["grade-remover"]({ k: "1" })');  // o segundo toque de um toque duplo cai no bloco que subiu para a linha
+  assert.deepEqual(m.r("folhaAtual.G.dias[4].map(b => b.nome)"), ["Rotina pessoal", "Escola e almoço", "Agenda e tarefas", "Rotina"]);
+  acao(m, "grade-bloco");
+  m.preencher(camposDoEstado(m));
+  m.r('ACOES_HANGAR["grade-bloco"]({})');
+  assert.equal(m.r("folhaAtual.G.dias[4].length"), 5);
+  acao(m, "grade-remover", { k: "4" });
+  assert.equal(m.r("folhaAtual.G.dias[4].length"), 4, "depois da espera, o toque vale de novo");
+});
