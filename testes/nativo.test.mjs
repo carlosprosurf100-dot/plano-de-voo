@@ -373,6 +373,14 @@ test("link velho de fim-timer nao para um timer mais novo", () => {
   assert.deepEqual(r("__ab"), ["tempo:x1:s1:boleto › pagar", "tempo:x1:null:boleto", "tempo:x1:s1:boleto › pagar"]);
 });
 
+test("link de acao de tarefa ja feita abre a ficha", () => {
+  const r = carregar();
+  comPedido(r, { id: "x1", titulo: "boleto", quando: Q, feitoEm: 5 });
+  r(`PV.pronto = true; abrirLinkDoApp("planodevoo://item?id=x1&acao=agora&q=${Q}"); abrirLinkDoApp("planodevoo://item?id=x1&acao=quando&q=${Q}")`);
+  r(`location = { hash: "#item=x1&acao=agora" }; T = { rota: "hoje" }; history = { replaceState() {} }; lerItemDoEndereco()`);
+  assert.deepEqual(r("__ab"), ["ficha:x1", "ficha:x1", "ficha:x1"]);
+});
+
 test("link do bloco abre o Hoje e a folha do fim de bloco", () => {
   const r = carregar();
   comPedido(r);

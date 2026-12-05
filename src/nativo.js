@@ -227,10 +227,10 @@ function abrirPedido(ped) {
     Banco.resposta({ item: ped.id, quando: ped.q, resposta: "visto" });
     pararNoAparelho(ped.id + "@" + ped.q);
   }
+  if (ped.acao && it.feitoEm) { abrirEdicao(ped.id); return; }  // ja concluida: nem Agora, nem Quando, nem "terminou?"
   if (ped.acao === "agora") abrirAgora(ped.id);
   else if (ped.acao === "quando") abrirQuando(ped.id);
   else if (ped.acao === "fim-timer") {
-    if (it.feitoEm) { abrirEdicao(ped.id); return; }  // ja concluida: nao pergunta "terminou?"
     /* este link e o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo. So se for o mesmo
        timer (mesma tarefa, mesmo passo) e ja vencido: um link velho nao para o timer que ele religou depois */
     const t = PV.cfg && PV.cfg.timer;
