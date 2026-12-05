@@ -8,7 +8,8 @@ const CFG = { "rota.saude": { id: "saude", nome: "Saúde", peso: 2, subs: SUBS }
 const novo = (extra = {}) => { const t = carregar({ planos: [{ id: "p", destino: "Paris", escalas: [] }] }); t.r(`PV.cfg = ${JSON.stringify(Object.assign({}, CFG, extra))}`); return t; };
 const MOBILE = "Mozilla/5.0 (Linux; Android 14) Mobile";
 const DESK = "Mozilla/5.0 (Windows NT 10.0)";
-const um = (t, linha, op) => t.r(`frasesDaLinha(${JSON.stringify(linha)}, ${JSON.stringify(op || {})})`);
+const AGORA = new Date(2026, 11, 5, 12, 0).getTime(); // relogio fixo: as frases de data nao dependem do ano de hoje
+const um = (t, linha, op) => t.r(`frasesDaLinha(${JSON.stringify(linha)}, ${JSON.stringify(Object.assign({ agoraMs: AGORA }, op || {}))})`);
 const item = (campos, acao = "mudou", extra = {}) => Object.assign({ id: 1, tabela: "itens", alvo: "x", acao, campos }, extra);
 
 test("rotulos de origem", () => {
@@ -109,6 +110,15 @@ test("frases de itens: campos", () => {
   assert.deepEqual(f({ titulo: ["a", "b"], prazo: [null, "2026-12-06"] }), ["Mudou o título: a → b", "Pôs prazo: 06/12"]);
 });
 
+test("as escolhas de frase ficam fixadas", () => {
+  const t = novo();
+  assert.deepEqual(um(t, item({ lista: ["proximas", "referencia"], rota: [null, "saude"], hoje: ["2026-12-05", null], quando: ["2026-12-06T09:30", null], prazo: ["2026-12-07", null], plano: ["p", null], sapo: [true, false] })),
+    ["Virou anotação em Saúde"]);
+  assert.deepEqual(um(t, item({ lista: ["proximas", "feito"], feitoEm: [null, 5] })), ["Foi para Concluídos"]);
+  assert.deepEqual(um(t, item({ lista: ["feito", "proximas"], feitoEm: [5, null] })), ["Foi para Próximas ações"]);
+  assert.deepEqual(um(t, item({ feitoEm: [5, 9], zzz: [1, 2], yyy: [1, 2] })), ["Mudou outros detalhes"]);
+});
+
 test("frases de planos, tipos de aviso e configuracoes", () => {
   const t = novo(); const p = (campos, acao = "mudou", extra) => um(t, { tabela: "planos", alvo: "p", acao, campos, titulo: "Paris" }, extra);
   assert.deepEqual(p({ estado: [null, "rascunho"], destino: [null, "Paris"] }, "criou"), ["Começou o rascunho Paris"]);
@@ -179,6 +189,8 @@ test("hora, dia, lugar e sem internet", () => {
   assert.equal(t.r(`semInternet({ em: ${JSON.stringify(new Date(fe + 300000).toISOString())}, feito_em: ${fe} })`), "");
   assert.equal(t.r(`semInternet({ em: ${JSON.stringify(new Date(fe + 301000).toISOString())}, feito_em: ${fe} })`), "feita sem internet às 08:30");
   assert.equal(t.r(`semInternet({ em: ${JSON.stringify(new Date(fe).toISOString())}, feito_em: null })`), "");
-  assert.equal(t.r(`dataDaFrase("2026-12-06")`), "06/12");
-  assert.equal(t.r(`dataDaFrase("2026-12-06T09:30")`), "06/12 09:30");
+  assert.equal(t.r(`dataDaFrase("2026-12-06", ${AGORA})`), "06/12");
+  assert.equal(t.r(`dataDaFrase("2025-12-06", ${AGORA})`), "06/12/25");
+  assert.equal(t.r(`dataDaFrase("2026-12-06")`), t.r(`dataDaFrase("2026-12-06", Date.now())`));
+  assert.equal(t.r(`dataDaFrase("2026-12-06T09:30", ${AGORA})`), "06/12 09:30");
 });

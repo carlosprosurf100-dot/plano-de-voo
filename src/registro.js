@@ -61,10 +61,10 @@ function rotuloDaLinha(linha, numeros) {
 }
 
 /* "2026-12-06" -> "06/12"; com hora -> "06/12 09:30"; ano diferente do atual acrescenta "/AA". */
-function dataDaFrase(iso) {
+function dataDaFrase(iso, agoraMs = agora()) {
   const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(iso || ""));
   if (!m) return String(iso || "");
-  const ano = Number(m[1]) !== new Date().getFullYear() ? "/" + m[1].slice(2) : "";
+  const ano = Number(m[1]) !== new Date(agoraMs).getFullYear() ? "/" + m[1].slice(2) : "";
   return `${m[3]}/${m[2]}${ano}${m[4] ? " " + m[4] + ":" + m[5] : ""}`;
 }
 
@@ -86,7 +86,7 @@ function regPasta(campos, atual) {
   return null;
 }
 
-function regFrasesItem(l, atual) {
+function regFrasesItem(l, atual, agoraMs) {
   const c = l.campos || {}, out = [];
   if (l.acao === "criou") {
     const lista = c.lista && c.lista[1];
@@ -114,15 +114,15 @@ function regFrasesItem(l, atual) {
       const lista = c.lista && c.lista[1], antes = c.lista && c.lista[0];
       if (a == null && b != null) { if (lista !== "feito") out.push("Concluiu"); }
       else if (a != null && b == null) { if (antes !== "feito") out.push("Reabriu"); }
-      else out.push("Mudou outros detalhes");
+      else outros = true;
     } else if (REG_LIMPEZA_ANOTACAO.includes(k) && c.lista && c.lista[1] === "referencia") continue;
     else if (k === "hoje") out.push(regVazio(a) && !regVazio(b) ? "Pôs em Hoje" : !regVazio(a) && regVazio(b) ? "Tirou de Hoje" : "Mudou o dia de Hoje");
     else if (k === "dia" || k === "quando" || k === "prazo") {
       const [nome, tira, muda] = k === "dia" ? ["Marcou o dia", "Tirou o dia marcado", "Mudou o dia marcado"]
         : k === "quando" ? ["Pôs lembrete", "Tirou o lembrete", "Mudou o lembrete"] : ["Pôs prazo", "Tirou o prazo", "Mudou o prazo"];
-      if (regVazio(a) && !regVazio(b)) out.push(k === "dia" ? `${nome} ${dataDaFrase(b)}` : `${nome}: ${dataDaFrase(b)}`);
+      if (regVazio(a) && !regVazio(b)) out.push(k === "dia" ? `${nome} ${dataDaFrase(b, agoraMs)}` : `${nome}: ${dataDaFrase(b, agoraMs)}`);
       else if (!regVazio(a) && regVazio(b)) out.push(tira);
-      else out.push(`${muda}: ${dataDaFrase(a)} → ${dataDaFrase(b)}`);
+      else out.push(`${muda}: ${dataDaFrase(a, agoraMs)} → ${dataDaFrase(b, agoraMs)}`);
     } else if (k === "rota") out.push(`Mudou a rota: ${regRota(a)} → ${regRota(b)}`);
     else if (k === "sub") { const r = (c.rota && c.rota[1]) || (atual && atual.rota) || ""; out.push(`Mudou a subcategoria: ${regSub(r, a)} → ${regSub(r, b)}`); }
     else if (k === "milhas") out.push(`Mudou as milhas: ${regOuTraco(a)} → ${regOuTraco(b)}`);
@@ -152,7 +152,7 @@ function regFrasesItem(l, atual) {
   return out;
 }
 
-function regFrasesPlano(l) {
+function regFrasesPlano(l, agoraMs) {
   const c = l.campos || {}, out = [];
   const dest = (c.destino && (c.destino[1] != null ? c.destino[1] : c.destino[0])) || l.titulo || "";
   if (l.acao === "criou") return [(c.estado && c.estado[1]) === "rascunho" ? "Começou o rascunho " + dest : "Criou o plano " + dest];
@@ -166,7 +166,7 @@ function regFrasesPlano(l) {
       else if (a === "pousou" && b === "em_voo") out.push("Voltou para o ar");
       else outros = true;
     } else if (k === "destino") out.push(`Mudou o destino: ${regCorta(a, 60)} → ${regCorta(b, 60)}`);
-    else if (k === "data") out.push(`Mudou a estimativa: ${a ? dataDaFrase(a) : "—"} → ${b ? dataDaFrase(b) : "—"}`);
+    else if (k === "data") out.push(`Mudou a estimativa: ${a ? dataDaFrase(a, agoraMs) : "—"} → ${b ? dataDaFrase(b, agoraMs) : "—"}`);
     else if (k === "rota") out.push(`Mudou a rota: ${regRota(a)} → ${regRota(b)}`);
     else if (k === "escalas") out.push("Mudou as escalas");
     else if (k === "tempestades") out.push("Mudou as tempestades");
@@ -208,15 +208,15 @@ function regFrasesConfig(l) {
 }
 
 /* As frases de uma linha do log, em texto simples (a tela escapa). */
-function frasesDaLinha(linha, { atual } = {}) {
+function frasesDaLinha(linha, { atual, agoraMs } = {}) {
   const l = linha || {};
-  if (l.tabela === "planos") return regFrasesPlano(l);
+  if (l.tabela === "planos") return regFrasesPlano(l, agoraMs);
   if (l.tabela === "tipos_aviso") {
     if (l.acao === "criou") return ["Criou o tipo de aviso " + (((l.campos || {}).nome || [])[1] || l.titulo || "")];
     return [l.acao === "apagou" ? "Apagou o tipo de aviso" : "Mudou o tipo de aviso"];
   }
   if (l.tabela === "config") return regFrasesConfig(l);
-  return regFrasesItem(l, atual);
+  return regFrasesItem(l, atual, agoraMs);
 }
 
 const regMinuto = em => Math.floor(new Date(em).getTime() / 60000);
