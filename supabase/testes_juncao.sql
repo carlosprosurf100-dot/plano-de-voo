@@ -408,6 +408,17 @@ begin
   select * into h from public.historico where id > marco and tabela = 'config' and alvo = 'rota.teste-h';
   assert h.acao = 'criou' and h.titulo = 'Rota H', 'historico_cfg_rota: ' || coalesce(to_jsonb(h)::text, 'null');
 
+  -- historico_guarda_externa: um erro no meio do gatilho (aqui, `mudado` que nao cabe em bigint) cai na
+  -- guarda de fora: so vira aviso. A gravacao entra e o registro fica sem a linha, em vez de derrubar a escrita.
+  perform set_config('request.headers', '{"x-pv-origem":"site"}', true);
+  insert into public.itens (id, dono, lista, dados, mudado, formato)
+  values ('teste-h-guarda', d, 'proximas', base || '{"titulo":"Guarda externa","mudado":1e30}', to_timestamp(1), 2);
+  select dados into v from public.itens where id = 'teste-h-guarda';
+  select count(*) into n from public.historico where id > marco and alvo = 'teste-h-guarda' and acao = 'criou';
+  assert v ->> 'titulo' = 'Guarda externa' and n = 0,
+    'historico_guarda_externa: ' || n || ' ' || coalesce(v::text, 'null');
+  perform set_config('request.headers', '', true);
+
   -- historico_dono_nao_grava: o registro so se le
   begin
     insert into public.historico (dono, tabela, alvo, acao) values (d, 'itens', 'teste-h-x', 'criou');
