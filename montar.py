@@ -8,15 +8,22 @@ Sai:
   dist/app.js             so o JavaScript, para conferir a sintaxe (node --check)
 """
 import json
+import re
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 SRC, DIST = RAIZ / "src", RAIZ / "dist"
-ORDEM = ["config.js", "dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "ajuda.js", "voo.js", "telas.js", "telas-planos.js", "hangar.js", "folhas.js", "assistente.js", "telas-avisos.js", "agora.js", "programa.js", "nativo.js", "nuvem.js", "entrar.js", "visor.js", "arrastar.js", "acoes.js"]
+ORDEM = ["config.js", "dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "ajuda.js", "voo.js", "telas.js", "telas-planos.js", "hangar.js", "folhas.js", "assistente.js", "telas-avisos.js", "agora.js", "programa.js", "nativo.js", "lugar.js", "nuvem.js", "entrar.js", "visor.js", "arrastar.js", "acoes.js"]
 
 # os tipos de aviso de fabrica: um arquivo so, usado pela pagina, pelo app Android e pelo Ditado
 TIPOS = (SRC / "tipos-padrao.json").read_text(encoding="utf-8")
 partes = [(SRC / nome).read_text(encoding="utf-8") for nome in ORDEM]
+# tudo vira um script so: uma `function` com o nome de outra a substitui sem erro nenhum
+onde = {}
+for nome, texto in zip(ORDEM, partes):
+    for funcao in re.findall(r"^(?:async\s+)?function\s+(\w+)", texto, re.M):
+        assert funcao not in onde, f"a funcao {funcao} existe em {onde[funcao]} e em {nome}: uma apagaria a outra"
+        onde[funcao] = nome
 partes.insert(1, "const TIPOS_PADRAO = " + json.dumps(json.loads(TIPOS), ensure_ascii=False) + ";")
 js = "\n".join(partes)
 assert "</script" not in js.lower(), "o JavaScript nao pode conter </script"

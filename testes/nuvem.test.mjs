@@ -16,7 +16,7 @@ function guardaFalsa(inicial = {}) {
    pode ficar "fora do ar" e deixa o teste simular um evento ao vivo de outro aparelho. */
 function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {}) {
   const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map() };
-  const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, juntarCfg: false, aoSubir: null, semRetorno: false };
+  const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, juntarCfg: false, aoSubir: null, semRetorno: false, cabecalhos: [] };
   const congela = o => { if (o === null || typeof o !== "object") return o; Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") congela(v); return o; };
   const resposta = data => (estado.foraDoAr ? { data: null, error: { message: "sem rede" } } : { data: congela(JSON.parse(JSON.stringify(data))), error: null });
   function consulta(nome) {
@@ -26,6 +26,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
       select() { return q; },
       in(campo, valores) { filtros.push(l => valores.includes(l[campo])); return q; },
       eq(campo, valor) { filtros.push(l => l[campo] === valor); return q; },
+      lt(campo, valor) { filtros.push(l => l[campo] < valor); return q; },
       not(campo) { const [a, b] = campo.split("->>"); filtros.push(l => (b ? (l[a] || {})[b] : l[a]) != null); return q; },  // so "is null"
       limit(n) { lim = n; return q; },
       order(campo, { ascending = true } = {}) { ordem = [campo, ascending]; return q; },
@@ -62,10 +63,15 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
           tabelas[nome].set(id, nova);
           return { data: querLinha ? (estado.semRetorno ? [] : congela([{ dados: JSON.parse(JSON.stringify(nova.dados)) }])) : null, error: null };
         };
-        return { select: () => fazer(true), then: (ok, erro) => fazer(false).then(ok, erro) };
+        return { select: () => fazer(true), then: (ok, erro) => fazer(false).then(ok, erro),
+          setHeader(k, v) { estado.cabecalhos.push([nome, id, k, v]); return this; } };
       };
+      /* os cabecalhos do apagar so sabem o id no eq: ficam guardados ate la */
       q.delete = () => ({
-        eq: async (campo, valor) => {
+        cab: [],
+        setHeader(k, v) { this.cab.push([k, v]); return this; },
+        async eq(campo, valor) {
+          for (const [k, v] of this.cab) estado.cabecalhos.push([nome, valor, k, v]);
           estado.chamadas.push(["delete", nome, valor]);
           if (estado.foraDoAr) return { error: { message: "sem rede" } };
           tabelas[nome].delete(valor);
@@ -90,7 +96,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
 function carregar(cliente, guarda = guardaFalsa()) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, setInterval, clearInterval });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext("var B = criarBanco(__cliente, __guarda, { espera: 3600000 });", Object.assign(ctx, { __cliente: cliente, __guarda: guarda }));
   const r = codigo => vm.runInContext(codigo, ctx);
   return { ctx, r, B: r("B"), PV: r("PV"), guarda };
@@ -1050,7 +1056,7 @@ test("criarItem so cria: se ja existe no banco, nada muda la e a pagina mostra o
 test("modo local: guarda passo e item de origem, e criarItem nao troca o que existe", () => {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, localStorage: guardaFalsa() });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   const r = codigo => vm.runInContext(codigo, ctx);
   r(`var L = criarBancoLocal(); L.item(novoItem({ id: "s", lista: "passo", plano: "p" })); L.item(novoItem({ id: "o", lista: "origem", plano: "p" }));
     L.criarItem(novoItem({ id: "s", titulo: "outro" })); L.criarItem(novoItem({ id: "n", titulo: "novo" }));`);
@@ -1067,4 +1073,58 @@ test("virar passo ou item guardado com o aviso tocando registra o fim do lembret
     await varias(10);
     assert.equal(PV.respostas.get("a@" + passou).resposta, "encerrado");
   }
+});
+
+/* ---------- o recado de cada gravacao (lugar.js): origem, aparelho e lugar vao como cabecalhos ---------- */
+const cabecalhosDe = (sb, tabela, id) => sb.estado.cabecalhos.filter(c => c[0] === tabela && c[1] === id).map(c => [c[2], c[3]]);
+
+test("o recado vai guardado na fila: a gravacao feita sem rede sobe com o lugar e o aparelho daquela hora", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  const { B, r } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  r("Lugar.pos = { lat: -23.550521, lon: -46.633308, precisao: 25.4, em: agora() };");  // lugar A
+  r("B.item(novoItem({ id: 'x', titulo: 'sem rede' }));");
+  await varias();
+  const naFila = JSON.parse(guarda.getItem("pv:fila")).find(o => o.id === "x");
+  assert.deepEqual(naFila.rec, { origem: "site", aparelho: r("idDoAparelho()"), lugar: "-23.55052,-46.63331,25" });
+  r("Lugar.pos = { lat: -22.906847, lon: -43.172897, precisao: 8, em: agora() };");    // lugar B: a pessoa andou
+  sb.estado.cabecalhos.length = 0;
+  sb.estado.foraDoAr = false;
+  await B.voltouRede();
+  assert.equal(sb.tabelas.itens.get("x").dados.titulo, "sem rede");
+  assert.deepEqual(cabecalhosDe(sb, "itens", "x"), [["x-pv-origem", "site"], ["x-pv-aparelho", r("idDoAparelho()")], ["x-pv-lugar", "-23.55052,-46.63331,25"]]);
+});
+
+test("mudanca antiga da fila sobe sem lugar", async () => {
+  const velha = { tabela: "itens", id: "velho", dados: { id: "velho", titulo: "de antes", lista: "entrada", mudado: 1000, feitoEm: null, fotos: [] }, uid: "q1" };
+  const sb = supabaseFalso(), guarda = guardaFalsa({ "pv:fila": JSON.stringify([velha]) });
+  const { B, r, PV } = carregar(sb, guarda);
+  r("Lugar.pos = { lat: 1, lon: 2, precisao: 3, em: agora() };");  // o lugar de agora nao e o daquela mudanca
+  await B.ligar(() => {});
+  await varias();
+  assert.equal(sb.tabelas.itens.get("velho").dados.titulo, "de antes");
+  assert.equal(PV.pendentes, 0);
+  assert.deepEqual(cabecalhosDe(sb, "itens", "velho"), [["x-pv-origem", "site"], ["x-pv-aparelho", r("idDoAparelho()")]]);
+});
+
+test("apagar, cfg, resposta, plano e tipo tambem levam o recado", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  sb.tabelas.planos.set("p0", linhaPlano("p0"));
+  const { B, r } = carregar(sb);
+  await B.ligar(() => {});
+  B.apagarItem("a");
+  B.cfg({ x: 1 });
+  B.resposta({ item: "a", quando: passou, resposta: "visto" });
+  r("B.plano(novoPlano({ id: 'p1', destino: 'd' })); B.criarItem(novoItem({ id: 'novo', titulo: 'n' }));");
+  B.apagarPlano("p0");
+  B.tipo("meu", { nome: "Meu" });
+  await varias(15);
+  const resposta = [...sb.tabelas.respostas.keys()][0];
+  for (const [tabela, id] of [["itens", "a"], ["config", "u1"], ["respostas", resposta], ["planos", "p1"], ["itens", "novo"], ["planos", "p0"], ["tipos_aviso", "meu"]]) {
+    assert.deepEqual(cabecalhosDe(sb, tabela, id).filter(c => c[0] === "x-pv-origem"), [["x-pv-origem", "site"]], tabela + ":" + id);
+  }
+  assert.equal(sb.tabelas.itens.has("a"), false);
+  assert.equal(sb.tabelas.planos.has("p0"), false);
 });

@@ -38,6 +38,8 @@ function sessaoNativa(P, cfg) {
     async obter() {
       await pronto;
       const s = await P.sessao();
+      // o id do aparelho guardado pelo Android (app 1.7+) vale tambem para a pagina (lugar.js)
+      if (s && s.aparelho) { try { guardarAparelho(s.aparelho); } catch (e) { /* sem ele, a pagina usa o dela */ } }
       return s && s.entrou ? { usuario: s.usuario, email: s.email || "" } : null;
     },
     async enviarCodigo(email) { await pronto; await P.enviarCodigo({ email }); },

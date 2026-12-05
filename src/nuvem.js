@@ -41,6 +41,16 @@ function criarRetratos() {
    adiantado, o banco recusaria esta mudanca sem avisar. */
 const depoisDe = anterior => Math.max(agora(), (anterior || 0) + 1);
 const novaResposta = (dono, r) => Object.assign({ id: "pg-" + novoId(), dono, ate: null, aplicar: false, em: agora() }, r);
+/* O recado da mudanca (lugar.js) vai nos cabecalhos do pedido; o banco o anota no historico. Valor vazio
+   ou estranho fica de fora: um cabecalho que o navegador recusasse travaria a fila. */
+function comRecado(consulta, rec) {
+  if (!consulta || typeof consulta.setHeader !== "function" || !rec) return consulta;
+  let q = consulta;
+  for (const [nome, valor] of [["x-pv-origem", rec.origem], ["x-pv-aparelho", rec.aparelho], ["x-pv-lugar", rec.lugar]]) {
+    if (typeof valor === "string" && /^[\x21-\x7e]{1,100}$/.test(valor)) q = q.setHeader(nome, valor) || q;
+  }
+  return q;
+}
 
 function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
@@ -125,6 +135,7 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   function enfileirar(op) {
     op.uid = novoId();
+    op.rec = recadoAgora();  // quem e onde, desta hora: sem internet, sobe depois com o recado de agora
     const fila = lerFila().filter(o => chave(o) !== chave(op));
     fila.push(op);
     gravarFila(fila);
@@ -139,16 +150,18 @@ function criarBanco(cliente, guarda, opcoes) {
     return st >= 400 && st < 500 && ![401, 403, 408, 429].includes(st);
   }
   async function executar(op) {
-    if (op.tabela === "config") return cliente.from("config").upsert({ dono, dados: op.dados });
-    if (op.tabela === "respostas") return cliente.from("respostas").upsert(op.dados, { onConflict: "id", ignoreDuplicates: true });
-    if (op.apagar) return cliente.from(op.tabela).delete().eq("id", op.id);
+    // mudanca que entrou na fila antes do recado existir: sobe com origem e aparelho, sem lugar
+    const rec = op.rec || { origem: origemDaPagina(), aparelho: idDoAparelho(), lugar: "" };
+    if (op.tabela === "config") return comRecado(cliente.from("config").upsert({ dono, dados: op.dados }), rec);
+    if (op.tabela === "respostas") return comRecado(cliente.from("respostas").upsert(op.dados, { onConflict: "id", ignoreDuplicates: true }), rec);
+    if (op.apagar) return comRecado(cliente.from(op.tabela).delete(), rec).eq("id", op.id);
     const linha = { id: op.id, dono, dados: op.dados, mudado: new Date(op.dados.mudado || Date.now()).toISOString() };
-    if (op.tabela === "tipos_aviso") return cliente.from("tipos_aviso").upsert(linha, { onConflict: "dono,id" });
-    if (op.tabela !== "itens") return cliente.from(op.tabela).upsert(linha);
+    if (op.tabela === "tipos_aviso") return comRecado(cliente.from("tipos_aviso").upsert(linha, { onConflict: "dono,id" }), rec);
+    if (op.tabela !== "itens") return comRecado(cliente.from(op.tabela).upsert(linha), rec);
     linha.lista = op.dados.lista;
     linha.formato = 2;  // avisa o banco que esta gravacao traz as marcas
-    if (op.soSeNovo) return cliente.from("itens").upsert(linha, { onConflict: "id", ignoreDuplicates: true }).select("dados");
-    return cliente.from("itens").upsert(linha).select("dados");
+    if (op.soSeNovo) return comRecado(cliente.from("itens").upsert(linha, { onConflict: "id", ignoreDuplicates: true }), rec).select("dados");
+    return comRecado(cliente.from("itens").upsert(linha), rec).select("dados");
   }
   /* O banco pode ter juntado a tarefa com uma resposta ou com outro aparelho: mostra o que ficou la. */
   async function adotarOGravado(id, linhas, soSeNovo) {
