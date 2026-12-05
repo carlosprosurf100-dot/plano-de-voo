@@ -293,9 +293,79 @@ test("resposta na notificacao com o app aberto: muda a tela e le o banco", async
 
 test("tocar na notificacao abre a ficha da tarefa; se ela nao existe mais, abre Hoje", () => {
   const r = carregar();
-  r("var __ab = []; var folhaAtual = null; abrirEdicao = id => __ab.push('ficha:' + id); navegar = x => __ab.push('ir:' + x); PV.itens = new Map([['a b&c', { id: 'a b&c' }]]);");
-  r("abrirLinkDoApp('planodevoo://item?id=a%20b%26c'); abrirLinkDoApp('planodevoo://item?id=sumiu'); abrirLinkDoApp('planodevoo://item');");
-  assert.deepEqual(r("__ab"), ["ficha:a b&c", "ir:hoje", "ir:hoje"]);
+  r("var __ab = []; var folhaAtual = null; abrirEdicao = id => __ab.push('ficha:' + id); navegar = x => __ab.push('ir:' + x); brinde = () => {}; acharItem = id => PV.itens.get(id); PV.pronto = true; PV.itens = new Map([['a-b', { id: 'a-b' }]]);");
+  r("abrirLinkDoApp('planodevoo://item?id=a-b'); abrirLinkDoApp('planodevoo://item?id=sumiu'); abrirLinkDoApp('planodevoo://item');");
+  assert.deepEqual(r("__ab"), ["ficha:a-b", "ir:hoje", "ir:hoje"]);
+});
+
+/* ---- links de acao: abrir a folha certa e calar o aviso ---- */
+const Q = "2026-12-10T15:00";
+function comPedido(r, item = { id: "x1", titulo: "boleto", quando: Q }) {
+  r(`var __ab = [], __resp = [], __para = [], __brindes = []; var folhaAtual = null; var fecharFolha = () => { folhaAtual = null; };
+     var navegar = x => __ab.push('ir:' + x); var brinde = t => __brindes.push(t); var acharItem = id => PV.itens.get(id);
+     var abrirEdicao = id => __ab.push('ficha:' + id); var abrirAgora = id => __ab.push('agora:' + id); var abrirQuando = id => __ab.push('quando:' + id);
+     var abrirTempo = t => __ab.push('tempo:' + t.item + ':' + t.sub + ':' + t.titulo); var abrirFimDeBloco = (d, b) => __ab.push('bloco:' + d + ':' + b);
+     Banco.resposta = o => __resp.push(o.item + '@' + o.quando + '=' + o.resposta); Nativo.P = { parar: async o => __para.push(o.chaves[0]) };
+     PV.respostas = new Map(); PV.itens = new Map([[${JSON.stringify(item.id)}, ${JSON.stringify(item)}]]); PV.pronto = false;`);
+}
+test("pedido espera os dados e abre a folha certa", () => {
+  const r = carregar();
+  comPedido(r);
+  r(`Nativo.link = "planodevoo://item?id=x1&acao=agora&q=${Q}"; tentarPendentes();`);
+  assert.deepEqual(r("__ab"), []);
+  r("PV.pronto = true; tentarPendentes();");
+  assert.deepEqual(r("__ab"), ["agora:x1"]);
+  r(`abrirLinkDoApp("planodevoo://item?id=x1&acao=quando&q=${Q}"); abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer&sub=s1")`);
+  assert.deepEqual(r("__ab").slice(1), ["quando:x1", "tempo:x1:s1:boleto"]);
+});
+
+test("visto so com o mesmo quando e sem resposta", () => {
+  const r = carregar();
+  comPedido(r);
+  r(`PV.pronto = true; abrirLinkDoApp("planodevoo://item?id=x1&acao=agora&q=${Q}")`);
+  assert.deepEqual([r("__resp"), r("__para")], [[`x1@${Q}=visto`], [`x1@${Q}`]]);
+  r(`PV.itens.get("x1").quando = "2026-12-10T18:00"; abrirLinkDoApp("planodevoo://item?id=x1&acao=agora&q=${Q}")`);  // adiada em outro lugar
+  assert.equal(r("__resp").length, 1);
+  assert.equal(r("__ab").length, 2);  // a folha abriu mesmo assim
+  r(`PV.itens.get("x1").quando = "${Q}"; PV.respostas.set("x1@${Q}", {}); abrirLinkDoApp("planodevoo://item?id=x1&acao=agora&q=${Q}")`);  // ja respondido
+  assert.equal(r("__resp").length, 1);
+  r(`PV.respostas = new Map(); abrirLinkDoApp("planodevoo://item?id=x1&acao=agora")`);  // sem q
+  assert.equal(r("__resp").length, 1);
+  r(`abrirLinkDoApp("planodevoo://item?id=x1&q=${Q}")`);  // sem acao: so abre a ficha
+  assert.equal(r("__resp").length, 1);
+});
+
+test("link do bloco abre o Hoje e a folha do fim de bloco", () => {
+  const r = carregar();
+  comPedido(r);
+  r(`PV.pronto = true; abrirLinkDoApp("planodevoo://bloco?dia=2026-12-10&id=h0700"); abrirLinkDoApp("planodevoo://bloco?dia=amanha&id=h0700")`);
+  assert.deepEqual(r("__ab"), ["ir:hoje", "bloco:2026-12-10:h0700", "ir:hoje"]);
+});
+
+test("link antigo sem acao abre a ficha como antes", () => {
+  const r = carregar();
+  comPedido(r);
+  r(`PV.pronto = true; abrirLinkDoApp("planodevoo://item?id=x1")`);
+  assert.deepEqual([r("__ab"), r("__resp")], [["ficha:x1"], []]);
+  r(`location = { hash: "#item=x1&acao=quando&q=${Q}" }; T = { rota: "hoje" }; history = { replaceState() {} }; lerItemDoEndereco()`);
+  assert.deepEqual(r("__ab").slice(1), ["quando:x1"]);
+});
+
+test("envia timer com item e sub, e os fins de bloco; sem o metodo blocos nao quebra", async () => {
+  const r = carregar();
+  comPluginFalso(r);
+  r("var __t = [], __b = []; PV.cfg = { timer: { fim: Date.now() + 600000, titulo: 'tt', item: 'x1', sub: 's2' } };" +
+    "Nativo.P.timer = async o => __t.push(o); Nativo.P.blocos = async o => __b.push(o); Nativo.ultimo = ''; enviarAoAndroid();");
+  assert.deepEqual([r("__t")[0].item, r("__t")[0].sub], ["x1", "s2"]);
+  assert.ok(Array.isArray(r("__b")[0].fins));
+  r("enviarAoAndroid()");  // igual: marca evita repetir
+  assert.equal(r("__b").length, 1);
+  r("PV.cfg = {}; enviarAoAndroid()");  // o timer mudou: reenvia
+  assert.equal(r("__b").length, 2);
+  r("delete Nativo.P.blocos; Nativo.ultimo = ''; enviarAoAndroid()");  // app 1.5
+  assert.equal(r("__ag").length, 3);
+  r("Nativo.P.blocos = () => { throw new Error('x'); }; Nativo.ultimo = ''; enviarAoAndroid()");
+  assert.equal(r("__ag").length, 4);
 });
 
 test("cartao de ajustes explica o que impede o aviso de tocar", () => {
@@ -405,11 +475,11 @@ test("#item=<id>: espera os dados e a conta, abre a ficha uma vez só; tarefa su
      var navegar = rota => { __foi.push(rota); }; var brinde = t => { __brindes.push(t); };
      var acharItem = id => PV.itens.get(id);
      PV.itens.set("a", { id: "a" });`);
-  r('Nativo.itemDoEndereco = "a"; PV.pronto = false; abrirItemDoEndereco()');
+  r('Nativo.itemDoEndereco = { id: "a", acao: null, q: null, sub: null }; PV.pronto = false; abrirItemDoEndereco()');
   r("PV.pronto = true; PV.precisaEntrar = true; abrirItemDoEndereco()");
   assert.deepEqual(r("__abriu"), []);
   r("PV.precisaEntrar = false; abrirItemDoEndereco(); abrirItemDoEndereco()");
   assert.deepEqual(r("__abriu"), ["a"]);
-  r('Nativo.itemDoEndereco = "sumiu"; abrirItemDoEndereco()');
+  r('Nativo.itemDoEndereco = { id: "sumiu", acao: null, q: null, sub: null }; abrirItemDoEndereco()');
   assert.deepEqual([r("__abriu").length, r("__foi"), r("__brindes").length], [1, ["hoje"], 1]);
 });

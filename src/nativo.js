@@ -143,15 +143,18 @@ function enviarAoAndroid() {
   conciliarNoAparelho();
   const { lembretes, vencidos } = planejarLembretes(PV.itens.values(), Date.now(), PV.tipos, PV.respostas);
   const paraHojeN = paraHoje().filter(i => !i.feitoEm).length;
-  const t = PV.cfg.timer, timer = t && t.fim > Date.now() ? { quando: t.fim, titulo: String(t.titulo || "") } : { quando: 0, titulo: "" };
+  const t = PV.cfg.timer, timer = t && t.fim > Date.now() ? { quando: t.fim, titulo: String(t.titulo || ""), item: t.item || "", sub: t.sub || "" } : { quando: 0, titulo: "", item: "", sub: "" };
+  /* o app 1.5 nao tem o metodo blocos: so manda se existir */
+  const blocos = Nativo.P.blocos ? finsDeBlocoParaOAparelho(Date.now()) : null;
   const pendentes = Banco.idsPendentes();  // sem internet: o conferidor de fundo respeita a pagina nesses
   /* sem ter lido o banco desde que abriu, a copia daqui pode ser velha: o Android nao troca a lista inteira */
   const leuBanco = PV.leuEm >= Nativo.voltouEm;
-  const marca = JSON.stringify([lembretes, vencidos, paraHojeN, timer, pendentes, leuBanco]);
+  const marca = JSON.stringify([lembretes, vencidos, paraHojeN, timer, pendentes, leuBanco, blocos]);
   if (marca === Nativo.ultimo) return;
   Nativo.ultimo = marca;
   Nativo.P.agendar({ lembretes, vencidos, paraHoje: paraHojeN, pendentes, leuBanco }).catch(() => { Nativo.ultimo = ""; });
   Nativo.P.timer(timer).catch(() => { Nativo.ultimo = ""; });
+  if (blocos) { try { Promise.resolve(Nativo.P.blocos({ fins: blocos })).catch(() => { Nativo.ultimo = ""; }); } catch (e) { Nativo.ultimo = ""; } }
 }
 
 /* O link espera a conta abrir; sem conta, e descartado. */
@@ -169,9 +172,16 @@ function abrirLinkDoApp(url) {
   const rota = m[1].toLowerCase(), tipo = new URLSearchParams(m[2] || "").get("tipo");
   if (rota === "hoje" || rota === "entrada") { if (folhaAtual) fecharFolha(); navegar(rota); return; }
   if (rota === "item") {
-    const id = new URLSearchParams(m[2] || "").get("id");
+    const ped = lerPedido(new URLSearchParams(m[2] || ""));
+    if (ped) abrirPedido(ped);
+    else { if (folhaAtual) fecharFolha(); navegar("hoje"); }
+    return;
+  }
+  if (rota === "bloco") {
+    const b = blocoDoLink(new URLSearchParams(m[2] || ""));
     if (folhaAtual) fecharFolha();
-    if (id && PV.itens.has(id)) abrirEdicao(id); else navegar("hoje");
+    navegar("hoje");
+    if (b) abrirFimDeBloco(b.dia, b.id);
     return;
   }
   if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
@@ -205,21 +215,36 @@ function blocoDoLink(params) {
   const dia = params.get("dia"), id = params.get("id");
   return /^\d{4}-\d{2}-\d{2}$/.test(dia || "") && /^h\d{4}$/.test(id || "") ? { dia, id } : null;
 }
+/* Abre o que o link pediu. Espera os dados (o pedido fica guardado ate PV.pronto). Com acao, o aviso que tocou
+   para: o "visto" so vale se a tarefa ainda tem o mesmo quando e ninguem respondeu (adiada em outro lugar = nada). */
+function abrirPedido(ped) {
+  if (!ped || !ped.id) return;
+  if (!PV.pronto) { Nativo.itemDoEndereco = ped; return; }
+  if (folhaAtual) fecharFolha();
+  const it = acharItem(ped.id);
+  if (!it) { navegar("hoje"); brinde("Essa tarefa não está mais aqui."); return; }
+  if (ped.acao && ped.q && it.quando === ped.q && !PV.respostas.has(ped.id + "@" + ped.q)) {
+    Banco.resposta({ item: ped.id, quando: ped.q, resposta: "visto" });
+    pararNoAparelho(ped.id + "@" + ped.q);
+  }
+  if (ped.acao === "agora") abrirAgora(ped.id);
+  else if (ped.acao === "quando") abrirQuando(ped.id);
+  else if (ped.acao === "fim-timer") abrirTempo({ item: ped.id, sub: ped.sub, titulo: it.titulo });
+  else abrirEdicao(ped.id);
+}
 function lerItemDoEndereco() {
-  const id = pedidoDoEndereco(location.hash)?.id;
-  if (!id) return false;
-  Nativo.itemDoEndereco = id;
+  const ped = pedidoDoEndereco(location.hash);
+  if (!ped) return false;
+  Nativo.itemDoEndereco = ped;
   try { history.replaceState(null, "", "#" + T.rota); } catch (e) { /* sem historico: o endereco fica */ }
   abrirItemDoEndereco();
   return true;
 }
 function abrirItemDoEndereco() {
-  const id = Nativo.itemDoEndereco;
-  if (!id || !PV.pronto || PV.precisaEntrar) return;
+  const ped = Nativo.itemDoEndereco;
+  if (!ped || !PV.pronto || PV.precisaEntrar) return;
   Nativo.itemDoEndereco = null;
-  if (folhaAtual) fecharFolha();
-  if (acharItem(id)) abrirEdicao(id);
-  else { navegar("hoje"); brinde("Essa tarefa não está mais aqui."); }
+  abrirPedido(ped);
 }
 /* Sobra da versao 1.0: print compartilhado sem internet que ainda espera para subir. Na 1.1 quem
    cuida disso e a fila do Android; isto so termina o que ficou. */
