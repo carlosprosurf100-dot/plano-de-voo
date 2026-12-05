@@ -746,3 +746,17 @@ test("voo filho leva a rota do pai, ate o Sem rota escolhido, e o rumo antigo na
     assert.deepEqual([m.r("folhaAtual.W.p.chega"), m.r("folhaAtual.W.p.rota"), m.r("folhaAtual.W.p.rumo")], [[{ plano: pai, escala: "e1" }], esperada, "Saúde"], pai);
   }
 });
+
+test("destino final: o convite para pousar so aparece quando algum voo chega nele e todos ja pousaram", () => {
+  const m = carregar({ planos: [{ id: "f", destino: "Meta", final: true }] });
+  const convida = () => { const h = tela(m, "f"); return h.includes('data-acao="pousar"') || h.includes("Dá para pousar"); };
+  assert.equal(convida(), false, "recem-criado, sem nenhum voo");
+  m.r('PV.planos.set("v", novoPlano({ id: "v", destino: "Voo", chega: [{ plano: "f", escala: null }], criado: 2 }))');
+  assert.equal(convida(), false, "o voo ainda esta no ar");
+  m.r('PV.planos.set("r", novoPlano({ id: "r", destino: "Rasc", estado: "rascunho", chega: [{ plano: "f", escala: null }], criado: 3 })); PV.planos.get("v").estado = "pousou"');
+  assert.equal(convida(), false, "um rascunho chegando ainda segura o pouso");
+  m.r('PV.planos.delete("r")');
+  assert.match(tela(m, "f"), /Nenhuma escala por concluir\. Dá para pousar quando quiser\.<\/span><button class="bt forte" data-acao="pousar" data-id="f"/);
+  const comum = carregar({ planos: [{ id: "c", destino: "Comum" }] });
+  assert.match(tela(comum, "c"), /data-acao="pousar" data-id="c"/, "plano comum sem escalas continua como antes");
+});
