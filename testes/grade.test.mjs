@@ -190,8 +190,19 @@ test("mover com horario para bloco ja comecado nao volta no tempo", () => {
   const m = (hora, para) => mundo({ hora }).r(`mudarDeBloco(${JSON.stringify(i)}, ${JSON.stringify(para)}, Date.now())`);
   assert.deepEqual(m([14, 42], "proximo"), { quando: "2026-12-10T14:45" });
   assert.deepEqual(m([12, 0], { id: "h1430" }), { quando: "2026-12-10T14:30" });
-  assert.deepEqual(m([12, 0], "qualquer"), { quando: null, hoje: "2026-12-10" });
+  assert.deepEqual(m([12, 0], "qualquer"), { quando: null, hoje: "2026-12-10", bloco: null });
   assert.deepEqual(m([17, 30], "proximo"), { quando: "2026-12-11T07:00" }, "amanha cedo com horario");
+});
+
+test("Qualquer hora sempre solta o bloco: um bloco velho nao volta a mandar quando o horario sai", () => {
+  // posta num bloco e depois com horario na ficha: guardava os dois campos. 16:40: o h1430 (16:30) acabou com ela aberta
+  const { r } = mundo({ hora: [16, 40], itens: [["a", { hoje: "2026-12-10", quando: "2026-12-10T15:00", bloco: { dia: "2026-12-10", id: "h0900" } }]] });
+  assert.equal(r("fimDeBlocoPendente(Date.now()).bloco.id"), "h1430", "com horario, conta no bloco da hora");
+  const c = r(`mudarDeBloco(PV.itens.get("a"), "qualquer", Date.now())`);
+  assert.deepEqual(c, { quando: null, hoje: "2026-12-10", bloco: null });
+  r(`Object.assign(PV.itens.get("a"), ${JSON.stringify(c)})`);
+  assert.equal(r(`blocoDoItem(PV.itens.get("a"), "2026-12-10")`), null, "nao volta para o h0900");
+  assert.equal(r("fimDeBlocoPendente(Date.now())"), null, "nenhum fim de bloco avisa por ela");
 });
 
 test("com horario, o destino nunca fica fora do bloco: passou do fim, vale o seguinte; sem seguinte, amanha cedo", () => {

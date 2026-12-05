@@ -426,6 +426,7 @@ async function salvarItem(id) {
     if (bloco !== E.blocoAoAbrir) it.bloco = bloco ? { dia: diaISO(), id: bloco } : null;
     if (dia !== E.dia) it.dia = dia || null;
     if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
+    if (it.quando && it.bloco) it.bloco = null;  // o horario manda (5.5); guardado junto, o bloco velho voltaria quando o horario saisse
     if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
     const prazo = lerPrazo("e");  // so o que ele mexeu; urgente/importante antigos ficam como estao
     if (prazo !== undefined && prazo !== E.prazoAoAbrir) it.prazo = prazo || null;

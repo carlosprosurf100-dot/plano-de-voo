@@ -233,6 +233,32 @@ test("ficha: escolher bloco poe a estrela e grava so se mudou", async () => {
   assert.equal("bloco" in gravado(r), false);
 });
 
+test("ficha: horario marcado tira o bloco (o horario manda; um bloco velho nao volta quando ele sai)", async () => {
+  const { r, campos } = carregar({ relogio: true });
+  r(`PV.itens.set("a", ${tarefa({ hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h0900" } })}); abrirEdicao("a");`);
+  ficha(campos, { "e-hoje": "", "e-quando": "2026-12-10T15:00" });
+  campos["#e-hoje"].checked = true;
+  await r("salvarItem('a')");
+  const it = gravado(r);
+  assert.deepEqual([it.quando, it.bloco, it.hoje], ["2026-12-10T15:00", null, "2026-12-10"]);
+  // o caso do revisor: 16:40, "Qualquer hora" apaga o horario e ela nao cai de novo no h0900
+  r(`__agora = new __Data(2026, 11, 10, 16, 40).getTime(); Object.assign(PV.itens.get("a"), mudarDeBloco(PV.itens.get("a"), "qualquer", agora()))`);
+  assert.equal(r(`blocoDoItem(PV.itens.get("a"), "2026-12-10")`), null);
+  assert.equal(r("fimDeBlocoPendente(agora())"), null);
+  // ja tinha os dois campos: salvar qualquer coisa solta o bloco velho
+  r(`__agora = new __Data(2026, 11, 10, 12, 0).getTime(); PV.itens.set("b", ${tarefa({ id: "b", hoje: "2026-12-10", quando: "2026-12-10T15:00", bloco: { dia: "2026-12-10", id: "h0900" } })}); abrirEdicao("b");`);
+  ficha(campos, { "e-hoje": "", "e-titulo": "Pagar boleto hoje", "e-quando": "2026-12-10T15:00" });
+  campos["#e-hoje"].checked = true;
+  await r("salvarItem('b')");
+  assert.deepEqual([gravado(r).titulo, gravado(r).bloco], ["Pagar boleto hoje", null]);
+  // sem horario o bloco fica
+  r(`PV.itens.set("c", ${tarefa({ id: "c", hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h0900" } })}); abrirEdicao("c");`);
+  ficha(campos, { "e-hoje": "", "e-titulo": "outro" });
+  campos["#e-hoje"].checked = true;
+  await r("salvarItem('c')");
+  assert.deepEqual(gravado(r).bloco, { dia: "2026-12-10", id: "h0900" });
+});
+
 test("ficha com horario mostra o bloco do horario", () => {
   const { r, html } = carregar({ relogio: true });
   r(`PV.itens.set("a", ${tarefa({ quando: "2026-12-10T13:00" })}); abrirEdicao("a");`);

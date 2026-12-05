@@ -194,7 +194,8 @@ function mudarDeBloco(i, para, agoraMs) {
     if (comHora) return { quando: bs ? dia + "T" + hhmm(minDeHora(bs[0].inicio)) : adiarPara(i.quando, "amanha", agoraMs) };
     return { bloco: bs ? { dia, id: bs[0].id } : null, hoje: dia, dia };
   };
-  if (para === "qualquer") return comHora ? { quando: null, hoje } : { bloco: null, hoje };
+  /* sempre solta o bloco: com o horario apagado, um bloco velho guardado junto voltaria a mandar */
+  if (para === "qualquer") return comHora ? { quando: null, hoje, bloco: null } : { bloco: null, hoje };
   if (para === "amanha") return amanha();
   const bs = blocosDoDia(hoje);
   let b;
