@@ -7,6 +7,7 @@ declare
   n int;
   caso text;
   passo jsonb;
+  orig jsonb;
   base jsonb := '{"titulo":"original","lista":"proximas","quando":"2026-12-01T10:00","feitoEm":null,"mudado":1000}';
 begin
   select id into d from auth.users order by created_at limit 1;
@@ -227,6 +228,35 @@ begin
     mudado = excluded.mudado, formato = excluded.formato;
   select lista, dados into caso, v from public.itens where id = 'teste-atrasado';
   assert caso = 'proximas' and v ->> 'lista' = 'proximas', 'passo_atrasado: ' || caso || ' ' || v::text;
+
+  -- cfg: a configuracao se junta chave por chave (juntar_cfg)
+  select dados into orig from public.config where dono = d;
+  if orig is null then
+    insert into public.config (dono, dados) values (d, '{"revisao":{"ultima":1}}');
+    orig := '{"revisao":{"ultima":1}}'::jsonb;
+  end if;
+  -- cfg_parcial: so a chave nova chega, o resto fica
+  insert into public.config (dono, dados) values (d, '{"teste-a":1}')
+  on conflict (dono) do update set dados = excluded.dados;
+  select dados into v from public.config where dono = d;
+  assert v = orig || '{"teste-a":1}'::jsonb, 'cfg_parcial: ' || v::text;
+  -- cfg_apaga: null apaga a chave de verdade (fica null), as outras ficam
+  insert into public.config (dono, dados) values (d, '{"teste-a":null}')
+  on conflict (dono) do update set dados = excluded.dados;
+  select dados into v from public.config where dono = d;
+  assert v -> 'teste-a' = 'null'::jsonb and v - 'teste-a' = orig, 'cfg_apaga: ' || v::text;
+  -- cfg_chaves_independentes: duas gravacoes em chaves diferentes ficam as duas
+  insert into public.config (dono, dados) values (d, '{"rota.teste":{"nome":"X"}}')
+  on conflict (dono) do update set dados = excluded.dados;
+  insert into public.config (dono, dados) values (d, '{"grade.1":[]}')
+  on conflict (dono) do update set dados = excluded.dados;
+  select dados into v from public.config where dono = d;
+  assert v ? 'rota.teste' and v ? 'grade.1', 'cfg_chaves_independentes: ' || v::text;
+  -- cfg_cheia_antiga: o aparelho velho manda a copia inteira, sem as chaves novas; elas ficam
+  insert into public.config (dono, dados) values (d, orig)
+  on conflict (dono) do update set dados = excluded.dados;
+  select dados into v from public.config where dono = d;
+  assert v ? 'rota.teste' and v -> 'rota.teste' = '{"nome":"X"}'::jsonb, 'cfg_cheia_antiga: ' || v::text;
 
   raise exception 'TUDO_OK';
 end $$;

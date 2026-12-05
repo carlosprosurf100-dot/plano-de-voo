@@ -16,7 +16,7 @@ function guardaFalsa(inicial = {}) {
    pode ficar "fora do ar" e deixa o teste simular um evento ao vivo de outro aparelho. */
 function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {}) {
   const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map() };
-  const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, aoSubir: null, semRetorno: false };
+  const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, juntarCfg: false, aoSubir: null, semRetorno: false };
   const congela = o => { if (o === null || typeof o !== "object") return o; Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") congela(v); return o; };
   const resposta = data => (estado.foraDoAr ? { data: null, error: { message: "sem rede" } } : { data: congela(JSON.parse(JSON.stringify(data))), error: null });
   function consulta(nome) {
@@ -58,6 +58,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
           if (opcoes.ignoreDuplicates && tabelas[nome].has(id)) return { data: querLinha ? [] : null, error: null };
           const nova = JSON.parse(JSON.stringify(linha));
           if (nome === "itens" && estado.juntar) nova.dados = estado.juntar(nova.dados);
+          if (nome === "config" && estado.juntarCfg && tabelas.config.has(id)) nova.dados = Object.assign({}, tabelas.config.get(id).dados, nova.dados);  // como o gatilho juntar_cfg
           tabelas[nome].set(id, nova);
           return { data: querLinha ? (estado.semRetorno ? [] : congela([{ dados: JSON.parse(JSON.stringify(nova.dados)) }])) : null, error: null };
         };
@@ -225,6 +226,61 @@ test("planos e configuracao tambem vao para o banco", async () => {
   await esperar();
   assert.equal(sb.tabelas.planos.get("p1").dados.destino, "Lancar a linha");
   assert.deepEqual(sb.tabelas.config.get("u1").dados, { revisao: { ultima: 1 } });
+});
+
+test("cfg envia so as chaves que mudaram", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { revisao: { ultima: 1 }, x: 2 } });
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.deepEqual(JSON.parse(JSON.stringify(PV.cfg)), { revisao: { ultima: 1 }, x: 2 });
+  B.cfg({ timer: null });
+  await esperar();
+  await esperar();
+  assert.deepEqual(sb.tabelas.config.get("u1").dados, { timer: null });
+  assert.deepEqual(JSON.parse(JSON.stringify(PV.cfg)), { revisao: { ultima: 1 }, x: 2, timer: null });
+});
+
+test("cfg sem internet junta os parciais da fila", async () => {
+  const sb = supabaseFalso();
+  sb.estado.juntarCfg = true;
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { antiga: 7 } });
+  const guarda = guardaFalsa();
+  const { B } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  B.cfg({ a: 1 });
+  B.cfg({ b: 2 });
+  await esperar();
+  const fila = JSON.parse(guarda.getItem("pv:fila")).filter(o => o.tabela === "config");
+  assert.equal(fila.length, 1);
+  assert.deepEqual(fila[0].dados, { a: 1, b: 2 });
+  sb.estado.foraDoAr = false;
+  await B.ligar(() => {});
+  await esperar();
+  await esperar();
+  assert.deepEqual(sb.tabelas.config.get("u1").dados, { antiga: 7, a: 1, b: 2 });
+});
+
+test("cfg ao vivo mantem o parcial pendente", async () => {
+  const sb = supabaseFalso();
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  B.cfg({ a: 1 });
+  await esperar();
+  sb.aoVivo("config", { dono: "u1", dados: { a: 0, z: 9 } });
+  assert.deepEqual({ ...PV.cfg }, { a: 1, z: 9 });
+});
+
+test("recarregar aplica o parcial pendente por cima do banco", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { a: 0, z: 9 } });
+  const guarda = guardaFalsa({ "pv:fila": JSON.stringify([{ tabela: "config", id: "u1", dados: { a: 1 }, uid: "q1" }]) });
+  sb.estado.aoSubir = () => { sb.estado.foraDoAr = true; };  // o envio falha: o parcial continua na fila
+  const { B, PV } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  assert.deepEqual({ ...PV.cfg }, { a: 1, z: 9 });
 });
 
 test("apagar de vez remove do banco", async () => {

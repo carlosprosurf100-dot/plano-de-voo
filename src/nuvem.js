@@ -113,7 +113,7 @@ function criarBanco(cliente, guarda, opcoes) {
   /* aplica a fila sobre o que veio do banco: o que este aparelho mudou e ainda nao subiu vale */
   function aplicarFila() {
     for (const op of lerFila()) {
-      if (op.tabela === "config") { PV.cfg = copia(op.dados); continue; }
+      if (op.tabela === "config") { PV.cfg = Object.assign({}, PV.cfg, copia(op.dados)); continue; }
       if (op.tabela === "respostas") { porResposta(op.dados); continue; }
       if (op.tabela === "tipos_aviso") { porTipo(op.id, op.dados); continue; }
       if (op.tabela === "planos") { if (op.apagar) PV.planos.delete(op.id); else PV.planos.set(op.id, copia(op.dados)); continue; }
@@ -219,7 +219,14 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   function aoVivo(tabela, evento) {
     const mapa = tabela === "itens" ? PV.itens : PV.planos;
-    if (tabela === "config") { if (!pendente("config", dono) && evento.new) { PV.cfg = copia(evento.new.dados || {}); avisar(); } return; }
+    if (tabela === "config") {
+      if (evento.new) {  // o que este aparelho mudou e ainda nao subiu vale por cima do que chegou
+        const op = lerFila().find(o => o.tabela === "config" && o.id === dono);
+        PV.cfg = Object.assign({}, copia(evento.new.dados || {}), op ? copia(op.dados) : {});
+        avisar();
+      }
+      return;
+    }
     const id = (evento.new && evento.new.id) || (evento.old && evento.old.id);
     if (!id) return;
     if (tabela === "respostas") { if (evento.new && evento.new.item) { porResposta(copia(evento.new)); tocar("r:" + chaveDoLembrete(evento.new)); salvarCache(); avisar(); } return; }
@@ -393,7 +400,9 @@ function criarBanco(cliente, guarda, opcoes) {
     apagarPlano(id) { tocar("p:" + id); PV.planos.delete(id); enfileirar({ tabela: "planos", id, apagar: true }); },
     cfg(parcial) {
       PV.cfg = Object.assign({}, PV.cfg, parcial);
-      enfileirar({ tabela: "config", id: dono, dados: copia(PV.cfg) });
+      /* so as chaves que mudaram: o banco junta chave por chave (juntar_cfg) */
+      const op = lerFila().find(o => o.tabela === "config" && o.id === dono);
+      enfileirar({ tabela: "config", id: dono, dados: Object.assign({}, op && op.dados, copia(parcial)) });
     },
     async buscarArquivo() {
       const r = await cliente.from("itens").select("id,dados").in("lista", ["feito", "lixo"]).limit(500);

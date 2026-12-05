@@ -17,6 +17,7 @@ from conferir import sql  # noqa: E402
 from criar_projeto import RAIZ  # noqa: E402
 
 PASTA = RAIZ / "supabase"
+CONFIG = "select dados from public.config order by dono"
 TEM_RESPOSTAS = "select to_regclass('public.respostas') is not null as tem"
 
 
@@ -32,6 +33,7 @@ def rodar() -> str:
 
 def main() -> int:
     tinha = sql(TEM_RESPOSTAS)[0]["tem"]
+    config_antes = sql(CONFIG)
     resposta = rodar()
     passou = "TUDO_OK" in resposta
     print("OK    todos os casos (TUDO_OK)" if passou else "FALHA " + resposta[:700])
@@ -40,7 +42,9 @@ def main() -> int:
     print(f"{'OK   ' if sobra == 0 else 'FALHA'} {sobra} linhas de teste no banco")
     tem = sql(TEM_RESPOSTAS)[0]["tem"]
     print(f"{'OK   ' if tem == tinha else 'FALHA'} esquema desfeito (respostas existe: antes {tinha}, depois {tem})")
-    return 0 if passou and sobra == 0 and tem == tinha else 1
+    config_igual = sql(CONFIG) == config_antes
+    print(f"{'OK   ' if config_igual else 'FALHA'} config intacta")
+    return 0 if passou and sobra == 0 and tem == tinha and config_igual else 1
 
 
 if __name__ == "__main__":

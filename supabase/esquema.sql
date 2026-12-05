@@ -105,6 +105,19 @@ revoke all on function public.proteger_plano() from public, anon, authenticated;
 drop trigger if exists proteger_plano on public.planos;
 create trigger proteger_plano before update on public.planos for each row execute function public.proteger_plano();
 
+-- A configuracao se junta chave por chave: a pagina manda so as chaves que mudou, e um aparelho
+-- velho que manda a copia inteira nao apaga as chaves novas (rota.*, grade.*). Para apagar uma
+-- chave, grave null. (05/12/2026)
+create or replace function public.juntar_cfg() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  new.dados := coalesce(old.dados, '{}'::jsonb) || coalesce(new.dados, '{}'::jsonb);
+  return new;
+end $$;
+revoke all on function public.juntar_cfg() from public, anon, authenticated;
+drop trigger if exists juntar_cfg on public.config;
+create trigger juntar_cfg before update on public.config for each row execute function public.juntar_cfg();
+
 -- ============================================================================
 -- Avisos insistentes (30/11/2026)
 -- ============================================================================
