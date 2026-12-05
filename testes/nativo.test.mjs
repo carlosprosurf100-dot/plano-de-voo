@@ -360,10 +360,42 @@ test("canal dos avisos desligado: o cartao nao pode ser dispensado", () => {
 /* ---------- #item=<id>: o aviso do PC abre a tarefa no site ---------- */
 test("#item=<id>: lê só um id limpo; o resto é ignorado sem erro", () => {
   const r = carregar();
-  const id = h => r(`itemDoEndereco(${JSON.stringify(h)})`);
+  const id = h => r(`pedidoDoEndereco(${JSON.stringify(h)})?.id ?? null`);
   assert.equal(id("#item=voz-1a2b"), "voz-1a2b");
   assert.equal(id("#item=a%2Db"), "a-b");
   for (const ruim of ["#hoje", "#item=", "#item=%E0%A4%A", "#item=%3Cscript%3E", "item=x", "#item=a&b=c", "", null]) assert.equal(id(ruim), null, String(ruim));
+});
+
+test("pedido do endereco com e sem acao", () => {
+  const r = carregar();
+  const ped = h => JSON.parse(r(`JSON.stringify(pedidoDoEndereco(${JSON.stringify(h)}))`));
+  assert.deepEqual(ped("#item=a"), { id: "a", acao: null, q: null, sub: null });
+  assert.deepEqual(ped("#item=a%20b&acao=agora&q=2026-12-10T15:00"), null);  // id com espaco e recusado
+  assert.deepEqual(ped("#item=a-b&acao=agora&q=2026-12-10T15:00"), { id: "a-b", acao: "agora", q: "2026-12-10T15:00", sub: null });
+  assert.deepEqual(ped("#item=a&q=2026-12-10&sub=s1&acao=quando"), { id: "a", acao: "quando", q: "2026-12-10", sub: "s1" });
+  assert.equal(ped("#item=a&acao=apagar").acao, null);
+  assert.equal(ped("#item=a&q=amanha").q, null);
+  assert.equal(ped("#item=a&sub=%3Cb%3E").sub, null);
+  assert.equal(ped("#item=<script>"), null);
+  assert.equal(ped("#hoje"), null);
+  assert.deepEqual(ped("#item=a&acao=fim-timer"), { id: "a", acao: "fim-timer", q: null, sub: null });
+});
+
+test("lerPedido valida id, acao, q e sub", () => {
+  const r = carregar();
+  const ped = s => JSON.parse(r(`JSON.stringify(lerPedido(new URLSearchParams(${JSON.stringify(s)})))`));
+  assert.deepEqual(ped("id=a%20b&acao=agora&q=2026-12-10T15:00"), null);
+  assert.deepEqual(ped("id=x1&acao=quando&q=2026-12-10T15:00&sub=p.2"), { id: "x1", acao: "quando", q: "2026-12-10T15:00", sub: "p.2" });
+  assert.equal(ped(""), null);
+  assert.equal(ped("id=x&q=2026-12-10T15:00:00").q, null);
+  assert.deepEqual(r("ACOES_DO_LINK"), ["agora", "quando", "fim-timer"]);
+});
+
+test("link do bloco valida dia e id", () => {
+  const r = carregar();
+  const b = s => JSON.parse(r(`JSON.stringify(blocoDoLink(new URLSearchParams(${JSON.stringify(s)})))`));
+  assert.deepEqual(b("dia=2026-12-10&id=h0700"), { dia: "2026-12-10", id: "h0700" });
+  for (const ruim of ["dia=2026-12-10", "id=h0700", "dia=amanha&id=h0700", "dia=2026-12-10&id=h700", "dia=2026-12-10&id=bloco", "dia=2026-12-10T10:00&id=h0700", ""]) assert.equal(b(ruim), null, ruim);
 });
 
 test("#item=<id>: espera os dados e a conta, abre a ficha uma vez só; tarefa sumida avisa e fica no Hoje", () => {

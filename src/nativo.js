@@ -176,16 +176,37 @@ function abrirLinkDoApp(url) {
   }
   if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
 }
-/* #item=<id>: o aviso do PC (Ditado) abre a tarefa no site. O id espera os dados e a conta. */
-function itemDoEndereco(hash) {
-  const m = /^#item=([^&#]{1,300})$/.exec(String(hash || ""));
+/* Links de acao: o id e o sub usam o mesmo padrao; q e um quando (dia ou dia+hora); acao fora da lista vira null. */
+const ACOES_DO_LINK = ["agora", "quando", "fim-timer"];
+const ID_DO_LINK = /^[\w.:-]{1,100}$/;
+function lerPedido(params) {
+  const id = params.get("id");
+  if (!id || !ID_DO_LINK.test(id)) return null;
+  const acao = params.get("acao"), q = params.get("q"), sub = params.get("sub");
+  return {
+    id,
+    acao: ACOES_DO_LINK.includes(acao) ? acao : null,
+    q: /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(q || "") ? q : null,
+    sub: sub && ID_DO_LINK.test(sub) ? sub : null,
+  };
+}
+/* #item=<id>[&acao=..&q=..&sub=..]: o aviso do PC abre a tarefa no site. O id vem primeiro; chave desconhecida recusa o link. */
+function pedidoDoEndereco(hash) {
+  const m = /^#item=([^&#]{1,300})((?:&(?:acao|q|sub)=[^&#]{0,300}){0,3})$/.exec(String(hash || ""));
   if (!m) return null;
   let id;
   try { id = decodeURIComponent(m[1]); } catch (e) { return null; }
-  return /^[\w.:-]{1,100}$/.test(id) ? id : null;
+  const params = new URLSearchParams(m[2].slice(1));
+  params.set("id", id);
+  return lerPedido(params);
+}
+/* planodevoo://bloco?dia=..&id=..: so dia valido e id de bloco (h + HHMM). */
+function blocoDoLink(params) {
+  const dia = params.get("dia"), id = params.get("id");
+  return /^\d{4}-\d{2}-\d{2}$/.test(dia || "") && /^h\d{4}$/.test(id || "") ? { dia, id } : null;
 }
 function lerItemDoEndereco() {
-  const id = itemDoEndereco(location.hash);
+  const id = pedidoDoEndereco(location.hash)?.id;
   if (!id) return false;
   Nativo.itemDoEndereco = id;
   try { history.replaceState(null, "", "#" + T.rota); } catch (e) { /* sem historico: o endereco fica */ }
