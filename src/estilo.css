@@ -118,6 +118,10 @@ p { margin: 0; }
 .ficha .lado button[aria-pressed="true"] { color: var(--magenta); }
 .ficha .lado svg { width: 20px; height: 20px; }
 .ficha.sapo { border-color: var(--verde); }
+.ordenar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: stretch; }
+.ordenar .setas { display: flex; gap: 2px; }
+.ordenar .setas button { min-width: 40px; min-height: 44px; font: 600 1.1rem/1 var(--mono); border: 1px solid var(--linha); background: var(--folha); }
+.ordenar .setas button:disabled { opacity: .3; }
 .ficha.passo { border-style: dashed; }
 .ficha .lado button.virar { width: auto; max-width: 92px; padding: 6px 10px; color: var(--ceu); font: 600 .84rem/1.15 var(--titulo); letter-spacing: .05em; text-transform: uppercase; }
 .etq { font: 500 .7rem/1.2 var(--mono); padding: 2px 5px; border: 1px solid var(--linha); color: var(--tinta-2); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }

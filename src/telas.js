@@ -2,7 +2,7 @@
 /* As telas. Cada funcao devolve o HTML de uma tela a partir dos dados; quem
    reage aos toques e o arquivo acoes.js. Todo texto do usuario passa por esc(). */
 
-const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", planoAberto: null, arquivoSub: "referencia", busca: "" };
+const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "" };
 const Agenda = { estado: "desligada", eventos: [], erro: "" };
 
 const nomeCtx = c => (CONTEXTOS.find(x => x[0] === c) || ["", ""])[1];

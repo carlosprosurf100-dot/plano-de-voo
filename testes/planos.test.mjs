@@ -277,3 +277,25 @@ test("item e plano novos nascem com os campos novos", () => {
   const { r } = mundo();
   assert.deepEqual([r("novoItem({})").dia, r("novoPlano({})").chega], [null, []]);
 });
+
+/* ---------- ordem dentro do plano ---------- */
+test("ordem: a lista do plano segue `ordem` e, sem ela, a criação; mover dá a nova posição ou nada", () => {
+  const { r } = mundo({
+    planos: [{ id: "p", escalas: [esc("e1")] }],
+    itens: [{ id: "a", plano: "p", escala: "e1", criado: 1 }, { id: "b", plano: "p", escala: "e1", criado: 2 }, { id: "c", plano: "p", escala: "e1", criado: 3 }],
+  });
+  assert.deepEqual(ids(r('acoesDoPlano("p", "e1")')), ["a", "b", "c"]);
+  const mover = (id, dir) => r(`ordemAoMover(acoesDoPlano("p", "e1"), ${JSON.stringify(id)}, ${dir})`);
+  assert.equal(mover("c", -1), 1.5);
+  assert.equal(mover("b", -1), 0);
+  assert.equal(mover("b", 1), 4);
+  assert.equal(mover("a", -1), null);
+  assert.equal(mover("c", 1), null);
+  assert.equal(mover("zz", 1), null);
+  assert.equal(mover("a", 2), null);
+  r('PV.itens.get("c").ordem = 1.5');
+  assert.deepEqual(ids(r('acoesDoPlano("p", "e1")')), ["a", "c", "b"]);
+  r('PV.itens.get("a").ordem = "x"');  // lixo no campo: vale a criacao
+  assert.deepEqual(ids(r('acoesDoPlano("p", "e1")')), ["a", "c", "b"]);
+  assert.equal(r('chaveDeOrdem(PV.itens.get("a"))'), 1);
+});

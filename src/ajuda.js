@@ -22,6 +22,7 @@ const AJUDA = {
   rascunho: ["Rascunho", "O plano que você está montando fica guardado sozinho, até o texto que você ainda não adicionou. Feche quando quiser e continue depois em Planos. Ele só decola quando você tocar em Decolar."],
   estimativa: ["Estimativa", "Uma data aproximada, sempre opcional. Aparece só no plano: não toca, não entra em Hoje nem em Com data e, se passar, não cobra. As datas reais ficam nas tarefas."],
   vez: ["A vez da escala", "Quando uma escala chega na vez e nenhum plano falta chegar nela, aparecem os passos que ainda não viraram tarefa. Agora não deixa esses passos para depois, e a revisão semanal lembra deles. Um passo novo volta a chamar."],
+  mudarordem: ["Mudar ordem", "Liga as setas ao lado de cada passo e de cada tarefa do plano. Cada toque troca o item de lugar com o vizinho, dentro da mesma escala. A ordem vale em todos os aparelhos. Toque em Pronto para esconder as setas."],
   semescala: ["Sem escala", "Passos e tarefas deste plano que não estão em nenhuma escala, ou cuja escala foi apagada. Abra um deles para escolher a escala."],
   parados: ["Passos parados", "Passos que ninguém mais vai lembrar: os que você adiou, os de uma escala já concluída e os sem escala, enquanto ainda há escala por concluir. Vire tarefa, mude de escala ou jogue fora."],
   semplano: ["Passos sem plano", "Itens de um plano que foi apagado em outro aparelho. Nada se move sozinho: abra cada um e escolha outro plano ou outra lista."],

@@ -558,3 +558,50 @@ test("os exemplos da previa mostram uma convergencia, um rascunho, passos e um d
   assert.deepEqual(m.r("[ex.planos.some(p => p.estado === 'rascunho'), ex.planos.some(p => p.estado === 'em_voo' && ondeChega(p).some(o => o.escala)), ex.itens.some(i => i.lista === 'passo'), ex.itens.some(i => i.dia)]"), [true, true, true, true]);
   assert.deepEqual(m.r("[itensSemPlano().length, ex.planos.some(emCirculo), ex.itens.concat(ex.planos).every(x => x.exemplo)]"), [0, false, true]);
 });
+
+/* ---------- mudar a ordem no plano ---------- */
+test("mudar ordem: o botão liga setas no lugar da estrela; a primeira não sobe e a última não desce", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "a", lista: "proximas" }, { id: "b" }, { id: "c" }, { id: "solta1", escala: null }] });
+  let h = tela(m, "p");
+  assert.match(h, /data-acao="mudar-ordem"/);
+  assert.ok(!h.includes('data-acao="ordem-mover"'));
+  m.r('T.ordenar = "p"');
+  h = tela(m, "p");
+  assert.match(h, /data-acao="ordem-mover" data-id="a" data-dir="-1"[^>]*disabled/);
+  assert.ok(!/data-acao="ordem-mover" data-id="a" data-dir="1"[^>]*disabled/.test(h));
+  assert.match(h, /data-acao="ordem-mover" data-id="c" data-dir="1"[^>]*disabled/);
+  assert.match(h, /data-acao="ordem-mover" data-id="solta1" data-dir="-1"[^>]*disabled/);
+  assert.ok(!h.includes('data-acao="hoje" data-id="a"'), "no modo de ordem, a estrela sai para caber as setas");
+  assert.ok(!h.includes('data-acao="virar-tarefa"'));
+  assert.equal(m.r('AJUDA.mudarordem[1].length > 20'), true);
+});
+
+test("mudar ordem: o botão só aparece quando alguma lista tem duas ou mais coisas", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "a" }, { id: "b", escala: "e2" }] });
+  assert.ok(!tela(m, "p").includes('data-acao="mudar-ordem"'));
+});
+
+test("mover: grava só o item que mudou, entre os vizinhos novos; na ponta, não grava nada", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "a" }, { id: "b" }, { id: "c" }] });
+  toque(m, "ordem-mover", { id: "c", dir: "-1" });
+  assert.equal(m.r("__gravou.length"), 1);
+  assert.deepEqual([m.r("__gravou[0][1].id"), m.r("__gravou[0][1].ordem")], ["c", 1.5]);
+  assert.deepEqual(m.r('acoesDoPlano("p", "e1").map(i => i.id)'), ["a", "c", "b"]);
+  toque(m, "ordem-mover", { id: "a", dir: "-1" });
+  assert.equal(m.r("__gravou.length"), 1);
+  m.r("botoesMudaramEm = Date.now()");
+  m.r('ACOES_PLANOS["ordem-mover"]({ id: "c", dir: "-1" })');  // segundo toque de um toque duplo
+  assert.equal(m.r("__gravou.length"), 1);
+});
+
+test("mudar ordem: liga e desliga, e fechar o plano desliga", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "a" }, { id: "b" }] });
+  m.r('T.planoAberto = "p"');
+  toque(m, "mudar-ordem");
+  assert.equal(m.r("T.ordenar"), "p");
+  toque(m, "mudar-ordem");
+  assert.equal(m.r("T.ordenar"), null);
+  toque(m, "mudar-ordem");
+  m.r("abrirPlano('p')");
+  assert.equal(m.r("T.ordenar"), null);
+});

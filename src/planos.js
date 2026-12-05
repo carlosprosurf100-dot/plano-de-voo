@@ -21,7 +21,16 @@ function acoesDoPlano(planoId, escalaId) {
   const p = PV.planos.get(planoId);
   return [...PV.itens.values()].filter(i => i.plano === planoId && i.lista !== "lixo" && i.lista !== "origem" && !(p && p.origem === i.id)
     && (escalaId === undefined || (p ? escalaValida(p, i.escala) : i.escala || null) === escalaId))
-    .sort((a, b) => a.criado - b.criado);
+    .sort((a, b) => chaveDeOrdem(a) - chaveDeOrdem(b) || a.criado - b.criado);
+}
+/* A ordem que ele escolheu (`ordem`); sem ela, a da criacao. So o item movido ganha `ordem`. */
+const chaveDeOrdem = i => (typeof i.ordem === "number" && isFinite(i.ordem) ? i.ordem : i.criado || 0);
+/* A `ordem` nova para trocar o item de lugar com o vizinho (dir -1 sobe, 1 desce), ou null na ponta. */
+function ordemAoMover(lista, id, dir) {
+  const k = lista.findIndex(i => i.id === id), alvo = k + dir;
+  if (k < 0 || (dir !== 1 && dir !== -1) || alvo < 0 || alvo >= lista.length) return null;
+  const vizinho = chaveDeOrdem(lista[alvo]), alem = lista[alvo + dir];
+  return alem ? (vizinho + chaveDeOrdem(alem)) / 2 : vizinho + dir;
 }
 const passosAbertos = (planoId, escalaId) => acoesDoPlano(planoId, escalaId).filter(i => i.lista === "passo" && !i.feitoEm);
 

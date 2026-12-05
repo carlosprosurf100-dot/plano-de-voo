@@ -203,7 +203,7 @@ const ACOES = {
     Banco.cfg({ revisao: { ultima: agora(), sequencia: emDia ? (r.sequencia || 1) + 1 : 1 } }); fecharFolha(); brinde("Revisão feita. Sistema em dia.");
   },
   "abrir-plano"(d) { abrirPlano(d.id); },
-  "fechar-plano"() { T.planoAberto = null; desenhar(); window.scrollTo(0, 0); },
+  "fechar-plano"() { T.planoAberto = null; T.ordenar = null; desenhar(); window.scrollTo(0, 0); },
   "editar-plano"() { const p = planoAberto(); if (p) abrirEdicaoDoPlano(p); },
   "plano-salvar"() {
     const p = planoAberto(); if (!p) return;
