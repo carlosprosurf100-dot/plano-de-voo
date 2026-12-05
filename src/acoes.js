@@ -168,6 +168,7 @@ const ACOES = {
   ...ACOES_AGORA,
   ...ACOES_ARRASTAR,
   ...ACOES_HANGAR,
+  ...ACOES_ANOTACOES,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } atualizarFolhaViva(); } },
   capturar,

@@ -51,3 +51,27 @@ function arvoreDeAnotacoes(lista) {
   if (porRota.has("")) out.push(monta(null, porRota.get("")));
   return out;
 }
+
+/* ---------- na tela ---------- */
+/* A arvore de pastas dentro do Arquivo. `abrirTudo` (busca ativa) ignora o que estava recolhido. */
+function telaAnotacoes(lista, abrirTudo) {
+  const arv = arvoreDeAnotacoes(lista);
+  if (!arv.length) return vazio("Nenhuma anotação", "Use + Anotação para tirar algo da cabeça sem virar tarefa.");
+  const aberto = k => abrirTudo || !T.anotFechado.has(k);
+  const no = (k, nome, n, corpo, classe) => { const ab = aberto(k);
+    return `<section class="no-hangar ${classe}"><header><button class="recolher" data-acao="anot-recolher" data-k="${esc(k)}" aria-expanded="${ab}"><span class="seta">${ab ? "▾" : "▸"}</span><span class="nome">${nome}</span><span class="etq">${n}</span></button></header>${ab ? `<div class="corpo-hangar">${corpo}</div>` : ""}</section>`; };
+  const data = i => { const d = i.criado ? new Date(i.criado) : null; return d && !isNaN(d) ? d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : ""; };
+  const linha = i => `<div class="ficha" style="grid-template-columns:minmax(0,1fr) auto"><button class="corpo" data-acao="editar" data-id="${esc(i.id)}"><span class="titulo">${esc(i.titulo)}</span></button><span class="lado apagado mono" style="padding:0 10px;align-self:center">${esc(data(i))}</span></div>`;
+  return `<div class="fichas">${arv.map(f => {
+    const rk = "r:" + (f.rota ? f.rota.id : "sem");
+    const corpo = f.grupos.map(g => { const sk = rk + ":s:" + (g.sub ? g.sub.id : "nsub");
+      return no(sk, esc(g.sub ? g.sub.nome : "Sem subcategoria") + " · " + g.itens.length, "", `<div class="fichas">${g.itens.map(linha).join("")}</div>`, "nivel2"); }).join("");
+    return no(rk, esc(f.rota ? f.rota.nome : "Sem pasta") + " · " + f.n, "", corpo, "nivel1");
+  }).join("")}</div>`;
+}
+
+const ACOES_ANOTACOES = {
+  "anot-recolher"(d) { if (T.anotFechado.has(d.k)) T.anotFechado.delete(d.k); else T.anotFechado.add(d.k); desenhar(); },
+  "anot-nova"() { abrirCaptura("despejo"); },
+  "despejo-vira"(d) { C.vira = d.v === "entrada" ? "entrada" : "anotacao"; guardarDigitado(); botoesMudaram(); redesenharFolha("#c-texto"); },
+};

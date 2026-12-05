@@ -1,7 +1,7 @@
 // Regras das anotacoes (src/anotacoes.js): virar anotacao, pastas e arvore. Sem tela e sem banco.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { carregar, PLANO } from "./apoio-telas.mjs";
+import { carregar, PLANO, RUIM } from "./apoio-telas.mjs";
 
 const SUBS = [{ id: "exames", nome: "Exames" }, { id: "consultas", nome: "Consultas" }];
 const cfgRotas = { "rota.saude": { subs: SUBS }, "rota.pessoal": { subs: [] } };
@@ -65,4 +65,101 @@ test("anotacao nunca aparece no Hoje, em Acoes, no Hangar, nem nas contas do pla
   assert.equal(t.r(`acoesDoPlano("p").some(i => i.id === "a")`), false);
   t.r(`T.planosSub = "hangar"`);
   assert.equal(t.r(`telaPlanos().includes("ZZZ-unica")`), false);
+});
+
+/* ---------- na tela: Arquivo, Despejo e triagem ---------- */
+const nota = (id, mais = {}) => Object.assign({ id, titulo: id, lista: "referencia", plano: null, escala: null }, mais);
+const arq = itens => { const t = ap(carregar({ itens })); t.r(`T.rota = "arquivo"; T.arquivoSub = "referencia"; T.busca = ""; T.anotFechado.clear()`); return t; };
+const ordem = (h, ...ts) => { let p = -1; for (const x of ts) { const k = h.indexOf(x, p + 1); assert.ok(k > p, `"${x}" fora de ordem ou ausente`); p = k; } };
+
+test("Arquivo mostra Anotacoes em arvore, com + Anotacao e a busca pelo titulo e detalhes", () => {
+  const t = arq([nota("n1", { titulo: "Colesterol", rota: "saude", sub: "exames", criado: 2 }), nota("n2", { titulo: RUIM, rota: "saude", criado: 1, nota: "palavraunica" }),
+    nota("n3", { titulo: "Solta", criado: 3 }), nota("n4", { titulo: "Outra", rota: "saude", sub: "consultas", criado: 4 })]);
+  const h = t.r(`telaArquivo()`);
+  ordem(h, "Anotações", "Concluídos", "Lixo", "Registro", "+ Anotação", "Saúde · 3", "Exames · 1", "Sem subcategoria · 1", "Sem pasta · 1");
+  assert.ok(!h.includes(RUIM) && h.includes(t.r(`esc(${JSON.stringify(RUIM)})`)));
+  t.r(`T.busca = "palavraunica"`);
+  const b = t.r(`telaArquivo()`);
+  assert.ok(b.includes("Saúde · 1") && !b.includes("Colesterol") && !b.includes("Sem pasta"));
+  t.r(`T.arquivoSub = "feito"`);
+  assert.ok(!t.r(`telaArquivo()`).includes("+ Anotação"));
+});
+
+test("recolher uma pasta esconde as anotacoes dela; com busca tudo abre", () => {
+  const t = arq([nota("n1", { titulo: "Colesterol", rota: "saude", sub: "exames" })]);
+  assert.ok(t.r(`telaArquivo()`).includes("Colesterol"));
+  t.r(`ACOES_ANOTACOES["anot-recolher"]({ k: "r:saude" })`);
+  assert.ok(!t.r(`telaArquivo()`).includes("Colesterol"));
+  t.r(`ACOES_ANOTACOES["anot-recolher"]({ k: "r:saude" })`);
+  t.r(`ACOES_ANOTACOES["anot-recolher"]({ k: "r:saude:s:exames" })`);
+  assert.ok(!t.r(`telaArquivo()`).includes("Colesterol"));
+  t.r(`T.busca = "colest"`);
+  assert.ok(t.r(`telaArquivo()`).includes("Colesterol"));
+});
+
+test("Arquivo vazio de anotacoes explica", () => {
+  const h = arq([]).r(`telaArquivo()`);
+  assert.ok(h.includes("Nenhuma anotação") && h.includes("Use + Anotação para tirar algo da cabeça sem virar tarefa."));
+});
+
+test("despejo guarda cada linha como anotacao na pasta escolhida", () => {
+  const t = ap(carregar());
+  t.r(`abrirCaptura("despejo")`);
+  t.r(`C.rota = "saude"; C.sub = "exames"`);
+  t.preencher({ "c-texto": `um\n${RUIM}\n\ntres` });
+  t.r(`capturar()`);
+  const g = t.r(`__gravou`).filter(x => x[0] === "item").map(x => x[1]);
+  assert.equal(g.length, 3);
+  for (const i of g) { assert.equal(i.lista, "referencia"); assert.equal(i.rota, "saude"); assert.equal(i.sub, "exames"); assert.ok(!i.hoje && !i.dia && !i.quando && !i.prazo); }
+  assert.equal(g[1].titulo, RUIM);
+  assert.equal(t.r(`__brindes`).pop(), "3 anotações guardadas em Saúde › Exames.");
+  t.r(`abrirCaptura("despejo")`); t.preencher({ "c-texto": "so uma" }); t.r(`capturar()`);
+  assert.equal(t.r(`__brindes`).pop(), "1 anotação guardada em Sem pasta.");
+});
+
+test("abrirCaptura zera a pasta e o destino do despejo", () => {
+  const t = ap(carregar());
+  t.r(`C.rota = "saude"; C.sub = "exames"; C.vira = "entrada"; C.novaSub = true; abrirCaptura("despejo")`);
+  assert.deepEqual(t.r(`[C.rota, C.sub, C.vira, C.novaSub]`), ["", "", "anotacao", false]);
+  assert.equal(t.r(`estadoDoDestino("c") === C`), true);
+});
+
+test("despejo pode mandar para a caixa de entrada", () => {
+  const t = ap(carregar());
+  t.r(`abrirCaptura("despejo"); ACOES_ANOTACOES["despejo-vira"]({ v: "entrada" })`);
+  assert.ok(!t.html().includes("data-ajuda=\"ondeguardar\""));
+  t.preencher({ "c-texto": "a\nb" }); t.r(`capturar()`);
+  const g = t.r(`__gravou`).filter(x => x[0] === "item").map(x => x[1]);
+  assert.deepEqual(g.map(i => i.lista), ["entrada", "entrada"]);
+  assert.ok(g.every(i => !i.rota));
+  assert.equal(t.r(`__brindes`).pop(), "2 itens guardados na caixa de entrada.");
+});
+
+test("despejo mostra Onde guardar e Cada linha vira, com ?", () => {
+  const t = ap(carregar());
+  t.r(`abrirCaptura("despejo")`);
+  const h = t.html();
+  assert.ok(h.includes("Onde guardar") && h.includes("Cada linha vira") && h.includes('data-ajuda="ondeguardar"') && h.includes('data-ajuda="cadalinha"'));
+  assert.ok(!h.includes("Milhas") && !h.includes("Prazo"));
+  assert.ok(h.includes("Item da Caixa de entrada"));
+});
+
+test("triagem: Anotacao guarda na rota escolhida e sem prazo", () => {
+  const t = ap(carregar({ itens: [{ id: "i", lista: "entrada", plano: null, escala: null, prazo: "2026-12-09", hoje: "2026-12-05" }] }));
+  t.r(`abrirTriagem("i")`);
+  const h = t.html();
+  assert.ok(h.includes(">Anotação<") && !h.includes(">Guardar<"));
+  t.preencher({ "t-titulo": "i" });
+  t.r(`folhaAtual.Tr.rota = "saude"; folhaAtual.Tr.prazo = "2026-12-10"`);
+  t.r(`triar("referencia")`);
+  const i = t.it("i");
+  assert.deepEqual([i.lista, i.rota, i.prazo, i.hoje], ["referencia", "saude", null, null]);
+});
+
+test("nenhum Referencia sobra na tela", () => {
+  const t = arq([nota("n1")]);
+  assert.ok(!t.r(`telaArquivo()`).includes("Referência"));
+  assert.ok(!t.r(`JSON.stringify(listasDaFicha(PV.itens.get("n1")))`).includes("Referência"));
+  assert.ok(!t.r(`JSON.stringify(AJUDA)`).includes("Referência"));
+  assert.ok(!t.r(`JSON.stringify(NOME_DA_LISTA)`).includes("Referência"));
 });

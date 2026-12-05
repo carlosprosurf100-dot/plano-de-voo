@@ -225,7 +225,7 @@ function blocoOndeChega(p) {
     + (circulo.length ? `<div class="aviso"><span><b>Ligação em círculo.</b> Este plano espera por um que espera por ele. Desligue uma das ligações. ${ajuda("convergencia")}</span>${
       circulo.map(o => `<button class="bt" data-acao="voo-desligar" data-id="${esc(p.id)}" data-de="${esc(o.plano.id)}" data-escala="${esc(o.escala ? o.escala.id : "")}">Desligar de “${esc(o.plano.destino)}”</button>`).join("")}</div>` : "");
 }
-const NOME_DA_LISTA = { entrada: "na Caixa de entrada", proximas: "em Próximas ações", aguardando: "em Aguardando", umdia: "em Um dia", referencia: "em Referência", passo: "passo de um plano", origem: "guardado aqui", feito: "concluído" };
+const NOME_DA_LISTA = { entrada: "na Caixa de entrada", proximas: "em Próximas ações", aguardando: "em Aguardando", umdia: "em Um dia", referencia: "em Anotações", passo: "passo de um plano", origem: "guardado aqui", feito: "concluído" };
 function blocoDeOndeVeio(p) {
   if (!p.origem) return "";
   const it = acharItem(p.origem);

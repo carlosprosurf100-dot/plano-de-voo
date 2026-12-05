@@ -2,7 +2,7 @@
 /* Todas as explicacoes do "?" moram aqui, num lugar so. Mudou a regra, muda aqui. */
 const AJUDA = {
   entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem."],
-  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Referência. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano."],
+  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Anotações. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano."],
   hoje: ["Hoje", "As ações que você escolheu fazer hoje e as que têm hoje como dia marcado. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
   sapo: ["Sapo do dia", "A tarefa mais importante ou mais chata do dia. A ideia é fazer primeiro, antes de qualquer outra, porque depois dela o dia fica leve."],
   proximas: ["Próximas ações", "Ações concretas que só dependem de você e podem ser feitas a qualquer momento. Cada uma é um passo físico: ligar, escrever, comprar."],
@@ -44,7 +44,9 @@ const AJUDA = {
   jeitos: ["Como cada aviso toca", "Os avisos que respeitam o silencioso vibram ou bipam conforme o modo do celular e ficam mais fortes aos poucos. Os que furam o silencioso tocam como despertador. Só o Silêncio total, e um Não Perturbe que bloqueia alarmes, ainda calam o som."],
   repetir: ["Se ninguém responder", "Depois do último aviso, espera esse tempo e recomeça a sequência. Nada toca mais de 12 horas depois da hora marcada: a partir daí, a tarefa só fica como Não confirmada na tela Hoje."],
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
-  despejo: ["Despejo mental", "Fale ou escreva tudo o que está na cabeça, uma coisa por linha. Cada linha vira um item separado na caixa de entrada."],
+  despejo: ["Despejo mental", "Escreva ou dite tudo o que está na cabeça, uma coisa por linha. Cada linha vira uma anotação na pasta que você escolher em Onde guardar, ou um item da caixa de entrada, se você quiser decidir depois o que fazer."],
+  ondeguardar: ["Onde guardar", "A pasta das anotações: a rota e, se quiser, a subcategoria, as mesmas do Hangar. Sem escolha, ficam em Sem pasta."],
+  cadalinha: ["Cada linha vira", "Anotação guarda sem virar tarefa: não toca e não conta. Item da Caixa de entrada vai para a triagem, para você decidir depois."],
   rota: ["Rota", "A área da vida a que esta tarefa serve, como Trabalho, Família ou Saúde. Cada rota tem um peso, e tarefas de rota mais pesada sobem na fila. Sem rota, a tarefa conta com o peso normal."],
   sub: ["Subcategoria", "Um jeito de agrupar as tarefas dentro de uma rota, por exemplo Exames dentro de Saúde. Crie uma escolhendo \"+ nova\" na ficha da tarefa ou pelo campo Nova subcategoria na folha da rota, no Hangar."],
   milhas: ["Milhas", "Quanto esta tarefa leva você para perto do destino. 100 é um passo pequeno, 250 médio e 500 grande. Sem escolha, conta como 250."],
@@ -64,7 +66,7 @@ const AJUDA = {
   livregrade: ["Horas livres num dia sem grade", "Quanto tempo livre contar num dia que não tem grade (por padrão, sábado e domingo). Entra na conta do congestionamento. De fábrica, 2 horas."],
   dia135: ["Montar o dia 1-3-5", "Um jeito de não lotar o dia: escolha 1 coisa grande, 3 médias e 5 pequenas. Passou disso, é promessa que não cabe."],
   revisao: ["Revisão semanal", "Uma vez por semana você esvazia a caixa de entrada, repassa as listas e olha os planos. É o que mantém o sistema confiável."],
-  referencia: ["Referência", "Informação que não pede ação, mas que você quer guardar: um dado, um link, um print."],
+  referencia: ["Anotações", "O que você quer tirar da cabeça mas não é tarefa: um dado, um link, um print, uma ideia. Fica na pasta da rota e da subcategoria, nunca toca, não entra em Hoje e não conta em nada. Quando virar ação, abra e toque em Virar tarefa."],
   concluidos: ["Concluídos", "O que você já fez. Vai para cá sozinho no dia seguinte."],
   mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
   programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo é um programa: janela e ícone próprios, e um ícone de avião ao lado do relógio. Em segundo plano a janela some, mas ele continua recebendo o que você dita. Os dados são os mesmos do celular."],

@@ -59,7 +59,7 @@ async function enviarFoto(ids, arquivo) {
 }
 
 /* ---------- o "+": capturar ---------- */
-const C = { tipo: "entrada", texto: "", fotos: [], quando: "", alarme: "lembrete", naAgenda: true, enviando: false };
+const C = { tipo: "entrada", texto: "", fotos: [], quando: "", alarme: "lembrete", naAgenda: true, enviando: false, rota: "", sub: "", novaSub: false, vira: "anotacao" };
 const TIPOS = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
   ["timer", "Timer", ICO.relogio], ["plano", "Plano de voo", ICO.planos], ["despejo", "Despejo mental", ICO.despejo], ["torre", "O que faço?", ICO.torre]];
 function guardarDigitado() { const t = document.querySelector("#folha #c-texto"); if (t) C.texto = t.value; const q = document.querySelector("#folha #c-quando"); if (q) C.quando = q.value; }
@@ -78,9 +78,12 @@ const folhaCaptura = {
       <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar"${C.enviando ? " disabled" : ""}>${C.enviando ? "Guardando…" : "Criar lembrete"}</button></div>
       ${Cap.fotos ? '<p class="sub">No PC, Ctrl+V cola um print.</p>' : ""}`;
     else {
-      const dica = { entrada: "O que está na sua cabeça? Escreva ou dite, sem organizar.", tarefa: "Qual é a ação? Um passo concreto.", hoje: "O que você vai fazer hoje?", despejo: "Uma coisa por linha. Cada linha vira um item da caixa de entrada." }[t];
+      const dica = { entrada: "O que está na sua cabeça? Escreva ou dite, sem organizar.", tarefa: "Qual é a ação? Um passo concreto.", hoje: "O que você vai fazer hoje?", despejo: "Uma coisa por linha." }[t];
       corpo = `<div class="rotulo">${{ entrada: "Caixa de entrada", tarefa: "Próxima ação", hoje: "Entra na lista de hoje", despejo: "Despejo mental" }[t]} ${ajuda(t === "despejo" ? "despejo" : t === "entrada" ? "entrada" : t === "hoje" ? "hoje" : "proximas")}</div>
         <textarea id="c-texto" data-foco placeholder="${dica}" ${t === "despejo" ? 'style="min-height:190px"' : ""}>${esc(C.texto)}</textarea><div id="c-parcial" class="apagado" style="min-height:1.2em;font-size:.9rem"></div>
+        ${t === "despejo" ? `<div class="campo"><span class="rotulo">Cada linha vira ${ajuda("cadalinha")}</span><div class="trilho" role="group" aria-label="Cada linha vira">${
+          [["anotacao", "Anotação"], ["entrada", "Item da Caixa de entrada"]].map(([v, n]) => `<button type="button" class="pilula" data-acao="despejo-vira" data-v="${v}" aria-pressed="${C.vira === v}">${n}</button>`).join("")}</div></div>
+        ${C.vira === "anotacao" ? `<div class="campo"><span class="rotulo">Onde guardar ${ajuda("ondeguardar")}</span>${camposDeDestino("c", C, { soPasta: true })}</div>` : ""}` : ""}
         ${blocoFotos(C.fotos, "tirar-foto-captura")}
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar">${t === "despejo" ? "Guardar tudo" : "Guardar"}</button></div>
         <p class="sub">No PC, Ctrl+Enter guarda${Cap.fotos ? " e Ctrl+V cola um print" : ""}.</p>`;
@@ -90,6 +93,7 @@ const folhaCaptura = {
 };
 function abrirCaptura(tipo) {
   C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.quando = ""; C.alarme = "lembrete"; C.enviando = false;
+  C.rota = ""; C.sub = ""; C.novaSub = false; C.vira = "anotacao";
   abrirFolha(folhaCaptura);
 }
 async function capturar() {
@@ -98,8 +102,13 @@ async function capturar() {
   if (t === "despejo") {
     const linhas = texto.split(/\n+/).map(s => s.trim()).filter(Boolean);
     if (!linhas.length) return brinde("Escreva ou dite alguma coisa primeiro.");
-    linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
-    fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
+    if (C.vira === "entrada") {
+      linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
+      fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
+    }
+    const rota = rotaPorId(C.rota) ? C.rota : "", sub = rota && subDaRota(rota, C.sub) ? C.sub : "";
+    linhas.forEach((l, k) => Banco.item(paraAnotacao(novoItem({ titulo: l, criado: agora() + k, rota: rota || null, sub: sub || null }))));
+    fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "anotação guardada" : "anotações guardadas"} em ${nomeDaPasta(rota, sub)}.`);
   }
   if (!texto && !temFoto(C.fotos)) return brinde("Escreva alguma coisa primeiro.");
   const [titulo, ...resto] = texto.split("\n");
@@ -122,7 +131,7 @@ async function capturar() {
 
 /* ---------- rota, subcategoria, milhas e prazo (Ficha e triagem) ---------- */
 const milhasValidas = m => (MILHAS.includes(Number(m)) ? Number(m) : null);
-const estadoDoDestino = p => (folhaAtual ? (p === "e" ? folhaAtual.E : folhaAtual.Tr) : null);
+const estadoDoDestino = p => (p === "c" ? C : folhaAtual ? (p === "e" ? folhaAtual.E : folhaAtual.Tr) : null);
 /* Prazo como esta nos campos: "" sem data, "AAAA-MM-DD" ou "AAAA-MM-DDTHH:MM". undefined = a folha nao tem o campo.
    Hora sem data nao guarda nada. */
 function lerPrazo(p) {
@@ -134,10 +143,10 @@ function lerPrazo(p) {
 }
 function avisoDoCampo(quando, contexto) { return quando ? avisoDaGrade(quando, contexto || "") : ""; }
 /* Os quatro campos de destino. `est` guarda o que esta escolhido (E na Ficha, Tr na triagem). */
-function camposDeDestino(p, est, { semPrazo } = {}) {
-  return `<div class="destino" id="${p}-destino">${camposDeDestinoMiolo(p, est, semPrazo)}</div>`;
+function camposDeDestino(p, est, { semPrazo, soPasta } = {}) {
+  return `<div class="destino" id="${p}-destino">${camposDeDestinoMiolo(p, est, semPrazo, soPasta)}</div>`;
 }
-function camposDeDestinoMiolo(p, est, semPrazo) {
+function camposDeDestinoMiolo(p, est, semPrazo, soPasta) {
   const pil = (acao, v, rot, on) => `<button type="button" class="pilula" data-acao="${acao}" data-p="${p}" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
   const rota = rotaPorId(est.rota);
   const subs = rota ? rota.subs : [], subAtual = subs.find(s => s.id === est.sub);
@@ -147,9 +156,9 @@ function camposDeDestinoMiolo(p, est, semPrazo) {
     ${rota ? `<label class="campo"><span class="rotulo">Subcategoria ${ajuda("sub")}</span><select id="${p}-sub"><option value="">—</option>${
       subs.map(s => `<option value="${esc(s.id)}"${subAtual && subAtual.id === s.id ? " selected" : ""}>${esc(s.nome)}</option>`).join("")}<option value="__nova">+ nova</option></select></label>
       ${est.novaSub ? `<div class="linha2"><input type="text" id="${p}-sub-nome" placeholder="Nome da subcategoria" aria-label="Nome da nova subcategoria" data-foco><button type="button" class="bt" data-acao="dest-sub-nova" data-p="${p}">Criar</button></div>` : ""}` : ""}
-    <div class="campo"><span class="rotulo">Milhas ${ajuda("milhas")}</span><div class="trilho" role="group" aria-label="Milhas">${
-      MILHAS.map(m => pil("dest-milhas", m, String(m), est.milhas === m)).join("")}</div></div>
-    ${semPrazo ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Prazo ${ajuda("prazo")}</span><input type="date" id="${p}-prazo" value="${esc(prazo.slice(0, 10))}"></label>
+    ${soPasta ? "" : `<div class="campo"><span class="rotulo">Milhas ${ajuda("milhas")}</span><div class="trilho" role="group" aria-label="Milhas">${
+      MILHAS.map(m => pil("dest-milhas", m, String(m), est.milhas === m)).join("")}</div></div>`}
+    ${semPrazo || soPasta ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Prazo ${ajuda("prazo")}</span><input type="date" id="${p}-prazo" value="${esc(prazo.slice(0, 10))}"></label>
       <label class="campo"><span class="rotulo">Hora (opcional)</span><input type="time" id="${p}-prazo-hora" value="${esc(prazo.slice(11, 16))}"></label></div>`}`;
 }
 /* Redesenha so o bloco: refazer a folha toda apagaria o que ele ja digitou nos outros campos. */
@@ -158,7 +167,7 @@ function redesenharDestino(p) {
   if (!est || !folhaAtual) return;
   if (!el || !el.querySelector) return redesenharFolha();
   const semPrazo = p === "e" && est.lista === "passo";
-  el.innerHTML = camposDeDestinoMiolo(p, est, semPrazo);
+  el.innerHTML = camposDeDestinoMiolo(p, est, semPrazo, p === "c");
   const foco = el.querySelector("[data-foco]"); if (foco) foco.focus({ preventScroll: true });
 }
 /* O que estava nos campos de prazo passa para o estado antes de redesenhar o bloco. */
@@ -329,7 +338,7 @@ function campoDoBloco(it, E) {
 /* As listas que a Ficha oferece: as ativas, mais a lista escondida em que o item esta. Uma tarefa do
    plano pode voltar a ser passo, menos o item que deu origem a ele (sumiria da tela do plano). */
 function listasDaFicha(it) {
-  const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Referência"]];
+  const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Anotações"]];
   const p = PV.planos.get(it.plano);
   if (it.lista === "passo" || (p && p.origem !== it.id && ATIVAS.includes(it.lista))) listas.push(["passo", "Passo do plano"]);
   else if (it.lista === "origem") listas.push(["origem", "Guardado no plano"]);
@@ -485,7 +494,7 @@ function abrirTriagem(idInicial) {
         ${esc2(ICO.planos, "É um desejo com vários passos", "Vira plano de voo", "plano")}</div>
         <div class="trilho" role="group" aria-label="Onde dá para fazer"><span class="rotulo" style="align-self:center">Onde:</span>${CONTEXTOS.map(([c, n]) => `<button class="pilula" data-acao="tri-ctx" data-c="${c}" aria-pressed="${Tr.ctx === c}">${n}</button>`).join("")}</div>
         ${camposDeDestino("t", Tr)}
-        <div class="rotulo">Não pede ação</div><div class="linha2"><button class="bt" data-acao="tri" data-o="umdia">Um dia, talvez</button><button class="bt" data-acao="tri" data-o="referencia">Guardar</button></div>
+        <div class="rotulo">Não pede ação</div><div class="linha2"><button class="bt" data-acao="tri" data-o="umdia">Um dia, talvez</button><button class="bt" data-acao="tri" data-o="referencia">Anotação</button></div>
         <div class="rodape" style="justify-content:space-between"><button class="bt perigo" data-acao="tri" data-o="lixo">${ICO.lixo}Jogar fora</button><button class="bt leve" data-acao="tri" data-o="pular">Pular</button></div>`;
     },
   });
@@ -517,6 +526,7 @@ async function triar(o) {
   if (o === "hoje") { it.lista = "proximas"; it.hoje = diaISO(); }
   else it.lista = o; // proximas, umdia, referencia, lixo
   if (o !== "lixo") destinoDaTriagem(it, Tr);
+  if (o === "referencia") paraAnotacao(it);
   Banco.item(it); avancar();
 }
 

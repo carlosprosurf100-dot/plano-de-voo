@@ -2,7 +2,7 @@
 /* As telas. Cada funcao devolve o HTML de uma tela a partir dos dados; quem
    reage aos toques e o arquivo acoes.js. Todo texto do usuario passa por esc(). */
 
-const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "" };
+const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "", anotFechado: new Set() };
 const Agenda = { estado: "desligada", eventos: [], erro: "" };
 
 const nomeCtx = c => (CONTEXTOS.find(x => x[0] === c) || ["", ""])[1];
@@ -234,19 +234,24 @@ function telaAcoes() {
 
 /* ---------- Arquivo ---------- */
 function telaArquivo() {
-  const subs = [["referencia", "Referência"], ["feito", "Concluídos"], ["lixo", "Lixo"]];
-  const fonte = T.arquivoSub === "referencia" ? itensDe("referencia") : PV.arquivo.filter(i => i.lista === T.arquivoSub).sort((a, b) => (b.feitoEm || b.mudado) - (a.feitoEm || a.mudado));
+  const subs = [["referencia", "Anotações"], ["feito", "Concluídos"], ["lixo", "Lixo"], ["registro", "Registro"]];
+  const sub = T.arquivoSub, ehAnot = sub === "referencia", ehRegistro = sub === "registro";
+  const fonte = ehAnot ? itensDe("referencia") : ehRegistro ? [] : PV.arquivo.filter(i => i.lista === sub).sort((a, b) => (b.feitoEm || b.mudado) - (a.feitoEm || a.mudado));
   const termo = T.busca.trim().toLowerCase();
   const lista = termo ? fonte.filter(i => (i.titulo + " " + (i.nota || "")).toLowerCase().includes(termo)) : fonte;
-  const linha = i => `<div class="ficha"><span class="caixa" style="color:var(--tinta-2)">${T.arquivoSub === "feito" ? ICO.check : T.arquivoSub === "lixo" ? ICO.lixo : ICO.caixa}</span>
+  const linha = i => `<div class="ficha"><span class="caixa" style="color:var(--tinta-2)">${sub === "feito" ? ICO.check : ICO.lixo}</span>
     <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}${i.feitoEm ? `<span class="etq ver">feito ${new Date(i.feitoEm).toLocaleDateString("pt-BR")}</span>` : ""}</span></button>
-    <span class="lado">${T.arquivoSub !== "referencia" ? `<button data-acao="restaurar" data-id="${i.id}" title="Devolver para as próximas ações" aria-label="Restaurar">${ICO.voltar}</button>` : ""}</span></div>`;
+    <span class="lado"><button data-acao="restaurar" data-id="${i.id}" title="Devolver para as próximas ações" aria-label="Restaurar">${ICO.voltar}</button></span></div>`;
+  const chaveAjuda = { referencia: "referencia", feito: "concluidos", lixo: "concluidos", registro: "registro" }[sub] || "concluidos";
+  const corpo = ehRegistro ? (typeof telaRegistro === "function" ? telaRegistro() : "")
+    : ehAnot ? `<div><button class="bt forte" data-acao="anot-nova">+ Anotação</button></div>${telaAnotacoes(lista, !!termo)}`
+    : `<div class="fichas" id="arquivo-lista">${lista.length ? lista.map(linha).join("") : vazio("Nada aqui", termo ? "Nenhum item com esse texto." : "Ainda não há itens nesta parte do arquivo.")}</div>`;
   const temExemplo = [...PV.itens.values()].some(i => i.exemplo) || [...PV.planos.values()].some(p => p.exemplo);
   return `<header class="topo"><div><h1>Arquivo</h1><p class="sub">O que você guardou e o que já fez.</p></div></header>
-    <input type="search" id="busca" placeholder="Procurar no arquivo…" aria-label="Procurar no arquivo" value="${esc(T.busca)}">
-    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-asub="${s}" aria-selected="${T.arquivoSub === s}">${n}</button>`).join("")}${ajuda(T.arquivoSub === "referencia" ? "referencia" : "concluidos")}</div>
-    <div class="fichas" id="arquivo-lista">${lista.length ? lista.map(linha).join("") : vazio("Nada aqui", termo ? "Nenhum item com esse texto." : "Ainda não há itens nesta parte do arquivo.")}</div>
-    ${T.arquivoSub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}
+    ${ehRegistro ? "" : '<input type="search" id="busca" placeholder="Procurar no arquivo…" aria-label="Procurar no arquivo" value="' + esc(T.busca) + '">'}
+    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-asub="${s}" aria-selected="${sub === s}">${n}</button>`).join("")}${ajuda(chaveAjuda)}</div>
+    ${corpo}
+    ${sub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}
     ${temExemplo ? '<div class="aviso"><span>Os itens marcados “Exemplo” são só para você ver como funciona.</span><button class="bt" data-acao="limpar-exemplos">Apagar os exemplos</button></div>' : ""}
     ${blocoItensSemPlano()}
     ${secao("Rotina", "revisao", `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" data-acao="revisao">Fazer a revisão semanal</button></div>${PV.cfg.revisao && PV.cfg.revisao.ultima ? `<p class="sub">Última revisão: ${new Date(PV.cfg.revisao.ultima).toLocaleDateString("pt-BR")} · sequência de ${plural(PV.cfg.revisao.sequencia || 1, "semana", "semanas")}.</p>` : ""}`)}
