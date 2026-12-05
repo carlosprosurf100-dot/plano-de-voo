@@ -162,6 +162,22 @@ async function tudo() {
   diz("sair da pagina guarda na hora", plano("Plano do Esc").rasc.textos.escala === "saiu da frente");
   const salvo = JSON.parse(localStorage.getItem("plano-de-voo:v1"));
   diz("tudo esta gravado no aparelho", salvo.planos.some(p => p.destino === "Plano do Esc" && p.rasc.textos.escala === "saiu da frente"));
+  // arrastar na matriz, com ponteiro de verdade: de "Corte" para "Faça já" muda milhas e prazo, e nada mais
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await clica('#abas [data-ir="acoes"]'); await clica('[data-sub="matriz"]');
+  const ex13 = PV.itens.get("ex-13"), amanha = diaISO(new Date(agora() + 864e5));
+  diz("o exemplo sem milhas nem prazo comeca em Corte", !!ex13 && !ex13.milhas && !ex13.prazo && !!q('.quad.q4 [data-arrasta="ex-13"]'));
+  const ev = (tipo, x, y) => new PointerEvent(tipo, { pointerId: 7, isPrimary: true, pointerType: "mouse", button: 0, buttons: 1, clientX: x, clientY: y, bubbles: true, cancelable: true });
+  const linhaEx = q('.quad.q4 [data-arrasta="ex-13"]'); linhaEx.scrollIntoView({ block: "center" });
+  const r0 = linhaEx.getBoundingClientRect(), x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2;
+  linhaEx.dispatchEvent(ev("pointerdown", x0, y0)); await pausa(30);
+  q(".quad.q1").scrollIntoView({ block: "center" });
+  const r1 = q(".quad.q1").getBoundingClientRect(), x1 = r1.left + r1.width / 2, y1 = r1.top + r1.height / 2;
+  document.dispatchEvent(ev("pointermove", x1, y1 - 30)); await pausa(30);
+  document.dispatchEvent(ev("pointermove", x1, y1)); await pausa(30);
+  document.dispatchEvent(ev("pointerup", x1, y1)); await pausa(200);
+  diz("arrastar para Faça já grava milhas 500 e o prazo de amanha", PV.itens.get("ex-13").milhas === 500 && PV.itens.get("ex-13").prazo === amanha, JSON.stringify(PV.itens.get("ex-13")));
+  diz("e o item aparece em Faça já", !!q('.quad.q1 [data-arrasta="ex-13"]'));
 }
 tudo().catch(e => R.push("PAROU: " + e.message + " " + (e.stack || "").split("\n")[1])).then(() => {
   diz("sem erros de programa", !__erros.length, __erros.join(" | "));

@@ -53,6 +53,11 @@ o banco as recusaria de vez.
 | `src/tipos-padrao.json` | Tipos de aviso de fábrica: **um arquivo só**, usado pela página e pelo app; o Ditado tem uma cópia |
 | `src/nuvem.js` | Banco na nuvem: fila sem internet, ao vivo, cache; e o banco local da prévia |
 | `src/nativo.js` | Ponte com o app Android: alarmes, avisos tocando, respostas, links; e o `#item=<id>` com que o aviso do PC (Ditado) abre a tarefa no site |
+| `src/rotas.js` | Rotas (áreas da vida): de fábrica, trocadas ou apagadas pelo `cfg`; herança pela cadeia "chega"; milhas |
+| `src/fila.js` | Prazo, urgência, `pontosDeDecolagem`, ordem, quadrante da matriz e regras de soltar |
+| `src/grade.js` | Grade semanal de horários livres, tempo livre e congestionamento |
+| `src/hangar.js` | Hangar (árvore por rota e subcategoria), folhas de rota e subcategoria, editor da grade, folha do congestionamento |
+| `src/arrastar.js` | Arrastar com eventos de ponteiro, para a matriz e o "Mudar ordem" |
 | `src/telas.js`, `src/folhas.js` | Telas e painéis (o "+", ficha, triagem, revisão…) |
 | `src/telas-planos.js` | Tela do plano, listas, virar tarefa, chegou a vez, ligar e apagar planos |
 | `src/assistente.js` | Assistente (rascunho salvo, um plano dentro do outro) e decolagem |
@@ -105,7 +110,10 @@ o banco as recusaria de vez.
   - aplicar respostas: `aplicarRespostaLocal` (JS), `Respostas.aplicar` (Java), `aplicar_respostas`
     (Python, no Ditado) e `juntar_item` (SQL);
   - adiar: `adiarPara` (JS e Java) e `adiar_para` (Python);
-  - tipos e assinatura do aviso: `avisos.js` e `Tipos.java`.
+  - tipos e assinatura do aviso: `avisos.js` e `Tipos.java`;
+  - contar o que é para hoje: `paraHoje` (JS) e `Agenda.paraHoje` (Java), ambos com `prazo`.
+- **`cfg` junta por chave (`juntar_cfg`):** a página manda só as chaves que mudou; rotas e grade ficam
+  uma chave cada.
 - **Estado gravado antes de tocar**, com `commit()` (não `apply()`): o app pode morrer logo em seguida.
 - **No app, o login é do Android** (`Nuvem.java`). A página pede o token; se os dois renovassem, um
   deslogaria o outro.
