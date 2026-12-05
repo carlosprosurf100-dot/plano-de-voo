@@ -16,8 +16,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Na hora marcada: comeca a sequencia do lembrete, da o proximo aviso dela, ou mostra a notificacao
- * simples (um aviso so e fim do timer).
+ * Na hora marcada: comeca a sequencia do lembrete, da o proximo aviso dela, mostra a notificacao
+ * simples (um aviso so e fim do timer), ou passa um fim de bloco ao FimDeBlocoWorker.
  */
 public class AlarmeReceiver extends BroadcastReceiver {
     @Override
@@ -31,6 +31,12 @@ public class AlarmeReceiver extends BroadcastReceiver {
         }
         String id = in.getStringExtra("id");
         if (id == null) return;
+        if (id.startsWith(Agenda.PREFIXO_BLOCO)) {
+            // contar pede o banco, e um receiver nao pode usar a rede: quem conta e avisa e o trabalho de fundo
+            String fim = in.getStringExtra("fim");
+            if (fim != null) FimDeBlocoWorker.agora(ctx, fim);
+            return;
+        }
         JSONObject lembrete = null;
         try { if (in.hasExtra("lembrete")) lembrete = new JSONObject(in.getStringExtra("lembrete")); }
         catch (JSONException estragado) { /* alarme de uma versao antiga: aviso simples */ }
@@ -41,7 +47,9 @@ public class AlarmeReceiver extends BroadcastReceiver {
         }
         String titulo = in.getStringExtra("titulo");
         boolean timer = Agenda.ID_TIMER.equals(id);
-        Intent abrir = new Intent(Intent.ACTION_VIEW, Uri.parse("planodevoo://hoje"), ctx, MainActivity.class)
+        // o timer de uma tarefa abre a pergunta "Terminou?" dela; sem tarefa, o Hoje
+        String link = timer ? Agenda.linkDoTimer(in.getStringExtra("item"), in.getStringExtra("sub")) : "planodevoo://hoje";
+        Intent abrir = new Intent(Intent.ACTION_VIEW, Uri.parse(link), ctx, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent toque = PendingIntent.getActivity(ctx, Agenda.codigo(id), abrir, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder n = new NotificationCompat.Builder(ctx, Agenda.CANAL)

@@ -1,6 +1,8 @@
 package br.carlos.planodevoo;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.json.JSONArray;
@@ -185,5 +187,129 @@ public class AgendaTest {
         JSONArray r = Agenda.paginaSemBanco(guardados, new JSONArray().put(lembrete("a", 10)), NINGUEM);
         assertEquals("a,b,", ids(r));
         assertEquals(em(10), r.getJSONObject(0).getString("quandoTexto"));
+    }
+
+    /* ---------- blocos do dia: a mesma regra de src/grade.js (noBloco) ---------- */
+    private static final String DIA = "2026-12-10";
+    /** A grade de fabrica de uma quinta: {id, inicio, fim}. */
+    private static final String[][] FABRICA = {
+        {"h0700", "07:00", "09:00"}, {"h0900", "09:00", "12:00"}, {"h1200", "12:00", "14:30"}, {"h1430", "14:30", "16:30"}, {"h1630", "16:30", "17:00"}};
+
+    /** Como o novoItem da pagina: os campos vazios vem como null do JSON, igual ao que chega do banco. */
+    private static JSONObject novo(Object... campos) throws Exception {
+        JSONObject i = new JSONObject().put("id", "x").put("titulo", "x").put("lista", "proximas").put("hoje", JSONObject.NULL)
+            .put("dia", JSONObject.NULL).put("quando", JSONObject.NULL).put("feitoEm", JSONObject.NULL);
+        for (int k = 0; k < campos.length; k += 2) i.put((String) campos[k], campos[k + 1]);
+        return i;
+    }
+    private static JSONObject bloco(String dia, String id) throws Exception { return new JSONObject().put("dia", dia).put("id", id); }
+    /** blocoDoItem da pagina: o primeiro bloco da grade em que o item esta, ou null. */
+    private static String qual(JSONObject it) {
+        for (String[] b : FABRICA) if (Agenda.noBloco(it, DIA, b[0], b[1], b[2])) return b[0];
+        return null;
+    }
+
+    @Test
+    public void noBlocoMesmaRegraDaPagina() throws Exception {
+        // os mesmos casos de testes/grade.test.mjs ("pertence: com hora pela hora, sem hora pelo campo bloco")
+        assertEquals("h1200", qual(novo("quando", "2026-12-10T13:00")));
+        assertEquals("so a data vale 09:00", "h0900", qual(novo("quando", "2026-12-10")));
+        assertEquals("h1430", qual(novo("bloco", bloco("2026-12-10", "h1430"))));
+        assertNull(qual(novo("bloco", bloco("2026-12-09", "h1430"))));
+        assertNull("atrasado", qual(novo("quando", "2026-12-09T13:00")));
+        assertNull("fora de todo bloco", qual(novo("quando", "2026-12-10T18:00")));
+        assertNull(qual(novo("quando", "2026-12-10T13:00", "feitoEm", 5)));
+        assertNull(qual(novo("quando", "2026-12-10T13:00", "lista", "referencia")));
+        assertNull(qual(novo("quando", "2026-12-11T13:00", "bloco", bloco("2026-12-10", "h1200"))));
+        assertEquals("o inicio conta", "h1200", qual(novo("quando", "2026-12-10T12:00")));
+        assertEquals("o fim nao conta", "h1430", qual(novo("quando", "2026-12-10T14:30")));
+        assertTrue(Agenda.noBloco(novo("bloco", bloco("2026-12-10", "h1200")), DIA, "h1200", "12:00", "14:30"));
+        assertFalse(Agenda.noBloco(novo("bloco", bloco("2026-12-10", "h1200"), "lista", "feita"), DIA, "h1200", "12:00", "14:30"));
+    }
+
+    @Test
+    public void noBlocoNullDoJsonEhAusente() throws Exception {
+        // o optString do org.json devolve "null" para o null do JSON: quando, bloco e feitoEm nulos valem como ausentes
+        assertEquals("quando null: vale o bloco", "h1430", qual(novo("quando", JSONObject.NULL, "bloco", bloco(DIA, "h1430"))));
+        assertEquals("quando vazio: vale o bloco", "h1430", qual(novo("quando", "", "bloco", bloco(DIA, "h1430"))));
+        assertEquals("quando \"null\": vale o bloco", "h1430", qual(novo("quando", "null", "bloco", bloco(DIA, "h1430"))));
+        assertNull("bloco null do JSON: em nenhum", qual(novo("bloco", JSONObject.NULL)));
+        assertNull("sem quando e sem bloco: em nenhum", qual(novo()));
+        assertNull("bloco sem dia nao vale", qual(novo("bloco", new JSONObject().put("dia", JSONObject.NULL).put("id", "h1430"))));
+        assertEquals("feitoEm 0 e aberta", "h1200", qual(novo("quando", "2026-12-10T13:00", "feitoEm", 0)));
+        assertEquals("sem feitoEm e aberta", "h1200", qual(new JSONObject().put("id", "y").put("lista", "proximas").put("quando", "2026-12-10T13:00")));
+        assertNull("null no lugar do item", qual(null));
+    }
+
+    @Test
+    public void noBlocoComparaEmMinutosESoNasListasAtivas() throws Exception {
+        // "7:00" sem zero: em texto, "7:00" > "08:00" e a tarefa sumiria do bloco
+        assertTrue(Agenda.noBloco(novo("quando", "2026-12-10T08:00"), DIA, "h0700", "7:00", "9:00"));
+        assertFalse("9:00 e o fim", Agenda.noBloco(novo("quando", "2026-12-10T09:00"), DIA, "h0700", "7:00", "9:00"));
+        assertTrue(Agenda.noBloco(novo("quando", "2026-12-10T10:00"), DIA, "h0900", "9:00", "12:00"));
+        assertTrue("so a data: 09:00", Agenda.noBloco(novo("quando", DIA), DIA, "h0900", "9:00", "12:00"));
+        assertTrue("hora sem minutos vale :00", Agenda.noBloco(novo("quando", "2026-12-10T12:30"), DIA, "h1200", "12", "13"));
+        for (String lista : new String[]{"entrada", "proximas", "aguardando", "umdia"}) {
+            assertEquals(lista, "h1200", qual(novo("quando", "2026-12-10T13:00", "lista", lista)));
+        }
+        for (String lista : new String[]{"referencia", "passo", "origem", "feito", "lixo"}) {
+            assertNull(lista, qual(novo("bloco", bloco(DIA, "h1200"), "lista", lista)));
+        }
+    }
+
+    private static JSONObject fimDoBloco(String id, String inicio, String fim, String... ids) throws Exception {
+        JSONArray a = new JSONArray();
+        for (String i : ids) a.put(i);
+        return new JSONObject().put("fim", 1L).put("dia", DIA).put("id", id).put("nome", "Escola e almoço").put("horaInicio", inicio).put("horaFim", fim).put("ids", a);
+    }
+
+    @Test
+    public void abertasNoBlocoContaSoAsAbertas() throws Exception {
+        JSONArray itens = new JSONArray()
+            .put(novo("id", "sem-hora", "bloco", bloco(DIA, "h1200")))
+            .put(novo("id", "com-hora", "quando", "2026-12-10T13:15"))
+            .put(novo("id", "feita", "bloco", bloco(DIA, "h1200"), "feitoEm", 7))
+            .put(novo("id", "referencia", "quando", "2026-12-10T13:15", "lista", "referencia"))
+            .put(novo("id", "outro-bloco", "quando", "2026-12-10T15:00"))
+            .put(novo("id", "outro-dia", "bloco", bloco("2026-12-11", "h1200")))
+            .put(novo("id", "quando-manda", "quando", "2026-12-10T15:00", "bloco", bloco(DIA, "h1200")));
+        assertEquals(2, Agenda.abertasNoBloco(itens, fimDoBloco("h1200", "12:00", "14:30")));
+        assertEquals(0, Agenda.abertasNoBloco(new JSONArray(), fimDoBloco("h1200", "12:00", "14:30")));
+        assertEquals(0, Agenda.abertasNoBloco(null, fimDoBloco("h1200", "12:00", "14:30")));
+    }
+
+    @Test
+    public void abertasPelaFotoTiraOsFeitosAqui() throws Exception {
+        // sem internet: a foto da pagina, menos o que este celular concluiu (Feito na notificacao) depois dela
+        List<JSONObject> locais = Arrays.asList(resposta("b", em(-30), "feito", null, null), resposta("c", em(-30), "adiado", em(30), null),
+            resposta("a", em(-30), "visto", null, null));
+        Set<String> feitos = Agenda.feitosAqui(locais);
+        assertEquals(new HashSet<>(Arrays.asList("b")), feitos);
+        JSONArray foto = fimDoBloco("h1200", "12:00", "14:30", "a", "b", "c").getJSONArray("ids");
+        assertEquals(2, Agenda.abertasPelaFoto(foto, feitos));
+        assertEquals(0, Agenda.abertasPelaFoto(new JSONArray().put("b"), feitos));
+        assertEquals(0, Agenda.abertasPelaFoto(new JSONArray(), feitos));
+        assertEquals(0, Agenda.abertasPelaFoto(null, feitos));
+        assertEquals("repetido conta uma vez", 1, Agenda.abertasPelaFoto(new JSONArray().put("a").put("a"), NINGUEM));
+    }
+
+    @Test
+    public void textoDoFimDeBlocoSingularEPlural() {
+        assertEquals("Escola e almoço terminou: 1 tarefa aberta", Agenda.textoDoFimDeBloco("Escola e almoço", 1));
+        assertEquals("Escola e almoço terminou: 3 tarefas abertas", Agenda.textoDoFimDeBloco("Escola e almoço", 3));
+    }
+
+    @Test
+    public void timerSemItemAbreHoje() {
+        assertEquals("planodevoo://hoje", Agenda.linkDoTimer("", ""));
+        assertEquals("planodevoo://hoje", Agenda.linkDoTimer(null, null));
+        assertEquals("planodevoo://item?id=abc&acao=fim-timer", Agenda.linkDoTimer("abc", ""));
+        assertEquals("planodevoo://item?id=abc&acao=fim-timer&sub=s1", Agenda.linkDoTimer("abc", "s1"));
+    }
+
+    @Test
+    public void verAbreOBlocoDoDia() throws Exception {
+        assertEquals("planodevoo://bloco?dia=2026-12-10&id=h1200", Agenda.linkDoBloco(DIA, "h1200"));
+        assertEquals("bloco:2026-12-10:h1200", Agenda.idDoFim(fimDoBloco("h1200", "12:00", "14:30")));
     }
 }

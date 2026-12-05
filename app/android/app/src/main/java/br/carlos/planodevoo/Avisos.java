@@ -141,6 +141,31 @@ final class Avisos {
             .setContentIntent(abrirTarefa(ctx, lembrete.optString("id")));
     }
 
+    private static PendingIntent abrirLink(Context ctx, String link, int codigo) {
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link), ctx, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(ctx, codigo, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /**
+     * "‹bloco› terminou: N tarefas abertas", no canal dos lembretes: toca uma vez, nunca insiste, nao pede resposta.
+     * O toque abre o Hoje; "Ver" abre a folha Fim de bloco (Activity direta: o Android 12+ barra "trampolim").
+     */
+    static void mostrarFimDeBloco(Context ctx, JSONObject fim, int n) {
+        criarCanais(ctx);
+        if (!aparecem(ctx, Agenda.CANAL)) return;
+        String etiqueta = Agenda.idDoFim(fim), texto = Agenda.textoDoFimDeBloco(Agenda.texto(fim, "nome"), n);
+        PendingIntent ver = abrirLink(ctx, Agenda.linkDoBloco(Agenda.texto(fim, "dia"), Agenda.texto(fim, "id")), Agenda.codigo(etiqueta + "|ver"));
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, Agenda.CANAL).setSmallIcon(R.drawable.ic_stat_aviao).setColor(MAGENTA)
+            .setContentTitle(texto)
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true).setOnlyAlertOnce(true)
+            .setContentIntent(abrirLink(ctx, "planodevoo://hoje", Agenda.codigo(etiqueta)))
+            .addAction(new NotificationCompat.Action.Builder(0, "Ver", ver).setShowsUserInterface(true).build());
+        try { NotificationManagerCompat.from(ctx).notify(etiqueta, ID, b.build()); }
+        catch (SecurityException semPermissao) { /* tirou a permissao agora mesmo */ }
+    }
+
     static void tirar(Context ctx, String chave) { NotificationManagerCompat.from(ctx).cancel(chave, ID); }
 
     static void tirarTodas(Context ctx) { NotificationManagerCompat.from(ctx).cancelAll(); }

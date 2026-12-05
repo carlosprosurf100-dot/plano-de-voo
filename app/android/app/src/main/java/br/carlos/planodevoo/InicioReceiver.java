@@ -12,6 +12,7 @@ public class InicioReceiver extends BroadcastReceiver {
         Tocador.devolverSePreciso(ctx);
         Insistencia.rearmar(ctx);
         Agenda.reagendarDoGuardado(ctx);
+        Agenda.reagendarBlocosDoGuardado(ctx);
         EntradaWorker.enviarSeTiver(ctx);
         ConferirWorker.agendarPeriodico(ctx);
     }

@@ -128,7 +128,8 @@ public class PlanoPlugin extends Plugin {
         Insistencia.cancelarTudo(getContext());
         Agenda.guardarDaPagina(getContext(), new JSONArray(), new JSONArray());
         Agenda.reagendar(getContext(), new JSONArray());
-        Agenda.timer(getContext(), 0, null);
+        Agenda.timer(getContext(), 0, null, null, null);
+        Agenda.blocos(getContext(), new JSONArray());
         PlanoWidget.atualizar(getContext(), -1);
         call.resolve();
     }
@@ -147,7 +148,14 @@ public class PlanoPlugin extends Plugin {
 
     @PluginMethod
     public void timer(PluginCall call) {
-        Agenda.timer(getContext(), call.getLong("quando", 0L), call.getString("titulo", ""));
+        Agenda.timer(getContext(), call.getLong("quando", 0L), call.getString("titulo", ""), call.getString("item", ""), call.getString("sub", ""));
+        call.resolve();
+    }
+
+    /** Os fins de bloco dos proximos dias: um alarme para cada (o aviso so sai se ficou tarefa aberta). */
+    @PluginMethod
+    public void blocos(PluginCall call) {
+        Agenda.blocos(getContext(), call.getArray("fins", new JSArray()));
         call.resolve();
     }
 

@@ -273,10 +273,140 @@ public final class Agenda {
         Insistencia.comecarAtrasados(ctx, lista, Respostas.chaves(Insistencia.respostasLocais(ctx)), Collections.<String>emptySet());
     }
 
-    static void timer(Context ctx, long quando, String titulo) {
-        if (quando <= 0) ctx.getSystemService(AlarmManager.class).cancel(alarme(ctx, ID_TIMER, null));
-        else armar(ctx, alarme(ctx, ID_TIMER, titulo == null || titulo.isEmpty() ? "Tempo do timer" : titulo), quando);
+    /** O timer leva a tarefa (e o passo): o "Tempo!" com o app fechado abre a pergunta "Terminou?" dela. */
+    static void timer(Context ctx, long quando, String titulo, String item, String sub) {
+        if (quando <= 0) { ctx.getSystemService(AlarmManager.class).cancel(alarme(ctx, ID_TIMER, null)); return; }
+        Intent i = new Intent(ctx, AlarmeReceiver.class).setAction("br.carlos.planodevoo.ALARME." + ID_TIMER).putExtra("id", ID_TIMER)
+            .putExtra("titulo", titulo == null || titulo.isEmpty() ? "Tempo do timer" : titulo)
+            .putExtra("item", item == null ? "" : item).putExtra("sub", sub == null ? "" : sub);
+        armar(ctx, PendingIntent.getBroadcast(ctx, codigo(ID_TIMER), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE), quando);
     }
+
+    /** Para onde o toque no "Tempo!" leva: a tarefa do timer na folha Tempo!, ou o Hoje (timer sem tarefa). */
+    static String linkDoTimer(String item, String sub) {
+        return item == null || item.isEmpty() ? "planodevoo://hoje" : linkDeAcao(item, "fim-timer", null, sub);
+    }
+
+    // ---- fins de bloco -------------------------------------------------------------------
+    static final String PREFIXO_BLOCO = "bloco:";
+    private static final int MAIS_BLOCOS = 100;  // 7 dias de grade; o Android recusa alarmes demais
+
+    /** O texto de um campo; ausente, null do JSON ou "null" (o optString devolve "null" para o null do JSON) = "". */
+    static String texto(JSONObject o, String campo) {
+        if (o == null || o.isNull(campo)) return "";
+        String s = o.optString(campo, "");
+        return "null".equals(s) ? "" : s;
+    }
+
+    /** feitoEm como na pagina (`i.feitoEm` verdadeiro): null, ausente e 0 = aberta. */
+    private static boolean concluida(JSONObject it) {
+        Object v = it.opt("feitoEm");
+        if (v == null || JSONObject.NULL.equals(v) || Boolean.FALSE.equals(v)) return false;
+        if (v instanceof Number) return ((Number) v).doubleValue() != 0;
+        String s = v.toString();
+        return !s.isEmpty() && !"null".equals(s);
+    }
+
+    /** "H:MM" ou "HH:MM" -> minutos do dia (minDeHora, em src/grade.js); sem minutos = :00; -1 se nao entende. */
+    static int minDeHora(String hhmm) {
+        String[] p = (hhmm == null ? "" : hhmm).split(":", -1);
+        try {
+            int h = Integer.parseInt(p[0].trim()), m;
+            try { m = p.length > 1 ? Integer.parseInt(p[1].trim()) : 0; } catch (NumberFormatException semMinutos) { m = 0; }
+            return h * 60 + m;
+        } catch (NumberFormatException semHora) {
+            return -1;
+        }
+    }
+
+    /**
+     * O item pertence ao bloco [horaInicio, horaFim) do dia `dia`? A MESMA regra de noBloco (src/grade.js): mude nas
+     * duas. Aberta, numa lista ativa que nao e Referencia; com `quando`, pela data e hora (so a data vale 09:00);
+     * sem, pelo campo `bloco` ({dia, id}). Tudo em minutos, nunca em texto: "7:00" sem zero conta certo.
+     */
+    static boolean noBloco(JSONObject it, String dia, String id, String horaInicio, String horaFim) {
+        if (it == null || concluida(it)) return false;
+        String lista = texto(it, "lista");
+        if (!Sequencia.LISTAS_ATIVAS.contains(lista) || "referencia".equals(lista)) return false;
+        String q = texto(it, "quando");
+        if (!q.isEmpty()) {
+            if (!q.substring(0, Math.min(10, q.length())).equals(dia)) return false;
+            int t = minDeHora(q.length() >= 16 ? q.substring(11, 16) : "09:00"), ini = minDeHora(horaInicio), fim = minDeHora(horaFim);
+            return t >= 0 && ini >= 0 && fim >= 0 && ini <= t && t < fim;
+        }
+        JSONObject b = it.optJSONObject("bloco");
+        String d = texto(b, "dia");
+        return !d.isEmpty() && d.equals(dia) && !texto(b, "id").isEmpty() && texto(b, "id").equals(id);
+    }
+
+    /** Quantas tarefas abertas estao no bloco deste fim ({dia, id, horaInicio, horaFim}). */
+    static int abertasNoBloco(JSONArray itens, JSONObject fim) {
+        String dia = texto(fim, "dia"), id = texto(fim, "id"), ini = texto(fim, "horaInicio"), f = texto(fim, "horaFim");
+        int n = 0;
+        for (int i = 0; itens != null && i < itens.length(); i++) if (noBloco(itens.optJSONObject(i), dia, id, ini, f)) n++;
+        return n;
+    }
+
+    /** As tarefas concluidas neste celular (Feito na notificacao) que talvez ainda nao estejam no banco. */
+    static Set<String> feitosAqui(List<JSONObject> locais) {
+        Set<String> ids = new HashSet<>();
+        for (JSONObject r : locais) if (r != null && "feito".equals(r.optString("resposta"))) ids.add(r.optString("item"));
+        return ids;
+    }
+
+    /** Sem internet: a foto que a pagina mandou (os ids do bloco), menos as concluidas aqui depois dela. */
+    static int abertasPelaFoto(JSONArray ids, Set<String> feitosAqui) {
+        Set<String> abertas = new HashSet<>();
+        for (int i = 0; ids != null && i < ids.length(); i++) {
+            String id = ids.optString(i, "");
+            if (!id.isEmpty() && !feitosAqui.contains(id)) abertas.add(id);
+        }
+        return abertas.size();
+    }
+
+    static String textoDoFimDeBloco(String nome, int n) {
+        return nome + " terminou: " + (n == 1 ? "1 tarefa aberta" : n + " tarefas abertas");
+    }
+
+    static String linkDoBloco(String dia, String id) { return "planodevoo://bloco?dia=" + cod(dia) + "&id=" + cod(id); }
+
+    /** O id do alarme, e a etiqueta da notificacao, de um fim de bloco. */
+    static String idDoFim(JSONObject fim) { return PREFIXO_BLOCO + texto(fim, "dia") + ":" + texto(fim, "id"); }
+
+    private static PendingIntent alarmeDoBloco(Context ctx, String id, String fim) {
+        Intent i = new Intent(ctx, AlarmeReceiver.class).setAction("br.carlos.planodevoo.ALARME." + id).putExtra("id", id);
+        if (fim != null) i.putExtra("fim", fim);
+        return PendingIntent.getBroadcast(ctx, codigo(id), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static JSONArray blocosGuardados(Context ctx) {
+        try { return new JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("blocos", "[]")); }
+        catch (Exception nadaGuardado) { return new JSONArray(); }
+    }
+
+    /**
+     * Troca os alarmes de fim de bloco pelos da lista da pagina [{fim: ms, dia, id, nome, horaInicio, horaFim, ids}].
+     * Cada alarme leva o fim inteiro: no disparo, quem conta e o FimDeBlocoWorker.
+     */
+    static synchronized void blocos(Context ctx, JSONArray fins) {
+        AlarmManager am = ctx.getSystemService(AlarmManager.class);
+        JSONArray antigos = blocosGuardados(ctx), guardar = new JSONArray();
+        for (int i = 0; i < antigos.length(); i++) {
+            JSONObject f = antigos.optJSONObject(i);
+            if (f != null) am.cancel(alarmeDoBloco(ctx, idDoFim(f), null));
+        }
+        long agora = System.currentTimeMillis();
+        for (int i = 0; fins != null && i < fins.length() && guardar.length() < MAIS_BLOCOS; i++) {
+            JSONObject f = fins.optJSONObject(i);
+            if (f == null || f.optLong("fim", 0) <= agora || texto(f, "dia").isEmpty() || texto(f, "id").isEmpty()) continue;
+            armar(ctx, alarmeDoBloco(ctx, idDoFim(f), f.toString()), f.optLong("fim"));
+            guardar.put(f);
+        }
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("blocos", guardar.toString()).commit();
+    }
+
+    /** Celular religado ou app atualizado: rearma os fins de bloco que ainda vem (os que passaram com ele desligado nao avisam). */
+    static void reagendarBlocosDoGuardado(Context ctx) { blocos(ctx, blocosGuardados(ctx)); }
 
     static void criarCanal(Context ctx) {
         if (Build.VERSION.SDK_INT < 26) return;  // antes do Android 8 nao existem canais
