@@ -413,3 +413,22 @@ test("Virar tarefa leva para Proximas acoes, mantem rota e subcategoria e abre a
   await r(`ACOES_ANOTACOES["anot-virar-tarefa"]({ id: "a" })`);  // toque repetido
   assert.equal(r(`__ch.length`), n);
 });
+
+test("na ficha da anotacao, escolher a rota redesenha so a pasta: sem milhas nem prazo", () => {
+  const { r, el } = carregar();
+  r(`PV.itens.set("a", ${nota({ rota: "", sub: "" })}); abrirEdicao("a");`);
+  r(`ACOES_DESTINO["dest-rota"]({ p: "e", v: "saude" })`);
+  const h = el("e-destino").innerHTML;
+  assert.ok(h.includes("Rota") && h.includes("Subcategoria"));
+  assert.ok(!h.includes("Milhas") && !h.includes("e-prazo"));
+});
+
+test("trocar a lista de Anotacoes para Proximas acoes na ficha salva a lista e mantem a pasta", async () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${nota()}); abrirEdicao("a");`);
+  for (const k of Object.keys(campos)) delete campos[k];
+  Object.assign(campos, { "#e-titulo": { value: "Pagar boleto" }, "#e-nota": { value: "" }, "#e-lista": { value: "proximas" } });
+  await r("salvarItem('a')");
+  const it = gravado(r);
+  assert.deepEqual([it.lista, it.rota, it.sub], ["proximas", "saude", "s1"]);
+});
