@@ -1,0 +1,46 @@
+package br.carlos.planodevoo;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+
+import java.util.List;
+
+import org.junit.Test;
+
+public class AvisosTest {
+    private static void confere(List<String[]> linha, String[]... esperado) {
+        assertEquals(esperado.length, linha.size());
+        for (int i = 0; i < esperado.length; i++) assertArrayEquals(esperado[i], linha.get(i));
+    }
+
+    @Test public void linhaNormalTemFeitoFacoAgoraAdiar() {
+        confere(Avisos.rotulos(false, true),
+            new String[]{"Feito", "resposta", "feito"},
+            new String[]{"Faço agora", "abrir", "agora"},
+            new String[]{"Adiar", "resposta", "adiar"});
+    }
+
+    @Test public void telaBloqueadaNaoMuda() {
+        confere(Avisos.rotulos(false, false),
+            new String[]{"Adiar", "resposta", "adiar"},
+            new String[]{"Visto", "resposta", "visto"});
+        confere(Avisos.rotulos(true, false),
+            new String[]{"10 min", "resposta", "10"},
+            new String[]{"1 hora", "resposta", "60"},
+            new String[]{"Amanhã", "resposta", "amanha"});
+    }
+
+    @Test public void adiandoTemOutroSoDesbloqueado() {
+        confere(Avisos.rotulos(true, true),
+            new String[]{"10 min", "resposta", "10"},
+            new String[]{"1 hora", "resposta", "60"},
+            new String[]{"Outro…", "abrir", "quando"});
+    }
+
+    @Test public void linkDeAcaoCodificaEOmiteVazios() {
+        assertEquals("planodevoo://item?id=a%20b&acao=agora&q=2026-12-10T15%3A00",
+            Agenda.linkDeAcao("a b", "agora", "2026-12-10T15:00", null));
+        assertEquals("planodevoo://item?id=x&acao=quando", Agenda.linkDeAcao("x", "quando", "", ""));
+        assertEquals("planodevoo://item?id=x&acao=fim-timer&sub=s1", Agenda.linkDeAcao("x", "fim-timer", null, "s1"));
+    }
+}

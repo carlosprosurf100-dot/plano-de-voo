@@ -38,6 +38,19 @@ public final class Agenda {
 
     static int codigo(String id) { return id.hashCode() & 0x7fffffff; }
 
+    private static String cod(String v) {
+        try { return java.net.URLEncoder.encode(v, "UTF-8").replace("+", "%20"); }
+        catch (java.io.UnsupportedEncodingException nunca) { return v; }
+    }
+
+    /** O link que abre a tarefa ja numa folha (acao = agora | quando | fim-timer). String pura: o Uri nao existe nos testes. */
+    static String linkDeAcao(String id, String acao, String quandoTexto, String sub) {
+        StringBuilder b = new StringBuilder("planodevoo://item?id=").append(cod(id)).append("&acao=").append(cod(acao));
+        if (quandoTexto != null && !quandoTexto.isEmpty()) b.append("&q=").append(cod(quandoTexto));
+        if (sub != null && !sub.isEmpty()) b.append("&sub=").append(cod(sub));
+        return b.toString();
+    }
+
     static PendingIntent alarme(Context ctx, String id, String titulo) {
         Intent i = new Intent(ctx, AlarmeReceiver.class).setAction("br.carlos.planodevoo.ALARME." + id);
         i.putExtra("id", id);

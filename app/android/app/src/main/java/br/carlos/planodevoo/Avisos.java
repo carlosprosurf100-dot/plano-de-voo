@@ -17,6 +17,8 @@ import androidx.core.app.NotificationManagerCompat;
 
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -72,16 +74,40 @@ final class Avisos {
         return new NotificationCompat.Action.Builder(0, rotulo, toque).setAuthenticationRequired(false).setShowsUserInterface(false).build();
     }
 
-    private static void botoes(Context ctx, NotificationCompat.Builder n, JSONObject lembrete, String detalhe, boolean adiando, boolean comFeito) {
+    /** As linhas de botoes: {rotulo, tipo ("resposta" | "abrir"), opcao}. Pura, para testar. */
+    static List<String[]> rotulos(boolean adiando, boolean comFeito) {
+        List<String[]> l = new ArrayList<>();
         if (adiando) {
-            n.addAction(botao(ctx, lembrete, detalhe, "10 min", "10"));
-            n.addAction(botao(ctx, lembrete, detalhe, "1 hora", "60"));
-            n.addAction(botao(ctx, lembrete, detalhe, "Amanhã", "amanha"));
-            return;
+            l.add(new String[]{"10 min", "resposta", "10"});
+            l.add(new String[]{"1 hora", "resposta", "60"});
+            l.add(comFeito ? new String[]{"Outro…", "abrir", "quando"} : new String[]{"Amanhã", "resposta", "amanha"});
+            return l;
         }
-        if (comFeito) n.addAction(botao(ctx, lembrete, detalhe, "Feito", "feito"));
-        n.addAction(botao(ctx, lembrete, detalhe, "Adiar", "adiar"));
-        n.addAction(botao(ctx, lembrete, detalhe, "Visto", "visto"));
+        if (comFeito) {
+            l.add(new String[]{"Feito", "resposta", "feito"});
+            l.add(new String[]{"Faço agora", "abrir", "agora"});
+            l.add(new String[]{"Adiar", "resposta", "adiar"});
+        } else {
+            l.add(new String[]{"Adiar", "resposta", "adiar"});
+            l.add(new String[]{"Visto", "resposta", "visto"});
+        }
+        return l;
+    }
+
+    /** Botao que abre o app na tarefa: Activity direta (o Android 12+ barra "trampolim"), e a MainActivity cala o aviso. */
+    private static NotificationCompat.Action abrir(Context ctx, JSONObject lembrete, String rotulo, String opcao) {
+        String chave = Sequencia.chaveDoLembrete(lembrete);
+        String link = Agenda.linkDeAcao(lembrete.optString("id"), opcao, lembrete.optString("quandoTexto", ""), null);
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link), ctx, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("calar", chave);
+        PendingIntent toque = PendingIntent.getActivity(ctx, Agenda.codigo(chave + "|" + opcao), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return new NotificationCompat.Action.Builder(0, rotulo, toque).setAuthenticationRequired(false).setShowsUserInterface(true).build();
+    }
+
+    private static void botoes(Context ctx, NotificationCompat.Builder n, JSONObject lembrete, String detalhe, boolean adiando, boolean comFeito) {
+        for (String[] r : rotulos(adiando, comFeito)) {
+            n.addAction("abrir".equals(r[1]) ? abrir(ctx, lembrete, r[0], r[2]) : botao(ctx, lembrete, detalhe, r[0], r[2]));
+        }
     }
 
     /**
