@@ -851,6 +851,14 @@ function blocoEmAndamento(agoraMs) {
   return (bs && bs.find(b => minDeHora(b.inicio) <= m && m < minDeHora(b.fim))) || null;
 }
 
+/* O "Próximo bloco" da folha Quando: o primeiro bloco DEPOIS do da propria tarefa (o do relogio faria ela andar para tras)
+   que ainda nao acabou. null = nao ha nenhum hoje (vira amanha cedo) ou a tarefa nao esta num bloco de hoje. */
+function blocoDepoisDoItem(i, agoraMs) {
+  const dia = diaDeAgora(agoraMs), bs = blocosDoDia(dia), meu = blocoDoItem(i, dia), m = minDeAgora(agoraMs);
+  if (!bs || !meu) return null;
+  return bs.slice(bs.findIndex(b => b.id === meu) + 1).find(b => minDeHora(b.fim) > m) || null;
+}
+
 const abertosNoBloco = (dia, b) => [...PV.itens.values()].filter(i => noBloco(i, dia, b));
 
 /* O bloco de hoje que acabou mais recentemente e ainda tem tarefa aberta. Os itens vem por pontos; no empate, pelo relogio. */
@@ -862,6 +870,14 @@ function fimDeBlocoPendente(agoraMs) {
   const ult = achados.reduce((a, x) => (minDeHora(x.b.fim) >= minDeHora(a.b.fim) ? x : a));
   const hora = i => i.quando ? msDoQuando(i.quando) : Infinity;
   return { bloco: ult.b, itens: ordenarPorPontos(ult.lista.slice().sort((a, b) => hora(a) - hora(b)), agoraMs) };
+}
+
+/* A estrela segue a tarefa: se `i` tinha estrela e `campos` leva o horario para outro dia, a estrela vai para esse dia
+   (senao ficaria em "Qualquer hora" de hoje com o horario de amanha). Devolve `campos`, com `hoje` quando muda. */
+function estrelaNoDia(i, campos) {
+  const dia = campos.quando ? String(campos.quando).slice(0, 10) : "";
+  if (i.hoje && dia && dia !== i.hoje) campos.hoje = dia;
+  return campos;
 }
 
 /* Agora, arredondado para cima de 5 em 5 minutos, "HH:MM" local. */
@@ -878,10 +894,11 @@ function mudarDeBloco(i, para, agoraMs) {
   const hhmm = min => dois(Math.floor(min / 60)) + ":" + dois(min % 60);
   const amanha = () => {
     const dia = diaMais(agoraMs, 1), bs = blocosDoDia(dia);
-    if (comHora) return { quando: bs ? dia + "T" + hhmm(minDeHora(bs[0].inicio)) : adiarPara(i.quando, "amanha", agoraMs) };
+    if (comHora) return estrelaNoDia(i, { quando: bs ? dia + "T" + hhmm(minDeHora(bs[0].inicio)) : adiarPara(i.quando, "amanha", agoraMs) });
     return { bloco: bs ? { dia, id: bs[0].id } : null, hoje: dia, dia };
   };
-  if (para === "qualquer") return comHora ? { quando: null, hoje } : { bloco: null, hoje };
+  /* sempre solta o bloco: com o horario apagado, um bloco velho guardado junto voltaria a mandar */
+  if (para === "qualquer") return comHora ? { quando: null, hoje, bloco: null } : { bloco: null, hoje };
   if (para === "amanha") return amanha();
   const bs = blocosDoDia(hoje);
   let b;
@@ -989,7 +1006,7 @@ const AJUDA = {
   dia: ["Fazer no dia", "Um dia marcado, sem hora. A tarefa aparece em Com data e, quando o dia chega, entra em Hoje sozinha, sem tocar. Marcar a estrela antes traz a tarefa para hoje e guarda o dia. Para tocar, use o lembrete com dia e hora."],
   celular: ["Ajustes do celular", "O lembrete é um alarme do próprio Android: toca com o app fechado e a tela bloqueada. Para isso o celular precisa deixar o app mostrar avisos, marcar alarme na hora certa e não ser posto para dormir pela economia de bateria. Cada botão abre o ajuste certo; é só ligar e voltar."],
   tipoaviso: ["Tipo de aviso", "Diz como o lembrete insiste: quantas vezes avisa, de quanto em quanto tempo e quando passa a tocar mesmo no silencioso. Só para com Feito, Adiar ou Visto. Dá para mudar os tipos em Arquivo ou montar uma sequência só para uma tarefa."],
-  naoconfirmada: ["Não confirmada", "A hora passou e você ainda não respondeu. Feito conclui a tarefa. Adiar muda a hora e recomeça os avisos. Visto para os avisos e deixa a tarefa aberta."],
+  naoconfirmada: ["Não confirmada", "A hora passou e você ainda não respondeu. Feito conclui a tarefa. Adiar muda a hora e recomeça os avisos; Escolher horário abre a folha Quando para escolher dia e hora. Visto para os avisos e deixa a tarefa aberta."],
   jeitos: ["Como cada aviso toca", "Os avisos que respeitam o silencioso vibram ou bipam conforme o modo do celular e ficam mais fortes aos poucos. Os que furam o silencioso tocam como despertador. Só o Silêncio total, e um Não Perturbe que bloqueia alarmes, ainda calam o som."],
   repetir: ["Se ninguém responder", "Depois do último aviso, espera esse tempo e recomeça a sequência. Nada toca mais de 12 horas depois da hora marcada: a partir daí, a tarefa só fica como Não confirmada na tela Hoje."],
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
@@ -2829,6 +2846,7 @@ async function salvarItem(id) {
     if (bloco !== E.blocoAoAbrir) it.bloco = bloco ? { dia: diaISO(), id: bloco } : null;
     if (dia !== E.dia) it.dia = dia || null;
     if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
+    if (it.quando && it.bloco) it.bloco = null;  // o horario manda (5.5); guardado junto, o bloco velho voltaria quando o horario saisse
     if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
     const prazo = lerPrazo("e");  // so o que ele mexeu; urgente/importante antigos ficam como estao
     if (prazo !== undefined && prazo !== E.prazoAoAbrir) it.prazo = prazo || null;
@@ -3915,9 +3933,9 @@ function abrirQuando(id, voltar) {
     id, Q: true, aoFechar: voltar || null,
     desenhar: () => {
       const it = acharItem(id); if (!it) return cabecalho("Quando", "quando") + `<p class="sub">Esta tarefa não está mais aqui.</p>`;
-      const noBloco = !!blocoDoItem(it, diaDeAgora(agora()));
+      const noBloco = !!blocoDoItem(it, diaDeAgora(agora())), rotulo = blocoDepoisDoItem(it, agora()) ? "Próximo bloco" : "Amanhã cedo";
       return cabecalho("Quando", "quando") + `<p class="sub">${esc(it.titulo)}</p>
-        <div class="av-botoes"><button type="button" class="bt forte" data-acao="quando-amanha">Amanhã</button>${noBloco ? `<button type="button" class="bt" data-acao="quando-proximo">Próximo bloco</button>` : ""}</div>
+        <div class="av-botoes"><button type="button" class="bt forte" data-acao="quando-amanha">Amanhã</button>${noBloco ? `<button type="button" class="bt" data-acao="quando-proximo">${rotulo}</button>` : ""}</div>
         <form data-form="quando-escolher"><div class="linha2"><label class="campo"><span class="rotulo">Escolher dia e hora</span><input type="datetime-local" id="q-quando" value=""></label>
         <button type="submit" class="bt">Adiar</button></div></form>`;
     },
@@ -3987,17 +4005,16 @@ const ACOES_AGORA = {
   "quando-amanha"() {
     const f = quandoAberto(); if (!f) return;
     const it = acharItem(f.id); if (!it) return fecharFolha();
-    if (it.quando) return adiarDaFolha({ quando: adiarPara(it.quando, "amanha", agora()) });
+    if (it.quando) return adiarDaFolha(estrelaNoDia(it, { quando: adiarPara(it.quando, "amanha", agora()) }));
     const dia = diaMais(agora(), 1);
     adiarDaFolha({ hoje: dia, dia, bloco: null });  // outro dia: solta o bloco, senao ainda contaria no fim do bloco de hoje
   },
   "quando-proximo"() {
     const f = quandoAberto(); if (!f) return;
     const it = acharItem(f.id); if (!it) return fecharFolha();
-    /* o bloco SEGUINTE ao da propria tarefa (o "proximo" do relogio costuma ser o bloco atual, e faria a tarefa andar para tras) */
-    const bs = blocosDoDia(diaDeAgora(agora())) || [], meu = blocoDoItem(it, diaDeAgora(agora()));
-    const seguinte = bs[bs.findIndex(b => b.id === meu) + 1];
-    adiarDaFolha(mudarDeBloco(it, meu && seguinte ? { id: seguinte.id } : "amanha", agora()));
+    /* depois do bloco da propria tarefa e ainda por acabar; sem nenhum, amanha cedo (o mesmo que o botao diz) */
+    const alvo = blocoDepoisDoItem(it, agora());
+    adiarDaFolha(mudarDeBloco(it, alvo ? { id: alvo.id } : "amanha", agora()));
   },
   "bloco-passar"(d) {
     if (toqueRepetido()) return;
@@ -4066,7 +4083,8 @@ const FORMS_AGORA = {
     const v = valor("#q-quando").trim();
     if (!v) { brinde("Escolha o dia e a hora."); return "folha"; }
     const it = acharItem(f.id);
-    adiarDaFolha(it && !it.quando ? { quando: v, bloco: null } : { quando: v });
+    if (!it) { fecharFolha(); return "folha"; }
+    adiarDaFolha(estrelaNoDia(it, it.quando ? { quando: v } : { quando: v, bloco: null }));
     return "folha";
   },
   "agora-tempo"() { comecarDaAgora(); return "folha"; },
@@ -4518,12 +4536,14 @@ function abrirPedido(ped) {
     Banco.resposta({ item: ped.id, quando: ped.q, resposta: "visto" });
     pararNoAparelho(ped.id + "@" + ped.q);
   }
+  if (ped.acao && it.feitoEm) { abrirEdicao(ped.id); return; }  // ja concluida: nem Agora, nem Quando, nem "terminou?"
   if (ped.acao === "agora") abrirAgora(ped.id);
   else if (ped.acao === "quando") abrirQuando(ped.id);
   else if (ped.acao === "fim-timer") {
-    if (it.feitoEm) { abrirEdicao(ped.id); return; }  // ja concluida: nao pergunta "terminou?"
-    /* este link e o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo */
-    const t = PV.cfg && PV.cfg.timer, meu = t && t.item === ped.id;
+    /* este link e o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo. So se for o mesmo
+       timer (mesma tarefa, mesmo passo) e ja vencido: um link velho nao para o timer que ele religou depois */
+    const t = PV.cfg && PV.cfg.timer;
+    const meu = !!t && t.item === ped.id && (t.sub || null) === (ped.sub || null) && t.fim <= agora();
     const passo = ped.sub && subtarefasDe(it).find(x => x.id === ped.sub);
     const titulo = meu && t.titulo ? String(t.titulo) : passo ? `${it.titulo} › ${passo.texto}` : it.titulo;
     if (meu) { tempoPendente = null; pararTimer(); }
