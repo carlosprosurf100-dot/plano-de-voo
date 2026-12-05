@@ -143,9 +143,9 @@ test("faixa de congestionamento aparece e some sozinha", () => {
   r("var blocoAjustesDoCelular = () => ''");
   const texto = "Congestionamento: 6h de tarefas com prazo até amanhã, e você tem 4h livres até lá";
   const html = r("telaHoje()");
-  assert.ok(html.includes('<button class="aviso congest" data-acao="congestionamento">'));
   assert.ok(html.includes(texto));
-  assert.ok(html.includes('data-ajuda="congestionamento"'));
+  /* o "?" fica dentro da mesma caixa, ao lado do botao que abre a folha (no celular ele caia fora da caixa) */
+  assert.ok(html.includes(`<div class="aviso congest"><button type="button" class="abre" data-acao="congestionamento">${texto}</button><button type="button" class="ajuda" data-ajuda="congestionamento"`));
   assert.ok(html.indexOf("congest") > html.indexOf("</header>") && html.indexOf("congest") < html.indexOf('class="torre"'));
   r('PV.itens.get("a").feitoEm = Date.now(); PV.itens.get("b").feitoEm = Date.now()');
   assert.ok(!r("telaHoje()").includes("congest"));
