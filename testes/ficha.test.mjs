@@ -271,7 +271,7 @@ test("passo novo grava na hora e nao volta ao salvar a ficha", async () => {
   let it = gravado(r);
   assert.deepEqual(it.subtarefas.map(s => [s.texto, s.feito]), [["ligar pro banco", null]]);
   // vazio nao grava
-  r("__ch.length = 0");
+  r("__ch.length = 0; botoesMudaramEm = 0");
   campos["#e-sub-novo"] = { value: "   " };
   r(`ACOES_SUBTAREFAS["sub-add"]({ id: "a" })`);
   assert.equal(r(`__ch.filter(c => c[0] === "item").length`), 0);
