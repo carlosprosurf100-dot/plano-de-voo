@@ -438,12 +438,13 @@ function progressoDoPlano(p, vistos = []) {
 }
 /* Um plano que chega pesa a soma das milhas das tarefas dele, e nunca menos que uma tarefa media. */
 const pesoDoVoo = q => Math.max(250, acoesDoPlano(q.id).reduce((a, x) => a + milhasDe(x), 0));
-/* Milhas ja voadas: tarefas feitas do plano e de todo plano (fora rascunho) que chega nele, em qualquer nivel. */
-function milhasVoadas(p, vistos = []) {
-  if (!p || vistos.includes(p.id)) return 0;
-  const caminho = [...vistos, p.id];
+/* Milhas ja voadas: tarefas feitas do plano e de todo plano (fora rascunho) que chega nele, em qualquer nivel.
+   `vistos` e um so para a conta inteira: o plano que chega por dois caminhos (losango) conta uma vez. */
+function milhasVoadas(p, vistos = new Set()) {
+  if (!p || vistos.has(p.id)) return 0;
+  vistos.add(p.id);
   return acoesDoPlano(p.id).filter(a => a.feitoEm).reduce((s, a) => s + milhasDe(a), 0)
-    + planosQueChegam(p.id).filter(q => q.estado !== "rascunho").reduce((s, q) => s + milhasVoadas(q, caminho), 0);
+    + planosQueChegam(p.id).filter(q => q.estado !== "rascunho").reduce((s, q) => s + milhasVoadas(q, vistos), 0);
 }
 
 /* ---- listas e revisao ---- */
@@ -560,12 +561,15 @@ const rotaPorId = id => (id && rotas().find(r => r.id === id)) || null;
 const subDaRota = (rotaId, subId) => { const r = rotaPorId(rotaId); return (r && subId && r.subs.find(s => s.id === subId)) || null; };
 
 const semAcento = t => String(t == null ? "" : t).normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
-/* O texto do rumo antigo ("Saúde") vira o id da rota de mesmo nome. */
+/* O texto do rumo antigo ("Saúde") vira o id da rota de mesmo nome. Primeiro o nome de agora; depois o
+   nome de fabrica de uma rota que ainda existe (renomear "Trabalho" nao deixa os planos antigos sem rota). */
 function rotaDoRumo(rumo) {
   const q = semAcento(rumo);
   if (!q) return null;
-  const r = rotas().find(x => semAcento(x.nome) === q);
-  return r ? r.id : null;
+  const vivas = rotas(), r = vivas.find(x => semAcento(x.nome) === q);
+  if (r) return r.id;
+  const f = ROTAS_DE_FABRICA.find(x => semAcento(x.nome) === q && vivas.some(v => v.id === x.id));
+  return f ? f.id : null;
 }
 /* A rota do plano: a dele; senao a do rumo antigo; senao a do primeiro plano onde ele chega. */
 function rotaDoPlano(p, vistos = []) {
@@ -614,7 +618,10 @@ function diasAtePrazo(i, agoraMs) {
   const f = s => { const [a, m, d] = s.split("-").map(Number); return Date.UTC(a, m - 1, d); };
   return Math.round((f(dia) - f(diaDeAgora(agoraMs))) / 864e5);
 }
-const venceHoje = (i, agoraMs) => !i.feitoEm && !!diaDoPrazo(i) && diaDoPrazo(i) <= diaDeAgora(agoraMs);
+/* O prazo que ja chegou puxa para Hoje, menos no Um dia, talvez: ali o prazo fica guardado e nao cobra.
+   A mesma regra mora em Agenda.paraHoje (Java). */
+const prazoPuxaParaHoje = (i, agoraMs) => i.lista !== "umdia" && !!diaDoPrazo(i) && diaDoPrazo(i) <= diaDeAgora(agoraMs);
+const venceHoje = (i, agoraMs) => !i.feitoEm && prazoPuxaParaHoje(i, agoraMs);
 const URGENCIA_POR_DIA = [150, 100, 60, 40, 35, 30, 25, 20];
 function urgenciaDoPrazo(i, agoraMs) {
   const d = diasAtePrazo(i, agoraMs);
@@ -834,7 +841,6 @@ const AJUDA = {
   hangar: ["Hangar", "Mostra tudo o que está aberto, rota por rota: os destinos finais com os voos que chegam neles, os voos sem destino final e as tarefas soltas por subcategoria. Toque no título para recolher e em Editar para mudar a rota."],
   rotahangar: ["Rota", "Uma área da vida. Aqui você muda o nome, o peso e as subcategorias, ou apaga a rota. Apagar nunca mexe nas tarefas: elas passam a aparecer em Sem rota."],
   peso: ["Peso da rota", "Quanto esta rota puxa a fila: Baixo, Normal ou Alto. Tarefas de rota mais pesada sobem na torre, na matriz e em Hoje."],
-  rumo: ["Rumo", "O objetivo maior ou a área da vida a que este plano serve. Exemplo: \"Crescer a empresa\", \"Saúde\", \"Família\". Planos com o mesmo rumo aparecem juntos no mapa."],
   agenda: ["Google Agenda", "Mostra os compromissos de hoje direto da sua agenda. Você autoriza uma vez. Nada é alterado na agenda sem você clicar."],
   lembrete: ["Lembrete", "Uma ação com dia e hora. Marcando \"pôr na Google Agenda\", vira um compromisso com aviso, e o celular toca na hora."],
   dia: ["Fazer no dia", "Um dia marcado, sem hora. A tarefa aparece em Com data e, quando o dia chega, entra em Hoje sozinha, sem tocar. Marcar a estrela antes traz a tarefa para hoje e guarda o dia. Para tocar, use o lembrete com dia e hora."],
@@ -1176,7 +1182,7 @@ const rapido = (form, dica, botao) => `<form class="rapido" data-form="${form}" 
 function paraHoje() {
   const hoje = diaISO(), agoraMs = agora();
   const todas = [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
-    (marcadaParaHoje(i) || (diaDoPrazo(i) && diaDoPrazo(i) <= diaISO(new Date(agoraMs))) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
+    (marcadaParaHoje(i) || prazoPuxaParaHoje(i, agoraMs) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
     (!i.feitoEm || i.feitoEm >= inicioDoDia()));
   const abertas = todas.filter(i => !i.feitoEm), vence = abertas.filter(i => venceHoje(i, agoraMs));
   const resto = abertas.filter(i => !vence.includes(i)), soltas = resto.filter(i => !i.quando), comHora = resto.filter(i => i.quando);
@@ -1233,7 +1239,7 @@ function telaHoje() {
   const pedeRevisao = PV.pronto && (PV.itens.size > 0) && (agora() - ultima > 7 * 864e5);
   return `<header class="topo"><div><div class="rotulo mono">${semana} · ${dois(d.getDate())}/${dois(d.getMonth() + 1)}</div><h1>Hoje</h1></div>
       <div class="acoes-topo"><button class="bt" data-acao="dia135">Montar o dia</button><button class="bt ceu" data-acao="torre">${ICO.torre}O que faço agora?</button></div></header>
-    ${congest ? `<button class="aviso congest" data-acao="congestionamento">${esc(textoDoCongestionamento(congest))}</button>${ajuda("congestionamento")}` : ""}
+    ${congest ? `<div class="aviso congest"><button type="button" class="abre" data-acao="congestionamento">${esc(textoDoCongestionamento(congest))}</button>${ajuda("congestionamento")}</div>` : ""}
     <div class="torre" role="group" aria-label="Painel">
       <button data-ir="entrada"><span class="n${nEntrada ? " alerta" : ""}">${nEntrada}</span><span class="rotulo">Entrada</span></button>
       <button data-ir="hoje"><span class="n">${total - feitas}</span><span class="rotulo">Para hoje</span></button>
@@ -1414,7 +1420,8 @@ function linhaDoVoo(q, paiId, escalaId) {
 }
 function criarVoo(planoId, escalaId, nome) {
   const pai = PV.planos.get(planoId);
-  const q = comoRascunho(novoPlano(Object.assign({ estado: "rascunho", destino: nome }, pai && pai.rota ? { rota: pai.rota } : {}, pai && pai.rumo ? { rumo: pai.rumo } : {}, { chega: [{ plano: planoId, escala: escalaId || null }] })));
+  /* a rota do pai vai junto, ate o "" de Sem rota: sem ela, o rumo copiado poria o filho em outra rota */
+  const q = comoRascunho(novoPlano(Object.assign({ estado: "rascunho", destino: nome }, pai && pai.rota != null ? { rota: pai.rota } : {}, pai && pai.rumo ? { rumo: pai.rumo } : {}, { chega: [{ plano: planoId, escala: escalaId || null }] })));
   Banco.plano(q);
   return q;
 }
@@ -1580,6 +1587,8 @@ function telaPlano(p) {
   const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length, prox = trechoDaVez(p), voando = p.estado === "em_voo";
   const pct = Math.round(progressoDoPlano(p) * 100), milhas = milhasVoadas(p), passou = voando && p.data && p.data < diaISO();
   const soltos = acoesDoPlano(p.id, null), noDestino = planosQueChegam(p.id, null);
+  /* o destino final so convida a pousar quando algum voo chega nele e todos ja pousaram */
+  const podePousar = voando && !prox && (!p.final || (planosQueChegam(p.id).length > 0 && planosEsperados(p).length === 0));
   const temp = p.tempestades.map(s => {
     const e = p.escalas.find(x => x.id === s.escala);
     return `<div class="tempestade${s.resolvida ? " passou" : ""}"><div class="ico">${s.resolvida ? ICO.sol : ICO.nuvem}</div>
@@ -1593,7 +1602,7 @@ function telaPlano(p) {
     ${blocoDeOndeVeio(p)}
     <div class="mapa"><div class="ceu"><canvas id="mapa" aria-label="Mapa do plano de voo: ${pct}% do caminho, ${feitas} de ${n} escalas"></canvas></div>
       <div class="placa">${p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${milhas > 0 ? ` · ${milhas} MILHAS VOADAS` : ""}${passou ? " · ESTIMATIVA PASSOU" : ""}`}<br>${prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS"}${p.data ? "<br>POUSO ESTIMADO: " + esc(diaMes(p.data)) : ""}${milhas > 0 && p.estado !== "pousou" ? " " + ajuda("milhasvoadas") : ""}</div></div>
-    ${voando && !prox ? `<div class="aviso"><span>${n ? "Todas as escalas concluídas. Pista liberada." : "Nenhuma escala por concluir. Dá para pousar quando quiser."}</span><button class="bt forte" data-acao="pousar" data-id="${esc(p.id)}">Pousar</button></div>` : ""}
+    ${podePousar ? `<div class="aviso"><span>${n ? "Todas as escalas concluídas. Pista liberada." : "Nenhuma escala por concluir. Dá para pousar quando quiser."}</span><button class="bt forte" data-acao="pousar" data-id="${esc(p.id)}">Pousar</button></div>` : ""}
     ${secao("Escalas", "escalas", `<div class="fichas">${p.escalas.map((e, k) => cartaoDaEscala(p, e, k + 1)).join("") || vazio("Sem escalas", "Adicione a primeira etapa abaixo. Um plano também pode ser feito só de outros planos.")}</div>` + rapido("escala", "Nova escala (etapa)…"), botaoMudarOrdem(p))}
     ${secao("Antes do destino", "convergencia", `${noDestino.map(q => linhaDoVoo(q, p.id, null)).join("")}${voando && !prox ? textoEsperando(planosEsperados(p)) : ""}${botaoOutroPlano(null, "Outro plano antes do destino")}`)}
     ${soltos.length ? secao("Sem escala", "semescala", listaDoPlano(p, soltos, null)) : ""}
@@ -1743,7 +1752,7 @@ function cartaoPlano(p) {
   const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length;
   return `<button class="plano-cartao" data-acao="abrir-plano" data-id="${esc(p.id)}"><div class="ceu-mini">${miniRota(p)}</div>
     <div class="dados"><div class="destino">${esc(p.destino)}</div>
-    <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${p.rumo ? `<span class="etq">${esc(p.rumo)}</span>` : ""}<span class="etq">${feitas}/${plural(n, "escala", "escalas")}</span>${p.data ? `<span class="etq">pouso estimado ${esc(diaMes(p.data))}</span>` : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</div></div></button>`;
+    <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap"><span class="etq">${feitas}/${plural(n, "escala", "escalas")}</span>${p.data ? `<span class="etq">pouso estimado ${esc(diaMes(p.data))}</span>` : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</div></div></button>`;
 }
 /* Os planos em voo que chegam em p, em todos os niveis, recuados. `caminho` segura os circulos. */
 function linhasRecuadas(p, caminho = [p.id]) {
@@ -1764,8 +1773,8 @@ function listaEmVoo() {
   const rotaDe = p => rotaDoPlano(p), nomes = [...rotas().map(r => [r.id, r.nome]), [null, "Sem rota"]];
   const dosFinais = nomes.map(([id, nome]) => [nome, finais.filter(p => rotaDe(p) === id)]).filter(([, l]) => l.length)
     .map(([nome, l]) => `<div class="rotulo">${esc(nome)}</div><div class="cartoes">${l.map(grupo).join("")}</div>`).join("");
-  return (rascunhos.length ? secao("Rascunhos", "rascunho", `<div class="fichas">${rascunhos.map(linhaDoRascunho).join("")}</div>`) : "")
-    + (finais.length ? secao("Destinos finais", "destinofinal", dosFinais) : "")
+  return (finais.length ? secao("Destinos finais", "destinofinal", dosFinais) : "")
+    + (rascunhos.length ? secao("Rascunhos", "rascunho", `<div class="fichas">${rascunhos.map(linhaDoRascunho).join("")}</div>`) : "")
     + (principais.length ? `<div class="cartoes">${principais.map(grupo).join("")}</div>`
       : finais.length ? "" : vazio("Nenhum voo no ar", "Tem um desejo que pede mais de um passo? Monte o plano de trás para frente."));
 }
@@ -2017,14 +2026,23 @@ function salvarGrade() {
 const ACOES_GRADE = {
   "grade-abrir"() { if (!toqueRepetido()) abrirGrade(); },
   "grade-dia"(d) { const G = lerGrade(); if (!G) return; G.dia = Number(d.d); G.copiar = copiaPadrao(G, G.dia); redesenharFolha(); },
+  /* + Bloco e Remover mudam as linhas de lugar: o segundo toque de um toque duplo nao conta */
   "grade-bloco"() {
+    if (toqueRepetido()) return;
     const G = lerGrade(); if (!G) return;
     const b = blocosDoDia(G, G.dia), fimDoUltimo = b.length ? b.map(x => minDeHora(x.fim)).reduce((a, c) => Math.max(a, Number.isFinite(c) ? c : 0), 0) : 9 * 60;
     const hh = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"), ini = Math.min(fimDoUltimo, 23 * 60);
     b.push({ inicio: hh(ini), fim: hh(Math.min(ini + 60, 24 * 60 - 1)), nome: "Tarefas", tipo: "tarefas", contextos: [] });
     redesenharFolha();
+    botoesMudaram();
   },
-  "grade-remover"(d) { const G = lerGrade(); if (!G) return; blocosDoDia(G, G.dia).splice(Number(d.k), 1); redesenharFolha(); },
+  "grade-remover"(d) {
+    if (toqueRepetido()) return;
+    const G = lerGrade(); if (!G) return;
+    blocosDoDia(G, G.dia).splice(Number(d.k), 1);
+    redesenharFolha();
+    botoesMudaram();
+  },
   "grade-ctx"(d) {
     const G = lerGrade(), b = G && blocosDoDia(G, G.dia)[Number(d.k)]; if (!b) return;
     b.contextos = b.contextos.includes(d.c) ? b.contextos.filter(c => c !== d.c) : [...b.contextos, d.c];
@@ -2070,9 +2088,19 @@ function abrirCongestionamento() {
     },
   });
 }
+/* A folha e velha: a tarefa pode ter sido concluida ou apagada em outro aparelho. Devolve a tarefa, se
+   ainda estiver aberta; senao avisa, refaz a folha e devolve null. */
+function itemAbertoDaFolha(id) {
+  const it = acharItem(id);
+  if (it && !it.feitoEm && ATIVAS.includes(it.lista)) return it;
+  refazerCongestionamento();
+  brinde(it && it.feitoEm ? "Essa tarefa já foi concluída." : "Essa tarefa não existe mais.");
+  return null;
+}
 /* Escreve uma copia nova do item, so com o que mudou. */
 function mexerNoItemDaFolha(id, mudou) {
-  const it = acharItem(id); if (!it || toqueRepetido()) return false;
+  if (toqueRepetido()) return false;
+  const it = itemAbertoDaFolha(id); if (!it) return false;
   Banco.item(Object.assign(copia(it), mudou));
   return true;
 }
@@ -2084,10 +2112,9 @@ const ACOES_CONGESTIONAMENTO = {
     redesenharFolha();
   },
   "congest-adiar"(d) {
-    const it = acharItem(d.id), dia = valor("#cg-data");
-    if (!it) return;
+    const dia = valor("#cg-data");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return brinde("Escolha a nova data do prazo.");
-    const hora = String(it.prazo || "").length > 10 ? String(it.prazo).slice(10) : "";
+    const it = acharItem(d.id), hora = it && String(it.prazo || "").length > 10 ? String(it.prazo).slice(10) : "";
     if (mexerNoItemDaFolha(d.id, { prazo: dia + hora })) refazerCongestionamento();
   },
   "congest-delegar"(d) {
@@ -2096,7 +2123,7 @@ const ACOES_CONGESTIONAMENTO = {
     if (mexerNoItemDaFolha(d.id, { lista: "aguardando", quem })) refazerCongestionamento();
   },
   "congest-um-dia"(d) { if (mexerNoItemDaFolha(d.id, { lista: "umdia" })) refazerCongestionamento(); },
-  "congest-lixo"(d) { if (acharItem(d.id) && !toqueRepetido()) { mandarParaOLixo(d.id); refazerCongestionamento(); } },
+  "congest-lixo"(d) { if (!toqueRepetido() && itemAbertoDaFolha(d.id)) { mandarParaOLixo(d.id); refazerCongestionamento(); } },
 };
 
 /* ---------- a folha da rota ---------- */
@@ -2359,6 +2386,12 @@ const ACOES_DESTINO = {
     if (!ja) { subs.push({ id, nome }); Banco.cfg({ ["rota." + rota.id]: { nome: rota.nome, peso: rota.peso, ordem: rota.ordem, subs } }); }
     guardarPrazoDaTela(d.p, est);
     est.sub = id; est.novaSub = false; botoesMudaram(); redesenharDestino(d.p);
+  },
+  /* a rota na folha "Editar plano" */
+  "plano-rota"(d) {
+    const PE = folhaAtual && folhaAtual.PE; if (!PE) return;
+    lerEdicaoDoPlano(PE).rota = d.v || "";
+    redesenharFolha("#nenhum");
   },
 };
 /* Na triagem: so o que ele escolheu entra no item; nada escolhido deixa o item como estava. */
@@ -2652,7 +2685,8 @@ function abrirDia135() {
   const tam = i => (i.minutos >= 60 || (!i.minutos && i.importante && i.urgente) ? "g" : i.minutos && i.minutos <= 15 ? "p" : "m");
   abrirFolha({
     desenhar() {
-      const prox = abertos("proximas"), hoje = prox.filter(ehDeHoje), n = t => hoje.filter(i => tam(i) === t).length;
+      /* o mesmo conjunto da torre: as proximas e o que vence hoje na caixa de entrada */
+      const prox = [...abertos("proximas"), ...abertos("entrada").filter(i => venceHoje(i, agora()))], hoje = prox.filter(ehDeHoje), n = t => hoje.filter(i => tam(i) === t).length;
       const dia = diaISO(), blocos = gradeDoDia(dia) || [], livre = livreNoDia(dia, agora());
       const minDe = hhmm => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + (m || 0); };
       const livreTotal = livre.geral + Object.values(livre.porContexto).reduce((s, v) => s + v, 0);
@@ -2732,13 +2766,41 @@ function abrirTempestade(p) {
     <label class="campo"><span class="rotulo">O desvio: se acontecer, eu…</span><input type="text" id="s-b"></label>
     <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="tempestade-salvar">Anotar</button></div>` });
 }
+/* A rota do plano em pilulas, como no assistente. O rumo antigo fica guardado e so aparece como dica,
+   quando o plano nao tem rota e o rumo nao casa com nenhuma. Salvar grava so o que mudou na folha. */
 function abrirEdicaoDoPlano(p) {
-  abrirFolha({ desenhar: () => cabecalho("Editar plano") + `
-    <label class="campo"><span class="rotulo">Destino</span><input type="text" id="p-destino" value="${esc(p.destino)}"></label>
-    <label class="campo"><span class="rotulo">Por que importa</span><input type="text" id="p-porque" value="${esc(p.porque || "")}"></label>
-    <div class="linha2"><label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="p-data" value="${esc(p.data || "")}"></label>
-      <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="p-rumo" value="${esc(p.rumo || "")}"></label></div>
-    <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="plano-salvar">Salvar</button></div>` });
+  const rota = rotaPorId(p.rota) ? p.rota : (p.rota !== "" && rotaDoRumo(p.rumo)) || "";
+  const semRota = p.rota == null || (p.rota !== "" && !rotaPorId(p.rota));
+  const ao = { destino: p.destino, porque: p.porque || "", data: p.data || "" };
+  const PE = { id: p.id, rota, rotaAoAbrir: rota, dica: semRota && p.rumo && !rotaDoRumo(p.rumo) ? p.rumo : "", ao, campos: Object.assign({}, ao) };
+  abrirFolha({
+    PE,
+    desenhar() {
+      const pil = (v, rot, on) => `<button type="button" class="pilula" data-acao="plano-rota" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
+      return cabecalho("Editar plano") + `
+    <label class="campo"><span class="rotulo">Destino</span><input type="text" id="p-destino" value="${esc(PE.campos.destino)}"></label>
+    <label class="campo"><span class="rotulo">Por que importa</span><input type="text" id="p-porque" value="${esc(PE.campos.porque)}"></label>
+    <label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="p-data" value="${esc(PE.campos.data)}"></label>
+    <div class="campo"><span class="rotulo">Rota ${ajuda("rota")}</span><div class="trilho" role="group" aria-label="Rota">${pil("", "Sem rota", !rotaPorId(PE.rota)) + rotas().map(r => pil(r.id, r.nome, PE.rota === r.id)).join("")}</div>
+      ${PE.dica && !rotaPorId(PE.rota) ? `<p class="sub">Rumo antigo: “${esc(PE.dica)}”</p>` : ""}</div>
+    <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="plano-salvar">Salvar</button></div>`;
+    },
+  });
+}
+/* O que ele escreveu passa para PE antes de qualquer redesenho. */
+function lerEdicaoDoPlano(PE) {
+  PE.campos = { destino: valor("#p-destino"), porque: valor("#p-porque"), data: valor("#p-data") };
+  return PE;
+}
+function salvarEdicaoDoPlano() {
+  const PE = folhaAtual && folhaAtual.PE; if (!PE) return;
+  const { destino, porque, data } = lerEdicaoDoPlano(PE).campos, mudou = {};
+  if (destino.trim() && destino.trim() !== PE.ao.destino) mudou.destino = destino.trim();
+  if (porque.trim() !== PE.ao.porque) mudou.porque = porque.trim();
+  if (data !== PE.ao.data) mudou.data = data || null;
+  if (PE.rota !== PE.rotaAoAbrir) mudou.rota = PE.rota;  // "" = ele escolheu Sem rota; o rumo nunca e gravado aqui
+  fecharFolha();
+  if (Object.keys(mudou).length) mudarPlano(PE.id, x => Object.assign(x, mudou));
 }
 
 "use strict";
@@ -2842,7 +2904,8 @@ function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], vol
     return navegarParaPlano();
   }
   const pai = chega.length && PV.planos.get(chega[0].plano);
-  const p = comoRascunho(existente || novoPlano(Object.assign({ estado: "rascunho", destino, chega, rumo: pai ? pai.rumo || "" : "" },
+  /* o plano que chega leva a rota do pai, ate o "" de Sem rota (como criarVoo) */
+  const p = comoRascunho(existente || novoPlano(Object.assign({ estado: "rascunho", destino, chega, rumo: pai ? pai.rumo || "" : "" }, pai && pai.rota != null ? { rota: pai.rota } : {},
     deItem ? { origem: deItem } : {}, final ? { final: true } : {}, porque ? { porque } : {}, rota ? { rota } : {}, data ? { data } : {})));
   const inicial = retratoDoPlano(p), W = { p, base: existente ? inicial : null, inicial, volta, tela, aberta: "", saiu: false, pensando: false };
   botoesMudaram();
@@ -5153,11 +5216,7 @@ const ACOES = {
   "abrir-plano"(d) { abrirPlano(d.id); },
   "fechar-plano"() { T.planoAberto = null; T.ordenar = null; desenhar(); window.scrollTo(0, 0); },
   "editar-plano"() { const p = planoAberto(); if (p) abrirEdicaoDoPlano(p); },
-  "plano-salvar"() {
-    const p = planoAberto(); if (!p) return;
-    Object.assign(p, { destino: valor("#p-destino").trim() || p.destino, porque: valor("#p-porque").trim(), data: valor("#p-data") || null, rumo: valor("#p-rumo").trim() });
-    Banco.plano(p); fecharFolha();
-  },
+  "plano-salvar": salvarEdicaoDoPlano,
   copiloto() { const p = planoAberto(); if (!p) return; if (!Cap.amostra) return brinde("O copiloto só funciona com a página aberta dentro do Claude."); abrirCopiloto(p); },
   "copiloto-aceitar"() {
     const p = planoAberto(), S = folhaAtual && folhaAtual.S; if (!p || !S || !S.sug) return;
