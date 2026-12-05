@@ -55,6 +55,7 @@ CENAS = {
     "congest": 'for (var k = 1; k <= 5; k++) Banco.item(novoItem({ titulo: "Tarefa pesada " + k, lista: "proximas", minutos: 90, prazo: diaISO(new Date(agora() + 864e5)), exemplo: true })); navegar("hoje");',
     "congest-folha": 'abrirCongestionamento();',
     "destino": 'abrirAssistente({ final: true, destino: "Exemplo" });',
+    "editar-plano": 'T.planoAberto = "ex-voo"; navegarParaPlano(); abrirEdicaoDoPlano(PV.planos.get("ex-voo"));',
     "ficha-destino": 'abrirEdicao("ex-12");',
     "revisao": 'PV.itens.get("ex-9").depois = true; abrirRevisao();',
     "parados": 'PV.itens.get("ex-9").depois = true; abrirPassosParados();',
