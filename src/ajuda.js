@@ -35,7 +35,6 @@ const AJUDA = {
   hangar: ["Hangar", "Mostra tudo o que está aberto, rota por rota: os destinos finais com os voos que chegam neles, os voos sem destino final e as tarefas soltas por subcategoria. Toque no título para recolher e em Editar para mudar a rota."],
   rotahangar: ["Rota", "Uma área da vida. Aqui você muda o nome, o peso e as subcategorias, ou apaga a rota. Apagar nunca mexe nas tarefas: elas passam a aparecer em Sem rota."],
   peso: ["Peso da rota", "Quanto esta rota puxa a fila: Baixo, Normal ou Alto. Tarefas de rota mais pesada sobem na torre, na matriz e em Hoje."],
-  rumo: ["Rumo", "O objetivo maior ou a área da vida a que este plano serve. Exemplo: \"Crescer a empresa\", \"Saúde\", \"Família\". Planos com o mesmo rumo aparecem juntos no mapa."],
   agenda: ["Google Agenda", "Mostra os compromissos de hoje direto da sua agenda. Você autoriza uma vez. Nada é alterado na agenda sem você clicar."],
   lembrete: ["Lembrete", "Uma ação com dia e hora. Marcando \"pôr na Google Agenda\", vira um compromisso com aviso, e o celular toca na hora."],
   dia: ["Fazer no dia", "Um dia marcado, sem hora. A tarefa aparece em Com data e, quando o dia chega, entra em Hoje sozinha, sem tocar. Marcar a estrela antes traz a tarefa para hoje e guarda o dia. Para tocar, use o lembrete com dia e hora."],

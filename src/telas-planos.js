@@ -412,7 +412,7 @@ function cartaoPlano(p) {
   const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length;
   return `<button class="plano-cartao" data-acao="abrir-plano" data-id="${esc(p.id)}"><div class="ceu-mini">${miniRota(p)}</div>
     <div class="dados"><div class="destino">${esc(p.destino)}</div>
-    <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap">${p.rumo ? `<span class="etq">${esc(p.rumo)}</span>` : ""}<span class="etq">${feitas}/${plural(n, "escala", "escalas")}</span>${p.data ? `<span class="etq">pouso estimado ${esc(diaMes(p.data))}</span>` : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</div></div></button>`;
+    <div class="meta" style="display:flex;gap:6px;flex-wrap:wrap"><span class="etq">${feitas}/${plural(n, "escala", "escalas")}</span>${p.data ? `<span class="etq">pouso estimado ${esc(diaMes(p.data))}</span>` : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</div></div></button>`;
 }
 /* Os planos em voo que chegam em p, em todos os niveis, recuados. `caminho` segura os circulos. */
 function linhasRecuadas(p, caminho = [p.id]) {

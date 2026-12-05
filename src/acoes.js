@@ -215,11 +215,7 @@ const ACOES = {
   "abrir-plano"(d) { abrirPlano(d.id); },
   "fechar-plano"() { T.planoAberto = null; T.ordenar = null; desenhar(); window.scrollTo(0, 0); },
   "editar-plano"() { const p = planoAberto(); if (p) abrirEdicaoDoPlano(p); },
-  "plano-salvar"() {
-    const p = planoAberto(); if (!p) return;
-    Object.assign(p, { destino: valor("#p-destino").trim() || p.destino, porque: valor("#p-porque").trim(), data: valor("#p-data") || null, rumo: valor("#p-rumo").trim() });
-    Banco.plano(p); fecharFolha();
-  },
+  "plano-salvar": salvarEdicaoDoPlano,
   copiloto() { const p = planoAberto(); if (!p) return; if (!Cap.amostra) return brinde("O copiloto só funciona com a página aberta dentro do Claude."); abrirCopiloto(p); },
   "copiloto-aceitar"() {
     const p = planoAberto(), S = folhaAtual && folhaAtual.S; if (!p || !S || !S.sug) return;

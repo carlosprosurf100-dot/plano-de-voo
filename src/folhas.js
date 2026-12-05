@@ -189,6 +189,12 @@ const ACOES_DESTINO = {
     guardarPrazoDaTela(d.p, est);
     est.sub = id; est.novaSub = false; botoesMudaram(); redesenharDestino(d.p);
   },
+  /* a rota na folha "Editar plano" */
+  "plano-rota"(d) {
+    const PE = folhaAtual && folhaAtual.PE; if (!PE) return;
+    lerEdicaoDoPlano(PE).rota = d.v || "";
+    redesenharFolha("#nenhum");
+  },
 };
 /* Na triagem: so o que ele escolheu entra no item; nada escolhido deixa o item como estava. */
 function destinoDaTriagem(it, Tr) {
@@ -561,11 +567,39 @@ function abrirTempestade(p) {
     <label class="campo"><span class="rotulo">O desvio: se acontecer, eu…</span><input type="text" id="s-b"></label>
     <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="tempestade-salvar">Anotar</button></div>` });
 }
+/* A rota do plano em pilulas, como no assistente. O rumo antigo fica guardado e so aparece como dica,
+   quando o plano nao tem rota e o rumo nao casa com nenhuma. Salvar grava so o que mudou na folha. */
 function abrirEdicaoDoPlano(p) {
-  abrirFolha({ desenhar: () => cabecalho("Editar plano") + `
-    <label class="campo"><span class="rotulo">Destino</span><input type="text" id="p-destino" value="${esc(p.destino)}"></label>
-    <label class="campo"><span class="rotulo">Por que importa</span><input type="text" id="p-porque" value="${esc(p.porque || "")}"></label>
-    <div class="linha2"><label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="p-data" value="${esc(p.data || "")}"></label>
-      <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="p-rumo" value="${esc(p.rumo || "")}"></label></div>
-    <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="plano-salvar">Salvar</button></div>` });
+  const rota = rotaPorId(p.rota) ? p.rota : (p.rota !== "" && rotaDoRumo(p.rumo)) || "";
+  const semRota = p.rota == null || (p.rota !== "" && !rotaPorId(p.rota));
+  const ao = { destino: p.destino, porque: p.porque || "", data: p.data || "" };
+  const PE = { id: p.id, rota, rotaAoAbrir: rota, dica: semRota && p.rumo && !rotaDoRumo(p.rumo) ? p.rumo : "", ao, campos: Object.assign({}, ao) };
+  abrirFolha({
+    PE,
+    desenhar() {
+      const pil = (v, rot, on) => `<button type="button" class="pilula" data-acao="plano-rota" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
+      return cabecalho("Editar plano") + `
+    <label class="campo"><span class="rotulo">Destino</span><input type="text" id="p-destino" value="${esc(PE.campos.destino)}"></label>
+    <label class="campo"><span class="rotulo">Por que importa</span><input type="text" id="p-porque" value="${esc(PE.campos.porque)}"></label>
+    <label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="p-data" value="${esc(PE.campos.data)}"></label>
+    <div class="campo"><span class="rotulo">Rota ${ajuda("rota")}</span><div class="trilho" role="group" aria-label="Rota">${pil("", "Sem rota", !rotaPorId(PE.rota)) + rotas().map(r => pil(r.id, r.nome, PE.rota === r.id)).join("")}</div>
+      ${PE.dica && !rotaPorId(PE.rota) ? `<p class="sub">Rumo antigo: “${esc(PE.dica)}”</p>` : ""}</div>
+    <div class="rodape"><button class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" data-acao="plano-salvar">Salvar</button></div>`;
+    },
+  });
+}
+/* O que ele escreveu passa para PE antes de qualquer redesenho. */
+function lerEdicaoDoPlano(PE) {
+  PE.campos = { destino: valor("#p-destino"), porque: valor("#p-porque"), data: valor("#p-data") };
+  return PE;
+}
+function salvarEdicaoDoPlano() {
+  const PE = folhaAtual && folhaAtual.PE; if (!PE) return;
+  const { destino, porque, data } = lerEdicaoDoPlano(PE).campos, mudou = {};
+  if (destino.trim() && destino.trim() !== PE.ao.destino) mudou.destino = destino.trim();
+  if (porque.trim() !== PE.ao.porque) mudou.porque = porque.trim();
+  if (data !== PE.ao.data) mudou.data = data || null;
+  if (PE.rota !== PE.rotaAoAbrir) mudou.rota = PE.rota;  // "" = ele escolheu Sem rota; o rumo nunca e gravado aqui
+  fecharFolha();
+  if (Object.keys(mudou).length) mudarPlano(PE.id, x => Object.assign(x, mudou));
 }

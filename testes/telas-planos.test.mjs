@@ -497,7 +497,8 @@ test("nomes com HTML aparecem como texto na tela, nas folhas, em Hoje e nas conf
   ver("tela", tela(m, "p"));
   ver("hoje", m.r("blocoDaVez()"));
   for (const [nome, codigo] of [["vez", 'abrirVez("p")'], ["escala", 'abrirEscala("p", "e1")'], ["outro", 'abrirOutroPlano("p", "e1")'], ["parados", 'PV.itens.get("s").depois = true; abrirPassosParados()'],
-    ["apagar", 'pedirParaApagarPlano("p")'], ["concluir", 'concluirEscala("p", "e2")'], ["pousar", 'PV.planos.get("p").escalas.forEach(e => { e.feita = true; }); pousarPlano("p")']]) { m.r(codigo); ver(nome, m.html()); }
+    ["apagar", 'pedirParaApagarPlano("p")'], ["concluir", 'concluirEscala("p", "e2")'], ["editar", 'abrirEdicaoDoPlano(PV.planos.get("p"))'],
+    ["pousar", 'PV.planos.get("p").escalas.forEach(e => { e.feita = true; }); pousarPlano("p")']]) { m.r(codigo); ver(nome, m.html()); }
 });
 
 /* ---------- listas de planos ---------- */
@@ -662,4 +663,74 @@ test("placa mostra milhas voadas", () => {
   assert.match(r('telaPlano(PV.planos.get("p"))'), /% DO CAMINHO · 750 MILHAS VOADAS/);
   const v = carregar({ planos: [{ id: "p", destino: "P", escalas: [esc("e1")] }], itens: [{ id: "c", lista: "proximas", escala: "e1" }] });
   assert.ok(!v.r('telaPlano(PV.planos.get("p"))').includes("MILHAS VOADAS"));
+});
+
+/* ---------- editar o plano: a rota (revisao final, item 1) ---------- */
+const campoDoPlano = (destino, mais = {}) => Object.assign({ "p-destino": destino, "p-porque": "", "p-data": "" }, mais);
+const tocarRota = (m, v) => { m.semTrava(); m.r(`ACOES_DESTINO["plano-rota"]({ v: ${JSON.stringify(v)} })`); };
+
+test("editar plano: rota em pilulas no lugar do rumo; trocar a rota de um destino final muda o grupo em Em voo e no Hangar", () => {
+  const m = carregar({ planos: [{ id: "f", destino: "Meta grande", final: true, rota: "saude" }] });
+  m.r('T.planoAberto = "f"; abrirEdicaoDoPlano(PV.planos.get("f"))');
+  const h = m.html();
+  assert.ok(!h.includes('id="p-rumo"') && !h.includes('data-ajuda="rumo"'), "o campo de rumo saiu da tela");
+  assert.match(h, /data-acao="plano-rota" data-v="" aria-pressed="false">Sem rota/);
+  assert.match(h, /data-acao="plano-rota" data-v="saude" aria-pressed="true">Saúde/);
+  assert.match(h, /data-ajuda="rota"/);
+  m.preencher(campoDoPlano("Meta grande editada"));
+  tocarRota(m, "trabalho");
+  assert.match(m.html(), /value="Meta grande editada"/, "o que ele digitou continua na folha");
+  assert.match(m.html(), /data-v="trabalho" aria-pressed="true"/);
+  m.preencher(campoDoPlano("Meta grande editada"));
+  m.r("salvarEdicaoDoPlano()");
+  assert.deepEqual([m.pl("f").rota, m.pl("f").destino, m.r("folhaAtual")], ["trabalho", "Meta grande editada", null]);
+  m.r('T.planoAberto = null; T.planosSub = "voos"');
+  const voos = m.r("listaEmVoo()");
+  assert.ok(voos.indexOf(">Trabalho<") >= 0 && voos.indexOf(">Trabalho<") < voos.indexOf("Meta grande editada") && !voos.includes(">Saúde<"));
+  const hg = m.r("telaHangar()"), k = hg.indexOf("Meta grande editada");
+  assert.ok(k > hg.indexOf(">Trabalho<") && k < hg.indexOf(">Família<"), "no Hangar, dentro de Trabalho");
+});
+
+test("editar plano: Sem rota grava vazio, sobrevive ao completarRota, e o rumo fica guardado sem ser gravado", () => {
+  const m = carregar({ planos: [{ id: "f", destino: "Meta", final: true, rumo: "Saúde" }] });
+  m.r("Banco.plano = p => { completarRota(p); p.mudado = agora(); PV.planos.set(p.id, p); __gravou.push(['plano', copia(p)]); }");
+  m.r('T.planoAberto = "f"; abrirEdicaoDoPlano(PV.planos.get("f"))');
+  assert.match(m.html(), /data-v="saude" aria-pressed="true"/, "o rumo que casa com uma rota ja aparece escolhido");
+  assert.ok(!m.html().includes("Rumo antigo"));
+  m.preencher(campoDoPlano("Meta"));
+  m.r("salvarEdicaoDoPlano()");
+  assert.equal(m.r("__gravou.length"), 0, "nada mudou, nada grava");
+  m.r('abrirEdicaoDoPlano(PV.planos.get("f"))');
+  tocarRota(m, "");
+  m.preencher(campoDoPlano("Meta"));
+  m.r("salvarEdicaoDoPlano()");
+  const g = m.r("__gravou").pop()[1];
+  assert.deepEqual([g.rota, g.rumo, m.pl("f").rota, m.r('rotaDoPlano(PV.planos.get("f"))')], ["", "Saúde", "", null]);
+  m.r('abrirEdicaoDoPlano(PV.planos.get("f"))');
+  assert.match(m.html(), /data-v="" aria-pressed="true">Sem rota/);
+  m.r('T.planosSub = "voos"; T.planoAberto = null');
+  assert.ok(m.r("listaEmVoo()").indexOf(">Sem rota<") < m.r("listaEmVoo()").indexOf("Meta"));
+});
+
+test("editar plano: a dica do rumo antigo so sem rota; salvar grava so o que mudou na folha e nunca o rumo", () => {
+  const m = carregar({ planos: [{ id: "p", destino: "Plano", rumo: "Crescer", porque: "antes" }] });
+  m.r('T.planoAberto = "p"; abrirEdicaoDoPlano(PV.planos.get("p"))');
+  assert.match(m.html(), /Rumo antigo: “Crescer”/);
+  assert.match(m.html(), /data-v="" aria-pressed="true">Sem rota/);
+  m.preencher(campoDoPlano("Plano", { "p-porque": "antes" }));
+  tocarRota(m, "familia");
+  assert.ok(!m.html().includes("Rumo antigo"), "com rota escolhida a dica some");
+  m.r('PV.planos.get("p").porque = "mudou em outro aparelho"');
+  m.preencher(campoDoPlano("Plano", { "p-porque": "antes" }));
+  m.r("salvarEdicaoDoPlano()");
+  assert.deepEqual([m.pl("p").rota, m.pl("p").porque, m.pl("p").rumo], ["familia", "mudou em outro aparelho", "Crescer"]);
+  const comRota = carregar({ planos: [{ id: "q", destino: "Q", rota: "saude", rumo: "Crescer" }] });
+  comRota.r('abrirEdicaoDoPlano(PV.planos.get("q"))');
+  assert.ok(!comRota.html().includes("Rumo antigo"), "plano que ja tem rota nao mostra a dica");
+});
+
+test("cartao do plano nao mostra mais o rumo, e nenhum ? fala do mapa de rumos", () => {
+  const m = carregar({ planos: [{ id: "p", destino: "Plano", rumo: "Crescer a empresa" }] });
+  assert.ok(!m.r('cartaoPlano(PV.planos.get("p"))').includes("Crescer a empresa"));
+  assert.equal(m.r('Object.values(AJUDA).some(([, t]) => /mapa/.test(t) && /rumo/i.test(t))'), false);
 });
