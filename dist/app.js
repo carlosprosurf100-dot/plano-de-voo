@@ -102,6 +102,7 @@ function EXEMPLOS() {
       it({ id: "ex-13", titulo: "Exemplo: arrumar a gaveta de cabos", lista: "proximas", contexto: "casa", minutos: 20, hoje, bloco: { dia: hoje, id: "h1430" } }),
       it({ id: "ex-6", titulo: "Exemplo: resposta do contador sobre o DAS", lista: "aguardando", quem: "Contador" }),
       it({ id: "ex-7", titulo: "Exemplo: curso de fotografia de produto", lista: "umdia" }),
+      it({ id: "ex-anot", titulo: "Exemplo: resultado do colesterol", lista: "referencia", rota: "saude", sub: "ex-sub", nota: "Pedir 2ª via no laboratório" }),
     ],
     planos: [novoPlano({
       id: p, exemplo: true, destino: "Exemplo: lançar a linha própria de lingerie", porque: "Margem maior e marca que é nossa",
@@ -965,10 +966,364 @@ function contagemDeSubtarefas(it) {
 }
 
 "use strict";
+/* Anotacoes: item da lista "referencia" (o id interno continua; so o nome na tela muda).
+   Aqui so as regras: virar anotacao, a pasta de cada uma e a arvore de pastas. Sem tela e sem banco.
+   Quem grava e o chamador, por Banco.item: so assim marcas.quando avanca e o lembrete antigo nao volta do banco. */
+
+/* Tira do item tudo o que o faria tocar, entrar no Hoje ou contar em plano. So muda campos; nao grava.
+   A rota do plano fica com ele (herda antes de soltar o plano). milhas, fotos, nota, titulo, rota, sub e feitoEm nao mudam. */
+function paraAnotacao(it) {
+  if (!it) return it;
+  const plano = it.plano ? PV.planos.get(it.plano) : null;
+  if (!rotaPorId(it.rota) && plano) { const r = rotaDoPlano(plano); if (r) it.rota = r; }
+  it.lista = "referencia";
+  it.hoje = null; it.dia = null; it.quando = null; it.prazo = null;
+  it.sapo = false; it.bloco = null;
+  if (!(plano && plano.origem === it.id)) { it.plano = null; it.escala = null; }
+  return it;
+}
+
+/* A pasta da anotacao: rota e subcategoria vivas, ou null onde foram apagadas. */
+function pastaDaAnotacao(i) {
+  const rota = rotaPorId(rotaDoItem(i));
+  return { rota, sub: rota ? subDaRota(rota.id, i && i.sub) : null };
+}
+
+/* "Saude › Exames", "Saude" ou "Sem pasta". */
+function nomeDaPasta(rotaId, subId) {
+  const r = rotaPorId(rotaId);
+  if (!r) return "Sem pasta";
+  const s = subDaRota(rotaId, subId);
+  return s ? r.nome + " › " + s.nome : r.nome;
+}
+
+/* As pastas com anotacao: rotas na ordem, depois "Sem pasta"; em cada rota as subcategorias na ordem, depois "Sem subcategoria".
+   Cada grupo com a mais nova primeiro. Pasta vazia nao entra. */
+function arvoreDeAnotacoes(lista) {
+  const porRota = new Map();
+  for (const i of lista || []) {
+    const { rota, sub } = pastaDaAnotacao(i), a = rota ? rota.id : "", b = sub ? sub.id : "";
+    if (!porRota.has(a)) porRota.set(a, new Map());
+    const m = porRota.get(a);
+    if (!m.has(b)) m.set(b, []);
+    m.get(b).push(i);
+  }
+  const monta = (rota, m) => {
+    const subs = rota ? rota.subs.filter(s => m.has(s.id)).map(s => ({ sub: s, itens: m.get(s.id) })) : [];
+    if (m.has("")) subs.push({ sub: null, itens: m.get("") });
+    const grupos = subs.map(g => ({ sub: g.sub, itens: g.itens.slice().sort((x, y) => (y.criado || 0) - (x.criado || 0)) }));
+    return { rota, n: grupos.reduce((s, g) => s + g.itens.length, 0), grupos };
+  };
+  const out = rotas().filter(r => porRota.has(r.id)).map(r => monta(r, porRota.get(r.id)));
+  if (porRota.has("")) out.push(monta(null, porRota.get("")));
+  return out;
+}
+
+/* ---------- na tela ---------- */
+/* A arvore de pastas dentro do Arquivo. `abrirTudo` (busca ativa) ignora o que estava recolhido. */
+function telaAnotacoes(lista, abrirTudo) {
+  const arv = arvoreDeAnotacoes(lista);
+  if (!arv.length) return vazio("Nenhuma anotação", "Use + Anotação para tirar algo da cabeça sem virar tarefa.");
+  const aberto = k => abrirTudo || !T.anotFechado.has(k);
+  const no = (k, nome, n, corpo, classe) => { const ab = aberto(k);
+    return `<section class="no-hangar ${classe}"><header><button class="recolher" data-acao="anot-recolher" data-k="${esc(k)}" aria-expanded="${ab}"><span class="seta">${ab ? "▾" : "▸"}</span><span class="nome">${nome}</span><span class="etq">${n}</span></button></header>${ab ? `<div class="corpo-hangar">${corpo}</div>` : ""}</section>`; };
+  const data = i => { const d = i.criado ? new Date(i.criado) : null; return d && !isNaN(d) ? d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : ""; };
+  const linha = i => `<div class="ficha" style="grid-template-columns:minmax(0,1fr) auto"><button class="corpo" data-acao="editar" data-id="${esc(i.id)}"><span class="titulo">${esc(i.titulo)}</span></button><span class="lado apagado mono" style="padding:0 10px;align-self:center">${esc(data(i))}</span></div>`;
+  return `<div class="fichas">${arv.map(f => {
+    const rk = "r:" + (f.rota ? f.rota.id : "sem");
+    const corpo = f.grupos.map(g => { const sk = rk + ":s:" + (g.sub ? g.sub.id : "nsub");
+      return no(sk, esc(g.sub ? g.sub.nome : "Sem subcategoria") + " · " + g.itens.length, "", `<div class="fichas">${g.itens.map(linha).join("")}</div>`, "nivel2"); }).join("");
+    return no(rk, esc(f.rota ? f.rota.nome : "Sem pasta") + " · " + f.n, "", corpo, "nivel1");
+  }).join("")}</div>`;
+}
+
+const ACOES_ANOTACOES = {
+  "anot-recolher"(d) { if (T.anotFechado.has(d.k)) T.anotFechado.delete(d.k); else T.anotFechado.add(d.k); desenhar(); },
+  "anot-nova"() { abrirCaptura("despejo"); },
+  /* Salva o que ele digitou e leva para Proximas acoes, na mesma pasta; abre a ficha de tarefa. */
+  async "anot-virar-tarefa"(d) {
+    if (toqueRepetido()) return;
+    botoesMudaram();
+    if (await salvarItem(d.id, { lista: "proximas" })) { abrirEdicao(d.id); brinde("Virou tarefa em Próximas ações."); }
+  },
+  "despejo-vira"(d) { C.vira = d.v === "entrada" ? "entrada" : "anotacao"; guardarDigitado(); botoesMudaram(); redesenharFolha("#c-texto"); },
+};
+
+/* Regras do Registro: quem fez, de onde e o que mudou, em portugues claro.
+   So funcoes puras: sem tela e sem banco. Quem desenha escapa o texto (esc) antes de mostrar. */
+
+const REG_MOBILE = /Android|iPhone|iPad|Mobile/i;
+const REG_IGNORADAS = ["mudado", "marcas", "id", "criado"];
+/* ao virar anotacao a limpeza de datas, sapo, bloco e plano acontece junto: a frase e uma so */
+const REG_LIMPEZA_ANOTACAO = ["hoje", "dia", "quando", "prazo", "sapo", "bloco", "plano", "escala", "rota", "sub"];
+const REG_LISTAS = { entrada: "Caixa de entrada", proximas: "Próximas ações", aguardando: "Aguardando", umdia: "Um dia, talvez", referencia: "Anotações", passo: "Passos de um plano", origem: "Guardados num plano", feito: "Concluídos", lixo: "Lixo" };
+const REG_CRIOU = { entrada: "Criou na Caixa de entrada", proximas: "Criou em Próximas ações", aguardando: "Criou em Aguardando", umdia: "Criou em Um dia, talvez", passo: "Criou como passo de um plano", origem: "Criou guardado num plano", feito: "Criou já concluída", lixo: "Criou no Lixo" };
+const REG_DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+function rotuloDaOrigem({ origem, agente, via } = {}) {
+  const ag = typeof agente === "string" ? agente : "";
+  const celular = REG_MOBILE.test(ag);
+  let r;
+  if (origem === "app") r = "Celular · app";
+  else if (origem === "site") r = celular ? "Celular · site" : "PC · site";
+  else if (origem === "celular-captura") r = "Celular · Caixa de entrada (ícone ou Compartilhar)";
+  else if (origem === "celular-aviso") r = "Celular · botão do aviso";
+  else if (origem) r = "Outro programa";
+  else if (ag.includes("Python-urllib")) r = "PC · Ditado";
+  else if (ag.includes("Dalvik")) r = "Celular · app 1.6 (fora da tela)";
+  else if (/^Mozilla\//.test(ag)) r = celular ? "Celular · versão antiga (app 1.6 ou site sem recarregar)" : "PC · site (versão antiga, sem recarregar)";
+  else if (!agente) r = "Manutenção (direto no banco)";
+  else r = "Outro programa";
+  if (via === "aviso:feito") r += " · pelo aviso (Feito)";
+  else if (via === "aviso:adiado") r += " · pelo aviso (Adiar)";
+  return r;
+}
+
+function tipoDoRotulo(rotulo) {
+  const r = String(rotulo || "");
+  return r.startsWith("PC") ? "PC" : r.startsWith("Celular") ? "Celular" : "";
+}
+
+/* "PC 1", "PC 2"... so para o tipo que tem 2 ou mais aparelhos nas linhas; o mais antigo e o 1. */
+function numerarAparelhos(linhas, primeiras) {
+  const menor = new Map(), tipoDe = new Map();
+  for (const l of linhas || []) {
+    if (!l || !l.aparelho) continue;
+    const tipo = tipoDoRotulo(rotuloDaOrigem(l));
+    if (!tipo) continue;
+    if (!tipoDe.has(l.aparelho)) tipoDe.set(l.aparelho, tipo);
+    if (!menor.has(l.aparelho) || l.id < menor.get(l.aparelho)) menor.set(l.aparelho, l.id);
+  }
+  const chave = a => (primeiras && primeiras.has(a) ? primeiras.get(a) : menor.get(a));
+  const saida = new Map();
+  for (const tipo of ["PC", "Celular"]) {
+    const aps = [...tipoDe].filter(([, t]) => t === tipo).map(([a]) => a);
+    if (aps.length < 2) continue;
+    aps.sort((a, b) => chave(a) - chave(b));
+    aps.forEach((a, k) => saida.set(a, tipo + " " + (k + 1)));
+  }
+  return saida;
+}
+
+function rotuloDaLinha(linha, numeros) {
+  const r = rotuloDaOrigem(linha || {});
+  const n = numeros && linha && numeros.get(linha.aparelho);
+  return n ? r.replace(/^(PC|Celular)/, n) : r;
+}
+
+/* "2026-12-06" -> "06/12"; com hora -> "06/12 09:30"; ano diferente do atual acrescenta "/AA". */
+function dataDaFrase(iso, agoraMs = agora()) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(iso || ""));
+  if (!m) return String(iso || "");
+  const ano = Number(m[1]) !== new Date(agoraMs).getFullYear() ? "/" + m[1].slice(2) : "";
+  return `${m[3]}/${m[2]}${ano}${m[4] ? " " + m[4] + ":" + m[5] : ""}`;
+}
+
+const regVazio = v => v == null || v === "" || (Array.isArray(v) && !v.length);
+const regCorta = (s, n) => String(s == null ? "" : s).slice(0, n);
+const regRota = id => (id ? ((rotaPorId(id) || {}).nome || String(id)) : "Sem rota");
+const regSub = (rota, id) => (id ? ((subDaRota(rota, id) || {}).nome || String(id)) : "—");
+const regOuTraco = v => (regVazio(v) ? "—" : String(v));
+const regListaNome = l => REG_LISTAS[l] || String(l || "");
+const regTemPasta = c => ("rota" in c) || ("sub" in c);
+
+function regPasta(campos, atual) {
+  if (regTemPasta(campos)) {
+    const rota = "rota" in campos ? campos.rota[1] : atual && atual.rota;
+    const sub = "sub" in campos ? campos.sub[1] : atual && atual.sub;
+    return nomeDaPasta(rota, sub);
+  }
+  if (atual) { const p = pastaDaAnotacao(atual); return nomeDaPasta(p.rota && p.rota.id, p.sub && p.sub.id); }
+  return null;
+}
+
+function regFrasesItem(l, atual, agoraMs) {
+  const c = l.campos || {}, out = [];
+  if (l.acao === "criou") {
+    const lista = c.lista && c.lista[1];
+    if (lista === "referencia") out.push("Criou como anotação em " + (regPasta(c, atual) || "Sem pasta"));
+    else out.push(REG_CRIOU[lista] || "Criou");
+    return out;
+  }
+  if (l.acao === "apagou") return ["Apagou de vez"];
+  const chaves = Object.keys(c).filter(k => !REG_IGNORADAS.includes(k));
+  let virouAnotacao = false, outros = false;
+  const par = k => c[k] || [null, null];
+  for (const k of chaves) {
+    const [a, b] = par(k);
+    if (k === "lista") {
+      if (b === "referencia") { virouAnotacao = true; const p = regPasta(c, atual); out.push(p ? "Virou anotação em " + p : "Virou anotação"); }
+      else if (a === "referencia" && b === "proximas") out.push("Virou tarefa em Próximas ações");
+      else if (a === "passo") out.push("Virou tarefa");
+      else if (b === "lixo") out.push("Foi para o lixo");
+      else if (a === "lixo") out.push("Saiu do lixo para " + regListaNome(b));
+      else if (b === "feito") out.push("Foi para Concluídos");
+      else out.push("Foi para " + regListaNome(b));
+    } else if (k === "titulo") out.push(`Mudou o título: ${regCorta(a, 60)} → ${regCorta(b, 60)}`);
+    else if (k === "nota") out.push("Mudou os detalhes");
+    else if (k === "feitoEm") {
+      const lista = c.lista && c.lista[1], antes = c.lista && c.lista[0];
+      if (a == null && b != null) { if (lista !== "feito") out.push("Concluiu"); }
+      else if (a != null && b == null) { if (antes !== "feito") out.push("Reabriu"); }
+      else outros = true;
+    } else if (REG_LIMPEZA_ANOTACAO.includes(k) && c.lista && c.lista[1] === "referencia") continue;
+    else if (k === "hoje") out.push(regVazio(a) && !regVazio(b) ? "Pôs em Hoje" : !regVazio(a) && regVazio(b) ? "Tirou de Hoje" : "Mudou o dia de Hoje");
+    else if (k === "dia" || k === "quando" || k === "prazo") {
+      const [nome, tira, muda] = k === "dia" ? ["Marcou o dia", "Tirou o dia marcado", "Mudou o dia marcado"]
+        : k === "quando" ? ["Pôs lembrete", "Tirou o lembrete", "Mudou o lembrete"] : ["Pôs prazo", "Tirou o prazo", "Mudou o prazo"];
+      if (regVazio(a) && !regVazio(b)) out.push(k === "dia" ? `${nome} ${dataDaFrase(b, agoraMs)}` : `${nome}: ${dataDaFrase(b, agoraMs)}`);
+      else if (!regVazio(a) && regVazio(b)) out.push(tira);
+      else out.push(`${muda}: ${dataDaFrase(a, agoraMs)} → ${dataDaFrase(b, agoraMs)}`);
+    } else if (k === "rota") out.push(`Mudou a rota: ${regRota(a)} → ${regRota(b)}`);
+    else if (k === "sub") { const r = (c.rota && c.rota[1]) || (atual && atual.rota) || ""; out.push(`Mudou a subcategoria: ${regSub(r, a)} → ${regSub(r, b)}`); }
+    else if (k === "milhas") out.push(`Mudou as milhas: ${regOuTraco(a)} → ${regOuTraco(b)}`);
+    else if (k === "fotos") {
+      const A = Array.isArray(a) ? a : [], B = Array.isArray(b) ? b : [];
+      const pos = B.filter(x => !A.includes(x)).length, tir = A.filter(x => !B.includes(x)).length;
+      const f = n => (n === 1 ? "1 foto" : n + " fotos");
+      if (pos && !tir) out.push("Pôs " + f(pos)); else if (tir && !pos) out.push("Tirou " + f(tir)); else out.push("Trocou as fotos");
+    } else if (k === "plano") {
+      const dest = id => ((PV.planos.get(id) || {}).destino) || "um plano";
+      if (!a && b) out.push("Ligou ao plano " + dest(b)); else if (a && !b) out.push("Desligou do plano"); else out.push("Mudou de plano: " + dest(b));
+    } else if (k === "escala") out.push("Mudou a escala");
+    else if (k === "subtarefas") out.push("Mudou os passos");
+    else if (k === "alarme") out.push("Mudou o tipo de aviso");
+    else if (k === "urgente") out.push("Mudou a urgência");
+    else if (k === "importante") out.push("Mudou a importância");
+    else if (k === "bloco") out.push(!a && b ? "Pôs num bloco de hoje" : a && !b ? "Tirou do bloco" : "Mudou de bloco");
+    else if (k === "sapo") out.push(b ? "Virou o sapo do dia" : "Deixou de ser o sapo");
+    else if (k === "contexto") out.push(`Mudou onde: ${a ? nomeCtx(a) : "Qualquer lugar"} → ${b ? nomeCtx(b) : "Qualquer lugar"}`);
+    else if (k === "minutos") out.push(`Mudou o tempo estimado: ${regOuTraco(a)} → ${regOuTraco(b)} min`);
+    else if (k === "quem") out.push(`Mudou de quem espera: ${regOuTraco(a)} → ${regOuTraco(b)}`);
+    else if (k === "agenda") out.push("Pôs na Google Agenda");
+    else if (k === "ordem") out.push("Mudou de posição");
+    else outros = true;
+  }
+  if (outros) out.push("Mudou outros detalhes");
+  return out;
+}
+
+function regFrasesPlano(l, agoraMs) {
+  const c = l.campos || {}, out = [];
+  const dest = (c.destino && (c.destino[1] != null ? c.destino[1] : c.destino[0])) || l.titulo || "";
+  if (l.acao === "criou") return [(c.estado && c.estado[1]) === "rascunho" ? "Começou o rascunho " + dest : "Criou o plano " + dest];
+  if (l.acao === "apagou") return ["Apagou o plano"];
+  let outros = false;
+  for (const k of Object.keys(c).filter(x => !REG_IGNORADAS.includes(x))) {
+    const [a, b] = c[k];
+    if (k === "estado") {
+      if (a === "rascunho" && b === "em_voo") out.push("Decolou");
+      else if (b === "pousou") out.push("Pousou");
+      else if (a === "pousou" && b === "em_voo") out.push("Voltou para o ar");
+      else outros = true;
+    } else if (k === "destino") out.push(`Mudou o destino: ${regCorta(a, 60)} → ${regCorta(b, 60)}`);
+    else if (k === "data") out.push(`Mudou a estimativa: ${a ? dataDaFrase(a, agoraMs) : "—"} → ${b ? dataDaFrase(b, agoraMs) : "—"}`);
+    else if (k === "rota") out.push(`Mudou a rota: ${regRota(a)} → ${regRota(b)}`);
+    else if (k === "escalas") out.push("Mudou as escalas");
+    else if (k === "tempestades") out.push("Mudou as tempestades");
+    else if (k === "diario") out.push("Escreveu no diário");
+    else if (k === "chega") out.push("Mudou onde o plano chega");
+    else if (k === "porque") out.push("Mudou o porquê");
+    else if (k === "final") out.push(b ? "Virou destino final" : "Deixou de ser destino final");
+    else outros = true;
+  }
+  if (outros) out.push("Mudou outros detalhes");
+  return out;
+}
+
+function regFrasesRota(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  if (l.acao === "criou") return ["Criou a rota " + ((b && b.nome) || "")];
+  if (l.acao === "apagou") return ["Apagou a rota " + ((a && a.nome) || "")];
+  const A = a || {}, B = b || {}, nome = B.nome || A.nome || "", out = [];
+  const subsA = Array.isArray(A.subs) ? A.subs : [], subsB = Array.isArray(B.subs) ? B.subs : [];
+  if (A.nome !== B.nome) out.push(`Mudou a rota: ${A.nome || ""} → ${B.nome || ""}`);
+  for (const s of subsB) {
+    const antes = subsA.find(x => x.id === s.id);
+    if (!antes) out.push(`Mudou a rota ${nome}: nova subcategoria ${s.nome}`);
+    else if (antes.nome !== s.nome) out.push(`Mudou a rota ${nome}: subcategoria ${antes.nome} → ${s.nome}`);
+  }
+  for (const s of subsA) if (!subsB.some(x => x.id === s.id)) out.push(`Mudou a rota ${nome}: tirou a subcategoria ${s.nome}`);
+  if (A.peso !== B.peso) out.push("Mudou o peso da rota " + nome);
+  return out.length ? out : ["Mudou a rota " + nome];
+}
+
+function regFrasesConfig(l) {
+  const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
+  if (k.startsWith("rota.")) return regFrasesRota(l);
+  if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
+  if (k === "revisao") return ["Fez a revisão semanal"];
+  if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];
+  if (k === "registro.lugar") return [depois === false ? "Desligou o lugar no registro" : "Ligou o lugar no registro"];
+  return ["Mudou uma configuração"];
+}
+
+/* As frases de uma linha do log, em texto simples (a tela escapa). */
+function frasesDaLinha(linha, { atual, agoraMs } = {}) {
+  const l = linha || {};
+  if (l.tabela === "planos") return regFrasesPlano(l, agoraMs);
+  if (l.tabela === "tipos_aviso") {
+    if (l.acao === "criou") return ["Criou o tipo de aviso " + (((l.campos || {}).nome || [])[1] || l.titulo || "")];
+    return [l.acao === "apagou" ? "Apagou o tipo de aviso" : "Mudou o tipo de aviso"];
+  }
+  if (l.tabela === "config") return regFrasesConfig(l);
+  return regFrasesItem(l, atual, agoraMs);
+}
+
+const regMinuto = em => Math.floor(new Date(em).getTime() / 60000);
+const regSoOrdem = l => l && l.tabela === "itens" && l.acao === "mudou" && l.campos && Object.keys(l.campos).filter(k => !REG_IGNORADAS.includes(k)).join() === "ordem";
+
+/* Linhas seguidas que so mudaram a ordem, do mesmo aparelho e do mesmo minuto, viram um grupo. */
+function agruparOrdem(linhas) {
+  const saida = [];
+  let corrente = null;
+  const mesmo = (a, b) => a.origem === b.origem && a.aparelho === b.aparelho && a.agente === b.agente && regMinuto(a.em) === regMinuto(b.em);
+  const fechar = () => { if (corrente) saida.push(corrente.length === 1 ? corrente[0] : { grupo: true, n: corrente.length, linhas: corrente }); corrente = null; };
+  for (const l of linhas || []) {
+    if (regSoOrdem(l)) {
+      if (corrente && mesmo(corrente[0], l)) corrente.push(l);
+      else { fechar(); corrente = [l]; }
+    } else { fechar(); saida.push(l); }
+  }
+  fechar();
+  return saida;
+}
+
+const fraseDoGrupo = g => `Mudou a ordem de ${g.n} tarefas`;
+
+function diaDoRegistro(em, agoraMs) {
+  const d = new Date(em), hoje = new Date(agoraMs);
+  const dia = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dif = Math.round((dia(hoje) - dia(d)) / 86400000);
+  if (dif === 0) return "Hoje";
+  if (dif === 1) return "Ontem";
+  return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}`;
+}
+
+function horaCurta(em) {
+  const d = new Date(em);
+  return `${dois(d.getHours())}:${dois(d.getMinutes())}`;
+}
+
+function textoDoLugar(lugar) {
+  const ok = v => typeof v === "number" && Number.isFinite(v);
+  if (!lugar || !ok(lugar.lat) || !ok(lugar.lon) || !ok(lugar.precisao)) return null;
+  return { url: `https://www.google.com/maps?q=${lugar.lat},${lugar.lon}`, texto: lugar.precisao > 1000 ? "lugar aproximado" : "ver no mapa" };
+}
+
+/* A mudanca foi feita sem internet quando o banco so a recebeu mais de 5 minutos depois. */
+function semInternet(linha) {
+  const l = linha || {};
+  if (typeof l.feito_em !== "number") return "";
+  if (new Date(l.em).getTime() - l.feito_em <= 5 * 60000) return "";
+  return "feita sem internet às " + horaCurta(l.feito_em);
+}
+
+"use strict";
 /* Todas as explicacoes do "?" moram aqui, num lugar so. Mudou a regra, muda aqui. */
 const AJUDA = {
   entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem."],
-  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Referência. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano."],
+  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Anotações. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano."],
   hoje: ["Hoje", "As ações que você escolheu fazer hoje e as que têm hoje como dia marcado. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
   sapo: ["Sapo do dia", "A tarefa mais importante ou mais chata do dia. A ideia é fazer primeiro, antes de qualquer outra, porque depois dela o dia fica leve."],
   proximas: ["Próximas ações", "Ações concretas que só dependem de você e podem ser feitas a qualquer momento. Cada uma é um passo físico: ligar, escrever, comprar."],
@@ -1010,7 +1365,10 @@ const AJUDA = {
   jeitos: ["Como cada aviso toca", "Os avisos que respeitam o silencioso vibram ou bipam conforme o modo do celular e ficam mais fortes aos poucos. Os que furam o silencioso tocam como despertador. Só o Silêncio total, e um Não Perturbe que bloqueia alarmes, ainda calam o som."],
   repetir: ["Se ninguém responder", "Depois do último aviso, espera esse tempo e recomeça a sequência. Nada toca mais de 12 horas depois da hora marcada: a partir daí, a tarefa só fica como Não confirmada na tela Hoje."],
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
-  despejo: ["Despejo mental", "Fale ou escreva tudo o que está na cabeça, uma coisa por linha. Cada linha vira um item separado na caixa de entrada."],
+  despejo: ["Despejo mental", "Escreva ou dite tudo o que está na cabeça, uma coisa por linha. Cada linha vira uma anotação na pasta que você escolher em Onde guardar, ou um item da caixa de entrada, se você quiser decidir depois o que fazer."],
+  ondeguardar: ["Onde guardar", "A pasta das anotações: a rota e, se quiser, a subcategoria, as mesmas do Hangar. Sem escolha, ficam em Sem pasta."],
+  cadalinha: ["Cada linha vira", "Anotação guarda sem virar tarefa: não toca e não conta. Item da Caixa de entrada vai para a triagem, para você decidir depois."],
+  anotacao: ["Anotação", "Fica guardada na pasta da rota e da subcategoria: não toca, não entra em Hoje e não conta em nada. Virar tarefa leva para Próximas ações, na mesma rota e subcategoria."],
   rota: ["Rota", "A área da vida a que esta tarefa serve, como Trabalho, Família ou Saúde. Cada rota tem um peso, e tarefas de rota mais pesada sobem na fila. Sem rota, a tarefa conta com o peso normal."],
   sub: ["Subcategoria", "Um jeito de agrupar as tarefas dentro de uma rota, por exemplo Exames dentro de Saúde. Crie uma escolhendo \"+ nova\" na ficha da tarefa ou pelo campo Nova subcategoria na folha da rota, no Hangar."],
   milhas: ["Milhas", "Quanto esta tarefa leva você para perto do destino. 100 é um passo pequeno, 250 médio e 500 grande. Sem escolha, conta como 250."],
@@ -1030,8 +1388,11 @@ const AJUDA = {
   livregrade: ["Horas livres num dia sem grade", "Quanto tempo livre contar num dia que não tem grade (por padrão, sábado e domingo). Entra na conta do congestionamento. De fábrica, 2 horas."],
   dia135: ["Montar o dia 1-3-5", "Um jeito de não lotar o dia: escolha 1 coisa grande, 3 médias e 5 pequenas. Passou disso, é promessa que não cabe."],
   revisao: ["Revisão semanal", "Uma vez por semana você esvazia a caixa de entrada, repassa as listas e olha os planos. É o que mantém o sistema confiável."],
-  referencia: ["Referência", "Informação que não pede ação, mas que você quer guardar: um dado, um link, um print."],
+  referencia: ["Anotações", "O que você quer tirar da cabeça mas não é tarefa: um dado, um link, um print, uma ideia. Fica na pasta da rota e da subcategoria, nunca toca, não entra em Hoje e não conta em nada. Quando virar ação, abra e toque em Virar tarefa."],
   concluidos: ["Concluídos", "O que você já fez. Vai para cá sozinho no dia seguinte."],
+  historico: ["Histórico", "Tudo o que aconteceu com este item: quando foi criado e cada mudança, com a hora, o aparelho e, se ele deixou, o lugar. O banco anota sozinho e ninguém apaga."],
+  registro: ["Registro", "Todas as criações, mudanças e exclusões, da mais nova para a mais velha: tarefas, anotações, planos, rotas, grade e tipos de aviso. Diz quando, de qual aparelho e, se ele deixou, onde. O que foi apagado fica guardado aqui, e ninguém consegue apagar o registro."],
+  lugar: ["Lugar no registro", "Guarda a posição do aparelho em cada mudança, para você ver depois no mapa. A posição fica só no seu banco: o app não manda para ninguém. Desligado, o registro continua, sem o lugar. O Ditado e os botões do aviso do celular não guardam lugar."],
   mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
   programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo é um programa: janela e ícone próprios, e um ícone de avião ao lado do relógio. Em segundo plano a janela some, mas ele continua recebendo o que você dita. Os dados são os mesmos do celular."],
   voz: ["Caixa de entrada por voz", "Com o Ditado ligado no PC, segure Ctrl direito + Shift direito em qualquer programa, fale e solte. A frase não é escrita onde o cursor está: vai direto para a caixa de entrada. A janela do Plano de Voo precisa estar aberta no PC (pode ficar atrás das outras; minimizada não recebe). Se estiver fechada, as frases esperam e entram quando você abrir."],
@@ -1290,7 +1651,7 @@ function miniRota(p) {
 /* As telas. Cada funcao devolve o HTML de uma tela a partir dos dados; quem
    reage aos toques e o arquivo acoes.js. Todo texto do usuario passa por esc(). */
 
-const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "" };
+const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "", anotFechado: new Set() };
 const Agenda = { estado: "desligada", eventos: [], erro: "" };
 
 const nomeCtx = c => (CONTEXTOS.find(x => x[0] === c) || ["", ""])[1];
@@ -1522,19 +1883,24 @@ function telaAcoes() {
 
 /* ---------- Arquivo ---------- */
 function telaArquivo() {
-  const subs = [["referencia", "Referência"], ["feito", "Concluídos"], ["lixo", "Lixo"]];
-  const fonte = T.arquivoSub === "referencia" ? itensDe("referencia") : PV.arquivo.filter(i => i.lista === T.arquivoSub).sort((a, b) => (b.feitoEm || b.mudado) - (a.feitoEm || a.mudado));
+  const subs = [["referencia", "Anotações"], ["feito", "Concluídos"], ["lixo", "Lixo"], ["registro", "Registro"]];
+  const sub = T.arquivoSub, ehAnot = sub === "referencia", ehRegistro = sub === "registro";
+  const fonte = ehAnot ? itensDe("referencia") : ehRegistro ? [] : PV.arquivo.filter(i => i.lista === sub).sort((a, b) => (b.feitoEm || b.mudado) - (a.feitoEm || a.mudado));
   const termo = T.busca.trim().toLowerCase();
   const lista = termo ? fonte.filter(i => (i.titulo + " " + (i.nota || "")).toLowerCase().includes(termo)) : fonte;
-  const linha = i => `<div class="ficha"><span class="caixa" style="color:var(--tinta-2)">${T.arquivoSub === "feito" ? ICO.check : T.arquivoSub === "lixo" ? ICO.lixo : ICO.caixa}</span>
+  const linha = i => `<div class="ficha"><span class="caixa" style="color:var(--tinta-2)">${sub === "feito" ? ICO.check : ICO.lixo}</span>
     <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}${i.feitoEm ? `<span class="etq ver">feito ${new Date(i.feitoEm).toLocaleDateString("pt-BR")}</span>` : ""}</span></button>
-    <span class="lado">${T.arquivoSub !== "referencia" ? `<button data-acao="restaurar" data-id="${i.id}" title="Devolver para as próximas ações" aria-label="Restaurar">${ICO.voltar}</button>` : ""}</span></div>`;
+    <span class="lado"><button data-acao="restaurar" data-id="${i.id}" title="Devolver para as próximas ações" aria-label="Restaurar">${ICO.voltar}</button></span></div>`;
+  const chaveAjuda = { referencia: "referencia", feito: "concluidos", lixo: "concluidos", registro: "registro" }[sub] || "concluidos";
+  const corpo = ehRegistro ? telaRegistro()
+    : ehAnot ? `<div><button class="bt forte" data-acao="anot-nova">+ Anotação</button></div>${telaAnotacoes(lista, !!termo)}`
+    : `<div class="fichas" id="arquivo-lista">${lista.length ? lista.map(linha).join("") : vazio("Nada aqui", termo ? "Nenhum item com esse texto." : "Ainda não há itens nesta parte do arquivo.")}</div>`;
   const temExemplo = [...PV.itens.values()].some(i => i.exemplo) || [...PV.planos.values()].some(p => p.exemplo);
   return `<header class="topo"><div><h1>Arquivo</h1><p class="sub">O que você guardou e o que já fez.</p></div></header>
     <input type="search" id="busca" placeholder="Procurar no arquivo…" aria-label="Procurar no arquivo" value="${esc(T.busca)}">
-    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-asub="${s}" aria-selected="${T.arquivoSub === s}">${n}</button>`).join("")}${ajuda(T.arquivoSub === "referencia" ? "referencia" : "concluidos")}</div>
-    <div class="fichas" id="arquivo-lista">${lista.length ? lista.map(linha).join("") : vazio("Nada aqui", termo ? "Nenhum item com esse texto." : "Ainda não há itens nesta parte do arquivo.")}</div>
-    ${T.arquivoSub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}
+    <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-asub="${s}" aria-selected="${sub === s}">${n}</button>`).join("")}${ajuda(chaveAjuda)}</div>
+    ${corpo}
+    ${sub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}
     ${temExemplo ? '<div class="aviso"><span>Os itens marcados “Exemplo” são só para você ver como funciona.</span><button class="bt" data-acao="limpar-exemplos">Apagar os exemplos</button></div>' : ""}
     ${blocoItensSemPlano()}
     ${secao("Rotina", "revisao", `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" data-acao="revisao">Fazer a revisão semanal</button></div>${PV.cfg.revisao && PV.cfg.revisao.ultima ? `<p class="sub">Última revisão: ${new Date(PV.cfg.revisao.ultima).toLocaleDateString("pt-BR")} · sequência de ${plural(PV.cfg.revisao.sequencia || 1, "semana", "semanas")}.</p>` : ""}`)}
@@ -1784,7 +2150,7 @@ function blocoOndeChega(p) {
     + (circulo.length ? `<div class="aviso"><span><b>Ligação em círculo.</b> Este plano espera por um que espera por ele. Desligue uma das ligações. ${ajuda("convergencia")}</span>${
       circulo.map(o => `<button class="bt" data-acao="voo-desligar" data-id="${esc(p.id)}" data-de="${esc(o.plano.id)}" data-escala="${esc(o.escala ? o.escala.id : "")}">Desligar de “${esc(o.plano.destino)}”</button>`).join("")}</div>` : "");
 }
-const NOME_DA_LISTA = { entrada: "na Caixa de entrada", proximas: "em Próximas ações", aguardando: "em Aguardando", umdia: "em Um dia", referencia: "em Referência", passo: "passo de um plano", origem: "guardado aqui", feito: "concluído" };
+const NOME_DA_LISTA = { entrada: "na Caixa de entrada", proximas: "em Próximas ações", aguardando: "em Aguardando", umdia: "em Um dia", referencia: "em Anotações", passo: "passo de um plano", origem: "guardado aqui", feito: "concluído" };
 function blocoDeOndeVeio(p) {
   if (!p.origem) return "";
   const it = acharItem(p.origem);
@@ -2479,7 +2845,7 @@ async function enviarFoto(ids, arquivo) {
 }
 
 /* ---------- o "+": capturar ---------- */
-const C = { tipo: "entrada", texto: "", fotos: [], quando: "", alarme: "lembrete", naAgenda: true, enviando: false };
+const C = { tipo: "entrada", texto: "", fotos: [], quando: "", alarme: "lembrete", naAgenda: true, enviando: false, rota: "", sub: "", novaSub: false, vira: "anotacao" };
 const TIPOS = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
   ["timer", "Timer", ICO.relogio], ["plano", "Plano de voo", ICO.planos], ["despejo", "Despejo mental", ICO.despejo], ["torre", "O que faço?", ICO.torre]];
 function guardarDigitado() { const t = document.querySelector("#folha #c-texto"); if (t) C.texto = t.value; const q = document.querySelector("#folha #c-quando"); if (q) C.quando = q.value; }
@@ -2498,9 +2864,12 @@ const folhaCaptura = {
       <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar"${C.enviando ? " disabled" : ""}>${C.enviando ? "Guardando…" : "Criar lembrete"}</button></div>
       ${Cap.fotos ? '<p class="sub">No PC, Ctrl+V cola um print.</p>' : ""}`;
     else {
-      const dica = { entrada: "O que está na sua cabeça? Escreva ou dite, sem organizar.", tarefa: "Qual é a ação? Um passo concreto.", hoje: "O que você vai fazer hoje?", despejo: "Uma coisa por linha. Cada linha vira um item da caixa de entrada." }[t];
+      const dica = { entrada: "O que está na sua cabeça? Escreva ou dite, sem organizar.", tarefa: "Qual é a ação? Um passo concreto.", hoje: "O que você vai fazer hoje?", despejo: "Uma coisa por linha." }[t];
       corpo = `<div class="rotulo">${{ entrada: "Caixa de entrada", tarefa: "Próxima ação", hoje: "Entra na lista de hoje", despejo: "Despejo mental" }[t]} ${ajuda(t === "despejo" ? "despejo" : t === "entrada" ? "entrada" : t === "hoje" ? "hoje" : "proximas")}</div>
         <textarea id="c-texto" data-foco placeholder="${dica}" ${t === "despejo" ? 'style="min-height:190px"' : ""}>${esc(C.texto)}</textarea><div id="c-parcial" class="apagado" style="min-height:1.2em;font-size:.9rem"></div>
+        ${t === "despejo" ? `<div class="campo"><span class="rotulo">Cada linha vira ${ajuda("cadalinha")}</span><div class="trilho" role="group" aria-label="Cada linha vira">${
+          [["anotacao", "Anotação"], ["entrada", "Item da Caixa de entrada"]].map(([v, n]) => `<button type="button" class="pilula" data-acao="despejo-vira" data-v="${v}" aria-pressed="${C.vira === v}">${n}</button>`).join("")}</div></div>
+        ${C.vira === "anotacao" ? `<div class="campo"><span class="rotulo">Onde guardar ${ajuda("ondeguardar")}</span>${camposDeDestino("c", C, { soPasta: true })}</div>` : ""}` : ""}
         ${blocoFotos(C.fotos, "tirar-foto-captura")}
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${botoesDeMidia()}</span><button class="bt forte" data-acao="capturar">${t === "despejo" ? "Guardar tudo" : "Guardar"}</button></div>
         <p class="sub">No PC, Ctrl+Enter guarda${Cap.fotos ? " e Ctrl+V cola um print" : ""}.</p>`;
@@ -2510,6 +2879,7 @@ const folhaCaptura = {
 };
 function abrirCaptura(tipo) {
   C.tipo = tipo || "entrada"; C.texto = ""; C.fotos = []; C.quando = ""; C.alarme = "lembrete"; C.enviando = false;
+  C.rota = ""; C.sub = ""; C.novaSub = false; C.vira = "anotacao";
   abrirFolha(folhaCaptura);
 }
 async function capturar() {
@@ -2518,8 +2888,13 @@ async function capturar() {
   if (t === "despejo") {
     const linhas = texto.split(/\n+/).map(s => s.trim()).filter(Boolean);
     if (!linhas.length) return brinde("Escreva ou dite alguma coisa primeiro.");
-    linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
-    fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
+    if (C.vira === "entrada") {
+      linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
+      fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
+    }
+    const rota = rotaPorId(C.rota) ? C.rota : "", sub = rota && subDaRota(rota, C.sub) ? C.sub : "";
+    linhas.forEach((l, k) => Banco.item(paraAnotacao(novoItem({ titulo: l, criado: agora() + k, rota: rota || null, sub: sub || null }))));
+    fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "anotação guardada" : "anotações guardadas"} em ${nomeDaPasta(rota, sub)}.`);
   }
   if (!texto && !temFoto(C.fotos)) return brinde("Escreva alguma coisa primeiro.");
   const [titulo, ...resto] = texto.split("\n");
@@ -2542,7 +2917,7 @@ async function capturar() {
 
 /* ---------- rota, subcategoria, milhas e prazo (Ficha e triagem) ---------- */
 const milhasValidas = m => (MILHAS.includes(Number(m)) ? Number(m) : null);
-const estadoDoDestino = p => (folhaAtual ? (p === "e" ? folhaAtual.E : folhaAtual.Tr) : null);
+const estadoDoDestino = p => (p === "c" ? C : folhaAtual ? (p === "e" ? folhaAtual.E : folhaAtual.Tr) : null);
 /* Prazo como esta nos campos: "" sem data, "AAAA-MM-DD" ou "AAAA-MM-DDTHH:MM". undefined = a folha nao tem o campo.
    Hora sem data nao guarda nada. */
 function lerPrazo(p) {
@@ -2554,10 +2929,10 @@ function lerPrazo(p) {
 }
 function avisoDoCampo(quando, contexto) { return quando ? avisoDaGrade(quando, contexto || "") : ""; }
 /* Os quatro campos de destino. `est` guarda o que esta escolhido (E na Ficha, Tr na triagem). */
-function camposDeDestino(p, est, { semPrazo } = {}) {
-  return `<div class="destino" id="${p}-destino">${camposDeDestinoMiolo(p, est, semPrazo)}</div>`;
+function camposDeDestino(p, est, { semPrazo, soPasta } = {}) {
+  return `<div class="destino" id="${p}-destino">${camposDeDestinoMiolo(p, est, semPrazo, soPasta)}</div>`;
 }
-function camposDeDestinoMiolo(p, est, semPrazo) {
+function camposDeDestinoMiolo(p, est, semPrazo, soPasta) {
   const pil = (acao, v, rot, on) => `<button type="button" class="pilula" data-acao="${acao}" data-p="${p}" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
   const rota = rotaPorId(est.rota);
   const subs = rota ? rota.subs : [], subAtual = subs.find(s => s.id === est.sub);
@@ -2567,9 +2942,9 @@ function camposDeDestinoMiolo(p, est, semPrazo) {
     ${rota ? `<label class="campo"><span class="rotulo">Subcategoria ${ajuda("sub")}</span><select id="${p}-sub"><option value="">—</option>${
       subs.map(s => `<option value="${esc(s.id)}"${subAtual && subAtual.id === s.id ? " selected" : ""}>${esc(s.nome)}</option>`).join("")}<option value="__nova">+ nova</option></select></label>
       ${est.novaSub ? `<div class="linha2"><input type="text" id="${p}-sub-nome" placeholder="Nome da subcategoria" aria-label="Nome da nova subcategoria" data-foco><button type="button" class="bt" data-acao="dest-sub-nova" data-p="${p}">Criar</button></div>` : ""}` : ""}
-    <div class="campo"><span class="rotulo">Milhas ${ajuda("milhas")}</span><div class="trilho" role="group" aria-label="Milhas">${
-      MILHAS.map(m => pil("dest-milhas", m, String(m), est.milhas === m)).join("")}</div></div>
-    ${semPrazo ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Prazo ${ajuda("prazo")}</span><input type="date" id="${p}-prazo" value="${esc(prazo.slice(0, 10))}"></label>
+    ${soPasta ? "" : `<div class="campo"><span class="rotulo">Milhas ${ajuda("milhas")}</span><div class="trilho" role="group" aria-label="Milhas">${
+      MILHAS.map(m => pil("dest-milhas", m, String(m), est.milhas === m)).join("")}</div></div>`}
+    ${semPrazo || soPasta ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Prazo ${ajuda("prazo")}</span><input type="date" id="${p}-prazo" value="${esc(prazo.slice(0, 10))}"></label>
       <label class="campo"><span class="rotulo">Hora (opcional)</span><input type="time" id="${p}-prazo-hora" value="${esc(prazo.slice(11, 16))}"></label></div>`}`;
 }
 /* Redesenha so o bloco: refazer a folha toda apagaria o que ele ja digitou nos outros campos. */
@@ -2578,7 +2953,7 @@ function redesenharDestino(p) {
   if (!est || !folhaAtual) return;
   if (!el || !el.querySelector) return redesenharFolha();
   const semPrazo = p === "e" && est.lista === "passo";
-  el.innerHTML = camposDeDestinoMiolo(p, est, semPrazo);
+  el.innerHTML = camposDeDestinoMiolo(p, est, semPrazo, p === "c" || (p === "e" && est.lista === "referencia"));
   const foco = el.querySelector("[data-foco]"); if (foco) foco.focus({ preventScroll: true });
 }
 /* O que estava nos campos de prazo passa para o estado antes de redesenhar o bloco. */
@@ -2652,36 +3027,38 @@ function abrirEdicao(id) {
   E.alarmeAoAbrir = E.alarme;
   E.bloco = E.blocoAoAbrir = it.bloco && it.bloco.dia === diaISO() ? it.bloco.id : "";  // o bloco de hoje; "" = Qualquer hora
   Object.assign(E, { rotaAoAbrir: E.rota, subAoAbrir: E.sub, milhasAoAbrir: E.milhas, prazoAoAbrir: E.prazo });
-  const passo = it.lista === "passo", guardado = it.lista === "origem";  // escondidos das listas: nada aqui tem data nem toca
+  const passo = it.lista === "passo", guardado = it.lista === "origem", anot = it.lista === "referencia";  // escondidos das listas: nada aqui tem data nem toca
   abrirFolha({
     E, id,
+    H: { aberto: false, estado: "nada", linhas: [] },  // o Historico, recolhido (telas-registro.js)
     desenhar() {
       const chk = (idc, rot, on, chave) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="${idc}" ${on ? "checked" : ""} style="width:20px;height:20px"> ${rot} ${chave ? ajuda(chave) : ""}</label>`;
       return cabecalho("Ficha") + `
         <label class="campo"><span class="rotulo">O quê</span><input type="text" id="e-titulo" value="${esc(it.titulo)}"></label>
-        <label class="campo"><span class="rotulo">Anotações</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
+        <label class="campo"><span class="rotulo">Detalhes</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
         ${blocoLinks(it)}${blocoFotos(E.fotos, "tirar-foto-edicao")}
         <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listasDaFicha(it).map(([k, n]) => `<option value="${esc(k)}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
-          <label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
-        ${passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
-        <div class="linha2">${passo ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
-        ${passo || guardado ? "" : `<div id="e-bloco">${campoDoBloco(it, E)}</div>`}
-        ${passo || guardado ? "" : `<div id="e-subs">${campoDeSubtarefas(it)}</div>`}
-        ${camposDeDestino("e", E, { semPrazo: passo })}
-        <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
-          <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
-        ${passo ? "" : `<label class="campo"><span class="rotulo">Fazer no dia (não toca) ${ajuda("dia")}</span><input type="date" id="e-dia" value="${esc(E.dia)}"></label>
+          ${anot ? "" : `<label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>`}</div>
+        ${anot ? `<p class="sub">Anotação: não toca, não entra em Hoje e não conta em nada. ${ajuda("anotacao")}</p>` : passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
+        <div class="linha2">${passo || anot ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
+        ${passo || guardado || anot ? "" : `<div id="e-bloco">${campoDoBloco(it, E)}</div>`}
+        ${passo || guardado || anot ? "" : `<div id="e-subs">${campoDeSubtarefas(it)}</div>`}
+        ${camposDeDestino("e", E, { semPrazo: passo, soPasta: anot })}
+        ${anot ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
+          <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>`}
+        ${passo || anot ? "" : `<label class="campo"><span class="rotulo">Fazer no dia (não toca) ${ajuda("dia")}</span><input type="date" id="e-dia" value="${esc(E.dia)}"></label>
         <label class="campo"><span class="rotulo">Lembrete: dia e hora (toca) ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
         <p class="sub" id="e-grade"${avisoDoCampo(E.quando, it.contexto) ? "" : " hidden"}>${esc(avisoDoCampo(E.quando, it.contexto))}</p>
         ${caixaTipo("e", E.alarme, !E.quando)}`}
-        ${linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
-        ${guardado ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
+        ${anot ? "" : linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
+        ${guardado || anot ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala">${opcoesDeEscala(PV.planos.get(it.plano), it.escala)}</select></label></div>`}
-        <div class="av-botoes">${passo && !it.feitoEm ? `<button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${
+        <div class="av-botoes">${passo && !it.feitoEm ? `<button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${anot ? `<button class="bt ceu" data-acao="anot-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${
           planoQueNasceuDe(it.id) ? `<button class="bt" data-acao="ficha-abrir-plano" data-id="${esc(it.id)}" data-plano="${esc(planoQueNasceuDe(it.id).id)}">${ICO.planos}Abrir o plano de voo</button>`
-          : podeVirarPlano(it) ? `<button class="bt" data-acao="ficha-virar-plano" data-id="${esc(it.id)}">${ICO.planos}${rascunhoDoItem(it.id) ? "Continuar o plano de voo" : "Virar plano de voo"}</button>` : ""}</div>
+          : anot ? "" : podeVirarPlano(it) ? `<button class="bt" data-acao="ficha-virar-plano" data-id="${esc(it.id)}">${ICO.planos}${rascunhoDoItem(it.id) ? "Continuar o plano de voo" : "Virar plano de voo"}</button>` : ""}</div>
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto">${ICO.foto}</button>` : ""}<button class="bt perigo" data-acao="item-lixo" data-id="${it.id}">${ICO.lixo}${it.lista === "lixo" ? "Apagar de vez" : "Lixo"}</button></span>
-          <span style="display:flex;gap:6px">${guardado ? "" : `<button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button>`}<button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>`;
+          <span style="display:flex;gap:6px">${guardado || anot ? "" : `<button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button>`}<button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>
+        <div id="e-hist">${blocoHistorico(it, this && this.H)}</div>`;
     },
   });
 }
@@ -2749,7 +3126,7 @@ function campoDoBloco(it, E) {
 /* As listas que a Ficha oferece: as ativas, mais a lista escondida em que o item esta. Uma tarefa do
    plano pode voltar a ser passo, menos o item que deu origem a ele (sumiria da tela do plano). */
 function listasDaFicha(it) {
-  const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Referência"]];
+  const listas = [["entrada", "Caixa de entrada"], ["proximas", "Próximas ações"], ["aguardando", "Aguardando"], ["umdia", "Um dia, talvez"], ["referencia", "Anotações"]];
   const p = PV.planos.get(it.plano);
   if (it.lista === "passo" || (p && p.origem !== it.id && ATIVAS.includes(it.lista))) listas.push(["passo", "Passo do plano"]);
   else if (it.lista === "origem") listas.push(["origem", "Guardado no plano"]);
@@ -2826,19 +3203,23 @@ function guardarConcluidas() {
     Banco.item(i);
   }
 }
-/* Devolve true se salvou (e fechou a Ficha). */
-async function salvarItem(id) {
+/* Ha este campo na folha aberta? */
+const temCampo = sel => !!document.querySelector("#folha " + sel);
+/* Devolve true se salvou (e fechou a Ficha). `forcar.lista` vale no lugar do campo Lista. */
+async function salvarItem(id, forcar = {}) {
   const it = acharItem(id);
   if (!it || !folhaAtual || !folhaAtual.E) return false;
   const E = folhaAtual.E, antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
-  const lista = valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
+  const lista = forcar.lista || valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
   let aviso = "";
-  Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), contexto: valor("#e-ctx"),
-    minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim() });
+  Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim() });
+  if (temCampo("#e-ctx")) it.contexto = valor("#e-ctx");  // so o que estava na tela: a Ficha da anotacao nao tem estes
+  if (temCampo("#e-min")) it.minutos = Number(valor("#e-min")) || null;
+  if (temCampo("#e-quem")) it.quem = valor("#e-quem").trim();
   const atuais = it.fotos || [], pos = E.fotos.filter(f => !E.fotosAoAbrir.includes(f) && !atuais.includes(f));
   it.fotos = atuais.filter(f => E.fotos.includes(f) || !E.fotosAoAbrir.includes(f)).concat(pos);  // so o que ele pos ou tirou
   if (lista !== E.lista) it.lista = lista;
-  if (E.lista !== "passo") {  // a Ficha do passo nao tem datas
+  if (E.lista !== "passo" && E.lista !== "referencia") {  // a Ficha do passo e a da anotacao nao tem datas
     if (sapo !== E.sapo) it.sapo = sapo;
     if (hoje !== E.hoje) it.hoje = hoje ? diaISO() : null;
     if (it.sapo && !it.hoje) it.hoje = diaISO();
@@ -2854,7 +3235,7 @@ async function salvarItem(id) {
   if (E.rota !== E.rotaAoAbrir) it.rota = E.rota || null;
   if (E.sub !== E.subAoAbrir) it.sub = E.sub || null;
   if (E.milhas !== E.milhasAoAbrir) it.milhas = E.milhas;
-  if (E.lista !== "origem") {  // o item guardado nao troca de plano: quem manda nele e o plano que nasceu dele
+  if (E.lista !== "origem" && E.lista !== "referencia") {  // o item guardado nao troca de plano: quem manda nele e o plano que nasceu dele
     const plano = valor("#e-plano") || null, escala = valor("#e-escala") || null, p = PV.planos.get(plano);
     if (plano !== E.plano || escala !== E.escala) Object.assign(it, { plano, escala: p ? escalaValida(p, escala) : null });
   }
@@ -2867,6 +3248,7 @@ async function salvarItem(id) {
   if (it.lista !== antes.lista || it.plano !== antes.plano || it.escala !== antes.escala) delete it.depois;
   if (it.sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
   if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { aviso = mensagemDaAgenda(e); } }
+  if (it.lista === "referencia") paraAnotacao(it);  // virou anotacao (ou ja era): nada de data, plano ou lembrete
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
   itemDasFotos.set(E.fotos, it.id);
   fecharFolha();
@@ -2905,7 +3287,7 @@ function abrirTriagem(idInicial) {
         ${esc2(ICO.planos, "É um desejo com vários passos", "Vira plano de voo", "plano")}</div>
         <div class="trilho" role="group" aria-label="Onde dá para fazer"><span class="rotulo" style="align-self:center">Onde:</span>${CONTEXTOS.map(([c, n]) => `<button class="pilula" data-acao="tri-ctx" data-c="${c}" aria-pressed="${Tr.ctx === c}">${n}</button>`).join("")}</div>
         ${camposDeDestino("t", Tr)}
-        <div class="rotulo">Não pede ação</div><div class="linha2"><button class="bt" data-acao="tri" data-o="umdia">Um dia, talvez</button><button class="bt" data-acao="tri" data-o="referencia">Guardar</button></div>
+        <div class="rotulo">Não pede ação</div><div class="linha2"><button class="bt" data-acao="tri" data-o="umdia">Um dia, talvez</button><button class="bt" data-acao="tri" data-o="referencia">Anotação</button></div>
         <div class="rodape" style="justify-content:space-between"><button class="bt perigo" data-acao="tri" data-o="lixo">${ICO.lixo}Jogar fora</button><button class="bt leve" data-acao="tri" data-o="pular">Pular</button></div>`;
     },
   });
@@ -2937,6 +3319,7 @@ async function triar(o) {
   if (o === "hoje") { it.lista = "proximas"; it.hoje = diaISO(); }
   else it.lista = o; // proximas, umdia, referencia, lixo
   if (o !== "lixo") destinoDaTriagem(it, Tr);
+  if (o === "referencia") paraAnotacao(it);
   Banco.item(it); avancar();
 }
 
@@ -3860,6 +4243,220 @@ const ACOES_AVISOS = {
 };
 
 "use strict";
+/* O Registro (Arquivo) e o Historico (ficha): o que o banco anotou de cada criacao, mudanca e exclusao.
+   As frases vem de registro.js; aqui ficam so a tela e os toques.
+
+   Regras:
+   - desenhar nunca espera a rede: so os toques (async) buscam, e redesenham quando a resposta chega;
+   - todo texto que volta do banco (titulos, valores de antes e de depois) passa por esc();
+   - cada linha e desenhada dentro do proprio try: uma linha estranha fica de fora e a tela continua;
+   - a ordem e as paginas seguem o id (a ordem em que o banco anotou); o dia segue `em`;
+   - sem banco (sem internet, previa, banco ainda sem a tabela): "O histórico aparece com internet." */
+
+const R = { linhas: [], estado: "nada", fim: false, primeiras: new Map() };  // estado: nada | carregando | ok | sem
+const REGISTRO_POR_VEZ = 100, HISTORICO_POR_ITEM = 50;
+const HISTORICO_SEM_BANCO = "O histórico aparece com internet.";
+let registroVez = 0, registroMais = false, historicoVez = 0;  // a leitura que vale (a mais nova) e o Ver mais no ar
+
+const linhaDoLogValida = l => !!l && typeof l === "object" && Number.isFinite(new Date(l.em).getTime());
+const diaMesDoLog = em => { const d = new Date(em); return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}`; };
+const dataHoraDoLog = em => diaMesDoLog(em) + " " + horaCurta(em);
+const frasesEmHtml = frases => frases.map(f => `<span>${esc(f)}</span>`).join("");
+const LINHA_DO_LOG = 'class="ficha" style="grid-template-columns:minmax(0,1fr);min-height:0"';
+
+/* "14:32 · PC · site · ver no mapa"; na ficha vem com o dia: "05/12 14:32 · …" */
+function topoDoLog(l, numeros, comDia) {
+  const lugar = textoDoLugar(l.lugar);
+  return `<span class="apagado mono" style="font-size:.82rem">${esc(comDia ? dataHoraDoLog(l.em) : horaCurta(l.em))} · ${esc(rotuloDaLinha(l, numeros))}${
+    lugar ? ` · <a href="${esc(lugar.url)}" target="_blank" rel="noopener">${esc(lugar.texto)}</a>` : ""}</span>`;
+}
+function semInternetDoLog(l) { const s = semInternet(l); return s ? `<span class="apagado" style="font-size:.85rem">${esc(s)}</span>` : ""; }
+function numerosDosAparelhos(linhas) {
+  try { return numerarAparelhos((linhas || []).filter(linhaDoLogValida), R.primeiras); } catch (e) { return new Map(); }
+}
+/* Pergunta ao banco a primeira vez dos aparelhos que precisam de numero (dois ou mais do mesmo tipo)
+   e ainda nao tem. So depois de as linhas chegarem; `depois` redesenha quando algo novo chegou. */
+async function pedirPrimeirasVezes(linhas, depois) {
+  let faltam;
+  try { faltam = [...numerarAparelhos((linhas || []).filter(linhaDoLogValida), R.primeiras).keys()].filter(a => !R.primeiras.has(a)); } catch (e) { return; }
+  if (!faltam.length) return;
+  const achados = await Promise.all(faltam.map(a => Promise.resolve().then(() => Banco.primeiraVezDoAparelho(a)).catch(() => null)));
+  let novo = false;
+  faltam.forEach((a, k) => { if (typeof achados[k] === "number" && Number.isFinite(achados[k])) { R.primeiras.set(a, achados[k]); novo = true; } });
+  if (novo) depois();
+}
+
+/* ---------- Registro (Arquivo) ---------- */
+/* Le a primeira pagina (de novo, a cada entrada) ou, com `mais`, as 100 seguintes a partir da ultima. */
+async function carregarRegistro(mais) {
+  let antesDe = null;
+  if (mais) {
+    if (R.estado !== "ok" || R.fim || registroMais) return;
+    antesDe = R.linhas.reduce((m, l) => (l && Number.isFinite(Number(l.id)) ? Math.min(m, Number(l.id)) : m), Infinity);
+    if (!Number.isFinite(antesDe)) return;
+    registroMais = true;
+  } else {
+    Object.assign(R, { linhas: [], estado: "carregando", fim: false });
+    registroMais = false;
+  }
+  const vez = ++registroVez;
+  let linhas = null;
+  try { linhas = await Banco.historico(mais ? { antesDe, limite: REGISTRO_POR_VEZ } : { limite: REGISTRO_POR_VEZ }); } catch (e) { linhas = null; }
+  if (vez !== registroVez) return;  // outra leitura comecou depois desta: vale a dela
+  registroMais = false;
+  if (!Array.isArray(linhas)) {
+    if (mais) brinde(HISTORICO_SEM_BANCO); else R.estado = "sem";
+    return desenhar();
+  }
+  const ja = new Set(R.linhas.map(l => l && l.id));
+  R.linhas = R.linhas.concat(linhas.filter(l => !(l && ja.has(l.id))));
+  R.fim = linhas.length < REGISTRO_POR_VEZ;
+  R.estado = "ok";
+  desenhar();
+  await pedirPrimeirasVezes(R.linhas, desenhar);
+}
+
+function telaRegistro() {
+  const ligado = lugarLigado();
+  return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="reg-lugar" data-acao="reg-lugar"${ligado ? " checked" : ""} style="width:20px;height:20px"> Guardar o lugar de cada mudança</label>${ajuda("lugar")}</div>
+    ${ligado && Lugar.negado ? '<div class="aviso"><span>O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.</span></div>' : ""}
+    ${corpoDoRegistro()}`;
+}
+function corpoDoRegistro() {
+  if (R.estado === "sem") return `<div class="vazio">${HISTORICO_SEM_BANCO}</div>`;
+  if (R.estado !== "ok") return '<div class="vazio">Buscando o histórico…</div>';
+  if (!R.linhas.length) return '<div class="vazio">Nada registrado ainda.</div>';
+  const termo = T.busca.trim().toLowerCase(), agoraMs = agora();
+  const pos = new Map(R.linhas.map((l, k) => [l, k]));
+  const visiveis = R.linhas.filter(l => linhaDoLogValida(l) && (!termo || String(l.titulo || "").toLowerCase().includes(termo)));
+  let grupos;
+  try { grupos = agruparOrdem(visiveis); } catch (e) { grupos = visiveis; }
+  const numeros = numerosDosAparelhos(R.linhas), dias = [];
+  for (const x of grupos) {
+    try {
+      const dia = diaDoRegistro((x.grupo ? x.linhas[0] : x).em, agoraMs), html = linhaDoRegistro(x, pos.get(x), numeros, agoraMs);
+      if (!dias.length || dias[dias.length - 1].dia !== dia) dias.push({ dia, html: [] });
+      dias[dias.length - 1].html.push(html);
+    } catch (e) { /* linha estranha: fica de fora */ }
+  }
+  const mais = R.fim ? "" : `<div><button class="bt" data-acao="reg-mais"${registroMais ? " disabled" : ""}>Ver mais</button></div>`;
+  if (!dias.length) return (termo ? vazio("Nada aqui", "Nenhum item com esse texto.") : '<div class="vazio">Nada registrado ainda.</div>') + mais;
+  return dias.map(d => secao(esc(d.dia), "", `<div class="fichas">${d.html.join("")}</div>`)).join("") + mais;
+}
+/* Uma linha: a hora, quem e onde; o titulo; as frases. Linha de item ou de plano abre ao tocar.
+   A rajada de "so mudou a ordem" vira uma linha so, que nao abre nada. */
+function linhaDoRegistro(x, k, numeros, agoraMs) {
+  if (x.grupo) return `<div ${LINHA_DO_LOG}><div class="corpo">${topoDoLog(x.linhas[0], numeros)}<span>${esc(fraseDoGrupo(x))}</span></div></div>`;
+  const l = x, atual = l.tabela === "itens" ? acharItem(l.alvo) : undefined;
+  const miolo = (l.titulo ? `<span class="titulo">${esc(l.titulo)}</span>` : "") + frasesEmHtml(frasesDaLinha(l, { atual, agoraMs })) + semInternetDoLog(l);
+  const abre = (l.tabela === "itens" || l.tabela === "planos") && k != null;
+  return `<div ${LINHA_DO_LOG}><div class="corpo" style="padding-bottom:0">${topoDoLog(l, numeros)}</div>${
+    abre ? `<button class="corpo" data-acao="reg-abrir" data-k="${k}" style="padding-top:2px">${miolo}</button>` : `<div class="corpo" style="padding-top:2px">${miolo}</div>`}</div>`;
+}
+
+/* ---------- Historico (no fim da ficha) ---------- */
+/* H = { aberto, estado, linhas }, guardado em folhaAtual.H. Recolhido nao busca nada. */
+function blocoHistorico(it, H) {
+  const h = H || { aberto: false, estado: "nada", linhas: [] };
+  const topo = `<div style="display:flex;gap:6px;align-items:center"><button type="button" class="bt leve" data-acao="hist-abrir" data-id="${esc(it.id)}" aria-expanded="${!!h.aberto}">${h.aberto ? "▾" : "▸"} Histórico</button>${ajuda("historico")}</div>`;
+  return h.aberto ? topo + `<div class="fichas">${corpoDoHistorico(it, h)}</div>` : topo;
+}
+function corpoDoHistorico(it, h) {
+  if (h.estado === "sem") return `<p class="sub">${HISTORICO_SEM_BANCO}</p>`;
+  if (h.estado !== "ok") return '<p class="sub">Buscando o histórico…</p>';
+  const linhas = Array.isArray(h.linhas) ? h.linhas : [];
+  const criado = Number(it.criado), temCriado = Number.isFinite(criado) && criado > 0;
+  const criadoAntes = () => `<p class="sub">Criado em ${esc(diaMesDoLog(criado))} às ${esc(horaCurta(criado))} (antes do registro começar)</p>`;
+  /* nenhuma linha: item de antes do registro que ninguem mexeu desde entao. Se ainda esta na fila deste
+     aparelho, o banco nem soube dele: ai nao ha o que dizer. */
+  if (!linhas.length) return temCriado && !naFilaDoAparelho(it.id) ? criadoAntes() : '<p class="sub">Nada registrado ainda.</p>';
+  const agoraMs = agora(), numeros = numerosDosAparelhos(linhas);
+  const html = linhas.map(l => {
+    try {
+      if (!linhaDoLogValida(l)) return "";
+      return `<div ${LINHA_DO_LOG}><div class="corpo">${topoDoLog(l, numeros, true)}${frasesEmHtml(frasesDaLinha(l, { atual: it, agoraMs }))}${semInternetDoLog(l)}</div></div>`;
+    } catch (e) { return ""; }  // linha estranha: fica de fora
+  }).join("");
+  /* item de antes do registro: nenhuma linha "criou". Com 50 linhas, o "criou" pode so estar mais para tras. */
+  const antes = linhas.length < HISTORICO_POR_ITEM && !linhas.some(l => l && l.acao === "criou") && temCriado ? criadoAntes() : "";
+  return html + antes;
+}
+/* A mudanca deste item ainda espera a internet neste aparelho (a fila e lida do aparelho, sem rede). */
+function naFilaDoAparelho(id) {
+  try { return typeof Banco.idsPendentes === "function" && Banco.idsPendentes().includes(id); } catch (e) { return false; }
+}
+/* Redesenha so o bloco: refazer a ficha apagaria o que ele ja digitou nos outros campos. */
+function redesenharHistorico(f) {
+  if (!f || folhaAtual !== f) return;
+  const el = document.getElementById("e-hist"), it = acharItem(f.id);
+  if (el && it) el.innerHTML = blocoHistorico(it, f.H);
+}
+
+/* ---------- Como era: o item apagado, so para ler ---------- */
+function abrirComoEra(linha) {
+  const c = linha && linha.campos && typeof linha.campos === "object" ? linha.campos : {};
+  const antes = k => (Array.isArray(c[k]) ? c[k][0] : null);
+  const titulo = antes("titulo") != null ? antes("titulo") : linha.titulo, lista = antes("lista"), nota = antes("nota"), rota = antes("rota");
+  const campo = (rotulo, valor, estilo) => `<div class="campo"><span class="rotulo">${rotulo}</span><div style="overflow-wrap:anywhere${estilo || ""}">${valor}</div></div>`;
+  abrirFolha({
+    comoEra: true,
+    desenhar() {
+      let quem = "";
+      try { quem = `Apagado em ${dataHoraDoLog(linha.em)} · ${rotuloDaLinha(linha, numerosDosAparelhos(R.linhas))}`; } catch (e) { quem = ""; }
+      return cabecalho("Como era", "registro") + `
+        ${quem ? `<p class="sub">${esc(quem)}</p>` : ""}
+        <p style="overflow-wrap:anywhere"><b>${esc(titulo == null || titulo === "" ? "(sem título)" : titulo)}</b></p>
+        <div class="linha2">${campo("Lista", esc(lista ? regListaNome(lista) : "—"))}${rota ? campo("Rota", esc(nomeDaPasta(rota, antes("sub")))) : ""}</div>
+        ${campo("Detalhes", nota == null || nota === "" ? "—" : esc(nota), ";white-space:pre-wrap")}
+        <div class="rodape"><button class="bt" data-acao="fechar-folha">Fechar</button></div>`;
+    },
+  });
+}
+
+/* ---------- toques ---------- */
+const ACOES_REGISTRO = {
+  /* Abre (busca as 50 linhas mais novas do item) ou recolhe. A resposta so desenha se a ficha ainda for a mesma. */
+  async "hist-abrir"(d) {
+    const f = folhaAtual, H = f && f.H;
+    if (!H || !f.E || f.id !== d.id) return;
+    if (H.aberto) { H.aberto = false; return redesenharHistorico(f); }
+    Object.assign(H, { aberto: true, estado: "carregando", linhas: [] });
+    const vez = ++historicoVez;
+    redesenharHistorico(f);
+    let linhas = null;
+    try { linhas = await Banco.historico({ tabela: "itens", alvo: d.id, limite: HISTORICO_POR_ITEM }); } catch (e) { linhas = null; }
+    if (vez !== historicoVez || folhaAtual !== f || f.H !== H || !H.aberto) return;
+    H.linhas = Array.isArray(linhas) ? linhas : [];
+    H.estado = Array.isArray(linhas) ? "ok" : "sem";
+    redesenharHistorico(f);
+    if (H.estado === "ok") await pedirPrimeirasVezes(H.linhas, () => redesenharHistorico(f));
+  },
+  "reg-mais"() { return carregarRegistro(true); },
+  /* Item: a ficha (o concluido e o do lixo sao buscados antes). Apagado de vez: Como era, de qualquer linha
+     dele, com a linha "apagou" (a unica que traz tudo o que ele era). Plano: a tela dele. */
+  async "reg-abrir"(d) {
+    const l = R.linhas[Number(d.k)];
+    if (!l || typeof l !== "object") return;
+    if (l.tabela === "planos") return abrirPlano(l.alvo);
+    if (l.tabela !== "itens") return;
+    if (!acharItem(l.alvo)) { try { await Banco.buscarArquivo(); } catch (e) { /* sem rede: fica o que ha aqui */ } }
+    if (acharItem(l.alvo)) return abrirEdicao(l.alvo);
+    const apagou = l.acao === "apagou" ? l : R.linhas.find(x => x && x.tabela === l.tabela && x.alvo === l.alvo && x.acao === "apagou");
+    if (apagou) return abrirComoEra(apagou);
+    brinde("Este item não está neste aparelho agora.");
+  },
+  /* A chave e gravada ANTES de pedir a posicao: pedirPosicao nao pede nada com o lugar desligado. */
+  async "reg-lugar"() {
+    const ligar = !lugarLigado();
+    Banco.cfg({ "registro.lugar": ligar });
+    desenhar();
+    if (!ligar) return;
+    await pedirPosicao(true);  // o "nao deixou" aparece ja, e nao so na proxima mudanca
+    desenhar();
+  },
+};
+
+"use strict";
 /* As folhas de agir na hora: "Agora" (fazer ja, com timer ou dividindo em passos) e "Tempo!" (o timer acabou:
    terminou?). Os links dos avisos abrem a Agora por abrirAgora(id). O timer carrega a tarefa (e o passo) em
    cfg.timer, entao o Tempo! sabe o que perguntar. */
@@ -4347,6 +4944,8 @@ function sessaoNativa(P, cfg) {
     async obter() {
       await pronto;
       const s = await P.sessao();
+      // o id do aparelho guardado pelo Android (app 1.7+) vale tambem para a pagina (lugar.js)
+      if (s && s.aparelho) { try { guardarAparelho(s.aparelho); } catch (e) { /* sem ele, a pagina usa o dela */ } }
       return s && s.entrou ? { usuario: s.usuario, email: s.email || "" } : null;
     },
     async enviarCodigo(email) { await pronto; await P.enviarCodigo({ email }); },
@@ -4624,8 +5223,130 @@ const ACOES_NATIVAS = {
 };
 
 "use strict";
+/* O recado de cada gravacao: de onde veio (app ou site), de qual aparelho e, se ligado, de qual lugar.
+   Vai como cabecalho do pedido (x-pv-origem, x-pv-aparelho, x-pv-lugar, ver nuvem.js) e o banco o
+   anota no historico.
+
+   Regras:
+   - o recado sai NA HORA, com o que ja se sabe: salvar nunca espera a posicao;
+   - a posicao e pedida por fora, no maximo uma vez por minuto e nunca duas ao mesmo tempo, e so vale
+     ate 15 min; fica guardada no aparelho (pv:lugar) para a proxima abertura;
+   - cfg["registro.lugar"] === false desliga o lugar (nem manda, nem pede); qualquer outro valor liga;
+   - o aparelho e um id de 8 letras criado uma vez por instalacao (pv:aparelho). No app, vale o id do
+     Android, entregue pela sessao (nativo.js). */
+
+const CHAVE_APARELHO = "pv:aparelho", CHAVE_LUGAR = "pv:lugar";
+const LUGAR_VALE = 15 * 60000, LUGAR_INTERVALO = 60000;
+const OPCOES_DO_LUGAR = { enableHighAccuracy: false, maximumAge: 300000, timeout: 20000 };
+const APARELHO_VALIDO = /^[0-9a-z]{4,40}$/;
+const Lugar = { aparelho: "", pos: null, pedindo: false, pedidoEm: 0, negado: false };
+let posicaoNoAr = null;  // o pedido em andamento: quem pede de novo espera o mesmo
+
+function lerDoAparelho(k) {
+  try { return typeof localStorage !== "undefined" && localStorage ? localStorage.getItem(k) : null; } catch (e) { return null; }
+}
+function gravarNoAparelho(k, v) {
+  try { if (typeof localStorage !== "undefined" && localStorage) localStorage.setItem(k, v); } catch (e) { /* sem armazenamento: vale so nesta pagina */ }
+}
+
+function origemDaPagina() { return pluginDoApp() ? "app" : "site"; }
+
+function idDoAparelho() {
+  if (Lugar.aparelho) return Lugar.aparelho;
+  const guardado = lerDoAparelho(CHAVE_APARELHO);
+  if (typeof guardado === "string" && APARELHO_VALIDO.test(guardado)) return (Lugar.aparelho = guardado);
+  let id = "";
+  while (id.length < 8) id += Math.random().toString(36).slice(2);
+  Lugar.aparelho = id.slice(0, 8);
+  gravarNoAparelho(CHAVE_APARELHO, Lugar.aparelho);
+  return Lugar.aparelho;
+}
+/* O id que o Android guardou (prefs pv_nuvem, chave aparelho): no app, ele vale para a pagina tambem. */
+function guardarAparelho(id) {
+  if (typeof id !== "string" || !APARELHO_VALIDO.test(id)) return;
+  Lugar.aparelho = id;
+  gravarNoAparelho(CHAVE_APARELHO, id);
+}
+
+function lugarLigado() { return !(PV.cfg && PV.cfg["registro.lugar"] === false); }
+
+const numeroFinito = v => typeof v === "number" && isFinite(v);
+function posicaoGuardada() {
+  try {
+    const p = JSON.parse(lerDoAparelho(CHAVE_LUGAR) || "null");
+    return p && [p.lat, p.lon, p.precisao, p.em].every(numeroFinito) ? { lat: p.lat, lon: p.lon, precisao: p.precisao, em: p.em } : null;
+  } catch (e) { return null; }
+}
+
+/* Pede a posicao sem segurar ninguem. Sempre se resolve (nunca rejeita). forcar: ignora o minuto de
+   espera (o "ligar" do Registro), mas nunca abre um segundo pedido com um no ar. */
+function pedirPosicao(forcar) {
+  try {
+    if (Lugar.pedindo) return posicaoNoAr || Promise.resolve();
+    if (!lugarLigado() || (!forcar && Math.abs(agora() - Lugar.pedidoEm) < LUGAR_INTERVALO)) return Promise.resolve();
+    const geo = typeof navigator !== "undefined" && navigator ? navigator.geolocation : null;
+    if (!geo || typeof geo.getCurrentPosition !== "function") return Promise.resolve();
+    let fim, acabou = false, vigia = null;
+    const promessa = new Promise(ok => { fim = ok; });
+    const terminar = () => {
+      if (acabou) return;
+      acabou = true;
+      if (vigia !== null && typeof clearTimeout === "function") clearTimeout(vigia);
+      Lugar.pedindo = false;
+      if (posicaoNoAr === promessa) posicaoNoAr = null;
+      fim();
+    };
+    const chegou = p => {
+      try {
+        const c = p && p.coords;
+        if (c && numeroFinito(c.latitude) && numeroFinito(c.longitude)) {
+          Lugar.pos = { lat: c.latitude, lon: c.longitude, precisao: numeroFinito(c.accuracy) ? c.accuracy : 0, em: agora() };
+          Lugar.negado = false;
+          gravarNoAparelho(CHAVE_LUGAR, JSON.stringify(Lugar.pos));
+        }
+      } catch (e) { /* posicao estranha: fica a que havia */ }
+      terminar();
+    };
+    const falhou = e => { if (e && e.code === 1) Lugar.negado = true; terminar(); };
+    Lugar.pedindo = true;
+    Lugar.pedidoEm = agora();
+    posicaoNoAr = promessa;
+    /* o timeout das opcoes so conta depois da permissao: um aviso de permissao esquecido (ou um WebView
+       que nunca o mostra) prenderia a trava para sempre */
+    if (typeof setTimeout === "function") {
+      vigia = setTimeout(terminar, LUGAR_INTERVALO);
+      if (vigia && vigia.unref) vigia.unref();  // no teste (Node) nao segura o programa aberto
+    }
+    try { geo.getCurrentPosition(chegou, falhou, Object.assign({}, OPCOES_DO_LUGAR)); } catch (e) { terminar(); }
+    return promessa;
+  } catch (e) {
+    return Promise.resolve();
+  }
+}
+
+/* "lat,lon,precisao": 5 casas (cerca de 1 m) e a precisao em metros inteiros. */
+const lugarParaRecado = p => p.lat.toFixed(5) + "," + p.lon.toFixed(5) + "," + Math.round(p.precisao);
+
+/* O recado desta gravacao, com o que ja se sabe. Nunca falha e nunca espera. */
+function recadoAgora() {
+  const rec = { origem: "site", aparelho: "", lugar: "" };
+  try { rec.origem = origemDaPagina(); } catch (e) { /* fica site */ }
+  try { rec.aparelho = idDoAparelho(); } catch (e) { /* sem aparelho */ }
+  try {
+    if (lugarLigado()) {
+      if (!Lugar.pos) Lugar.pos = posicaoGuardada();
+      const p = Lugar.pos;
+      if (p && [p.lat, p.lon, p.precisao, p.em].every(numeroFinito) && Math.abs(agora() - p.em) <= LUGAR_VALE) rec.lugar = lugarParaRecado(p);
+      pedirPosicao();  // para a proxima: esta gravacao nao espera
+    }
+  } catch (e) { rec.lugar = ""; }
+  return rec;
+}
+
+"use strict";
 /* O banco na nuvem (Supabase). Mesma interface do Banco antigo (que morava dentro do Claude):
-   ligar, item, apagarItem, plano, apagarPlano, cfg, buscarArquivo, existeItem, gravarItem.
+   ligar, item, apagarItem, plano, apagarPlano, cfg, buscarArquivo, existeItem, gravarItem; e as leituras
+   do registro (historico, primeiraVezDoAparelho), que so leem.
 
    Regras:
    - tudo o que vem do banco passa por copia(): os dados chegam congelados;
@@ -4666,12 +5387,23 @@ function criarRetratos() {
    adiantado, o banco recusaria esta mudanca sem avisar. */
 const depoisDe = anterior => Math.max(agora(), (anterior || 0) + 1);
 const novaResposta = (dono, r) => Object.assign({ id: "pg-" + novoId(), dono, ate: null, aplicar: false, em: agora() }, r);
+/* O recado da mudanca (lugar.js) vai nos cabecalhos do pedido; o banco o anota no historico. Valor vazio
+   ou estranho fica de fora: um cabecalho que o navegador recusasse travaria a fila. */
+function comRecado(consulta, rec) {
+  if (!consulta || typeof consulta.setHeader !== "function" || !rec) return consulta;
+  let q = consulta;
+  for (const [nome, valor] of [["x-pv-origem", rec.origem], ["x-pv-aparelho", rec.aparelho], ["x-pv-lugar", rec.lugar]]) {
+    if (typeof valor === "string" && /^[\x21-\x7e]{1,100}$/.test(valor)) q = q.setHeader(nome, valor) || q;
+  }
+  return q;
+}
 
 function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
   let doAparelho = [];  // respostas dadas na notificacao e ainda na fila do Android
   const retratos = criarRetratos();
+  const primeiras = new Map();  // aparelho -> promessa do menor id dele no registro (uma leitura por sessao)
   /* O que mudou ENQUANTO o banco era lido: a resposta dele ja chega velha e nao pode apagar isso.
      O que mudou antes nao conta: uma mudanca recusada tem de dar lugar ao que esta no banco. */
   const toques = new Map();
@@ -4750,6 +5482,7 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   function enfileirar(op) {
     op.uid = novoId();
+    op.rec = recadoAgora();  // quem e onde, desta hora: sem internet, sobe depois com o recado de agora
     const fila = lerFila().filter(o => chave(o) !== chave(op));
     fila.push(op);
     gravarFila(fila);
@@ -4764,16 +5497,18 @@ function criarBanco(cliente, guarda, opcoes) {
     return st >= 400 && st < 500 && ![401, 403, 408, 429].includes(st);
   }
   async function executar(op) {
-    if (op.tabela === "config") return cliente.from("config").upsert({ dono, dados: op.dados });
-    if (op.tabela === "respostas") return cliente.from("respostas").upsert(op.dados, { onConflict: "id", ignoreDuplicates: true });
-    if (op.apagar) return cliente.from(op.tabela).delete().eq("id", op.id);
+    // mudanca que entrou na fila antes do recado existir: sobe com origem e aparelho, sem lugar
+    const rec = op.rec || { origem: origemDaPagina(), aparelho: idDoAparelho(), lugar: "" };
+    if (op.tabela === "config") return comRecado(cliente.from("config").upsert({ dono, dados: op.dados }), rec);
+    if (op.tabela === "respostas") return comRecado(cliente.from("respostas").upsert(op.dados, { onConflict: "id", ignoreDuplicates: true }), rec);
+    if (op.apagar) return comRecado(cliente.from(op.tabela).delete(), rec).eq("id", op.id);
     const linha = { id: op.id, dono, dados: op.dados, mudado: new Date(op.dados.mudado || Date.now()).toISOString() };
-    if (op.tabela === "tipos_aviso") return cliente.from("tipos_aviso").upsert(linha, { onConflict: "dono,id" });
-    if (op.tabela !== "itens") return cliente.from(op.tabela).upsert(linha);
+    if (op.tabela === "tipos_aviso") return comRecado(cliente.from("tipos_aviso").upsert(linha, { onConflict: "dono,id" }), rec);
+    if (op.tabela !== "itens") return comRecado(cliente.from(op.tabela).upsert(linha), rec);
     linha.lista = op.dados.lista;
     linha.formato = 2;  // avisa o banco que esta gravacao traz as marcas
-    if (op.soSeNovo) return cliente.from("itens").upsert(linha, { onConflict: "id", ignoreDuplicates: true }).select("dados");
-    return cliente.from("itens").upsert(linha).select("dados");
+    if (op.soSeNovo) return comRecado(cliente.from("itens").upsert(linha, { onConflict: "id", ignoreDuplicates: true }), rec).select("dados");
+    return comRecado(cliente.from("itens").upsert(linha), rec).select("dados");
   }
   /* O banco pode ter juntado a tarefa com uma resposta ou com outro aparelho: mostra o que ficou la. */
   async function adotarOGravado(id, linhas, soSeNovo) {
@@ -5036,6 +5771,38 @@ function criarBanco(cliente, guarda, opcoes) {
       PV.arquivo = r.data.map(l => copia(l.dados));
       for (const i of PV.arquivo) retratos.guardar(i);
     },
+    /* ---- o registro (historico): o banco anota sozinho; a pagina so le ----
+       Do mais novo para o mais velho pelo id (a ordem em que o banco anotou); `antesDe` pagina pelo id.
+       null = nao deu para ler (sem login, sem rede, sem a tabela): a tela diz "com internet". Nao entra
+       no ao vivo nem no cache. */
+    async historico({ tabela, alvo, antesDe, limite = 100 } = {}) {
+      if (!dono) return null;
+      try {
+        let q = cliente.from("historico").select("id,tabela,alvo,acao,em,feito_em,aparelho,titulo,campos,origem,agente,via,lugar");
+        if (tabela) q = q.eq("tabela", tabela);
+        if (alvo) q = q.eq("alvo", alvo);
+        if (antesDe != null) q = q.lt("id", antesDe);
+        const r = await q.order("id", { ascending: false }).limit(limite);
+        return r && !r.error && Array.isArray(r.data) ? copia(r.data) : null;
+      } catch (e) { return null; }
+    },
+    /* O menor id de um aparelho no registro inteiro: numera "PC 1", "PC 2" sempre do mesmo jeito.
+       Guardado na memoria (uma leitura por aparelho); o que falhou nao fica guardado. */
+    primeiraVezDoAparelho(aparelho) {
+      if (!dono || typeof aparelho !== "string" || !aparelho) return Promise.resolve(null);
+      if (!primeiras.has(aparelho)) {
+        const pedido = (async () => {
+          try {
+            const r = await cliente.from("historico").select("id").eq("aparelho", aparelho).order("id", { ascending: true }).limit(1);
+            const id = r && !r.error && Array.isArray(r.data) && r.data.length ? Number(r.data[0].id) : NaN;
+            return Number.isFinite(id) ? id : null;
+          } catch (e) { return null; }
+        })();
+        primeiras.set(aparelho, pedido);
+        pedido.then(id => { if (id == null && primeiras.get(aparelho) === pedido) primeiras.delete(aparelho); });
+      }
+      return primeiras.get(aparelho);
+    },
     /* ---- entrar e sair ---- */
     async enviarCodigo(email) { await sessao.enviarCodigo(email); },
     async confirmarCodigo(email, codigo) {
@@ -5051,6 +5818,7 @@ function criarBanco(cliente, guarda, opcoes) {
       doAparelho = [];
       retratos.limpar();
       toques.clear();
+      primeiras.clear();
       PV.itens = new Map(); PV.planos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
       PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
       avisar();
@@ -5127,6 +5895,9 @@ function criarBancoLocal() {
     apagarPlano(id) { PV.planos.delete(id); gravarLocal(); },
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
     async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); },
+    /* a previa nao tem banco: o Historico e o Registro dizem "com internet" */
+    historico() { return Promise.resolve(null); },
+    primeiraVezDoAparelho() { return Promise.resolve(null); },
     async enviarCodigo() {}, async confirmarCodigo() {}, async sair() {},
     idsPendentes() { return []; },
     fotos: null,
@@ -5658,7 +6429,7 @@ function navegar(rota, sub) {
   T.rota = rota; if (sub) T.sub = sub;
   if (rota !== "planos") T.planoAberto = null;
   if (location.hash !== "#" + rota) { try { history.replaceState(null, "", "#" + rota); } catch (e) { location.hash = rota; } }
-  if (rota === "arquivo") Banco.buscarArquivo().then(desenhar);
+  if (rota === "arquivo") { Banco.buscarArquivo().then(desenhar); if (T.arquivoSub === "registro") carregarRegistro(); }
   if (rota === "hoje" && Agenda.estado === "ok" && agora() - (Agenda.quando || 0) > 10 * 60000) ligarAgenda();
   desenhar(); window.scrollTo(0, 0);
 }
@@ -5789,6 +6560,8 @@ const ACOES = {
   ...ACOES_AGORA,
   ...ACOES_ARRASTAR,
   ...ACOES_HANGAR,
+  ...ACOES_ANOTACOES,
+  ...ACOES_REGISTRO,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } atualizarFolhaViva(); } },
   capturar,
@@ -5913,7 +6686,7 @@ document.addEventListener("click", ev => {
   const ctx = alvo.closest("[data-ctx]"); if (ctx) { T.ctx = ctx.dataset.ctx; return desenhar(); }
   const sub = alvo.closest("[data-sub]"); if (sub) { T.sub = sub.dataset.sub; return desenhar(); }
   const ps = alvo.closest("[data-psub]"); if (ps) { T.planosSub = ps.dataset.psub; return desenhar(); }
-  const as = alvo.closest("[data-asub]"); if (as) { T.arquivoSub = as.dataset.asub; return desenhar(); }
+  const as = alvo.closest("[data-asub]"); if (as) { T.arquivoSub = as.dataset.asub; if (T.arquivoSub === "registro") carregarRegistro(); return desenhar(); }
 });
 document.addEventListener("submit", ev => {
   const f = ev.target.closest("form[data-form]"); if (!f) return;
@@ -5925,7 +6698,7 @@ document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
   if (el.id === "e-plano") mostrarEscalas(el.value);
-  if (/^[et]-sub$/.test(el.id)) mudouSubDoDestino(el);
+  if (/^[etc]-sub$/.test(el.id)) mudouSubDoDestino(el);
   if (el.id === "e-ctx") atualizarAvisoDaGrade();
   mudouNoAviso(el, "change");
   digitouNoAssistente();

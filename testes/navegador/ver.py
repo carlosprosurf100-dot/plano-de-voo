@@ -66,6 +66,16 @@ CENAS = {
     "fim-bloco": 'abrirFimDeBloco(diaISO(), "h0900");',
     "ficha-passos": 'abrirEdicao("ex-4");',
     "arquivo": 'PV.leuEm = 5; Banco.item(novoItem({ titulo: "Perdido", lista: "passo", plano: "sumiu", exemplo: true })); navegar("arquivo");',
+    "anotacoes": 'T.arquivoSub = "referencia"; navegar("arquivo");',
+    "despejo": 'abrirCaptura("despejo");',
+    "ficha-anotacao": 'abrirEdicao("ex-anot");',
+    "registro": 'T.arquivoSub = "registro"; R.estado = "ok"; R.fim = true; var ago = m => new Date(Date.now() - m * 60000).toISOString(); '
+                'R.linhas = [{ id: 3, tabela: "itens", alvo: "ex-8", acao: "mudou", em: ago(5), feito_em: null, aparelho: "abc12345", titulo: "Ligar para o banco", campos: { prazo: [null, "2026-12-20"] }, origem: "app", agente: null, via: null, lugar: { lat: -23.55052, lon: -46.63331, precisao: 35 } }, '
+                '{ id: 2, tabela: "config", alvo: "rota.saude", acao: "criou", em: ago(90), feito_em: null, aparelho: "abc12345", titulo: null, campos: { "rota.saude": [null, { nome: "Saúde" }] }, origem: "site", agente: null, via: null, lugar: null }, '
+                '{ id: 1, tabela: "itens", alvo: "ex-x", acao: "apagou", em: ago(1500), feito_em: null, aparelho: "zzz99999", titulo: "Renovar o contrato de aluguel do escritório da avenida paulista com a imobiliária e conferir todas as cláusulas", campos: { titulo: ["Renovar o contrato", null] }, origem: "site", agente: null, via: null, lugar: null }]; navegar("arquivo");',
+    "historico": 'abrirEdicao("ex-12"); folhaAtual.H = { aberto: true, estado: "ok", linhas: ['
+                 '{ id: 5, tabela: "itens", alvo: "ex-12", acao: "mudou", em: new Date(Date.now() - 600000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { prazo: [null, "2026-12-20"] }, origem: "site", agente: null, via: null, lugar: null }, '
+                 '{ id: 4, tabela: "itens", alvo: "ex-12", acao: "criou", em: new Date(Date.now() - 7200000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { titulo: [null, "Destino"] }, origem: "app", agente: null, via: null, lugar: null }] }; redesenharFolha();',
 }
 INICIO = """<script>
 try { localStorage.clear(); } catch (e) {}

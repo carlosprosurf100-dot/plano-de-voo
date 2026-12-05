@@ -61,6 +61,10 @@ o banco as recusaria de vez.
 | `src/hangar.js` | Hangar (árvore por rota e subcategoria), folhas de rota e subcategoria, editor da grade, folha do congestionamento |
 | `src/arrastar.js` | Arrastar com eventos de ponteiro, para a matriz e o "Mudar ordem" |
 | `src/telas.js`, `src/folhas.js` | Telas e painéis (o "+", ficha, triagem, revisão…) |
+| `src/anotacoes.js` | Regras das anotações (`paraAnotacao`), árvore do Arquivo por pasta e `ACOES_ANOTACOES` |
+| `src/registro.js` | Regras puras do registro: rótulos de origem e frases de cada mudança |
+| `src/telas-registro.js` | Tela Registro do Arquivo, bloco Histórico da ficha e o "Como era" |
+| `src/lugar.js` | Lugar de cada mudança (posição em segundo plano), id do aparelho e recado das escritas |
 | `src/telas-planos.js` | Tela do plano, listas, virar tarefa, chegou a vez, ligar e apagar planos |
 | `src/assistente.js` | Assistente (rascunho salvo, um plano dentro do outro) e decolagem |
 | `src/telas-avisos.js` | Tipos de aviso (lista e editor), campo na tarefa e bloco "Não confirmada" |
@@ -85,6 +89,7 @@ o banco as recusaria de vez.
 | `ConferirWorker`, `EntradaWorker` | Conferir o banco a cada 15 min; enviar as filas |
 | `FimDeBlocoWorker` | Trabalho único e urgente que, quando um bloco termina, busca os dados, conta as tarefas abertas e avisa uma vez (sem rede, usa a foto que a página deixou) |
 | `Nuvem`, `PlanoPlugin` | Login e banco; ponte com a página |
+| `Recado` | Cabeçalhos `x-pv-*` (origem, aparelho, lugar) que o Java manda em cada escrita |
 | `EntradaActivity` | Ícone "Caixa de entrada" e Compartilhar |
 
 ## Planos, passos e rascunhos
@@ -99,6 +104,8 @@ o banco as recusaria de vez.
   por cima de um plano que já decolou; por isso, a página lê o plano depois de enviar um rascunho.
 - **Datas:** `hoje` é a estrela, `dia` é um dia marcado (não toca) e `quando` tem hora (toca). As
   estimativas (`data` do plano e da escala) só aparecem no plano. Nunca grave `quando` só com o dia.
+- **Anotação** é `lista: "referencia"` e nunca guarda `hoje`, `dia`, `quando`, `prazo` nem `plano`
+  (`paraAnotacao` limpa tudo isso, e também `sapo` e `bloco`).
 - **Folha aberta é velha:** outro aparelho pode ter mudado o item. Busque-o de novo e grave **só o que
   ele mudou ali**.
 - **Toque duplo:** quando os botões mudam de lugar, chame `botoesMudaram()`; os botões que criam,
@@ -131,6 +138,13 @@ o banco as recusaria de vez.
 - **Uma leitura pode cruzar com um envio.** O que muda na página, e o que acaba de sair da fila, passa
   por `tocar()`; sem isso, a leitura que já tinha começado traz a versão antiga de volta. Os testes
   ficam em `testes/integracao.test.mjs`.
+- **O registro (`historico`) é do banco:** nenhum aparelho grava nele; só o gatilho `anotar_historico`.
+- **Toda escrita da página leva `x-pv-origem`, `x-pv-aparelho` e `x-pv-lugar`**, guardados na fila
+  junto com a mudança (a que sobe depois leva o lugar e o aparelho de quando foi feita).
+- **O Java manda `celular-aviso`** (em `respostas`) **e `celular-captura`** (em `itens`).
+- **`cfg.timer` não entra no registro.**
+- **O `montar.py` recusa nome de função repetido** (todos os arquivos viram um script só) e roda
+  `node --check` no fim.
 - **`mudado` sempre aumenta** (`depoisDe`): com o relógio de outro aparelho adiantado, o banco
   recusaria a mudança sem avisar.
 - O que vem do banco passa por `copia()`: os dados chegam congelados.
