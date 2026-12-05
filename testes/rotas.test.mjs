@@ -87,3 +87,14 @@ test("rota vazia (Sem rota escolhido) ganha do rumo antigo, mas a heranca pela c
   assert.equal(r('rotaDoPlano(PV.planos.get("b"))'), null);
   assert.equal(r('rotaDoPlano(PV.planos.get("c"))'), "familia");
 });
+
+test("rumo antigo casa tambem com o nome de fabrica de uma rota renomeada", () => {
+  const { r, p } = mundo({ cfg: { "rota.trabalho": { nome: "Empresa", peso: 2, ordem: 1, subs: [] } }, planos: [{ id: "x", rumo: "Trabalho" }] });
+  assert.deepEqual([r(`rotaDoRumo("Trabalho")`), r(`rotaDoRumo(" TRABALHO ")`), r(`rotaDoRumo("Empresa")`)], ["trabalho", "trabalho", "trabalho"]);
+  assert.equal(r(`rotaDoPlano(${p("x")})`), "trabalho");
+  assert.equal(r(`completarRota({ rumo: "Trabalho" }).rota`), "trabalho");
+  assert.equal(mundo({ cfg: { "rota.saude": { nome: "Corpo", peso: 2, ordem: 3, subs: [] } } }).r(`rotaDoRumo("saude")`), "saude", "sem acento e sem caixa, como antes");
+  assert.equal(mundo({ cfg: { "rota.trabalho": null } }).r(`rotaDoRumo("Trabalho")`), null, "a rota apagada nao volta pelo nome de fabrica");
+  const outra = mundo({ cfg: { "rota.trabalho": { nome: "Empresa", peso: 2, ordem: 1, subs: [] }, "rota.novo": { nome: "Trabalho", peso: 2, ordem: 5, subs: [] } } });
+  assert.equal(outra.r(`rotaDoRumo("Trabalho")`), "novo", "o nome de agora vale antes do nome de fabrica");
+});

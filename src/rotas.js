@@ -26,12 +26,15 @@ const rotaPorId = id => (id && rotas().find(r => r.id === id)) || null;
 const subDaRota = (rotaId, subId) => { const r = rotaPorId(rotaId); return (r && subId && r.subs.find(s => s.id === subId)) || null; };
 
 const semAcento = t => String(t == null ? "" : t).normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
-/* O texto do rumo antigo ("Saúde") vira o id da rota de mesmo nome. */
+/* O texto do rumo antigo ("Saúde") vira o id da rota de mesmo nome. Primeiro o nome de agora; depois o
+   nome de fabrica de uma rota que ainda existe (renomear "Trabalho" nao deixa os planos antigos sem rota). */
 function rotaDoRumo(rumo) {
   const q = semAcento(rumo);
   if (!q) return null;
-  const r = rotas().find(x => semAcento(x.nome) === q);
-  return r ? r.id : null;
+  const vivas = rotas(), r = vivas.find(x => semAcento(x.nome) === q);
+  if (r) return r.id;
+  const f = ROTAS_DE_FABRICA.find(x => semAcento(x.nome) === q && vivas.some(v => v.id === x.id));
+  return f ? f.id : null;
 }
 /* A rota do plano: a dele; senao a do rumo antigo; senao a do primeiro plano onde ele chega. */
 function rotaDoPlano(p, vistos = []) {
