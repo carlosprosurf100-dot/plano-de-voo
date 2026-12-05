@@ -305,7 +305,7 @@ document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
   if (el.id === "e-plano") mostrarEscalas(el.value);
-  if (/^[et]-sub$/.test(el.id)) mudouSubDoDestino(el);
+  if (/^[etc]-sub$/.test(el.id)) mudouSubDoDestino(el);
   if (el.id === "e-ctx") atualizarAvisoDaGrade();
   mudouNoAviso(el, "change");
   digitouNoAssistente();

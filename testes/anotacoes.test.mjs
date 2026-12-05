@@ -163,3 +163,28 @@ test("nenhum Referencia sobra na tela", () => {
   assert.ok(!t.r(`JSON.stringify(AJUDA)`).includes("Referência"));
   assert.ok(!t.r(`JSON.stringify(NOME_DA_LISTA)`).includes("Referência"));
 });
+
+test("o seletor de subcategoria do despejo funciona de verdade", async () => {
+  const t = ap(carregar());
+  t.r(`abrirCaptura("despejo"); C.rota = "saude"`);
+  t.r(`mudouSubDoDestino({ id: "c-sub", value: "exames" })`);
+  assert.equal(t.r(`C.sub`), "exames");
+  t.r(`mudouSubDoDestino({ id: "c-sub", value: "__nova" })`);
+  assert.equal(t.r(`C.novaSub`), true);
+  t.r(`redesenharFolha()`);
+  assert.ok(t.html().includes('id="c-sub-nome"'));
+  t.r(`botoesMudaramEm = 0`);
+  t.preencher({ "c-sub-nome": "Vacinas" });
+  t.r(`ACOES_DESTINO["dest-sub-nova"]({ p: "c" })`);
+  const nova = t.r(`rotaPorId("saude").subs.find(s => s.nome === "Vacinas")`);
+  assert.ok(nova, "a subcategoria entrou no cfg");
+  assert.deepEqual(t.r(`[C.sub, C.novaSub]`), [nova.id, false]);
+});
+
+test("o listener de change aceita o prefixo c do despejo", async () => {
+  const { readFileSync } = await import("node:fs");
+  const fonte = readFileSync(new URL("../src/acoes.js", import.meta.url), "utf8");
+  const m = fonte.match(/if \((\/\^\[\w+\]-sub\$\/)\.test\(el\.id\)\) mudouSubDoDestino/);
+  assert.ok(m, "listener encontrado");
+  assert.ok(eval(m[1]).test("c-sub") && eval(m[1]).test("e-sub") && eval(m[1]).test("t-sub"));
+});
