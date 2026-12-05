@@ -79,3 +79,11 @@ test("milhas", () => {
   assert.deepEqual([100, 250, 500].map(m => r(`baseDasMilhas(${m})`)), [1, 2, 4]);
   assert.equal(r("pesoDaRota(null)"), 2);
 });
+
+test("rota vazia (Sem rota escolhido) ganha do rumo antigo, mas a heranca pela cadeia continua", () => {
+  const { r } = mundo({ planos: [{ id: "a", destino: "A", rota: "familia" }, { id: "b", destino: "B", rota: "", rumo: "Saúde" }, { id: "c", destino: "C", rota: "", rumo: "Saúde", chega: [{ plano: "a", escala: null }] }] });
+  assert.equal(r('completarRota({ rota: "", rumo: "Saúde" }).rota'), "");
+  assert.equal(r('completarRota({ rota: null, rumo: "Saúde" }).rota'), "saude");
+  assert.equal(r('rotaDoPlano(PV.planos.get("b"))'), null);
+  assert.equal(r('rotaDoPlano(PV.planos.get("c"))'), "familia");
+});

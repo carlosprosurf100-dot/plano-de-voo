@@ -305,6 +305,16 @@ test("o arquivo (feitos e lixo) vem do banco quando pedido", async () => {
   assert.doesNotThrow(() => r("PV.arquivo[0].lista = 'proximas'"));
 });
 
+test("o arquivo traz os 500 mais recentes (ordem por mudado, do mais novo ao mais velho)", async () => {
+  const sb = supabaseFalso();
+  for (let k = 0; k < 502; k++) sb.tabelas.itens.set("f" + k, linhaItem("f" + k, { lista: "feito", mudado: 1000 + k }));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  await B.buscarArquivo();
+  const ids = new Set(PV.arquivo.map(i => i.id));
+  assert.deepEqual([PV.arquivo.length, ids.has("f501"), ids.has("f2"), ids.has("f1"), ids.has("f0")], [500, true, true, false, false]);
+});
+
 test("erro permanente (ex.: foto grande demais) nao trava a fila: sai dela e avisa", async () => {
   const sb = supabaseFalso();
   const { B, PV, r } = carregar(sb);

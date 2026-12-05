@@ -19,6 +19,7 @@ const retratoDoPlano = p => JSON.stringify(emOrdem(Object.assign({}, p, { mudado
 function comoRascunho(plano) {
   const p = copia(plano), rasc = p.rasc || {};
   p.chega = chegadas(p);
+  completarRota(p);  // os botoes mostram o que vai ser gravado (o banco faz o mesmo), tambem ao reler o rascunho
   p.rasc = Object.assign({ passo: 1, primeira: "", hoje: true }, rasc, { textos: Object.assign({ escala: "", risco: "", desvio: "", passos: {} }, rasc.textos) });
   return p;
 }
@@ -165,7 +166,7 @@ function passoDestino(p) {
     <label class="campo"><span class="rotulo">Por que isso importa?</span><input type="text" id="w-porque" value="${esc(p.porque || "")}" placeholder="O motivo é o combustível"></label>
     <label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="w-data" value="${esc(p.data || "")}"></label>
     <div class="campo"><span class="rotulo">Rota ${ajuda("rota")}</span><div class="trilho" role="group" aria-label="Rota">${pil("", "Sem rota", !rota) + rotas().map(r => pil(r.id, r.nome, !!rota && rota.id === r.id)).join("")}</div>
-      ${!p.rota && p.rumo ? `<p class="sub">Rumo antigo: “${esc(p.rumo)}”</p>` : ""}</div>`;
+      ${!rota && p.rota !== "" && p.rumo ? `<p class="sub">Rumo antigo: “${esc(p.rumo)}”</p>` : ""}</div>`;
 }
 /* Destino final: so os voos que ja chegam nele, e o botao para criar mais um. Nao ha escalas nem pergunta de escala. */
 function passoDeTrasFinal(W) {
@@ -315,7 +316,7 @@ const ACOES_ASSISTENTE = {
     });
   },
   "w-voltar"() { noAssistente(W => { const p = W.p; p.rasc.passo = p.final && p.rasc.passo === 4 ? 2 : Math.max(1, p.rasc.passo - 1); botoesMudaram(); }); },
-  "w-rota"(d) { noAssistente(W => { if (d.v) W.p.rota = d.v; else delete W.p.rota; }, "#nenhum"); },
+  "w-rota"(d) { noAssistente(W => { W.p.rota = d.v || ""; }, "#nenhum"); },
   "w-abrir"(d) { noAssistente(W => { W.aberta = W.aberta === d.id ? "" : d.id; }, "#nenhum"); },
   "w-tirar"(d) {
     noAssistente(W => {

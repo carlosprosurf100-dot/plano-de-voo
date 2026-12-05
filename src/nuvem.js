@@ -406,7 +406,7 @@ function criarBanco(cliente, guarda, opcoes) {
       enfileirar({ tabela: "config", id: dono, dados: Object.assign({}, op && op.dados, copia(parcial)) });
     },
     async buscarArquivo() {
-      const r = await cliente.from("itens").select("id,dados").in("lista", ["feito", "lixo"]).limit(500);
+      const r = await cliente.from("itens").select("id,dados").in("lista", ["feito", "lixo"]).order("mudado", { ascending: false }).limit(500);
       if (r.error) { PV.erro = "Não consegui abrir o arquivo agora (sem conexão?)."; return; }
       PV.arquivo = r.data.map(l => copia(l.dados));
       for (const i of PV.arquivo) retratos.guardar(i);

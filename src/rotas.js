@@ -37,7 +37,8 @@ function rotaDoRumo(rumo) {
 function rotaDoPlano(p, vistos = []) {
   if (!p || vistos.includes(p.id)) return null;
   if (rotaPorId(p.rota)) return p.rota;
-  const doRumo = rotaDoRumo(p.rumo);
+  /* rota "" = ele escolheu "Sem rota": o rumo antigo nao conta, mas a heranca pela cadeia continua */
+  const doRumo = p.rota === "" ? null : rotaDoRumo(p.rumo);
   if (doRumo) return doRumo;
   const daqui = vistos.concat(p.id);
   for (const o of ondeChega(p)) { const id = rotaDoPlano(o.plano, daqui); if (id) return id; }
@@ -51,7 +52,7 @@ function rotaDoItem(i) {
 function subDoItem(i) { const r = rotaDoItem(i); return r && i ? subDaRota(r, i.sub) : null; }
 /* So preenche a rota que falta, a partir do rumo antigo; nunca reescreve em massa. */
 function completarRota(p) {
-  if (p && !p.rota) { const id = rotaDoRumo(p.rumo); if (id) p.rota = id; }
+  if (p && (p.rota === undefined || p.rota === null)) { const id = rotaDoRumo(p.rumo); if (id) p.rota = id; }
   return p;
 }
 const milhasDe = i => (i && MILHAS.includes(i.milhas) ? i.milhas : 250);

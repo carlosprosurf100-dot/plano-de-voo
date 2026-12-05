@@ -767,7 +767,7 @@ test("assistente mostra rota em pilulas e dica do rumo antigo", () => {
   assert.ok(!m.html().includes("Rumo antigo"), "com rota escolhida a dica some");
   assert.deepEqual([W(m, "p.rota"), W(m, "p.rumo"), planosGravados(m).pop().rota], ["saude", "Crescer a empresa", "saude"]);
   acao(m, "w-rota", { v: "" });
-  assert.equal(W(m, "p.rota"), undefined);
+  assert.equal(W(m, "p.rota"), "", "Sem rota fica gravado como vazio");
 });
 
 test("destino final do zero nasce em voo e final; a folha lembra o que foi digitado ao trocar a rota", () => {
@@ -829,4 +829,23 @@ test("Responder perguntas leva destino, porque, rota e estimativa para o assiste
   m.preencher({ "df-destino": "Meta", "df-porque": "x", "df-data": "2027-01-01" });
   m.semTrava(); m.r('ACOES_PLANOS["df-perguntas"]()');
   assert.deepEqual([W(m, "p.final"), W(m, "p.destino"), W(m, "p.porque"), W(m, "p.rota"), W(m, "p.data"), W(m, "p.rasc.passo")], [true, "Meta", "x", "familia", "2027-01-01", 1]);
+});
+
+test("'Sem rota' escolhido num plano com rumo Saúde fica gravado e sobrevive ao conferirAssistente", () => {
+  const m = carregar({ planos: [{ id: "r", estado: "rascunho", destino: "Meta", rumo: "Saúde", rasc: { passo: 1 } }] });
+  m.r("Banco.plano = p => { completarRota(p); p.mudado = agora(); PV.planos.set(p.id, p); __gravou.push(['plano', copia(p)]); }");
+  m.r('abrirAssistente({ planoId: "r" })');
+  assert.match(m.html(), /data-v="saude" aria-pressed="true"/, "o rumo que casa com uma rota ja aparece escolhido");
+  assert.ok(!m.html().includes("Rumo antigo"));
+  acao(m, "w-rota", { v: "" });
+  assert.equal(m.r('PV.planos.get("r").rota'), "");
+  acao(m, "w-rota", { v: "" });  // outro toque: conferirAssistente nao pode trazer a Saúde de volta
+  assert.deepEqual([W(m, "p.rota"), m.r('PV.planos.get("r").rota')], ["", ""]);
+  assert.match(m.html(), /data-v="" aria-pressed="true"/);
+  assert.ok(!m.html().includes("Rumo antigo"));
+});
+test("rumo que nao casa com nenhuma rota continua com a dica", () => {
+  const m = carregar({ planos: [{ id: "r", estado: "rascunho", destino: "Meta", rumo: "Crescer", rasc: { passo: 1 } }] });
+  m.r('abrirAssistente({ planoId: "r" })');
+  assert.match(m.html(), /Rumo antigo: “Crescer”/);
 });
