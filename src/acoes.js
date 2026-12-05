@@ -164,6 +164,7 @@ const ACOES = {
   ...ACOES_PLANOS,
   ...ACOES_ASSISTENTE,
   ...ACOES_DESTINO,
+  ...ACOES_SUBTAREFAS,
   ...ACOES_ARRASTAR,
   ...ACOES_HANGAR,
   "fechar-folha": fecharFolha,
@@ -316,6 +317,7 @@ document.addEventListener("keydown", ev => {
   }
   if (ev.key === "Escape") { if ($("#balao")) return fecharBalao(); if (folhaAtual) return fecharFolha(); }
   if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && ev.target.id === "c-texto") { ev.preventDefault(); capturar(); }
+  if (ev.key === "Enter" && ev.target.id === "e-sub-novo") { ev.preventDefault(); ACOES_SUBTAREFAS["sub-add"]({ id: folhaAtual && folhaAtual.id }); }
   if (ev.key === "Enter" && !ev.shiftKey && ev.target.id === "c-texto" && ev.target.tagName === "INPUT" && C.tipo === "lembrete") { ev.preventDefault(); capturar(); }
   if (!folhaAtual && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === "+" || ev.key === "n") && !/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) { ev.preventDefault(); abrirCaptura(); }
 });

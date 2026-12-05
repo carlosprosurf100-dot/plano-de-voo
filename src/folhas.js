@@ -245,6 +245,7 @@ function abrirEdicao(id) {
         ${passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
         <div class="linha2">${passo ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
         ${passo || guardado ? "" : `<div id="e-bloco">${campoDoBloco(it, E)}</div>`}
+        ${passo || guardado ? "" : `<div id="e-subs">${campoDeSubtarefas(it)}</div>`}
         ${camposDeDestino("e", E, { semPrazo: passo })}
         <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
           <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
@@ -263,6 +264,54 @@ function abrirEdicao(id) {
     },
   });
 }
+/* Os passos da tarefa na Ficha. Valem na hora (nao esperam o Salvar): salvarItem nunca escreve `subtarefas`. */
+function campoDeSubtarefas(it, rascunho = "") {
+  const linhas = subtarefasDe(it).map(s => `<div class="passo-linha"><button type="button" class="pilula" data-acao="sub-marcar" data-id="${esc(it.id)}" data-sub="${esc(s.id)}" data-feito="${s.feito != null ? "" : "1"}" aria-pressed="${s.feito != null}" aria-label="${s.feito != null ? "Desmarcar" : "Marcar como feito"}">${s.feito != null ? "✓" : "○"}</button>
+    <span${s.feito != null ? ' style="text-decoration:line-through;opacity:.6"' : ""}>${esc(s.texto)}</span>
+    <button type="button" class="mic" data-acao="sub-tirar" data-id="${esc(it.id)}" data-sub="${esc(s.id)}" aria-label="Tirar este passo">×</button></div>`).join("");
+  const conta = contagemDeSubtarefas(it);
+  return `<div class="campo"><span class="rotulo">Passos${conta ? " " + conta : ""} ${ajuda("subtarefas")}</span>${linhas}
+    <div class="linha2"><input type="text" id="e-sub-novo" placeholder="Um passo desta tarefa" aria-label="Novo passo" value="${esc(rascunho)}"><button type="button" class="bt" data-acao="sub-add" data-id="${esc(it.id)}">+ passo</button></div></div>`;
+}
+/* Redesenha so o bloco dos passos: o titulo e a nota que ele esta digitando ficam como estao. */
+function redesenharSubtarefas(id) {
+  if (!folhaAtual || folhaAtual.id !== id) return;
+  const el = document.getElementById("e-subs"), it = acharItem(id);
+  if (!el || !it) return;
+  el.innerHTML = campoDeSubtarefas(it, valor("#e-sub-novo"));
+}
+/* Le o item vivo, aplica a regra pura, grava uma copia nova e redesenha os passos. `fn(it)` devolve
+   { subtarefas, feitoEm? } como as funcoes de subtarefas.js. */
+function mexerNasSubtarefas(id, fn) {
+  const vivo = acharItem(id); if (!vivo) return null;
+  const r = fn(vivo), novo = copia(vivo);
+  novo.subtarefas = r.subtarefas;
+  if ("feitoEm" in r) novo.feitoEm = r.feitoEm;
+  Banco.item(novo);
+  redesenharSubtarefas(id);
+  botoesMudaram();
+  return r;
+}
+const ACOES_SUBTAREFAS = {
+  "sub-add"(d) {
+    if (toqueRepetido()) return;
+    const texto = valor("#e-sub-novo").trim(); if (!texto) return;
+    mexerNasSubtarefas(d.id, it => ({ subtarefas: subtarefasDe(it).concat([novaSubtarefa(texto)]) }));
+    const c = document.querySelector("#folha #e-sub-novo"); if (c) { c.value = ""; if (c.focus) c.focus({ preventScroll: true }); }
+  },
+  "sub-marcar"(d) {
+    if (toqueRepetido()) return;
+    const feito = !!d.feito, r = mexerNasSubtarefas(d.id, it => marcarSubtarefa(it, d.sub, feito, agora()));
+    if (!r || !r.concluiu) return;
+    brinde("Todos os passos feitos — tarefa concluída", () => {  // le o item de novo: outro aparelho pode ter mexido
+      mexerNasSubtarefas(d.id, it => marcarSubtarefa(it, d.sub, false, agora()));
+    });
+  },
+  "sub-tirar"(d) {
+    if (toqueRepetido()) return;
+    mexerNasSubtarefas(d.id, it => ({ subtarefas: tirarSubtarefa(it, d.sub) }));
+  },
+};
 /* O bloco do dia na Ficha: com horario hoje, so diz em que bloco o horario cai; sem horario, as pilulas escolhem. */
 function campoDoBloco(it, E) {
   const dia = diaISO(), bs = blocosDoDia(dia);

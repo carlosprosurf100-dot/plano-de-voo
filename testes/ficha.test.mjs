@@ -20,7 +20,7 @@ function carregar({ relogio = false } = {}) {
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __ch = []; var desenhar = () => {}; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t]); };
     var Nativo = { P: null };
-    var Banco = { item: it => __ch.push(["item", copia(it)]), cfg: p => { __ch.push(["cfg", copia(p)]); PV.cfg = Object.assign({}, PV.cfg, p); } };
+    var Banco = { item: it => { __ch.push(["item", copia(it)]); PV.itens.set(it.id, it); }, cfg: p => { __ch.push(["cfg", copia(p)]); PV.cfg = Object.assign({}, PV.cfg, p); } };
     PV.pronto = true;`, ctx);
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
   return { r, campos, html: () => els.folha ? els.folha.innerHTML : "", el: id => els[id] };
@@ -256,4 +256,79 @@ test("tirar a estrela tira o bloco de hoje", () => {
   // pondo a estrela nao mexe no bloco
   r(`PV.itens.set("c", ${tarefa({ id: "c" })}); alternarHoje("c");`);
   assert.equal("bloco" in gravado(r), false);
+});
+
+/* ---------- passos dentro da tarefa (pacote 3) ---------- */
+test("passo novo grava na hora e nao volta ao salvar a ficha", async () => {
+  const { r, campos, html } = carregar();
+  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
+  assert.match(html(), /id="e-sub-novo"/);
+  assert.match(html(), /data-acao="sub-add"[^>]*>\+ passo</);
+  assert.match(html(), /data-ajuda="subtarefas"/);
+  ficha(campos);
+  campos["#e-sub-novo"] = { value: "  ligar pro banco " };
+  r(`ACOES_SUBTAREFAS["sub-add"]({ id: "a" })`);
+  let it = gravado(r);
+  assert.deepEqual(it.subtarefas.map(s => [s.texto, s.feito]), [["ligar pro banco", null]]);
+  // vazio nao grava
+  r("__ch.length = 0");
+  campos["#e-sub-novo"] = { value: "   " };
+  r(`ACOES_SUBTAREFAS["sub-add"]({ id: "a" })`);
+  assert.equal(r(`__ch.filter(c => c[0] === "item").length`), 0);
+  // outro aparelho acrescentou um passo; salvar a ficha nao desfaz nem reescreve os passos
+  r(`PV.itens.get("a").subtarefas = PV.itens.get("a").subtarefas.concat([{ id: "z", texto: "de fora", feito: null }])`);
+  ficha(campos, { "e-titulo": "Novo nome" });
+  await r("salvarItem('a')");
+  it = gravado(r);
+  assert.equal(it.titulo, "Novo nome");
+  assert.deepEqual(it.subtarefas.map(s => s.texto), ["ligar pro banco", "de fora"]);
+});
+
+test("marcar o ultimo conclui e mostra o brinde com desfazer", () => {
+  const { r } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ subtarefas: [{ id: "s1", texto: "um", feito: 5 }, { id: "s2", texto: "dois", feito: null }] })}); abrirEdicao("a");
+     var __br = []; brinde = (t, f) => __br.push([t, f]);`);
+  r(`ACOES_SUBTAREFAS["sub-marcar"]({ id: "a", sub: "s2", feito: "1" })`);
+  const it = gravado(r);
+  assert.ok(it.feitoEm > 0);
+  assert.deepEqual(it.subtarefas.map(s => s.feito != null), [true, true]);
+  assert.deepEqual(r(`__br.map(b => [b[0], typeof b[1]])`), [["Todos os passos feitos — tarefa concluída", "function"]]);
+  // marcar um que nao e o ultimo nao conclui nem avisa
+  r(`__br.length = 0; botoesMudaramEm = 0; PV.itens.set("b", ${tarefa({ id: "b", subtarefas: [{ id: "s1", texto: "um", feito: null }, { id: "s2", texto: "dois", feito: null }] })});
+     ACOES_SUBTAREFAS["sub-marcar"]({ id: "b", sub: "s1", feito: "1" })`);
+  assert.equal(gravado(r).feitoEm, null);
+  assert.equal(r("__br.length"), 0);
+});
+
+test("desfazer reabre e desmarca so aquele passo", () => {
+  const { r } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ subtarefas: [{ id: "s1", texto: "um", feito: 5 }, { id: "s2", texto: "dois", feito: null }] })}); abrirEdicao("a");
+     var __br = []; brinde = (t, f) => __br.push([t, f]);
+     ACOES_SUBTAREFAS["sub-marcar"]({ id: "a", sub: "s2", feito: "1" });`);
+  r(`PV.itens.get("a").titulo = "mudou em outro aparelho"; __br[0][1]()`);
+  const it = gravado(r);
+  assert.equal(it.feitoEm, null);
+  assert.equal(it.titulo, "mudou em outro aparelho");
+  assert.deepEqual(it.subtarefas.map(s => s.feito != null), [true, false]);
+});
+
+test("tirar um passo grava sem os outros mudarem", () => {
+  const { r } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ subtarefas: [{ id: "s1", texto: "um", feito: null }, { id: "s2", texto: "dois", feito: null }] })}); abrirEdicao("a");`);
+  r(`ACOES_SUBTAREFAS["sub-tirar"]({ id: "a", sub: "s1" })`);
+  assert.deepEqual(gravado(r).subtarefas.map(s => s.id), ["s2"]);
+});
+
+test("etiqueta 2/5", () => {
+  const { r } = carregar();
+  const subs = [1, 2, 3, 4, 5].map(n => ({ id: "s" + n, texto: "p" + n, feito: n <= 2 ? 9 : null }));
+  assert.match(r(`etiquetas(${tarefa({ subtarefas: subs })})`), /<span class="etq">2\/5<\/span>/);
+  assert.doesNotMatch(r(`etiquetas(${tarefa()})`), /\d\/\d/);
+});
+
+test("texto do passo passa por esc", () => {
+  const { r, html } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ subtarefas: [{ id: "s1", texto: "<img src=x onerror=1>", feito: null }] })}); abrirEdicao("a");`);
+  assert.doesNotMatch(html(), /<img src=x/);
+  assert.match(html(), /&lt;img src=x onerror=1&gt;/);
 });
