@@ -58,7 +58,7 @@ function pluginDoApp() {
   const c = typeof window !== "undefined" && window.Capacitor;
   return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.Plano ? c.Plugins.Plano : null;
 }
-const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, estado: null,
+const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, estado: null, itemDoEndereco: null,
   tentouLerEm: 0,   // a ultima leitura do banco pedida por um aviso tocando: no maximo uma a cada 30 s
   voltouEm: 0,      // quando o app abriu ou voltou para a frente
   respostasLidas: false };  // nada e agendado antes de saber o que foi respondido na notificacao
@@ -175,6 +175,30 @@ function abrirLinkDoApp(url) {
     return;
   }
   if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
+}
+/* #item=<id>: o aviso do PC (Ditado) abre a tarefa no site. O id espera os dados e a conta. */
+function itemDoEndereco(hash) {
+  const m = /^#item=([^&#]{1,300})$/.exec(String(hash || ""));
+  if (!m) return null;
+  let id;
+  try { id = decodeURIComponent(m[1]); } catch (e) { return null; }
+  return /^[\w.:-]{1,100}$/.test(id) ? id : null;
+}
+function lerItemDoEndereco() {
+  const id = itemDoEndereco(location.hash);
+  if (!id) return false;
+  Nativo.itemDoEndereco = id;
+  try { history.replaceState(null, "", "#" + T.rota); } catch (e) { /* sem historico: o endereco fica */ }
+  abrirItemDoEndereco();
+  return true;
+}
+function abrirItemDoEndereco() {
+  const id = Nativo.itemDoEndereco;
+  if (!id || !PV.pronto || PV.precisaEntrar) return;
+  Nativo.itemDoEndereco = null;
+  if (folhaAtual) fecharFolha();
+  if (acharItem(id)) abrirEdicao(id);
+  else { navegar("hoje"); brinde("Essa tarefa não está mais aqui."); }
 }
 /* Sobra da versao 1.0: print compartilhado sem internet que ainda espera para subir. Na 1.1 quem
    cuida disso e a fila do Android; isto so termina o que ficou. */

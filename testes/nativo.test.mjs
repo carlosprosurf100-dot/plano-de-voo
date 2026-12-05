@@ -356,3 +356,28 @@ test("canal dos avisos desligado: o cartao nao pode ser dispensado", () => {
   assert.match(com({ canalAvisos: false }), /data-qual="canal"/);
   assert.doesNotMatch(com({ canalAvisos: false }), /nativo-dispensar/);
 });
+
+/* ---------- #item=<id>: o aviso do PC abre a tarefa no site ---------- */
+test("#item=<id>: lê só um id limpo; o resto é ignorado sem erro", () => {
+  const r = carregar();
+  const id = h => r(`itemDoEndereco(${JSON.stringify(h)})`);
+  assert.equal(id("#item=voz-1a2b"), "voz-1a2b");
+  assert.equal(id("#item=a%2Db"), "a-b");
+  for (const ruim of ["#hoje", "#item=", "#item=%E0%A4%A", "#item=%3Cscript%3E", "item=x", "#item=a&b=c", "", null]) assert.equal(id(ruim), null, String(ruim));
+});
+
+test("#item=<id>: espera os dados e a conta, abre a ficha uma vez só; tarefa sumida avisa e fica no Hoje", () => {
+  const r = carregar();
+  r(`var folhaAtual = null, __abriu = [], __foi = [], __brindes = [];
+     var abrirEdicao = id => { __abriu.push(id); }; var fecharFolha = () => { folhaAtual = null; };
+     var navegar = rota => { __foi.push(rota); }; var brinde = t => { __brindes.push(t); };
+     var acharItem = id => PV.itens.get(id);
+     PV.itens.set("a", { id: "a" });`);
+  r('Nativo.itemDoEndereco = "a"; PV.pronto = false; abrirItemDoEndereco()');
+  r("PV.pronto = true; PV.precisaEntrar = true; abrirItemDoEndereco()");
+  assert.deepEqual(r("__abriu"), []);
+  r("PV.precisaEntrar = false; abrirItemDoEndereco(); abrirItemDoEndereco()");
+  assert.deepEqual(r("__abriu"), ["a"]);
+  r('Nativo.itemDoEndereco = "sumiu"; abrirItemDoEndereco()');
+  assert.deepEqual([r("__abriu").length, r("__foi"), r("__brindes").length], [1, ["hoje"], 1]);
+});

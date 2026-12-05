@@ -150,6 +150,7 @@ function aoMudarDados() {
   desenhar();
   conferirAssistente();
   atualizarFolhaViva();
+  abrirItemDoEndereco();
 }
 
 /* ---------- o que cada botao faz ---------- */
@@ -322,7 +323,7 @@ document.addEventListener("paste", ev => {
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") guardarAssistente(); });
 window.addEventListener("pagehide", () => guardarAssistente());
 window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); });  // voltar do Android ou do navegador
-window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (["hoje", "entrada", "acoes", "planos", "arquivo"].includes(r) && r !== T.rota) navegar(r); });
+window.addEventListener("hashchange", () => { if (lerItemDoEndereco()) return; const r = location.hash.slice(1); if (["hoje", "entrada", "acoes", "planos", "arquivo"].includes(r) && r !== T.rota) navegar(r); });
 
 /* ---------- partida ---------- */
 (function iniciar() {
@@ -330,6 +331,7 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
   $("#mais").addEventListener("click", () => (folhaAtual ? fecharFolha() : abrirCaptura()));
   desenhar();
   Banco.ligar(aoMudarDados);
+  lerItemDoEndereco();
   (async () => {
     const c = window.claude;
     if (!c || typeof c.use !== "function") { Agenda.estado = "indisponivel"; return; }
