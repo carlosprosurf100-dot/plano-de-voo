@@ -184,3 +184,17 @@ test("revisao: com prazo que nao cabe, o passo 8 traz o texto do congestionament
   r("abrirRevisao()");
   assert.match(html(), /Congestionamento: /);
 });
+
+test("montar o dia conta a entrada que vence hoje em Tarefas de hoje, como a torre", () => {
+  const { r, html } = carregar([
+    { id: "a", hoje: "2026-12-10", minutos: 60, criado: 1 },
+    { id: "boleto", titulo: "Pagar o boleto", lista: "entrada", prazo: "2026-12-10", minutos: 30, criado: 2 },
+    { id: "ideia", titulo: "Ideia solta", lista: "entrada", minutos: 45, criado: 3 },
+    { id: "depois", titulo: "Entrada de depois", lista: "entrada", prazo: "2026-12-20", minutos: 45, criado: 4 },
+  ]);
+  r("abrirDia135()");
+  const h = html();
+  assert.ok(h.includes("Tarefas de hoje: 1h30 · Livre nos blocos de tarefas: 4h30"), "60 min de a + 30 min do boleto");
+  assert.ok(h.includes("Pagar o boleto"), "o boleto aparece para escolher");
+  assert.ok(!h.includes("Ideia solta") && !h.includes("Entrada de depois"), "o resto da entrada fica de fora");
+});

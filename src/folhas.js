@@ -487,7 +487,8 @@ function abrirDia135() {
   const tam = i => (i.minutos >= 60 || (!i.minutos && i.importante && i.urgente) ? "g" : i.minutos && i.minutos <= 15 ? "p" : "m");
   abrirFolha({
     desenhar() {
-      const prox = abertos("proximas"), hoje = prox.filter(ehDeHoje), n = t => hoje.filter(i => tam(i) === t).length;
+      /* o mesmo conjunto da torre: as proximas e o que vence hoje na caixa de entrada */
+      const prox = [...abertos("proximas"), ...abertos("entrada").filter(i => venceHoje(i, agora()))], hoje = prox.filter(ehDeHoje), n = t => hoje.filter(i => tam(i) === t).length;
       const dia = diaISO(), blocos = gradeDoDia(dia) || [], livre = livreNoDia(dia, agora());
       const minDe = hhmm => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + (m || 0); };
       const livreTotal = livre.geral + Object.values(livre.porContexto).reduce((s, v) => s + v, 0);
