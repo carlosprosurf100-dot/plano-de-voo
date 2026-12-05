@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const RAIZ = new URL("../src/", import.meta.url);
-const ARQUIVOS = ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "ajuda.js", "voo.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"];
+const ARQUIVOS = ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "ajuda.js", "voo.js", "telas.js", "telas-planos.js", "hangar.js", "folhas.js", "assistente.js", "telas-avisos.js"];
 
 export const RUIM = '"><img src=x onerror=1>';
 export const esc = (id, mais = {}) => Object.assign({ id, nome: "Escala " + id, feita: false }, mais);
@@ -18,13 +18,14 @@ export function carregar({ planos = [], itens = [] } = {}) {
   const ctx = vm.createContext({ console, Date, setTimeout, clearTimeout, document: documento, performance: { now: () => 0 } });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
   for (const arq of ARQUIVOS) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
-  vm.runInContext(`var __gravou = [], __brindes = [], __desfazer = null, __desenhou = 0, __foi = [];
+  vm.runInContext(`var __gravou = [], __cfg = [], __brindes = [], __desfazer = null, __desenhou = 0, __foi = [];
     var desenhar = () => { __desenhou++; }; var preencherFotos = () => {}; var Nativo = { P: null }; var imgFoto = id => '<img data-foto="' + esc(id) + '">';
     var brinde = (t, f) => { __brindes.push(t); __desfazer = f || null; };
     var navegarParaPlano = () => { T.rota = "planos"; __foi.push(T.planoAberto); };
     var Banco = { item: it => { it.mudado = agora(); __gravou.push(["item", copia(it)]); if (ficaNaMemoria(it)) PV.itens.set(it.id, it); else PV.itens.delete(it.id); },
       criarItem: it => { if (!PV.itens.has(it.id)) Banco.item(it); }, apagarItem: id => { __gravou.push(["apagarItem", id]); PV.itens.delete(id); },
       plano: p => { p.mudado = agora(); __gravou.push(["plano", copia(p)]); PV.planos.set(p.id, p); },
+      cfg: parcial => { __cfg.push(copia(parcial)); PV.cfg = Object.assign({}, PV.cfg, parcial); },
       apagarPlano: id => { __gravou.push(["apagarPlano", id]); PV.planos.delete(id); } };
     PV.pronto = true;`, ctx);
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" && typeof v.then !== "function" ? JSON.parse(JSON.stringify(v)) : v; };

@@ -49,7 +49,7 @@ CENAS = {
              'Banco.item(novoItem({ titulo: "Solto, sem escala", lista: "passo", plano: "ex-plano", exemplo: true })); T.planoAberto = "ex-plano"; navegarParaPlano();' % LONGO,
     "vez": 'abrirVez("ex-voo");',
     "voos": ASSIST + 'fecharFolha(); navegar("planos");',
-    "rumos": 'T.planosSub = "rumos"; navegar("planos");',
+    "hangar": 'T.planosSub = "hangar"; navegar("planos");',
     "revisao": 'PV.itens.get("ex-9").depois = true; abrirRevisao();',
     "parados": 'PV.itens.get("ex-9").depois = true; abrirPassosParados();',
     "arquivo": 'PV.leuEm = 5; Banco.item(novoItem({ titulo: "Perdido", lista: "passo", plano: "sumiu", exemplo: true })); navegar("arquivo");',

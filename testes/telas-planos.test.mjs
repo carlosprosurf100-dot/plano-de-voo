@@ -500,7 +500,7 @@ test("nomes com HTML aparecem como texto na tela, nas folhas, em Hoje e nas conf
     ["apagar", 'pedirParaApagarPlano("p")'], ["concluir", 'concluirEscala("p", "e2")'], ["pousar", 'PV.planos.get("p").escalas.forEach(e => { e.feita = true; }); pousarPlano("p")']]) { m.r(codigo); ver(nome, m.html()); }
 });
 
-/* ---------- listas de planos e mapa de rumos ---------- */
+/* ---------- listas de planos ---------- */
 test("Em voo: rascunhos primeiro e uma vez so; quem chega vem recuado; todo plano em voo aparece, ate em circulo", () => {
   const m = carregar({ planos: [
     { id: "pai", destino: "Plano Pai", escalas: [esc("e1")] }, { id: "filho", destino: "Plano Filho", chega: [{ plano: "pai", escala: "e1" }] }, { id: "neto", destino: "Plano Neto", chega: [{ plano: "filho", escala: null }] },
@@ -515,7 +515,7 @@ test("Em voo: rascunhos primeiro e uma vez so; quem chega vem recuado; todo plan
   emOrdemNaTela(h, ["Plano Pai", "Plano Filho", "Plano Neto"]);
   assert.match(h, /class="recuo" style="--nivel:1">[\s\S]*Plano Filho[\s\S]*class="recuo" style="--nivel:2">[\s\S]*Plano Neto/);
   assert.ok(h.includes("Circulo X") && h.includes("Circulo Y") && !h.includes("Ja pousou"));
-  m.r('T.planosSub = "hangar"');
+  m.r('T.planosSub = "pousados"');
   const p = m.r("telaPlanos()");
   assert.ok(p.includes("Ja pousou") && !p.includes("Meu rascunho") && !p.includes("Plano Pai"));
   const vazioM = carregar();
@@ -532,21 +532,9 @@ test("apagar rascunho pela lista pede confirmacao; um rascunho aberto na tela mo
   assert.deepEqual([m.pl("r"), m.it("s")], [undefined, undefined]);
 });
 
-test("mapa de rumos: quem chega aparece dentro da escala certa; rascunho nao entra; circulo nao trava", () => {
-  const m = carregar({ planos: [
-    { id: "pai", destino: "Plano Pai", rumo: "Crescer", escalas: [esc("e1"), esc("e2")] }, { id: "filho", destino: "Plano Filho", rumo: "Outro rumo", escalas: [esc("f1")], chega: [{ plano: "pai", escala: "e1" }] },
-    { id: "fim", destino: "No destino", estado: "pousou", chega: [{ plano: "pai", escala: null }] }, { id: "r", destino: "Meu rascunho", estado: "rascunho", chega: [{ plano: "pai", escala: "e1" }] },
-    { id: "x", destino: "Circulo X", chega: [{ plano: "y", escala: null }] }, { id: "y", destino: "Circulo Y", chega: [{ plano: "x", escala: null }] }, { id: "so", destino: "Pousado sozinho", estado: "pousou" }] });
-  const h = m.r("mapaDeRumos()");
-  emOrdemNaTela(h, ["Crescer", "Plano Pai", "Escala e1", "Plano Filho", "Escala f1", "Escala e2", "No destino"]);
-  assert.equal(h.split("Plano Filho").length, 2);
-  assert.ok(h.includes("Circulo X") && h.includes("Circulo Y") && h.includes("Pousado sozinho"));
-  assert.ok(!h.includes("Meu rascunho") && !h.includes("Outro rumo"));
-});
-
-test("listas e mapa de rumos: nomes com HTML aparecem como texto", () => {
+test("listas e hangar: nomes com HTML aparecem como texto", () => {
   const m = carregar({ planos: [{ id: "a", destino: RUIM, rumo: RUIM, escalas: [esc("e1", { nome: RUIM })] }, { id: "b", destino: RUIM, chega: [{ plano: "a", escala: "e1" }] }, { id: "r", destino: RUIM, estado: "rascunho", chega: [{ plano: "a", escala: "e1" }] }] });
-  for (const codigo of ['T.planosSub = "voos"; telaPlanos()', 'T.planosSub = "rumos"; telaPlanos()']) {
+  for (const codigo of ['T.planosSub = "voos"; telaPlanos()', 'T.planosSub = "hangar"; telaPlanos()']) {
     const h = m.r(codigo);
     assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"), codigo);
   }

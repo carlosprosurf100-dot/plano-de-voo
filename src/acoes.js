@@ -165,6 +165,7 @@ const ACOES = {
   ...ACOES_ASSISTENTE,
   ...ACOES_DESTINO,
   ...ACOES_ARRASTAR,
+  ...ACOES_HANGAR,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } atualizarFolhaViva(); } },
   capturar,
@@ -269,6 +270,7 @@ const FORMS = {
   ...FORMS_PLANOS,
   ...FORMS_ASSISTENTE,
   ...FORMS_ARRASTAR,
+  ...FORMS_HANGAR,
 };
 
 /* ---------- ouvir a pagina ---------- */
