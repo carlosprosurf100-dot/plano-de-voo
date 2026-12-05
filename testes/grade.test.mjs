@@ -56,6 +56,7 @@ test("livre de hoje so conta o que resta", () => {
 test("dia sem grade usa livreSemGrade", () => {
   assert.equal(mundo().r('livreNoDia("2026-12-12", Date.now())').geral, 120);
   assert.equal(mundo({ cfg: { livreSemGrade: 4 } }).r('livreNoDia("2026-12-12", Date.now())').geral, 240);
+  assert.equal(mundo({ cfg: { livreSemGrade: null } }).r('livreNoDia("2026-12-12", Date.now())').geral, 120, "null vale o padrao, nao zero");
   const noite = mundo({ cfg: { "grade.4": [], livreSemGrade: 4 }, hora: [22, 0] }).r;
   assert.equal(noite('livreNoDia("2026-12-10", Date.now())').geral, 120, "hoje: so ate as 24:00");
 });
@@ -103,6 +104,8 @@ test("lembrete e item sem prazo nao entram; aguardando e umdia tambem nao", () =
     ["agu", { minutos: 900, prazo: "2026-12-11", lista: "aguardando" }], ["um", { minutos: 900, prazo: "2026-12-11", lista: "umdia" }],
     ["feito", { minutos: 900, prazo: "2026-12-11", feitoEm: 5 }]] });
   assert.equal(r("congestionamento(Date.now())"), null);
+  const ambos = mundo({ itens: [["lemb", { minutos: 900, quando: "2026-12-10T18:00" }], ["os2", { minutos: 900, quando: "2026-12-10T18:00", prazo: "2026-12-11" }]] }).r("congestionamento(Date.now())");
+  assert.deepEqual(ambos.itens.map(i => i.id), ["os2"], "com prazo conta, mesmo tendo quando; so lembrete nao");
   const e = mundo({ itens: [["ent", { minutos: 900, prazo: "2026-12-11", lista: "entrada" }]] }).r("congestionamento(Date.now())");
   assert.equal(e.esforco, 900);
 });
@@ -112,4 +115,20 @@ test("fmtHoras e nomeDoDia", () => {
   assert.deepEqual([45, 60, 90, 300, 125].map(m => r(`fmtHoras(${m})`)), ["45 min", "1h", "1h30", "5h", "2h05"]);
   const dias = ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-24", "2026-12-09"];
   assert.deepEqual(dias.map(d => r(`nomeDoDia("${d}")`)), ["hoje", "amanhã", "sábado", "domingo", "segunda", "terça", "quarta", "17/12", "24/12", "09/12"]);
+});
+
+test("bloco com dois contextos conta uma vez so", () => {
+  const bl = (inicio, fim, contextos) => ({ inicio, fim, nome: "b", tipo: "tarefas", contextos });
+  const cfg = { "grade.4": [bl("12:00", "14:30", ["carro", "casa"]), bl("14:30", "16:30", [])] };
+  const c = mundo({ cfg, itens: [["a", { minutos: 150, contexto: "carro", prazo: "2026-12-10" }], ["b", { minutos: 150, contexto: "casa", prazo: "2026-12-10" }], ["g", { minutos: 100, prazo: "2026-12-10" }]] }).r("congestionamento(Date.now())");
+  assert.equal(c.esforco, 400);
+  assert.equal(c.livre, 270);
+});
+
+test("conjuntos de contextos que se cruzam nao contam a tarefa duas vezes", () => {
+  const bl = (inicio, fim, contextos) => ({ inicio, fim, nome: "b", tipo: "tarefas", contextos });
+  const cfg = { "grade.4": [bl("12:00", "13:40", ["carro"]), bl("13:40", "15:20", ["carro", "casa"])] };
+  const c = mundo({ cfg, itens: [["a", { minutos: 150, contexto: "carro", prazo: "2026-12-10" }], ["g", { minutos: 100, prazo: "2026-12-10" }]] }).r("congestionamento(Date.now())");
+  assert.equal(c.esforco, 250);
+  assert.equal(c.livre, 150, "a tarefa de carro de 150 min nao ganha 200");
 });

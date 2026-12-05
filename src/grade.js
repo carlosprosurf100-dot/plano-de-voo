@@ -47,13 +47,14 @@ function avisoDaGrade(quandoISO, contexto) {
   return b.tipo === "rotina" || b.tipo === "agenda" ? `${hora} cai em ${b.nome}` : "";
 }
 
-/* Minutos livres do dia: os blocos "tarefas". Hoje conta so o que vem depois de agoraMs. */
+/* Minutos livres do dia: os blocos "tarefas". `porContexto` e indexado pelo CONJUNTO de contextos do bloco
+   ("carro" ou "carro|casa"), para um bloco compartilhado nao contar uma vez por contexto. Hoje conta so o que vem depois de agoraMs. */
 function livreNoDia(dataISO, agoraMs) {
   const hoje = dataISO === diaDeAgora(agoraMs), a = new Date(agoraMs);
   const desde = hoje ? a.getHours() * 60 + a.getMinutes() : 0;
   const grade = gradeDoDia(dataISO), out = { geral: 0, porContexto: {} };
   if (!grade) {
-    const h = Number((PV.cfg || {}).livreSemGrade);
+    const cru = (PV.cfg || {}).livreSemGrade, h = cru == null ? 2 : Number(cru);
     out.geral = Math.max(0, Math.min((Number.isFinite(h) && h >= 0 ? h : 2) * 60, 1440 - desde));
     return out;
   }
@@ -63,7 +64,7 @@ function livreNoDia(dataISO, agoraMs) {
     if (!min) continue;
     const ctxs = b.contextos || [];
     if (!ctxs.length) out.geral += min;
-    else for (const c of ctxs) out.porContexto[c] = (out.porContexto[c] || 0) + min;
+    else { const k = ctxs.slice().sort().join("|"); out.porContexto[k] = (out.porContexto[k] || 0) + min; }
   }
   return out;
 }
@@ -82,10 +83,15 @@ function congestionamento(agoraMs) {
     for (const c in l.porContexto) livrePorCtx[c] = (livrePorCtx[c] || 0) + l.porContexto[c];
     const due = tarefas.filter(i => diaDoPrazo(i) <= dia);
     const E = due.reduce((s, i) => s + esf(i), 0);
-    const porCtx = {};
-    for (const i of due) if (i.contexto) porCtx[i.contexto] = (porCtx[i.contexto] || 0) + esf(i);
-    let C = geral;
-    for (const c in livrePorCtx) C += Math.min(livrePorCtx[c], porCtx[c] || 0);
+    let soma = 0;
+    const emAlgum = new Set();
+    for (const k in livrePorCtx) {
+      const cs = k.split("|");
+      cs.forEach(c => emAlgum.add(c));
+      soma += Math.min(livrePorCtx[k], due.filter(i => cs.includes(i.contexto)).reduce((s, i) => s + esf(i), 0));
+    }
+    /* conjuntos que se cruzam nunca contam os minutos de uma tarefa duas vezes */
+    const C = geral + Math.min(soma, due.filter(i => emAlgum.has(i.contexto)).reduce((s, i) => s + esf(i), 0));
     if (E > C) {
       const itens = due.slice().sort((a, b) => (esf(b) - esf(a)) || (milhasDe(a) - milhasDe(b)) || (a.criado - b.criado));
       return { ate: dia, esforco: E, livre: C, itens, semEstimativa: due.filter(i => !i.minutos).length };
