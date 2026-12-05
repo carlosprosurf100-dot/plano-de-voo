@@ -461,7 +461,8 @@ function atualizarCronometro() {
 function abrirTorre() {
   const S = { min: 0, k: 0 };
   const candidatos = () => {
-    return ordenarPorPontos(abertos("proximas").filter(i => !S.min || !i.minutos || i.minutos <= S.min), agora());
+    const venceNaEntrada = abertos("entrada").filter(i => venceHoje(i, agora()));
+    return ordenarPorPontos([...abertos("proximas"), ...venceNaEntrada].filter(i => !S.min || !i.minutos || i.minutos <= S.min), agora());
   };
   abrirFolha({
     S,
@@ -481,8 +482,16 @@ function abrirDia135() {
   abrirFolha({
     desenhar() {
       const prox = abertos("proximas"), hoje = prox.filter(ehDeHoje), n = t => hoje.filter(i => tam(i) === t).length;
+      const dia = diaISO(), blocos = gradeDoDia(dia) || [], livre = livreNoDia(dia, agora());
+      const minDe = hhmm => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + (m || 0); };
+      const livreTotal = livre.geral + Object.values(livre.porContexto).reduce((s, v) => s + v, 0);
+      const tarefasMin = hoje.reduce((s, i) => s + (i.minutos || 30), 0);
+      const gradeHtml = (blocos.length ? `<div class="rotulo">Seu dia ${ajuda("grade")}</div><div class="fichas">${blocos.map(b => `<div class="mono" style="font-size:.85rem">${esc(b.inicio)}–${esc(b.fim)} · ${esc(b.nome)} · ${fmtHoras(minDe(b.fim) - minDe(b.inicio))}</div>`).join("")}</div>` : "") +
+        `<p class="sub">Tarefas de hoje: ${fmtHoras(tarefasMin)} · Livre nos blocos de tarefas: ${fmtHoras(livreTotal)}</p>` +
+        (tarefasMin > livreTotal ? `<div class="aviso">Passa do tempo livre: o que sobrar não cabe nos blocos de hoje.</div>` : "");
       const grupo = (t, nome, teto) => { const l = prox.filter(i => tam(i) === t); return `<div class="rotulo">${nome} · <span class="mono">${n(t)}/${teto}</span></div><div class="fichas">${l.map(i => `<div class="ficha${i.sapo ? " sapo" : ""}"><button class="caixa" data-acao="dia-alternar" data-id="${i.id}" aria-label="Pôr ou tirar de hoje" aria-pressed="${marcadaParaHoje(i)}" style="color:${marcadaParaHoje(i) ? "var(--magenta)" : "var(--tinta-2)"}">${ICO.estrela}</button><button class="corpo" data-acao="dia-alternar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}</span></button><span class="lado"><button data-acao="dia-sapo" data-id="${i.id}" aria-pressed="${!!i.sapo}" title="Sapo do dia" style="width:58px;font:600 .7rem var(--mono)">SAPO</button></span></div>`).join("") || '<span class="apagado" style="font-size:.9rem">Nenhuma deste tamanho.</span>'}</div>`; };
       return cabecalho("Montar o dia", "dia135") + `<p class="sub">Toque na estrela para escolher. O tamanho vem dos minutos estimados de cada ação.</p>
+        ${gradeHtml}
         ${grupo("g", "1 grande (1 hora ou mais)", 1)}${grupo("m", "3 médias", 3)}${grupo("p", "5 pequenas (até 15 min)", 5)}
         <div class="rodape">${ajuda("sapo")}<button class="bt forte" data-acao="fechar-folha">Pronto</button></div>`;
     },

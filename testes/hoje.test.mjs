@@ -136,3 +136,17 @@ test("prazo so, concluido hoje, continua em Hoje no grupo das feitas, no fim", (
   assert.deepEqual(ids(r), ["aberta", "feitaPrazo"]);
   assert.deepEqual(r("grupoVenceHoje(paraHoje()).map(i => i.id)"), ["aberta"]);
 });
+
+test("faixa de congestionamento aparece e some sozinha", () => {
+  const quatro = ["a", "b", "c", "d"].map((id, k) => ({ id, hoje: null, minutos: 90, prazo: "2026-12-11", criado: k + 1 }));
+  const r = carregar(quatro);
+  r("var blocoAjustesDoCelular = () => ''");
+  const texto = "Congestionamento: 6h de tarefas com prazo até amanhã, e você tem 4h livres até lá";
+  const html = r("telaHoje()");
+  assert.ok(html.includes('<button class="aviso congest" data-acao="congestionamento">'));
+  assert.ok(html.includes(texto));
+  assert.ok(html.includes('data-ajuda="congestionamento"'));
+  assert.ok(html.indexOf("congest") > html.indexOf("</header>") && html.indexOf("congest") < html.indexOf('class="torre"'));
+  r('PV.itens.get("a").feitoEm = Date.now(); PV.itens.get("b").feitoEm = Date.now()');
+  assert.ok(!r("telaHoje()").includes("congest"));
+});

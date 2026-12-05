@@ -118,3 +118,36 @@ test("torre usa a fila de decolagem: o G de saude com prazo amanha vem antes do 
   r("abrirTorre()");
   assert.ok(html().includes('data-acao="torre-ir" data-id="exame"'));
 });
+
+test("torre: sapo primeiro, depois a fila (com o que vence hoje na entrada)", () => {
+  const { r, html } = carregar([
+    { id: "sapo", sapo: true, milhas: 100, criado: 1 },
+    { id: "exame", rota: "saude", milhas: 500, criado: 2 },
+    { id: "boleto", lista: "entrada", prazo: "2026-12-10", criado: 3 },
+  ]);
+  r("abrirTorre()");
+  assert.ok(html().includes('data-acao="torre-ir" data-id="sapo"'));
+  r('PV.itens.get("sapo").sapo = false');
+  r("abrirTorre()");
+  assert.ok(html().includes('data-acao="torre-ir" data-id="boleto"'));
+  r('PV.itens.get("boleto").lista = "entrada"; PV.itens.get("boleto").prazo = "2026-12-20"');
+  r("abrirTorre()");
+  assert.ok(html().includes('data-acao="torre-ir" data-id="exame"'));
+});
+
+test("montar o dia mostra os blocos e o aviso de excesso", () => {
+  const { r, html } = carregar([
+    { id: "a", hoje: "2026-12-10", minutos: 120, criado: 1 },
+    { id: "b", hoje: "2026-12-10", minutos: 120, criado: 2 },
+  ]);
+  r("abrirDia135()");
+  const h = html();
+  assert.ok(h.includes("07:00–09:00 · Rotina pessoal · 2h"));
+  assert.ok(h.includes("12:00–14:30 · Escola e almoço · 2h30"));
+  assert.ok(h.includes("Tarefas de hoje: 4h · Livre nos blocos de tarefas: 4h30"));
+  assert.ok(!h.includes("Passa do tempo livre"));
+  r('PV.itens.set("c", novoItem({ id: "c", titulo: "c", lista: "proximas", hoje: "2026-12-10", minutos: 60, criado: 3 }))');
+  r("abrirDia135()");
+  assert.ok(html().includes("Tarefas de hoje: 5h · Livre nos blocos de tarefas: 4h30"));
+  assert.ok(html().includes('<div class="aviso">Passa do tempo livre'));
+});
