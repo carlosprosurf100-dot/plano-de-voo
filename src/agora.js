@@ -151,7 +151,10 @@ const ACOES_AGORA = {
   "quando-proximo"() {
     const f = quandoAberto(); if (!f) return;
     const it = acharItem(f.id); if (!it) return fecharFolha();
-    adiarDaFolha(mudarDeBloco(it, "proximo", agora()));
+    /* o bloco SEGUINTE ao da propria tarefa (o "proximo" do relogio costuma ser o bloco atual, e faria a tarefa andar para tras) */
+    const bs = blocosDoDia(diaDeAgora(agora())) || [], meu = blocoDoItem(it, diaDeAgora(agora()));
+    const seguinte = bs[bs.findIndex(b => b.id === meu) + 1];
+    adiarDaFolha(mudarDeBloco(it, meu && seguinte ? { id: seguinte.id } : "amanha", agora()));
   },
   "bloco-passar"(d) {
     if (toqueRepetido()) return;
@@ -159,6 +162,7 @@ const ACOES_AGORA = {
     const { itens } = abertasDoBloco(alvo.dia, alvo.id);
     let destino = "";
     for (const i of itens) { const c = mudarDeBloco(i, "proximo", agora()); if (gravarMudanca(i.id, c)) destino = nomeDoDestino(c); }
+    desenhar();
     if (destino) brinde(`${itens.length === 1 ? "1 tarefa passada" : itens.length + " tarefas passadas"} para ${destino}.`);
   },
   "bloco-ver"(d) { if (toqueRepetido()) return; const alvo = blocoDoBanner(d); if (alvo) abrirFimDeBloco(alvo.dia, alvo.id); },

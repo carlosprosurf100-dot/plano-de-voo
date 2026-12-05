@@ -18,7 +18,7 @@ function carregar() {
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
   for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "agora.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
-  vm.runInContext(`var __ch = []; var desenhar = () => {}; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t, !!f]); };
+  vm.runInContext(`var __ch = []; var __desenhos = 0; var desenhar = () => { __desenhos++; }; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t, !!f]); };
     var avisarNoSistema = t => { __ch.push(["sistema", t]); };
     var Nativo = { P: null };
     var __parou = []; var pararNoAparelho = k => { __parou.push(k); };
@@ -233,13 +233,24 @@ test("quando: amanha, escolher dia e hora e proximo bloco gravam o certo e calam
   assert.equal(it.quando, "2026-12-12T08:30");
   assert.deepEqual(op, { porAdiar: true });
   assert.deepEqual(b.r("__parou"), ["a@2026-12-10T16:00"]);
-  // proximo bloco (a tarefa das 16:00 esta no h1430; o proximo de agora, 12:00, e o h1200)
+  // proximo bloco = o seguinte ao da propria tarefa (16:00 esta no h1430 -> h1630), nunca para tras
   const c = carregar();
   aberto(c.r, { quando: "2026-12-10T16:00" });
   ACAO(c.r, "quando-proximo");
   [[it]] = itens(c.r);
-  assert.equal(it.quando, "2026-12-10T12:00");
+  assert.equal(it.quando, "2026-12-10T16:30");
   assert.deepEqual(c.r("__parou"), ["a@2026-12-10T16:00"]);
+  // tarefa das 12:00 ja tocada, agora 12:10: vai para o h1430, nao toca de novo em 5 min
+  const c2 = carregar();
+  c2.r("__agora = new __Data(2026, 11, 10, 12, 10).getTime()");
+  aberto(c2.r, { quando: "2026-12-10T12:00" });
+  ACAO(c2.r, "quando-proximo");
+  assert.equal(itens(c2.r)[0][0].quando, "2026-12-10T14:30");
+  // ultimo bloco do dia: amanha cedo
+  const c3 = carregar();
+  aberto(c3.r, { quando: "2026-12-10T16:40" });
+  ACAO(c3.r, "quando-proximo");
+  assert.equal(itens(c3.r)[0][0].quando, "2026-12-11T07:00");
   // sem horario: nada a calar, porAdiar falso; Amanha vai para o dia e solta o bloco
   const d = carregar();
   aberto(d.r, { bloco: { dia: "2026-12-10", id: "h0900" } });
@@ -286,6 +297,7 @@ test("fim de bloco: passar todas; uma a uma; fecha quando acaba", () => {
   assert.equal(gravados.length, 3);
   for (const [it] of gravados) assert.deepEqual([it.bloco, it.hoje], [{ dia: "2026-12-10", id: "h1200" }, "2026-12-10"]);
   assert.equal(a.r("fimDeBlocoPendente(agora())"), null);
+  assert.equal(a.r("__desenhos"), 1, "a tela Hoje se redesenha depois de passar");
   // uma a uma
   const b = carregar(); tres(b.r);
   b.r(`botoesMudaramEm = 0; ACOES_AGORA["bloco-ver"]({ dia: "2026-12-10", id: "h0900" })`);
