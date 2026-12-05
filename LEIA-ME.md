@@ -89,7 +89,7 @@ o banco as recusaria de vez.
 | `ConferirWorker`, `EntradaWorker` | Conferir o banco a cada 15 min; enviar as filas |
 | `FimDeBlocoWorker` | Trabalho único e urgente que, quando um bloco termina, busca os dados, conta as tarefas abertas e avisa uma vez (sem rede, usa a foto que a página deixou) |
 | `Nuvem`, `PlanoPlugin` | Login e banco; ponte com a página |
-| `Recado` | Cabeçalhos `x-pv-*` (origem, aparelho, lugar) que o Java manda em cada escrita |
+| `Recado` | Cabeçalhos `x-pv-origem` e `x-pv-aparelho` que o Java manda em cada escrita (o Java nunca manda lugar) |
 | `EntradaActivity` | Ícone "Caixa de entrada" e Compartilhar |
 
 ## Planos, passos e rascunhos
@@ -143,8 +143,8 @@ o banco as recusaria de vez.
   junto com a mudança (a que sobe depois leva o lugar e o aparelho de quando foi feita).
 - **O Java manda `celular-aviso`** (em `respostas`) **e `celular-captura`** (em `itens`).
 - **`cfg.timer` não entra no registro.**
-- **O `montar.py` recusa nome de função repetido** (todos os arquivos viram um script só) e roda
-  `node --check` no fim.
+- **O `montar.py` recusa qualquer nome de primeiro nível repetido** (`function`, `class`, `const`, `let`,
+  `var`: todos os arquivos viram um script só) e roda `node --check` no `dist/app.js` no fim.
 - **`mudado` sempre aumenta** (`depoisDe`): com o relógio de outro aparelho adiantado, o banco
   recusaria a mudança sem avisar.
 - O que vem do banco passa por `copia()`: os dados chegam congelados.

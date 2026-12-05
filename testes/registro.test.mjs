@@ -373,6 +373,8 @@ test("a chave do lugar grava registro.lugar e avisa quando o aparelho negou", as
   const a = t.r(`telaArquivo()`);
   assert.ok(a.includes('data-ajuda="lugar"') && a.includes('data-ajuda="registro"'));
   assert.deepEqual(t.r(`[AJUDA.lugar[0], AJUDA.registro[0], AJUDA.historico[0]]`), ["Lugar no registro", "Registro", "Histórico"]);
+  // tudo o que grava por fora da pagina (Java e Ditado) nunca leva lugar, e a ajuda diz quais sao
+  for (const sem of ["Ditado", "botões do aviso", "ícone Caixa de entrada", "Compartilhar"]) assert.ok(t.r(`AJUDA.lugar[1]`).includes(sem), sem);
 });
 
 test("tocar numa linha abre a ficha; item apagado abre Como era so para leitura", async () => {
