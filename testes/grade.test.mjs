@@ -132,3 +132,102 @@ test("conjuntos de contextos que se cruzam nao contam a tarefa duas vezes", () =
   assert.equal(c.esforco, 250);
   assert.equal(c.livre, 150, "a tarefa de carro de 150 min nao ganha 200");
 });
+
+/* ---------- blocos: id, pertencer, mudar de bloco ---------- */
+const bl1 = (inicio, fim, nome = "b") => ({ inicio, fim, nome, tipo: "tarefas", contextos: [] });
+
+test("id do bloco vem do inicio, com ou sem id gravado", () => {
+  const { r } = mundo();
+  assert.deepEqual(r('blocosDoDia("2026-12-10").map(b => b.id)'), ["h0700", "h0900", "h1200", "h1430", "h1630"]);
+  const c = mundo({ cfg: { "grade.4": [bl1("07:00", "09:00"), bl1("12:00", "14:30")] } }).r;
+  assert.deepEqual(c('blocosDoDia("2026-12-10").map(b => b.id)'), ["h0700", "h1200"]);
+  const d = mundo({ cfg: { "grade.4": [Object.assign(bl1("12:00", "14:30"), { id: "h1200" })] } }).r;
+  assert.deepEqual(d('blocosDoDia("2026-12-10").map(b => b.id)'), ["h1200"]);
+  assert.equal(r('"id" in GRADE_DE_FABRICA[0]'), false, "a grade de fabrica nao ganha id");
+  assert.equal(c('"id" in PV.cfg["grade.4"][0]'), false, "a cfg nao ganha id");
+  assert.equal(r('blocosDoDia("2026-12-12")'), null);
+});
+
+test("pertence: com hora pela hora, sem hora pelo campo bloco", () => {
+  const { r } = mundo();
+  const em = (campos, id, dia = "2026-12-10") => r(`(() => { const i = novoItem(${JSON.stringify(Object.assign({ id: "x", lista: "proximas" }, campos))}); return noBloco(i, "${dia}", blocosDoDia("${dia}").find(b => b.id === "${id}")); })()`);
+  const qual = campos => r(`blocoDoItem(novoItem(${JSON.stringify(Object.assign({ id: "x", lista: "proximas" }, campos))}), "2026-12-10")`);
+  assert.equal(qual({ quando: "2026-12-10T13:00" }), "h1200");
+  assert.equal(qual({ quando: "2026-12-10" }), "h0900", "so a data vale 09:00");
+  assert.equal(qual({ bloco: { dia: "2026-12-10", id: "h1430" } }), "h1430");
+  assert.equal(qual({ bloco: { dia: "2026-12-09", id: "h1430" } }), null);
+  assert.equal(qual({ quando: "2026-12-09T13:00" }), null, "atrasado");
+  assert.equal(qual({ quando: "2026-12-10T18:00" }), null, "fora de todo bloco");
+  assert.equal(qual({ quando: "2026-12-10T13:00", feitoEm: 5 }), null);
+  assert.equal(qual({ quando: "2026-12-10T13:00", lista: "referencia" }), null);
+  assert.equal(qual({ quando: "2026-12-11T13:00", bloco: { dia: "2026-12-10", id: "h1200" } }), null);
+  assert.equal(qual({ quando: "2026-12-10T12:00" }), "h1200", "o inicio conta");
+  assert.equal(qual({ quando: "2026-12-10T14:30" }), "h1430", "o fim nao conta");
+  assert.equal(em({ bloco: { dia: "2026-12-10", id: "h1200" } }, "h1200"), true);
+  assert.equal(em({ bloco: { dia: "2026-12-10", id: "h1200" }, lista: "feita" }, "h1200"), false);
+});
+
+test("proximo bloco e o primeiro que ainda nao acabou", () => {
+  assert.equal(mundo().r("proximoBloco(Date.now()).id"), "h1200");
+  assert.equal(mundo({ hora: [16, 45] }).r("proximoBloco(Date.now()).id"), "h1630");
+  assert.equal(mundo({ hora: [17, 30] }).r("proximoBloco(Date.now())"), null);
+  assert.equal(mundo().r("blocoEmAndamento(Date.now()).id"), "h1200");
+  assert.equal(mundo({ hora: [17, 30] }).r("blocoEmAndamento(Date.now())"), null);
+});
+
+test("mover sem horario", () => {
+  const i = { id: "x", titulo: "x" };
+  const m = (hora, para) => mundo({ hora }).r(`mudarDeBloco(${JSON.stringify(i)}, ${JSON.stringify(para)}, Date.now())`);
+  assert.deepEqual(m([15, 0], "proximo"), { bloco: { dia: "2026-12-10", id: "h1430" }, hoje: "2026-12-10" });
+  assert.deepEqual(m([15, 0], "qualquer"), { bloco: null, hoje: "2026-12-10" });
+  assert.deepEqual(m([15, 0], "amanha"), { bloco: { dia: "2026-12-11", id: "h0700" }, hoje: "2026-12-11", dia: "2026-12-11" });
+  assert.deepEqual(m([12, 0], { id: "h1630" }), { bloco: { dia: "2026-12-10", id: "h1630" }, hoje: "2026-12-10" });
+  assert.deepEqual(m([17, 30], "proximo"), { bloco: { dia: "2026-12-11", id: "h0700" }, hoje: "2026-12-11", dia: "2026-12-11" }, "sem proximo bloco: amanha cedo");
+});
+
+test("mover com horario para bloco ja comecado nao volta no tempo", () => {
+  const i = { id: "x", titulo: "x", quando: "2026-12-10T16:00" };
+  const m = (hora, para) => mundo({ hora }).r(`mudarDeBloco(${JSON.stringify(i)}, ${JSON.stringify(para)}, Date.now())`);
+  assert.deepEqual(m([14, 42], "proximo"), { quando: "2026-12-10T14:45" });
+  assert.deepEqual(m([12, 0], { id: "h1430" }), { quando: "2026-12-10T14:30" });
+  assert.deepEqual(m([12, 0], "qualquer"), { quando: null, hoje: "2026-12-10" });
+  assert.deepEqual(m([17, 30], "proximo"), { quando: "2026-12-11T07:00" }, "amanha cedo com horario");
+});
+
+test("mudar de bloco nao mexe no item nem na grade", () => {
+  const { r } = mundo({ itens: [["a", { quando: "2026-12-10T16:00" }]] });
+  assert.equal(r('(() => { const i = PV.itens.get("a"); const antes = JSON.stringify(i); mudarDeBloco(i, "proximo", Date.now()); mudarDeBloco(i, "amanha", Date.now()); return antes === JSON.stringify(i); })()'), true);
+  assert.equal(r('(() => { blocosDoDia("2026-12-10")[0].nome = "mexi"; return GRADE_DE_FABRICA[0].nome; })()'), "Rotina pessoal");
+});
+
+test("amanha sem grade", () => {
+  const un = { id: "x", titulo: "x" }, tm = { id: "x", titulo: "x", quando: "2026-12-11T10:00" };
+  // 11/12 (sexta) tem grade de fabrica; o sabado nao. Relogio na sexta 12:00:
+  const m = (item, para) => mundo({ itens: [] }).r(`(() => { __agora = new __Data(2026, 11, 11, 12, 0).getTime(); return mudarDeBloco(${JSON.stringify(item)}, "${para}", __agora); })()`);
+  assert.deepEqual(m(un, "amanha"), { bloco: null, hoje: "2026-12-12", dia: "2026-12-12" });
+  assert.deepEqual(m(tm, "amanha"), { quando: "2026-12-12T10:00" });
+});
+
+test("fim de bloco pendente: o mais recente com tarefa aberta", () => {
+  const { r } = mundo({ itens: [["a", { bloco: { dia: "2026-12-10", id: "h0900" } }], ["b", { bloco: { dia: "2026-12-10", id: "h1200" } }]] });
+  const p = r("fimDeBlocoPendente(Date.now())");
+  assert.equal(p.bloco.id, "h0900", "o h1200 ainda nao acabou");
+  assert.deepEqual(p.itens.map(i => i.id), ["a"]);
+  r('PV.itens.get("a").feitoEm = 5');
+  assert.equal(r("fimDeBlocoPendente(Date.now())"), null);
+  const t = mundo({ hora: [15, 0], itens: [["a", { bloco: { dia: "2026-12-10", id: "h0900" } }], ["b", { quando: "2026-12-10T13:00" }]] }).r("fimDeBlocoPendente(Date.now())");
+  assert.equal(t.bloco.id, "h1200", "o mais recente que acabou");
+  assert.deepEqual(t.itens.map(i => i.id), ["b"]);
+});
+
+test("fins para o aparelho", () => {
+  const { r } = mundo({ itens: [["a", { bloco: { dia: "2026-12-10", id: "h1430" } }], ["b", { quando: "2026-12-10T13:00" }]] });
+  const f = r("finsDeBlocoParaOAparelho(Date.now())");
+  assert.deepEqual(f.slice(0, 3).map(x => x.id), ["h1200", "h1430", "h1630"]);
+  assert.deepEqual(f.slice(0, 3).map(x => x.dia), ["2026-12-10", "2026-12-10", "2026-12-10"]);
+  assert.equal(f.length, 3 + 5 + 5 + 5 + 5, "hoje, sexta, segunda, terca e quarta; fim de semana nao tem");
+  assert.deepEqual(f[0], { fim: new Date(2026, 11, 10, 14, 30).getTime(), dia: "2026-12-10", id: "h1200", nome: "Escola e almoço", horaInicio: "12:00", horaFim: "14:30", ids: ["b"] });
+  assert.deepEqual(f[1].ids, ["a"]);
+  assert.ok(f.every(x => x.fim > new Date(2026, 11, 10, 12, 0).getTime()));
+  assert.equal(r("finsDeBlocoParaOAparelho(Date.now(), 1).length"), 3);
+});

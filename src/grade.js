@@ -119,3 +119,104 @@ function nomeDoDia(dataISO) {
 
 const textoDoCongestionamento = c =>
   "Congestionamento: " + fmtHoras(c.esforco) + " de tarefas com prazo até " + nomeDoDia(c.ate) + ", e você tem " + fmtHoras(c.livre) + " livres até lá";
+
+/* ---------- Blocos do dia: id, quem pertence a qual, e mudar de bloco ----------
+   O id sai do inicio ("12:00" -> "h1200"), nunca e gravado: a grade salva sem id (o editor 1.5 descarta campos
+   desconhecidos) continua valendo. A mesma regra de pertencer existe em Java (Agenda.noBloco): mude nas duas. */
+const idDoBloco = b => { const m = minDeHora(b.inicio); return "h" + dois(Math.floor(m / 60)) + dois(m % 60); };
+
+/* Os blocos do dia como objetos NOVOS, ja com `id`; null sem grade. Nunca mexe na cfg nem na grade de fabrica. */
+function blocosDoDia(dataISO) {
+  const g = gradeDoDia(dataISO);
+  return g ? g.map(b => Object.assign({}, b, { contextos: (b.contextos || []).slice(), id: idDoBloco(b) })) : null;
+}
+
+/* "HH:MM" do lembrete; so a data vale 09:00 (como msDoQuando). */
+const horaDoQuando = quando => String(quando).length >= 16 ? String(quando).slice(11, 16) : "09:00";
+
+/* O item `i` pertence ao bloco `b` ({id, inicio, fim}) do dia `dia`? Com `quando`, pela data e hora; sem, pelo campo `bloco`. */
+function noBloco(i, dia, b) {
+  if (!i || i.feitoEm || !ATIVAS.includes(i.lista) || i.lista === "referencia") return false;
+  if (i.quando) {
+    if (String(i.quando).slice(0, 10) !== dia) return false;
+    const t = minDeHora(horaDoQuando(i.quando));
+    return minDeHora(b.inicio) <= t && t < minDeHora(b.fim);
+  }
+  return !!i.bloco && i.bloco.dia === dia && i.bloco.id === b.id;
+}
+
+function blocoDoItem(i, dia) {
+  const bs = blocosDoDia(dia);
+  const b = bs && bs.find(x => noBloco(i, dia, x));
+  return b ? b.id : null;
+}
+
+const minDeAgora = agoraMs => { const a = new Date(agoraMs); return a.getHours() * 60 + a.getMinutes(); };
+
+/* O primeiro bloco de hoje que ainda nao acabou. */
+function proximoBloco(agoraMs) {
+  const bs = blocosDoDia(diaDeAgora(agoraMs)), m = minDeAgora(agoraMs);
+  return (bs && bs.find(b => minDeHora(b.fim) > m)) || null;
+}
+function blocoEmAndamento(agoraMs) {
+  const bs = blocosDoDia(diaDeAgora(agoraMs)), m = minDeAgora(agoraMs);
+  return (bs && bs.find(b => minDeHora(b.inicio) <= m && m < minDeHora(b.fim))) || null;
+}
+
+const abertosNoBloco = (dia, b) => [...PV.itens.values()].filter(i => noBloco(i, dia, b));
+
+/* O bloco de hoje que acabou mais recentemente e ainda tem tarefa aberta. Os itens vem por pontos; no empate, pelo relogio. */
+function fimDeBlocoPendente(agoraMs) {
+  const dia = diaDeAgora(agoraMs), bs = blocosDoDia(dia), m = minDeAgora(agoraMs);
+  if (!bs) return null;
+  const achados = bs.filter(b => minDeHora(b.fim) <= m).map(b => ({ b, lista: abertosNoBloco(dia, b) })).filter(x => x.lista.length);
+  if (!achados.length) return null;
+  const ult = achados.reduce((a, x) => (minDeHora(x.b.fim) >= minDeHora(a.b.fim) ? x : a));
+  const hora = i => i.quando ? msDoQuando(i.quando) : Infinity;
+  return { bloco: ult.b, itens: ordenarPorPontos(ult.lista.slice().sort((a, b) => hora(a) - hora(b)), agoraMs) };
+}
+
+/* Agora, arredondado para cima de 5 em 5 minutos, "HH:MM" local. */
+function horaArredondada(agoraMs) {
+  const d = new Date(Math.ceil(agoraMs / 300000) * 300000);
+  return dois(d.getHours()) + ":" + dois(d.getMinutes());
+}
+
+/* Os campos a gravar para levar `i` a `para` ("proximo" | "amanha" | "qualquer" | {id}). Nunca muda `i`; `quando` nunca fica no passado. */
+function mudarDeBloco(i, para, agoraMs) {
+  const hoje = diaDeAgora(agoraMs), comHora = !!i.quando;
+  const amanha = () => {
+    const dia = diaMais(agoraMs, 1), bs = blocosDoDia(dia);
+    if (comHora) return { quando: bs ? dia + "T" + bs[0].inicio : adiarPara(i.quando, "amanha", agoraMs) };
+    return { bloco: bs ? { dia, id: bs[0].id } : null, hoje: dia, dia };
+  };
+  if (para === "qualquer") return comHora ? { quando: null, hoje } : { bloco: null, hoje };
+  if (para === "amanha") return amanha();
+  let b;
+  if (para === "proximo") { b = proximoBloco(agoraMs); if (!b) return amanha(); }
+  else {
+    const bs = blocosDoDia(hoje);
+    b = para && bs && bs.find(x => x.id === para.id);
+    if (!b) return {};
+  }
+  if (comHora) {
+    const agoraHHMM = horaArredondada(agoraMs);
+    return { quando: hoje + "T" + (agoraHHMM > b.inicio ? agoraHHMM : b.inicio) };
+  }
+  return { bloco: { dia: hoje, id: b.id }, hoje };
+}
+
+/* Os fins de bloco dos proximos `dias` dias, para o aparelho avisar. `ids` e a foto de quem estava no bloco agora. */
+function finsDeBlocoParaOAparelho(agoraMs, dias = 7) {
+  const hoje = new Date(agoraMs), saida = [];
+  for (let k = 0; k < dias; k++) {
+    const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + k), dia = diaISO(d), bs = blocosDoDia(dia);
+    if (!bs) continue;
+    for (const b of bs) {
+      const f = minDeHora(b.fim), fim = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(f / 60), f % 60).getTime();
+      if (fim <= agoraMs) continue;
+      saida.push({ fim, dia, id: b.id, nome: b.nome, horaInicio: b.inicio, horaFim: b.fim, ids: abertosNoBloco(dia, b).map(i => i.id) });
+    }
+  }
+  return saida;
+}
