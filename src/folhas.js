@@ -33,7 +33,9 @@ function fecharFolha() {
 const cabecalho = (titulo, chave) => `<header><div style="display:flex;gap:8px;align-items:center;min-width:0"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div><button class="fechar" data-acao="fechar-folha" aria-label="Fechar">×</button></header>`;
 const valor = sel => { const el = document.querySelector("#folha " + sel); return el ? el.value : ""; };
 const marcado = sel => { const el = document.querySelector("#folha " + sel); return !!(el && el.checked); };
-const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-rem="${acaoRemover}">${ids.map((id, k) => `<div class="foto">${imgFoto(id, "")}${acaoRemover === "nada" ? "" : `<button type="button" data-acao="${acaoRemover}" data-k="${k}" aria-label="Tirar esta foto">×</button>`}</div>`).join("")}</div>`;
+/* tocar na foto abre o visor (visor.js) com todas as fotos do mesmo bloco */
+const fotoQueAbre = (id, k) => `<button type="button" class="ver-foto" data-acao="ver-foto" data-k="${k}" aria-label="Ver a foto grande">${imgFoto(id, "")}</button>`;
+const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-rem="${acaoRemover}">${ids.map((id, k) => `<div class="foto">${fotoQueAbre(id, k)}${acaoRemover === "nada" ? "" : `<button type="button" data-acao="${acaoRemover}" data-k="${k}" aria-label="Tirar esta foto">×</button>`}</div>`).join("")}</div>`;
 const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
 
 /* ---------- fotos ---------- */

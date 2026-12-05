@@ -236,6 +236,17 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .fotos { display: flex; gap: 6px; flex-wrap: wrap; }
 .fotos .foto { position: relative; }
 .fotos img { width: 72px; height: 72px; object-fit: cover; border: 1px solid var(--linha); display: block; }
+.fotos .foto button.ver-foto { position: static; width: auto; height: auto; padding: 0; border: 0; border-radius: 0; background: none; display: block; cursor: zoom-in; }
+#visor { position: fixed; inset: 0; z-index: 70; background: rgba(4, 8, 16, .94); color: #fff; }
+#visor .visor-palco { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; }
+#visor .visor-img { max-width: 100%; max-height: 100%; width: auto; height: auto; transform-origin: center; cursor: zoom-in; user-select: none; -webkit-user-drag: none; }
+#visor.perto .visor-img { cursor: grab; }
+#visor .visor-x { position: absolute; top: max(10px, env(safe-area-inset-top, 0px)); right: 10px; width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .16); color: #fff; font: 400 1.8rem/1 var(--mono); }
+#visor .visor-seta { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 64px; border: 0; background: rgba(255, 255, 255, .16); color: #fff; font: 400 2rem/1 var(--mono); }
+#visor .visor-seta.ant { left: 6px; }
+#visor .visor-seta.prox { right: 6px; }
+#visor .visor-seta:disabled { opacity: .25; }
+#visor .visor-conta { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom, 0px)); padding: 4px 8px; background: rgba(0, 0, 0, .45); font: 500 .85rem/1 var(--mono); }
 .fotos .foto button { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: var(--tinta); color: var(--papel); font: 500 .8rem/1 var(--mono); }
 .cadeia { display: flex; flex-direction: column; gap: 0; }
 .cadeia .elo { border: 1px solid var(--linha); background: var(--folha); padding: 8px 10px; display: flex; gap: 8px; align-items: baseline; }

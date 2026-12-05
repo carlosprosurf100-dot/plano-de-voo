@@ -171,6 +171,10 @@ const ACOES = {
   "escolher-foto"() { $("#arquivo-foto").click(); },
   "tirar-foto-captura"(d) { C.fotos.splice(Number(d.k), 1); redesenharFotos(); },
   "tirar-foto-edicao"(d) { folhaAtual.E.fotos.splice(Number(d.k), 1); redesenharFotos(); },
+  "ver-foto"(d, bt) { abrirVisor(fotosDoBloco(bt), Number(d.k)); },
+  "visor-fundo"(d, bt, ev) { tocouNoVisor(ev); },
+  "visor-fechar"() { fecharVisor(); },
+  "visor-passar"(d) { passarFoto(Number(d.dir)); },
   nada() {},
   "timer-iniciar"(d) { guardarDigitado(); iniciarTimer(Number(d.min), C.texto.trim()); fecharFolha(); navegar("hoje"); brinde(`Timer de ${d.min} min ligado.`); },
   "timer-parar"() { pararTimer(); desenhar(); },
@@ -298,6 +302,12 @@ document.addEventListener("change", ev => {
   if (el.id === "arquivo-foto") { for (const a of el.files) anexar(a); el.value = ""; }
 });
 document.addEventListener("keydown", ev => {
+  if ($("#visor")) {  // o visor por cima de tudo: so ele ouve o teclado
+    if (ev.key === "Escape") { ev.preventDefault(); fecharVisor(); }
+    else if (ev.key === "ArrowLeft") passarFoto(-1);
+    else if (ev.key === "ArrowRight") passarFoto(1);
+    return;
+  }
   if (ev.key === "Escape") { if ($("#balao")) return fecharBalao(); if (folhaAtual) return fecharFolha(); }
   if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && ev.target.id === "c-texto") { ev.preventDefault(); capturar(); }
   if (ev.key === "Enter" && !ev.shiftKey && ev.target.id === "c-texto" && ev.target.tagName === "INPUT" && C.tipo === "lembrete") { ev.preventDefault(); capturar(); }
@@ -311,6 +321,7 @@ document.addEventListener("paste", ev => {
 /* a pagina saiu da frente (trocou de app, fechou a aba): guarda o que estava escrito no assistente */
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") guardarAssistente(); });
 window.addEventListener("pagehide", () => guardarAssistente());
+window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); });  // voltar do Android ou do navegador
 window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (["hoje", "entrada", "acoes", "planos", "arquivo"].includes(r) && r !== T.rota) navegar(r); });
 
 /* ---------- partida ---------- */
