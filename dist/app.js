@@ -330,7 +330,16 @@ function acoesDoPlano(planoId, escalaId) {
   const p = PV.planos.get(planoId);
   return [...PV.itens.values()].filter(i => i.plano === planoId && i.lista !== "lixo" && i.lista !== "origem" && !(p && p.origem === i.id)
     && (escalaId === undefined || (p ? escalaValida(p, i.escala) : i.escala || null) === escalaId))
-    .sort((a, b) => a.criado - b.criado);
+    .sort((a, b) => chaveDeOrdem(a) - chaveDeOrdem(b) || a.criado - b.criado);
+}
+/* A ordem que ele escolheu (`ordem`); sem ela, a da criacao. So o item movido ganha `ordem`. */
+const chaveDeOrdem = i => (typeof i.ordem === "number" && isFinite(i.ordem) ? i.ordem : i.criado || 0);
+/* A `ordem` nova para trocar o item de lugar com o vizinho (dir -1 sobe, 1 desce), ou null na ponta. */
+function ordemAoMover(lista, id, dir) {
+  const k = lista.findIndex(i => i.id === id), alvo = k + dir;
+  if (k < 0 || (dir !== 1 && dir !== -1) || alvo < 0 || alvo >= lista.length) return null;
+  const vizinho = chaveDeOrdem(lista[alvo]), alem = lista[alvo + dir];
+  return alem ? (vizinho + chaveDeOrdem(alem)) / 2 : vizinho + dir;
 }
 const passosAbertos = (planoId, escalaId) => acoesDoPlano(planoId, escalaId).filter(i => i.lista === "passo" && !i.feitoEm);
 
@@ -524,6 +533,7 @@ const AJUDA = {
   rascunho: ["Rascunho", "O plano que você está montando fica guardado sozinho, até o texto que você ainda não adicionou. Feche quando quiser e continue depois em Planos. Ele só decola quando você tocar em Decolar."],
   estimativa: ["Estimativa", "Uma data aproximada, sempre opcional. Aparece só no plano: não toca, não entra em Hoje nem em Com data e, se passar, não cobra. As datas reais ficam nas tarefas."],
   vez: ["A vez da escala", "Quando uma escala chega na vez e nenhum plano falta chegar nela, aparecem os passos que ainda não viraram tarefa. Agora não deixa esses passos para depois, e a revisão semanal lembra deles. Um passo novo volta a chamar."],
+  mudarordem: ["Mudar ordem", "Liga as setas ao lado de cada passo e de cada tarefa do plano. Cada toque troca o item de lugar com o vizinho, dentro da mesma escala. A ordem vale em todos os aparelhos. Toque em Pronto para esconder as setas."],
   semescala: ["Sem escala", "Passos e tarefas deste plano que não estão em nenhuma escala, ou cuja escala foi apagada. Abra um deles para escolher a escala."],
   parados: ["Passos parados", "Passos que ninguém mais vai lembrar: os que você adiou, os de uma escala já concluída e os sem escala, enquanto ainda há escala por concluir. Vire tarefa, mude de escala ou jogue fora."],
   semplano: ["Passos sem plano", "Itens de um plano que foi apagado em outro aparelho. Nada se move sozinho: abra cada um e escolha outro plano ou outra lista."],
@@ -805,7 +815,7 @@ function miniRota(p) {
 /* As telas. Cada funcao devolve o HTML de uma tela a partir dos dados; quem
    reage aos toques e o arquivo acoes.js. Todo texto do usuario passa por esc(). */
 
-const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", planoAberto: null, arquivoSub: "referencia", busca: "" };
+const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "" };
 const Agenda = { estado: "desligada", eventos: [], erro: "" };
 
 const nomeCtx = c => (CONTEXTOS.find(x => x[0] === c) || ["", ""])[1];
@@ -819,7 +829,10 @@ function etiquetas(i) {
   const deAntes = [i.hoje, i.dia].filter(d => d && d < diaISO()).sort()[0];
   if (deAntes && !i.feitoEm) e.push(`<span class="etq amb">de ${esc(dataCurta(deAntes))}</span>`);
   if (i.dia && i.dia > diaISO() && !i.feitoEm) { const d = dataCurta(i.dia); e.push(`<span class="etq">${/\d/.test(d) ? "dia " : ""}${esc(d)}</span>`); }
-  if (i.quando) e.push(`<span class="etq ceu">${esc(quandoCurto(i.quando))}${i.agenda ? " · agenda" : ""}</span>`);
+  if (i.quando) {
+    const f = i.feitoEm ? { classe: "", texto: "" } : faixaDoHorario(i.quando, agora());
+    e.push(`<span class="etq ceu${f.classe ? " " + f.classe : ""}">${esc(quandoCurto(i.quando))}${f.texto ? " · " + esc(f.texto) : ""}${i.agenda ? " · agenda" : ""}</span>`);
+  }
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
   if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
   if (i.contexto) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
@@ -849,13 +862,32 @@ const secao = (titulo, chave, corpo, extra) => `<section class="secao"><header><
 const rapido = (form, dica, botao) => `<form class="rapido" data-form="${form}" autocomplete="off"><input type="text" id="rapido-${form}" name="t" placeholder="${dica}" aria-label="${dica}" enterkeyhint="done"><button class="bt" type="submit">${botao || "Adicionar"}</button></form>`;
 
 /* ---------- Hoje ---------- */
+/* Primeiro o que nao tem hora (o sapo no topo), depois o que tem, na ordem do relogio; feitas no fim. */
 function paraHoje() {
   const hoje = diaISO();
   return [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
     (marcadaParaHoje(i) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
     (!i.feitoEm || i.feitoEm >= inicioDoDia()))
-    .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (b.sapo - a.sapo) || String(a.quando || "9").localeCompare(String(b.quando || "9")) || (a.criado - b.criado));
+    .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (!!a.quando - !!b.quando) || (!a.quando && !b.quando ? b.sapo - a.sapo : 0)
+      || String(a.quando || "").localeCompare(String(b.quando || "")) || (a.criado - b.criado));
 }
+/* O quanto falta para a hora: neutro com mais de 60 min, ambar ate 60, laranja ate 15, vermelho depois. */
+const UM_MINUTO = 60000;
+function faixaDoHorario(quando, agoraMs) {
+  const nada = { classe: "", texto: "" }, hora = msDoQuando(quando);
+  if (hora < 0 || String(quando).length < 16) return nada;
+  const falta = hora - agoraMs;
+  if (falta <= 0) {
+    const passou = Math.floor(-falta / UM_MINUTO);
+    return { classe: "hora-atrasada", texto: passou < 1 ? "agora" : passou < 60 ? `há ${passou} min` : passou < 1440 ? `há ${Math.floor(passou / 60)} h` : "" };
+  }
+  const min = Math.ceil(falta / UM_MINUTO);
+  if (min > 60) return nada;
+  return { classe: min <= 15 ? "hora-perto" : "hora-breve", texto: `em ${min} min` };
+}
+/* Muda so quando algum sinal do Hoje muda: o relogio redesenha a tela so nessa hora. */
+const marcaDosHorarios = () => paraHoje().filter(i => i.quando && !i.feitoEm)
+  .map(i => { const f = faixaDoHorario(i.quando, agora()); return `${i.id}:${f.classe}:${f.texto}`; }).join("|");
 function blocoAgenda() {
   if (Agenda.estado === "indisponivel") return "";
   let corpo;
@@ -1097,7 +1129,31 @@ function abrirPlano(id) {
   }
   if (folhaAtual) fecharFolha();
   T.planoAberto = id;
+  T.ordenar = null;
   navegarParaPlano();
+}
+/* ---------- mudar a ordem: setas no lugar da estrela, so enquanto o modo esta ligado ---------- */
+const ordenando = p => T.ordenar === p.id;
+function fichasComSetas(lista) {
+  const seta = (i, dir, rotulo, ico, ponta) => `<button class="bt leve" data-acao="ordem-mover" data-id="${esc(i.id)}" data-dir="${dir}" aria-label="${rotulo} “${esc(i.titulo)}”" title="${rotulo}"${ponta ? " disabled" : ""}>${ico}</button>`;
+  return `<div class="fichas">${lista.map((i, k) => `<div class="ordenar">${ficha(i, "simples")}<span class="setas">${seta(i, -1, "Subir", "↑", k === 0)}${seta(i, 1, "Descer", "↓", k === lista.length - 1)}</span></div>`).join("")}</div>`;
+}
+const listaDoPlano = (p, lista) => (ordenando(p) ? fichasComSetas(lista) : fichas(lista));
+function botaoMudarOrdem(p) {
+  const listas = [...p.escalas.map(e => acoesDoPlano(p.id, e.id)), acoesDoPlano(p.id, null)];
+  if (!listas.some(l => l.length >= 2)) return "";
+  return `<span style="display:flex;align-items:center;gap:6px"><button class="bt leve" data-acao="mudar-ordem" aria-pressed="${ordenando(p)}">${ordenando(p) ? "Pronto" : "Mudar ordem"}</button>${ajuda("mudarordem")}</span>`;
+}
+function moverNaOrdem(id, dir) {
+  if (toqueRepetido()) return;
+  const it = PV.itens.get(id), p = it && PV.planos.get(it.plano);
+  if (!p) return;
+  const nova = ordemAoMover(acoesDoPlano(p.id, escalaValida(p, it.escala)), id, dir);
+  if (nova === null) return;
+  it.ordem = nova;
+  Banco.item(it);
+  botoesMudaram();
+  desenhar();
 }
 /* Folha "Outro plano antes": cria um plano que chega naquele ponto ou liga um que ja existe.
    volta e tela: para o assistente do plano novo. voltar: o que abrir depois de ligar ou desistir. */
@@ -1169,7 +1225,7 @@ function blocoDeOndeVeio(p) {
   if (!it || it.lista === "lixo") return secao("De onde veio", "deondeveio", '<p class="sub">O item original foi apagado ou está no Lixo.</p>');
   return secao("De onde veio", "deondeveio", `<div class="origem"><button class="corpo" data-acao="editar" data-id="${esc(it.id)}"><span class="titulo">${esc(it.titulo)}</span>
     <span class="meta"><span class="etq">${NOME_DA_LISTA[it.lista] || esc(it.lista)}</span>${etiquetas(Object.assign({}, it, { plano: null, nota: "", fotos: [] }))}</span></button>
-    ${it.nota ? `<p class="nota">${esc(it.nota)}</p>` : ""}${blocoLinks(it)}${(it.fotos || []).length ? `<div class="fotos">${it.fotos.map(f => `<div class="foto">${imgFoto(f, "")}</div>`).join("")}</div>` : ""}</div>`);
+    ${it.nota ? `<p class="nota">${esc(it.nota)}</p>` : ""}${blocoLinks(it)}${(it.fotos || []).length ? `<div class="fotos">${it.fotos.map((f, k) => `<div class="foto">${fotoQueAbre(f, k)}</div>`).join("")}</div>` : ""}</div>`);
 }
 const textoEsperando = l => (l.length ? `<p class="sub">Esperando ${esc(nomesDosPlanos(l))}.</p>` : "");
 const botaoOutroPlano = (escalaId, rotulo) => `<div><button class="bt leve" data-acao="outro-plano" data-escala="${esc(escalaId || "")}">${ICO.planos}${rotulo}</button></div>`;
@@ -1179,7 +1235,7 @@ function cartaoDaEscala(p, e, numero) {
       <div><div class="nome">${esc(e.nome)}</div><button class="est" data-acao="escala-editar" data-id="${esc(e.id)}" data-plano="${esc(p.id)}">${e.data ? esc(textoDaEstimativa(e.data)) : "pôr estimativa (opcional)"}</button></div>
       <span class="lado" style="display:flex"><button class="bt leve" data-acao="escala-editar" data-id="${esc(e.id)}" data-plano="${esc(p.id)}" aria-label="Editar a escala" title="Editar a escala">${ICO.lapis}</button><button class="bt leve" data-acao="escala-apagar" data-plano="${esc(p.id)}" data-id="${esc(e.id)}" aria-label="Apagar escala" title="Apagar escala">${ICO.lixo}</button></span></header>
     <div class="dentro">${planosQueChegam(p.id, e.id).map(q => linhaDoVoo(q, p.id, e.id)).join("")}${daVez ? textoEsperando(planosEsperados(p)) : ""}
-      ${acoes.length ? fichas(acoes) : '<span class="apagado" style="font-size:.9rem">Nenhum passo nesta escala ainda.</span>'}
+      ${acoes.length ? listaDoPlano(p, acoes) : '<span class="apagado" style="font-size:.9rem">Nenhum passo nesta escala ainda.</span>'}
       <form class="rapido" data-form="passo-escala" data-escala="${esc(e.id)}" autocomplete="off"><input type="text" name="t" id="passo-${esc(e.id)}" placeholder="Novo passo desta escala…" aria-label="Novo passo desta escala"><button class="bt" type="submit">Adicionar</button></form>
       ${botaoOutroPlano(e.id, "Outro plano antes")}</div></div>`;
 }
@@ -1201,9 +1257,9 @@ function telaPlano(p) {
     <div class="mapa"><div class="ceu"><canvas id="mapa" aria-label="Mapa do plano de voo: ${pct}% do caminho, ${feitas} de ${n} escalas"></canvas></div>
       <div class="placa">${p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${passou ? " · ESTIMATIVA PASSOU" : ""}`}<br>${prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS"}${p.data ? "<br>POUSO ESTIMADO: " + esc(diaMes(p.data)) : ""}</div></div>
     ${voando && !prox ? `<div class="aviso"><span>${n ? "Todas as escalas concluídas. Pista liberada." : "Nenhuma escala por concluir. Dá para pousar quando quiser."}</span><button class="bt forte" data-acao="pousar" data-id="${esc(p.id)}">Pousar</button></div>` : ""}
-    ${secao("Escalas", "escalas", `<div class="fichas">${p.escalas.map((e, k) => cartaoDaEscala(p, e, k + 1)).join("") || vazio("Sem escalas", "Adicione a primeira etapa abaixo. Um plano também pode ser feito só de outros planos.")}</div>` + rapido("escala", "Nova escala (etapa)…"))}
+    ${secao("Escalas", "escalas", `<div class="fichas">${p.escalas.map((e, k) => cartaoDaEscala(p, e, k + 1)).join("") || vazio("Sem escalas", "Adicione a primeira etapa abaixo. Um plano também pode ser feito só de outros planos.")}</div>` + rapido("escala", "Nova escala (etapa)…"), botaoMudarOrdem(p))}
     ${secao("Antes do destino", "convergencia", `${noDestino.map(q => linhaDoVoo(q, p.id, null)).join("")}${voando && !prox ? textoEsperando(planosEsperados(p)) : ""}${botaoOutroPlano(null, "Outro plano antes do destino")}`)}
-    ${soltos.length ? secao("Sem escala", "semescala", fichas(soltos)) : ""}
+    ${soltos.length ? secao("Sem escala", "semescala", listaDoPlano(p, soltos)) : ""}
     ${secao("Tempestades", "tempestades", `<div class="fichas">${temp || vazio("Céu limpo", "Nenhum risco anotado. O que pode dar errado no caminho?")}</div><button class="bt" data-acao="nova-tempestade">${ICO.nuvem}Anotar um risco</button>`)}
     ${secao("Diário de bordo", "diario", `<form data-form="diario" style="display:flex;flex-direction:column;gap:6px"><textarea name="t" id="diario-t" placeholder="Decisão, link, anotação…" aria-label="Nova anotação"></textarea><div><button class="bt" type="submit">Anotar</button></div></form><ul class="diario">${diario}</ul>`)}
     <div style="display:flex;gap:8px;flex-wrap:wrap">${p.estado === "pousou" ? '<button class="bt" data-acao="decolar-de-novo">Voltar para o ar</button>' : ""}<button class="bt perigo" data-acao="apagar-plano">${ICO.lixo}Apagar plano</button></div>`;
@@ -1418,6 +1474,8 @@ const ACOES_PLANOS = {
   pousar(d) { if (!toqueRepetido()) pousarPlano(d.id); },
   "outro-plano"(d) { if (!toqueRepetido() && T.planoAberto) abrirOutroPlano(T.planoAberto, d.escala || null, { tela: T.planoAberto }); },
   "vez-abrir"(d) { if (!toqueRepetido()) abrirVez(d.id); },
+  "mudar-ordem"() { if (!T.planoAberto) return; T.ordenar = T.ordenar === T.planoAberto ? null : T.planoAberto; botoesMudaram(); desenhar(); },
+  "ordem-mover"(d) { moverNaOrdem(d.id, Number(d.dir)); },
   "vez-depois"(d) { if (!toqueRepetido()) { botoesMudaram(); adiarPassos(d.id); } },
   "vez-todas"() { if (!toqueRepetido()) virarTodas(); },
   "passos-parados"() { abrirPassosParados(); },
@@ -1499,7 +1557,9 @@ function fecharFolha() {
 const cabecalho = (titulo, chave) => `<header><div style="display:flex;gap:8px;align-items:center;min-width:0"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div><button class="fechar" data-acao="fechar-folha" aria-label="Fechar">×</button></header>`;
 const valor = sel => { const el = document.querySelector("#folha " + sel); return el ? el.value : ""; };
 const marcado = sel => { const el = document.querySelector("#folha " + sel); return !!(el && el.checked); };
-const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-rem="${acaoRemover}">${ids.map((id, k) => `<div class="foto">${imgFoto(id, "")}${acaoRemover === "nada" ? "" : `<button type="button" data-acao="${acaoRemover}" data-k="${k}" aria-label="Tirar esta foto">×</button>`}</div>`).join("")}</div>`;
+/* tocar na foto abre o visor (visor.js) com todas as fotos do mesmo bloco */
+const fotoQueAbre = (id, k) => `<button type="button" class="ver-foto" data-acao="ver-foto" data-k="${k}" aria-label="Ver a foto grande">${imgFoto(id, "")}</button>`;
+const blocoFotos = (ids, acaoRemover) => `<div class="fotos" id="f-fotos" data-rem="${acaoRemover}">${ids.map((id, k) => `<div class="foto">${fotoQueAbre(id, k)}${acaoRemover === "nada" ? "" : `<button type="button" data-acao="${acaoRemover}" data-k="${k}" aria-label="Tirar esta foto">×</button>`}</div>`).join("")}</div>`;
 const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" id="mic" data-acao="ditar" title="Ditar" aria-label="Ditar">${ICO.mic}</button>` : ""}${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" title="Anexar foto ou print" aria-label="Anexar foto ou print">${ICO.foto}</button>` : ""}`;
 
 /* ---------- fotos ---------- */
@@ -2910,7 +2970,7 @@ function pluginDoApp() {
   const c = typeof window !== "undefined" && window.Capacitor;
   return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.Plano ? c.Plugins.Plano : null;
 }
-const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, estado: null,
+const Nativo = { P: null, App: null, espera: null, ultimo: "", link: null, estado: null, itemDoEndereco: null,
   tentouLerEm: 0,   // a ultima leitura do banco pedida por um aviso tocando: no maximo uma a cada 30 s
   voltouEm: 0,      // quando o app abriu ou voltou para a frente
   respostasLidas: false };  // nada e agendado antes de saber o que foi respondido na notificacao
@@ -3027,6 +3087,30 @@ function abrirLinkDoApp(url) {
     return;
   }
   if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
+}
+/* #item=<id>: o aviso do PC (Ditado) abre a tarefa no site. O id espera os dados e a conta. */
+function itemDoEndereco(hash) {
+  const m = /^#item=([^&#]{1,300})$/.exec(String(hash || ""));
+  if (!m) return null;
+  let id;
+  try { id = decodeURIComponent(m[1]); } catch (e) { return null; }
+  return /^[\w.:-]{1,100}$/.test(id) ? id : null;
+}
+function lerItemDoEndereco() {
+  const id = itemDoEndereco(location.hash);
+  if (!id) return false;
+  Nativo.itemDoEndereco = id;
+  try { history.replaceState(null, "", "#" + T.rota); } catch (e) { /* sem historico: o endereco fica */ }
+  abrirItemDoEndereco();
+  return true;
+}
+function abrirItemDoEndereco() {
+  const id = Nativo.itemDoEndereco;
+  if (!id || !PV.pronto || PV.precisaEntrar) return;
+  Nativo.itemDoEndereco = null;
+  if (folhaAtual) fecharFolha();
+  if (acharItem(id)) abrirEdicao(id);
+  else { navegar("hoje"); brinde("Essa tarefa não está mais aqui."); }
 }
 /* Sobra da versao 1.0: print compartilhado sem internet que ainda espera para subir. Na 1.1 quem
    cuida disso e a fila do Android; isto so termina o que ficou. */
@@ -3657,6 +3741,149 @@ function preencherFotos(raiz) {
 }
 
 "use strict";
+/* Visor de foto: tocar numa foto da ficha ou do plano abre a foto inteira, por cima de tudo.
+   Aproxima com dois dedos, dois toques, a roda do mouse ou um clique. Fecha pelo X, pelo fundo,
+   pelo Esc e pelo voltar do Android: o visor entra no historico, e o voltar o tira (popstate). */
+
+const ZOOM_MAX = 5, ZOOM_DO_TOQUE = 2.5, ARRASTO_PARA_PASSAR = 60, DOIS_TOQUES_MS = 300;
+const V = { ids: [], k: 0, escala: 1, x: 0, y: 0, dedos: new Map(), pinca: null, arrasto: null, moveu: false, ultimoToque: 0 };
+
+const limitarZoom = e => Math.min(ZOOM_MAX, Math.max(1, e));
+/* A foto aproximada anda no maximo o que sobra dela para cada lado. */
+function limitarDeslocamento(x, y, escala, largura, altura) {
+  const mx = (escala - 1) * largura / 2, my = (escala - 1) * altura / 2;
+  return { x: Math.max(-mx, Math.min(mx, x)) || 0, y: Math.max(-my, Math.min(my, y)) || 0 };
+}
+function htmlDoVisor(ids, k) {
+  const n = ids.length;
+  const seta = (dir, rotulo, ico, ponta) => `<button type="button" class="visor-seta ${dir < 0 ? "ant" : "prox"}" data-acao="visor-passar" data-dir="${dir}" aria-label="${rotulo}"${ponta ? " disabled" : ""}>${ico}</button>`;
+  return `<div class="visor-palco" data-acao="visor-fundo">${imgFoto(ids[k], "visor-img", n > 1 ? `foto ${k + 1} de ${n}` : "foto anexada")}</div>
+    <button type="button" class="visor-x" data-acao="visor-fechar" aria-label="Fechar a foto">×</button>
+    ${n > 1 ? seta(-1, "Foto anterior", "‹", k === 0) + seta(1, "Próxima foto", "›", k === n - 1) + `<span class="visor-conta">${k + 1} de ${n}</span>` : ""}`;
+}
+const fotosDoBloco = bt => [...((bt && bt.closest(".fotos")) || document).querySelectorAll("img[data-foto]")].map(i => i.dataset.foto);
+
+function abrirVisor(ids, k) {
+  if (!ids.length) return;
+  let el = document.getElementById("visor");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "visor";
+    el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Foto");
+    document.body.appendChild(el);
+    ligarGestos(el);
+    try { history.pushState({ visor: 1 }, "", location.href); } catch (e) { /* sem historico: fecha so pelo X */ }
+  }
+  V.ids = ids.slice();
+  V.k = Math.max(0, Math.min(ids.length - 1, k || 0));
+  desenharVisor(el);
+}
+function desenharVisor(el) {
+  V.escala = 1; V.x = 0; V.y = 0; V.dedos.clear(); V.pinca = null; V.arrasto = null;
+  el.classList.remove("perto");
+  el.innerHTML = htmlDoVisor(V.ids, V.k);
+  preencherFotos(el);
+  const x = el.querySelector(".visor-x"); if (x) x.focus({ preventScroll: true });
+}
+/* peloVoltar: o historico ja saiu (voltar do Android ou do navegador). Senao, o visor tira a propria entrada. */
+function fecharVisor(peloVoltar) {
+  const el = document.getElementById("visor"); if (!el) return;
+  el.remove();
+  V.dedos.clear();
+  if (!peloVoltar && history.state && history.state.visor) { try { history.back(); } catch (e) { /* sem historico */ } }
+}
+function passarFoto(dir) {
+  const k = V.k + dir, el = document.getElementById("visor");
+  if (!el || k < 0 || k >= V.ids.length) return;
+  V.k = k;
+  desenharVisor(el);
+}
+
+/* ---- zoom e arrasto ---- */
+function aplicarZoom(el) {
+  const img = el.querySelector(".visor-img"); if (!img) return;
+  const d = limitarDeslocamento(V.x, V.y, V.escala, img.clientWidth, img.clientHeight);
+  V.x = d.x; V.y = d.y;
+  img.style.transform = `translate(${V.x}px, ${V.y}px) scale(${V.escala})`;
+  el.classList.toggle("perto", V.escala > 1);
+}
+/* aproxima mantendo parado o ponto da foto que esta embaixo do dedo (ou do mouse) */
+function zoomEm(escala, cx, cy, el) {
+  const palco = el.querySelector(".visor-palco"); if (!palco) return;
+  const r = palco.getBoundingClientRect(), nova = limitarZoom(escala);
+  const px = cx - (r.left + r.width / 2), py = cy - (r.top + r.height / 2);
+  const qx = (px - V.x) / V.escala, qy = (py - V.y) / V.escala;
+  V.x = nova === 1 ? 0 : px - nova * qx;
+  V.y = nova === 1 ? 0 : py - nova * qy;
+  V.escala = nova;
+  aplicarZoom(el);
+}
+function ligarGestos(el) {
+  el.addEventListener("pointerdown", ev => {
+    const palco = ev.target.closest && ev.target.closest(".visor-palco"); if (!palco) return;
+    V.dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    try { palco.setPointerCapture(ev.pointerId); } catch (e) { /* ponteiro ja solto */ }
+    if (V.dedos.size === 2) {
+      const [a, b] = [...V.dedos.values()];
+      V.pinca = { dist: Math.hypot(a.x - b.x, a.y - b.y), escala: V.escala };
+      V.arrasto = null;
+    } else if (V.dedos.size === 1) {
+      V.arrasto = { x0: ev.clientX, y0: ev.clientY, x: V.x, y: V.y };
+      V.moveu = false;
+    }
+  });
+  el.addEventListener("pointermove", ev => {
+    if (!V.dedos.has(ev.pointerId)) return;
+    V.dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (V.pinca && V.dedos.size >= 2) {
+      const [a, b] = [...V.dedos.values()], dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (V.pinca.dist > 0) zoomEm(V.pinca.escala * dist / V.pinca.dist, (a.x + b.x) / 2, (a.y + b.y) / 2, el);
+      V.moveu = true;
+      return;
+    }
+    const A = V.arrasto; if (!A) return;
+    const dx = ev.clientX - A.x0, dy = ev.clientY - A.y0;
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) V.moveu = true;
+    if (V.escala > 1) { V.x = A.x + dx; V.y = A.y + dy; aplicarZoom(el); }
+  });
+  const soltar = ev => {
+    if (!V.dedos.has(ev.pointerId)) return;
+    V.dedos.delete(ev.pointerId);
+    const A = V.arrasto;
+    if (V.dedos.size < 2) V.pinca = null;
+    if (V.dedos.size === 1) {
+      const [d] = [...V.dedos.values()];
+      V.arrasto = { x0: d.x, y0: d.y, x: V.x, y: V.y };
+      return;
+    }
+    V.arrasto = null;
+    if (A && V.escala === 1 && ev.type === "pointerup") {
+      const dx = ev.clientX - A.x0, dy = ev.clientY - A.y0;
+      if (Math.abs(dx) >= ARRASTO_PARA_PASSAR && Math.abs(dx) > Math.abs(dy) * 1.5) { V.moveu = true; passarFoto(dx < 0 ? 1 : -1); }
+    }
+  };
+  el.addEventListener("pointerup", soltar);
+  el.addEventListener("pointercancel", soltar);
+  el.addEventListener("wheel", ev => {
+    if (!ev.target.closest || !ev.target.closest(".visor-palco")) return;
+    ev.preventDefault();
+    zoomEm(V.escala * (ev.deltaY < 0 ? 1.2 : 1 / 1.2), ev.clientX, ev.clientY, el);
+  }, { passive: false });
+}
+/* Toque no fundo fecha. Na foto: clique do mouse, ou dois toques do dedo, aproxima ou afasta. */
+function tocouNoVisor(ev) {
+  if (V.moveu) { V.moveu = false; return; }  // fim de um arrasto ou de uma pinca, nao um toque
+  const el = document.getElementById("visor"); if (!el) return;
+  if (!(ev.target.classList && ev.target.classList.contains("visor-img"))) return fecharVisor();
+  if (ev.pointerType === "touch" || ev.pointerType === "pen") {
+    const t = Date.now();
+    if (t - V.ultimoToque > DOIS_TOQUES_MS) { V.ultimoToque = t; return; }
+    V.ultimoToque = 0;
+  }
+  if (V.escala > 1) { V.escala = 1; V.x = 0; V.y = 0; aplicarZoom(el); } else zoomEm(ZOOM_DO_TOQUE, ev.clientX, ev.clientY, el);
+}
+
+"use strict";
 /* O motor da pagina: desenha a tela, ouve os toques e conversa com a Google
    Agenda, o ditado e as fotos. */
 
@@ -3785,6 +4012,18 @@ function ligarDitado() {
   d.onState(({ state }) => { const m = $("#mic"); if (m) m.classList.toggle("ouvindo", state === "listening" || state === "starting"); });
 }
 
+/* ---------- o relogio do Hoje: redesenha quando o sinal de alguma hora muda ---------- */
+let marcaDoHoje = "";
+function conferirHorarios() {
+  if (T.rota !== "hoje" || folhaAtual || $("#visor") || document.visibilityState !== "visible" || !PV.pronto) return;
+  const ativo = document.activeElement;
+  if (ativo && /^(INPUT|TEXTAREA|SELECT)$/.test(ativo.tagName)) return;  // nunca no meio do que ele escreve
+  const marca = marcaDosHorarios();
+  if (marca === marcaDoHoje) return;
+  marcaDoHoje = marca;
+  desenhar();
+}
+
 /* ---------- arrumacao diaria ---------- */
 function varrer() {
   const dia = diaISO(); if (varreuEm === dia || !PV.pronto) return; varreuEm = dia;
@@ -3796,6 +4035,7 @@ function aoMudarDados() {
   desenhar();
   conferirAssistente();
   atualizarFolhaViva();
+  abrirItemDoEndereco();
 }
 
 /* ---------- o que cada botao faz ---------- */
@@ -3817,6 +4057,10 @@ const ACOES = {
   "escolher-foto"() { $("#arquivo-foto").click(); },
   "tirar-foto-captura"(d) { C.fotos.splice(Number(d.k), 1); redesenharFotos(); },
   "tirar-foto-edicao"(d) { folhaAtual.E.fotos.splice(Number(d.k), 1); redesenharFotos(); },
+  "ver-foto"(d, bt) { abrirVisor(fotosDoBloco(bt), Number(d.k)); },
+  "visor-fundo"(d, bt, ev) { tocouNoVisor(ev); },
+  "visor-fechar"() { fecharVisor(); },
+  "visor-passar"(d) { passarFoto(Number(d.dir)); },
   nada() {},
   "timer-iniciar"(d) { guardarDigitado(); iniciarTimer(Number(d.min), C.texto.trim()); fecharFolha(); navegar("hoje"); brinde(`Timer de ${d.min} min ligado.`); },
   "timer-parar"() { pararTimer(); desenhar(); },
@@ -3849,7 +4093,7 @@ const ACOES = {
     Banco.cfg({ revisao: { ultima: agora(), sequencia: emDia ? (r.sequencia || 1) + 1 : 1 } }); fecharFolha(); brinde("Revisão feita. Sistema em dia.");
   },
   "abrir-plano"(d) { abrirPlano(d.id); },
-  "fechar-plano"() { T.planoAberto = null; desenhar(); window.scrollTo(0, 0); },
+  "fechar-plano"() { T.planoAberto = null; T.ordenar = null; desenhar(); window.scrollTo(0, 0); },
   "editar-plano"() { const p = planoAberto(); if (p) abrirEdicaoDoPlano(p); },
   "plano-salvar"() {
     const p = planoAberto(); if (!p) return;
@@ -3944,6 +4188,12 @@ document.addEventListener("change", ev => {
   if (el.id === "arquivo-foto") { for (const a of el.files) anexar(a); el.value = ""; }
 });
 document.addEventListener("keydown", ev => {
+  if ($("#visor")) {  // o visor por cima de tudo: so ele ouve o teclado
+    if (ev.key === "Escape") { ev.preventDefault(); fecharVisor(); }
+    else if (ev.key === "ArrowLeft") passarFoto(-1);
+    else if (ev.key === "ArrowRight") passarFoto(1);
+    return;
+  }
   if (ev.key === "Escape") { if ($("#balao")) return fecharBalao(); if (folhaAtual) return fecharFolha(); }
   if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && ev.target.id === "c-texto") { ev.preventDefault(); capturar(); }
   if (ev.key === "Enter" && !ev.shiftKey && ev.target.id === "c-texto" && ev.target.tagName === "INPUT" && C.tipo === "lembrete") { ev.preventDefault(); capturar(); }
@@ -3957,7 +4207,8 @@ document.addEventListener("paste", ev => {
 /* a pagina saiu da frente (trocou de app, fechou a aba): guarda o que estava escrito no assistente */
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") guardarAssistente(); });
 window.addEventListener("pagehide", () => guardarAssistente());
-window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (["hoje", "entrada", "acoes", "planos", "arquivo"].includes(r) && r !== T.rota) navegar(r); });
+window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); });  // voltar do Android ou do navegador
+window.addEventListener("hashchange", () => { if (lerItemDoEndereco()) return; const r = location.hash.slice(1); if (["hoje", "entrada", "acoes", "planos", "arquivo"].includes(r) && r !== T.rota) navegar(r); });
 
 /* ---------- partida ---------- */
 (function iniciar() {
@@ -3965,6 +4216,7 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
   $("#mais").addEventListener("click", () => (folhaAtual ? fecharFolha() : abrirCaptura()));
   desenhar();
   Banco.ligar(aoMudarDados);
+  lerItemDoEndereco();
   (async () => {
     const c = window.claude;
     if (!c || typeof c.use !== "function") { Agenda.estado = "indisponivel"; return; }
@@ -3983,5 +4235,6 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
   document.getElementById("voz-anotar").addEventListener("click", receberFraseDitada);
   setInterval(atualizarCronometro, 500);
   setInterval(conferirLembretes, 20000);
+  setInterval(conferirHorarios, 30000);
   setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); desenhar(); } }, 60000);
 })();

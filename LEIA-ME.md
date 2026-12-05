@@ -52,13 +52,14 @@ o banco as recusaria de vez.
 | `src/planos.js` | Regras dos planos, sem tela nem banco: progresso, vez da escala, círculos, decolar, item ↔ plano, passo ↔ tarefa |
 | `src/tipos-padrao.json` | Tipos de aviso de fábrica: **um arquivo só**, usado pela página e pelo app; o Ditado tem uma cópia |
 | `src/nuvem.js` | Banco na nuvem: fila sem internet, ao vivo, cache; e o banco local da prévia |
-| `src/nativo.js` | Ponte com o app Android: alarmes, avisos tocando, respostas, links |
+| `src/nativo.js` | Ponte com o app Android: alarmes, avisos tocando, respostas, links; e o `#item=<id>` com que o aviso do PC (Ditado) abre a tarefa no site |
 | `src/telas.js`, `src/folhas.js` | Telas e painéis (o "+", ficha, triagem, revisão…) |
 | `src/telas-planos.js` | Tela do plano, listas, virar tarefa, chegou a vez, ligar e apagar planos |
 | `src/assistente.js` | Assistente (rascunho salvo, um plano dentro do outro) e decolagem |
 | `src/telas-avisos.js` | Tipos de aviso (lista e editor), campo na tarefa e bloco "Não confirmada" |
 | `src/acoes.js` | Desenho da tela, toques, partida |
 | `src/entrar.js` | Tela de entrar e fotos |
+| `src/visor.js` | Foto em tela cheia, com zoom. Entra no histórico: o voltar do Android fecha o visor sem ouvir o botão |
 | `src/ajuda.js` | Todos os textos do "?" e os ícones |
 | `src/voo.js`, `src/estilo.css` | Mapa animado e visual |
 | `src/programa.js` | Lembretes com a página aberta e restos do antigo programa do Claude |

@@ -27,6 +27,13 @@ ASSIST = ('abrirAssistente({ planoId: "ex-rascunho" }); botoesMudaramEm = 0; var
           + 'Banco.plano(comoRascunho(novoPlano({ id: "dentro2", exemplo: true, estado: "rascunho", destino: "Taxa paga", chega: [{ plano: W.p.id, escala: null }] }))); ')
 CENAS = {
     "hoje": 'navegar("hoje");',
+    "hoje-horas": 'var h = m => { var d = new Date(Date.now() + m * 60000); return diaISO(d) + "T" + dois(d.getHours()) + ":" + dois(d.getMinutes()); }; '
+                  '[[-20, "Ligar para o banco"], [10, "Reunião com o fornecedor"], [40, "Buscar as amostras"], [180, "Academia"]].forEach(([m, t]) => '
+                  'Banco.item(novoItem({ titulo: t, lista: "proximas", quando: h(m), exemplo: true }))); navegar("hoje");',
+    "plano-ordem": 'T.planoAberto = "ex-plano"; T.ordenar = "ex-plano"; navegarParaPlano();',
+    "visor": "var it = PV.itens.get('ex-2'); it.fotos = ['a.png', 'b.png']; abrirEdicao('ex-2'); abrirVisor(['a.png', 'b.png'], 1); "
+             "document.querySelector('#visor .visor-img').src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"900\" height=\"1600\">"
+             "<rect width=\"900\" height=\"1600\" fill=\"#cfe3f4\"/><text x=\"80\" y=\"800\" font-size=\"90\" fill=\"#13233a\">print de teste</text></svg>');",
     "comdata": 'navegar("acoes", "agendadas");',
     "ficha-passo": 'abrirEdicao("ex-9");',
     "ficha-tarefa": 'abrirEdicao("ex-8");',
