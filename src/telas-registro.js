@@ -121,7 +121,11 @@ function corpoDoHistorico(it, h) {
   if (h.estado === "sem") return `<p class="sub">${HISTORICO_SEM_BANCO}</p>`;
   if (h.estado !== "ok") return '<p class="sub">Buscando o histórico…</p>';
   const linhas = Array.isArray(h.linhas) ? h.linhas : [];
-  if (!linhas.length) return '<p class="sub">Nada registrado ainda.</p>';
+  const criado = Number(it.criado), temCriado = Number.isFinite(criado) && criado > 0;
+  const criadoAntes = () => `<p class="sub">Criado em ${esc(diaMesDoLog(criado))} às ${esc(horaCurta(criado))} (antes do registro começar)</p>`;
+  /* nenhuma linha: item de antes do registro que ninguem mexeu desde entao. Se ainda esta na fila deste
+     aparelho, o banco nem soube dele: ai nao ha o que dizer. */
+  if (!linhas.length) return temCriado && !naFilaDoAparelho(it.id) ? criadoAntes() : '<p class="sub">Nada registrado ainda.</p>';
   const agoraMs = agora(), numeros = numerosDosAparelhos(linhas);
   const html = linhas.map(l => {
     try {
@@ -130,10 +134,12 @@ function corpoDoHistorico(it, h) {
     } catch (e) { return ""; }  // linha estranha: fica de fora
   }).join("");
   /* item de antes do registro: nenhuma linha "criou". Com 50 linhas, o "criou" pode so estar mais para tras. */
-  const criado = Number(it.criado);
-  const antes = linhas.length < HISTORICO_POR_ITEM && !linhas.some(l => l && l.acao === "criou") && Number.isFinite(criado) && criado > 0
-    ? `<p class="sub">Criado em ${esc(diaMesDoLog(criado))} às ${esc(horaCurta(criado))} (antes do registro começar)</p>` : "";
+  const antes = linhas.length < HISTORICO_POR_ITEM && !linhas.some(l => l && l.acao === "criou") && temCriado ? criadoAntes() : "";
   return html + antes;
+}
+/* A mudanca deste item ainda espera a internet neste aparelho (a fila e lida do aparelho, sem rede). */
+function naFilaDoAparelho(id) {
+  try { return typeof Banco.idsPendentes === "function" && Banco.idsPendentes().includes(id); } catch (e) { return false; }
 }
 /* Redesenha so o bloco: refazer a ficha apagaria o que ele ja digitou nos outros campos. */
 function redesenharHistorico(f) {
@@ -182,7 +188,8 @@ const ACOES_REGISTRO = {
     if (H.estado === "ok") await pedirPrimeirasVezes(H.linhas, () => redesenharHistorico(f));
   },
   "reg-mais"() { return carregarRegistro(true); },
-  /* Item: a ficha (o concluido e o do lixo sao buscados antes); apagado de vez: Como era. Plano: a tela dele. */
+  /* Item: a ficha (o concluido e o do lixo sao buscados antes). Apagado de vez: Como era, de qualquer linha
+     dele, com a linha "apagou" (a unica que traz tudo o que ele era). Plano: a tela dele. */
   async "reg-abrir"(d) {
     const l = R.linhas[Number(d.k)];
     if (!l || typeof l !== "object") return;
@@ -190,7 +197,8 @@ const ACOES_REGISTRO = {
     if (l.tabela !== "itens") return;
     if (!acharItem(l.alvo)) { try { await Banco.buscarArquivo(); } catch (e) { /* sem rede: fica o que ha aqui */ } }
     if (acharItem(l.alvo)) return abrirEdicao(l.alvo);
-    if (l.acao === "apagou") return abrirComoEra(l);
+    const apagou = l.acao === "apagou" ? l : R.linhas.find(x => x && x.tabela === l.tabela && x.alvo === l.alvo && x.acao === "apagou");
+    if (apagou) return abrirComoEra(apagou);
     brinde("Este item não está neste aparelho agora.");
   },
   /* A chave e gravada ANTES de pedir a posicao: pedirPosicao nao pede nada com o lugar desligado. */

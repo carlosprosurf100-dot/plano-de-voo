@@ -383,8 +383,10 @@ test("ficha: Historico recolhido; ao abrir busca 50 linhas daquele item e redese
   await t.r(`ACOES_REGISTRO["hist-abrir"]({ id: "x" })`);
   assert.ok(!blocoHist(t).includes("Pôs prazo") && blocoHist(t).includes('aria-expanded="false"'), "tocar de novo recolhe");
   assert.equal(t.r(`__hist.length`), 0);
+  t.r(`__pendentes = ["x"]`);
   await t.r(`ACOES_REGISTRO["hist-abrir"]({ id: "x" })`);
   assert.ok(blocoHist(t).includes("Nada registrado ainda."));
+  t.r(`__pendentes = []`);
   /* a resposta que chega com outra folha aberta nao desenha nada nela */
   t.r(`__resposta = ${JSON.stringify([log(5)])}; folhaAtual.H.aberto = false`);
   const tarde = t.r(`ACOES_REGISTRO["hist-abrir"]({ id: "x" })`);
@@ -413,6 +415,16 @@ test("item de antes do registro ganha a linha Criado em … (antes do registro c
   assert.ok(!b.includes("Criado em"), "com criou: nada a acrescentar");
   b = await ver(Array.from({ length: 50 }, (_, k) => log(100 - k, { campos: { nota: ["a", "b"] } })));
   assert.ok(!b.includes("Criado em"), "50 linhas: o criou pode estar mais para tras");
+  /* nenhuma linha: item de antes do registro que ninguem mexeu desde entao */
+  b = await ver([]);
+  assert.ok(b.includes(ULTIMA) && !b.includes("Nada registrado ainda."), "0 linhas e nada na fila: quando foi criado");
+  /* nenhuma linha, mas ainda na fila deste aparelho: o banco nem soube dele */
+  t.r(`__pendentes = ["x"]`);
+  b = await ver([]);
+  assert.ok(b.includes("Nada registrado ainda.") && !b.includes("Criado em"), "na fila: nada registrado ainda");
+  t.r(`__pendentes = []; PV.itens.get("x").criado = null`);
+  b = await ver([]);
+  assert.ok(b.includes("Nada registrado ainda.") && !b.includes("Criado em"), "sem criado valido: nada registrado ainda");
 });
 
 test("dois PCs viram PC 1 e PC 2", async () => {
@@ -454,4 +466,24 @@ test("o Registro carrega ao entrar na aba e ao voltar ao Arquivo com ela escolhi
   assert.match(fonte, /\.\.\.ACOES_REGISTRO,/);
   assert.match(fonte, /closest\("\[data-asub\]"\); if \(as\) \{ T\.arquivoSub = as\.dataset\.asub; if \(T\.arquivoSub === "registro"\) carregarRegistro\(\);/);
   assert.match(fonte, /if \(rota === "arquivo"\) \{ Banco\.buscarArquivo\(\)\.then\(desenhar\); if \(T\.arquivoSub === "registro"\) carregarRegistro\(\); \}/);
+});
+
+test("qualquer linha de um item apagado abre Como era, com o que ele era ao ser apagado", async () => {
+  const t = tela();
+  comLinhas(t, [
+    log(5, { alvo: "morto", acao: "apagou", titulo: "Era assim", campos: { titulo: ["Era assim", null], nota: ["Nota de quando foi apagado", null], lista: ["proximas", null] } }),
+    log(4, { alvo: "morto", titulo: "Era assim", campos: { prazo: [null, "2026-12-06"] } }),
+    log(3, { tabela: "planos", alvo: "fantasma", acao: "apagou", titulo: "Plano", campos: { destino: ["Plano", null] } }),
+    log(2, { alvo: "fantasma", titulo: "Mesmo id, outra tabela" }),
+    log(1, { alvo: "sumiu", titulo: "Sumiu" }),
+  ]);
+  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "1" })`);
+  const c = t.html();
+  assert.ok(c.includes("Como era") && c.includes("Era assim") && c.includes("Nota de quando foi apagado") && c.includes("Próximas ações"));
+  assert.ok(!c.includes("Salvar") && !c.includes("<input"));
+  t.r(`fecharFolha()`);
+  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "3" })`);
+  assert.equal(t.r(`__brindes`).pop(), "Este item não está neste aparelho agora.", "o apagou de outra tabela nao vale");
+  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "4" })`);
+  assert.equal(t.r(`__brindes`).pop(), "Este item não está neste aparelho agora.");
 });
