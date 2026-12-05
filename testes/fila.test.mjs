@@ -66,14 +66,14 @@ test("caso 2: M de trabalho (peso 3) vem antes de M pessoal (peso 1), sem prazo"
 });
 
 test("caso 3: o que venceu passa de tudo, em qualquer tamanho", () => {
-  const { ordem } = mundo({ cfg: { "rota.trabalho": { nome: "Trabalho", peso: 3, ordem: 1, subs: [] }, "rota.pessoal": { nome: "Pessoal", peso: 1, ordem: 4, subs: [] } } });
-  /* o mais forte sem prazo: M, rota de peso 3, estrela, lembrete de hoje, plano e urgente+importante */
-  const forte = { rota: "trabalho", milhas: 250, hoje: "2026-12-10", quando: "2026-12-10T18:00", plano: "p", urgente: true, importante: true };
-  /* o legado sem milhas (urgente + importante), com a estrela */
-  const legado = { urgente: true, importante: true, hoje: "2026-12-10" };
-  for (const milhas of [100, 250, 500]) {
-    const vencida = { rota: "pessoal", milhas, prazo: "2026-12-09" };
-    assert.deepEqual(ordem([["forte", forte], ["legado", legado], ["vencida", vencida]])[0], "vencida", `milhas ${milhas}`);
+  const { ordem, pts } = mundo({ cfg: { "rota.trabalho": { nome: "Trabalho", peso: 3, ordem: 1, subs: [] }, "rota.pessoal": { nome: "Pessoal", peso: 1, ordem: 4, subs: [] } } });
+  /* o mais forte sem prazo: sem milhas, rota de peso 3, estrela, lembrete de hoje, plano e urgente+importante (250 pontos) */
+  const forte = { rota: "trabalho", hoje: "2026-12-10", quando: "2026-12-10T18:00", plano: "p", urgente: true, importante: true };
+  assert.equal(pts(forte), 250);
+  for (const [milhas, esperado] of [[100, 260], [250, 270], [500, 290]]) {
+    const vencida = { rota: "pessoal", milhas, prazo: "2026-12-09" };   // lista ativa: vencida entra em Hoje (+50)
+    assert.equal(pts(vencida), esperado, `pontos, milhas ${milhas}`);
+    assert.deepEqual(ordem([["forte", forte], ["vencida", vencida]]), ["vencida", "forte"], `milhas ${milhas}`);
   }
 });
 

@@ -23,9 +23,7 @@ function etiquetas(i) {
   if (diaDoPrazo(i) && !i.feitoEm) {
     const agoraMs = agora(), dia = diaDoPrazo(i);
     if (prazoVencido(i, agoraMs)) {
-      const [a, m, d] = dia.split("-");
-      const quando = dia === diaISO() ? "hoje" : `${d}/${m}${Number(a) !== new Date().getFullYear() ? "/" + a.slice(2) : ""}`;
-      e.push(`<span class="etq mag">venceu ${esc(quando)}</span>`);
+      e.push(`<span class="etq mag">venceu ${esc(dataCurta(dia))}</span>`);
     } else if (dia === diaISO()) e.push('<span class="etq mag">vence hoje</span>');
     else e.push(`<span class="etq">prazo ${esc(dataCurta(dia))}</span>`);
   }

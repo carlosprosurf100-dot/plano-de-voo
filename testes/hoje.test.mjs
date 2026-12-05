@@ -105,12 +105,13 @@ test("prazo puxa para hoje sem acender a estrela, e a estrela continua pondo em 
 
 test("etiqueta do prazo: venceu, vence hoje, prazo futuro e 500 milhas", () => {
   const r = carregar([
-    { id: "v", prazo: "2026-12-09" }, { id: "h", prazo: "2026-12-10" }, { id: "hp", prazo: "2026-12-10T09:00" },
+    { id: "v", prazo: "2026-12-09" }, { id: "v2", prazo: "2026-12-08" }, { id: "h", prazo: "2026-12-10" }, { id: "hp", prazo: "2026-12-10T09:00" },
     { id: "hf", prazo: "2026-12-10T15:00" }, { id: "f", prazo: "2026-12-11" }, { id: "g", milhas: 500, prazo: "2026-12-20" },
     { id: "feito", prazo: "2026-12-09", feitoEm: 5 },
   ]);
   const e = id => r(`etiquetas(PV.itens.get("${id}"))`);
-  assert.match(e("v"), />venceu 09\/12</);
+  assert.match(e("v"), />venceu ontem</);
+  assert.match(e("v2"), />venceu 08\/12</);
   assert.match(e("h"), />vence hoje</);
   assert.match(e("hp"), />venceu hoje</);
   assert.match(e("hf"), />vence hoje</);
