@@ -202,6 +202,17 @@ test("bloco invalido nao salva", () => {
   assert.deepEqual(m.r("__cfg"), []);
 });
 
+test("bloco sem inicio ou sem fim nao salva", () => {
+  for (const mud of [{ i: "" }, { f: "" }]) {
+    const m = abrirAGrade();
+    m.preencher(camposDaGrade({ 1: mud }));
+    salvarGrade(m);
+    assert.deepEqual(m.r("__cfg"), []);
+    assert.equal(m.r("__brindes[__brindes.length - 1]"), "Preencha o início e o fim de cada bloco.");
+    assert.ok(m.r("folhaAtual"));
+  }
+});
+
 test("grade: dia vazio grava [], bloco novo e remover, contexto liga e desliga", () => {
   const m = abrirAGrade();
   m.preencher(camposDaGrade());

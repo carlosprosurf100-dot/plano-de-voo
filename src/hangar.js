@@ -115,7 +115,8 @@ function salvarGrade() {
   const mudados = diasMudados(G);
   for (const d of mudados) {
     const lista = gradeLimpa(G.dias[d]);
-    const erro = lista.some(b => !(minDeHora(b.inicio) < minDeHora(b.fim))) ? "O bloco precisa terminar depois de começar."
+    const erro = lista.some(b => !/^\d{2}:\d{2}$/.test(b.inicio) || !/^\d{2}:\d{2}$/.test(b.fim)) ? "Preencha o início e o fim de cada bloco."
+      : lista.some(b => !(minDeHora(b.inicio) < minDeHora(b.fim))) ? "O bloco precisa terminar depois de começar."
       : (() => { const k = lista.findIndex((b, j) => j && minDeHora(b.inicio) < minDeHora(lista[j - 1].fim)); return k > 0 ? `Dois blocos se sobrepõem às ${lista[k].inicio}.` : ""; })();
     if (erro) { if (d !== G.dia) { G.dia = d; G.copiar = copiaPadrao(G, d); redesenharFolha(); } brinde(erro); return "folha"; }
   }
