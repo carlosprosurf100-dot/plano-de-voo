@@ -1120,9 +1120,14 @@ function dataDaFrase(iso, agoraMs = agora()) {
 }
 
 const regVazio = v => v == null || v === "" || (Array.isArray(v) && !v.length);
+/* Numa mudanca, null, undefined, "", [] e false sao o mesmo nada: de nada para nada nao e frase
+   (o banco ve null -> [] como mudanca; ninguem ve isso na tela). */
+const regNada = v => regVazio(v) || v === false;
+const regChavesQueMudaram = c => Object.keys(c).filter(k => !REG_IGNORADAS.includes(k) && !(Array.isArray(c[k]) && regNada(c[k][0]) && regNada(c[k][1])));
 const regCorta = (s, n) => String(s == null ? "" : s).slice(0, n);
-const regRota = id => (id ? ((rotaPorId(id) || {}).nome || String(id)) : "Sem rota");
-const regSub = (rota, id) => (id ? ((subDaRota(rota, id) || {}).nome || String(id)) : "—");
+/* rota ou subcategoria que nao existe mais: o id dela nao diz nada a ninguem */
+const regRota = id => (id ? ((rotaPorId(id) || {}).nome || "uma rota apagada") : "Sem rota");
+const regSub = (rota, id) => (id ? ((subDaRota(rota, id) || {}).nome || "uma subcategoria apagada") : "—");
 const regOuTraco = v => (regVazio(v) ? "—" : String(v));
 const regListaNome = l => REG_LISTAS[l] || String(l || "");
 const regTemPasta = c => ("rota" in c) || ("sub" in c);
@@ -1146,7 +1151,7 @@ function regFrasesItem(l, atual, agoraMs) {
     return out;
   }
   if (l.acao === "apagou") return ["Apagou de vez"];
-  const chaves = Object.keys(c).filter(k => !REG_IGNORADAS.includes(k));
+  const chaves = regChavesQueMudaram(c);
   let virouAnotacao = false, outros = false;
   const par = k => c[k] || [null, null];
   for (const k of chaves) {
@@ -1154,10 +1159,10 @@ function regFrasesItem(l, atual, agoraMs) {
     if (k === "lista") {
       if (b === "referencia") { virouAnotacao = true; const p = regPasta(c, atual); out.push(p ? "Virou anotação em " + p : "Virou anotação"); }
       else if (a === "referencia" && b === "proximas") out.push("Virou tarefa em Próximas ações");
-      else if (a === "passo") out.push("Virou tarefa");
-      else if (b === "lixo") out.push("Foi para o lixo");
+      else if (b === "lixo") out.push("Foi para o lixo");  // antes do "passo": apagar um plano manda os passos ao lixo
       else if (a === "lixo") out.push("Saiu do lixo para " + regListaNome(b));
       else if (b === "feito") out.push("Foi para Concluídos");
+      else if (a === "passo") out.push("Virou tarefa");
       else out.push("Foi para " + regListaNome(b));
     } else if (k === "titulo") out.push(`Mudou o título: ${regCorta(a, 60)} → ${regCorta(b, 60)}`);
     else if (k === "nota") out.push("Mudou os detalhes");
@@ -1175,7 +1180,12 @@ function regFrasesItem(l, atual, agoraMs) {
       else if (!regVazio(a) && regVazio(b)) out.push(tira);
       else out.push(`${muda}: ${dataDaFrase(a, agoraMs)} → ${dataDaFrase(b, agoraMs)}`);
     } else if (k === "rota") out.push(`Mudou a rota: ${regRota(a)} → ${regRota(b)}`);
-    else if (k === "sub") { const r = (c.rota && c.rota[1]) || (atual && atual.rota) || ""; out.push(`Mudou a subcategoria: ${regSub(r, a)} → ${regSub(r, b)}`); }
+    else if (k === "sub") {
+      /* a subcategoria velha se le na rota velha. Mudou de rota e ficou sem subcategoria: "Mudou a rota" ja diz tudo */
+      if (chaves.includes("rota") && regVazio(b)) continue;
+      const r = c.rota ? c.rota[1] || "" : (atual && atual.rota) || "";
+      out.push(`Mudou a subcategoria: ${regSub(c.rota ? c.rota[0] : r, a)} → ${regSub(r, b)}`);
+    }
     else if (k === "milhas") out.push(`Mudou as milhas: ${regOuTraco(a)} → ${regOuTraco(b)}`);
     else if (k === "fotos") {
       const A = Array.isArray(a) ? a : [], B = Array.isArray(b) ? b : [];
@@ -1209,7 +1219,7 @@ function regFrasesPlano(l, agoraMs) {
   if (l.acao === "criou") return [(c.estado && c.estado[1]) === "rascunho" ? "Começou o rascunho " + dest : "Criou o plano " + dest];
   if (l.acao === "apagou") return ["Apagou o plano"];
   let outros = false;
-  for (const k of Object.keys(c).filter(x => !REG_IGNORADAS.includes(x))) {
+  for (const k of regChavesQueMudaram(c)) {
     const [a, b] = c[k];
     if (k === "estado") {
       if (a === "rascunho" && b === "em_voo") out.push("Decolou");
@@ -1271,7 +1281,7 @@ function frasesDaLinha(linha, { atual, agoraMs } = {}) {
 }
 
 const regMinuto = em => Math.floor(new Date(em).getTime() / 60000);
-const regSoOrdem = l => l && l.tabela === "itens" && l.acao === "mudou" && l.campos && Object.keys(l.campos).filter(k => !REG_IGNORADAS.includes(k)).join() === "ordem";
+const regSoOrdem = l => l && l.tabela === "itens" && l.acao === "mudou" && l.campos && regChavesQueMudaram(l.campos).join() === "ordem";
 
 /* Linhas seguidas que so mudaram a ordem, do mesmo aparelho e do mesmo minuto, viram um grupo. */
 function agruparOrdem(linhas) {
@@ -1365,7 +1375,7 @@ const AJUDA = {
   jeitos: ["Como cada aviso toca", "Os avisos que respeitam o silencioso vibram ou bipam conforme o modo do celular e ficam mais fortes aos poucos. Os que furam o silencioso tocam como despertador. Só o Silêncio total, e um Não Perturbe que bloqueia alarmes, ainda calam o som."],
   repetir: ["Se ninguém responder", "Depois do último aviso, espera esse tempo e recomeça a sequência. Nada toca mais de 12 horas depois da hora marcada: a partir daí, a tarefa só fica como Não confirmada na tela Hoje."],
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
-  despejo: ["Despejo mental", "Escreva ou dite tudo o que está na cabeça, uma coisa por linha. Cada linha vira uma anotação na pasta que você escolher em Onde guardar, ou um item da caixa de entrada, se você quiser decidir depois o que fazer."],
+  despejo: ["Despejo mental", "Escreva ou dite tudo o que está na cabeça, uma coisa por linha. Cada linha vira uma anotação na pasta que você escolher em Onde guardar, ou um item da caixa de entrada, se você quiser decidir depois o que fazer. A foto ou o print vai junto com a primeira linha (sem texto, vira um item chamado Foto)."],
   ondeguardar: ["Onde guardar", "A pasta das anotações: a rota e, se quiser, a subcategoria, as mesmas do Hangar. Sem escolha, ficam em Sem pasta."],
   cadalinha: ["Cada linha vira", "Anotação guarda sem virar tarefa: não toca e não conta. Item da Caixa de entrada vai para a triagem, para você decidir depois."],
   anotacao: ["Anotação", "Fica guardada na pasta da rota e da subcategoria: não toca, não entra em Hoje e não conta em nada. Virar tarefa leva para Próximas ações, na mesma rota e subcategoria."],
@@ -1392,7 +1402,7 @@ const AJUDA = {
   concluidos: ["Concluídos", "O que você já fez. Vai para cá sozinho no dia seguinte."],
   historico: ["Histórico", "Tudo o que aconteceu com este item: quando foi criado e cada mudança, com a hora, o aparelho e, se ele deixou, o lugar. O banco anota sozinho e ninguém apaga."],
   registro: ["Registro", "Todas as criações, mudanças e exclusões, da mais nova para a mais velha: tarefas, anotações, planos, rotas, grade e tipos de aviso. Diz quando, de qual aparelho e, se ele deixou, onde. O que foi apagado fica guardado aqui, e ninguém consegue apagar o registro."],
-  lugar: ["Lugar no registro", "Guarda a posição do aparelho em cada mudança, para você ver depois no mapa. A posição fica só no seu banco: o app não manda para ninguém. Desligado, o registro continua, sem o lugar. O Ditado e os botões do aviso do celular não guardam lugar."],
+  lugar: ["Lugar no registro", "Guarda a posição do aparelho em cada mudança, para você ver depois no mapa. A posição fica só no seu banco: o app não manda para ninguém. Desligado, o registro continua, sem o lugar. O Ditado, os botões do aviso do celular, o ícone Caixa de entrada e o Compartilhar não guardam lugar."],
   mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
   programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo é um programa: janela e ícone próprios, e um ícone de avião ao lado do relógio. Em segundo plano a janela some, mas ele continua recebendo o que você dita. Os dados são os mesmos do celular."],
   voz: ["Caixa de entrada por voz", "Com o Ditado ligado no PC, segure Ctrl direito + Shift direito em qualquer programa, fale e solte. A frase não é escrita onde o cursor está: vai direto para a caixa de entrada. A janela do Plano de Voo precisa estar aberta no PC (pode ficar atrás das outras; minimizada não recebe). Se estiver fechada, as frases esperam e entram quando você abrir."],
@@ -2887,14 +2897,21 @@ async function capturar() {
   const texto = C.texto.trim(), t = C.tipo;
   if (t === "despejo") {
     const linhas = texto.split(/\n+/).map(s => s.trim()).filter(Boolean);
-    if (!linhas.length) return brinde("Escreva ou dite alguma coisa primeiro.");
-    if (C.vira === "entrada") {
-      linhas.forEach((l, k) => Banco.item(novoItem({ titulo: l, criado: agora() + k })));
-      fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
-    }
-    const rota = rotaPorId(C.rota) ? C.rota : "", sub = rota && subDaRota(rota, C.sub) ? C.sub : "";
-    linhas.forEach((l, k) => Banco.item(paraAnotacao(novoItem({ titulo: l, criado: agora() + k, rota: rota || null, sub: sub || null }))));
-    fecharFolha(); return brinde(`${linhas.length} ${linhas.length === 1 ? "anotação guardada" : "anotações guardadas"} em ${nomeDaPasta(rota, sub)}.`);
+    if (!linhas.length && !temFoto(C.fotos)) return brinde("Escreva ou dite alguma coisa primeiro.");
+    if (!linhas.length) linhas.push("Foto");  // so o print: um item, como nos outros tipos
+    /* as fotos vao para o PRIMEIRO item; a que ainda esta subindo cai nele tambem (itemDasFotos) */
+    const anotacao = C.vira !== "entrada";
+    const rota = anotacao && rotaPorId(C.rota) ? C.rota : "", sub = rota && subDaRota(rota, C.sub) ? C.sub : "";
+    const itens = linhas.map((l, k) => {
+      const it = novoItem(anotacao ? { titulo: l, criado: agora() + k, rota: rota || null, sub: sub || null } : { titulo: l, criado: agora() + k });
+      if (k === 0) it.fotos = C.fotos.slice();
+      return anotacao ? paraAnotacao(it) : it;
+    });
+    itens.forEach(it => Banco.item(it));
+    itemDasFotos.set(C.fotos, itens[0].id);
+    fecharFolha();
+    return brinde(anotacao ? `${itens.length} ${itens.length === 1 ? "anotação guardada" : "anotações guardadas"} em ${nomeDaPasta(rota, sub)}.`
+      : `${itens.length} ${itens.length === 1 ? "item guardado" : "itens guardados"} na caixa de entrada.`);
   }
   if (!texto && !temFoto(C.fotos)) return brinde("Escreva alguma coisa primeiro.");
   const [titulo, ...resto] = texto.split("\n");
@@ -5231,6 +5248,10 @@ const ACOES_NATIVAS = {
    - o recado sai NA HORA, com o que ja se sabe: salvar nunca espera a posicao;
    - a posicao e pedida por fora, no maximo uma vez por minuto e nunca duas ao mesmo tempo, e so vale
      ate 15 min; fica guardada no aparelho (pv:lugar) para a proxima abertura;
+   - ela e pedida na gravacao e tambem de antemao, ao abrir e ao voltar para a pagina (aquecerLugar),
+     mas o primeiro aviso de permissao vem sempre na primeira gravacao, nunca ao abrir;
+   - o aparelho que negou nao e mais perguntado sozinho: so o ligar do Registro tenta de novo
+     (pedirPosicao(true)). A permissao e pedida pelo sistema uma vez so;
    - cfg["registro.lugar"] === false desliga o lugar (nem manda, nem pede); qualquer outro valor liga;
    - o aparelho e um id de 8 letras criado uma vez por instalacao (pv:aparelho). No app, vale o id do
      Android, entregue pela sessao (nativo.js). */
@@ -5278,12 +5299,13 @@ function posicaoGuardada() {
   } catch (e) { return null; }
 }
 
-/* Pede a posicao sem segurar ninguem. Sempre se resolve (nunca rejeita). forcar: ignora o minuto de
-   espera (o "ligar" do Registro), mas nunca abre um segundo pedido com um no ar. */
+/* Pede a posicao sem segurar ninguem. Sempre se resolve (nunca rejeita). forcar: o "ligar" do Registro,
+   que ignora o minuto de espera e tenta de novo no aparelho que negou, mas nunca abre um segundo pedido
+   com um no ar. */
 function pedirPosicao(forcar) {
   try {
     if (Lugar.pedindo) return posicaoNoAr || Promise.resolve();
-    if (!lugarLigado() || (!forcar && Math.abs(agora() - Lugar.pedidoEm) < LUGAR_INTERVALO)) return Promise.resolve();
+    if (!lugarLigado() || (!forcar && (Lugar.negado || Math.abs(agora() - Lugar.pedidoEm) < LUGAR_INTERVALO))) return Promise.resolve();
     const geo = typeof navigator !== "undefined" && navigator ? navigator.geolocation : null;
     if (!geo || typeof geo.getCurrentPosition !== "function") return Promise.resolve();
     let fim, acabou = false, vigia = null;
@@ -5324,6 +5346,22 @@ function pedirPosicao(forcar) {
   }
 }
 
+/* Ao abrir a pagina e ao voltar para ela: pede a posicao de antemao, para a primeira mudanca da sessao
+   ja sair com lugar. So quando este aparelho ja deu uma posicao antes (pv:lugar) ou a permissao ja esta
+   concedida: o primeiro aviso de permissao continua vindo na primeira gravacao. Nunca espera nada. */
+function aquecerLugar() {
+  try {
+    const pode = () => PV.pronto && lugarLigado() && !Lugar.negado;  // pronto: o cfg (lugar ligado ou nao) ja chegou
+    if (!pode()) return;
+    if (posicaoGuardada()) { pedirPosicao(); return; }
+    const perm = typeof navigator !== "undefined" && navigator ? navigator.permissions : null;
+    if (!perm || typeof perm.query !== "function") return;
+    Promise.resolve(perm.query({ name: "geolocation" }))
+      .then(s => { if (s && s.state === "granted" && pode()) pedirPosicao(); })
+      .catch(() => { /* navegador que nao sabe responder: a gravacao pede */ });
+  } catch (e) { /* idem */ }
+}
+
 /* "lat,lon,precisao": 5 casas (cerca de 1 m) e a precisao em metros inteiros. */
 const lugarParaRecado = p => p.lat.toFixed(5) + "," + p.lon.toFixed(5) + "," + Math.round(p.precisao);
 
@@ -5337,7 +5375,7 @@ function recadoAgora() {
       if (!Lugar.pos) Lugar.pos = posicaoGuardada();
       const p = Lugar.pos;
       if (p && [p.lat, p.lon, p.precisao, p.em].every(numeroFinito) && Math.abs(agora() - p.em) <= LUGAR_VALE) rec.lugar = lugarParaRecado(p);
-      pedirPosicao();  // para a proxima: esta gravacao nao espera
+      pedirPosicao();  // para a proxima: esta gravacao nao espera (e o aparelho que negou nao e perguntado de novo)
     }
   } catch (e) { rec.lugar = ""; }
   return rec;
@@ -6396,7 +6434,7 @@ const FORMS_ARRASTAR = {
 
 const $ = (s, r) => (r || document).querySelector(s);
 const progAnterior = new Map(); // ate onde o aviao de cada plano ja foi desenhado
-let mapa = null, varreuEm = "", agendaPedida = false;
+let mapa = null, varreuEm = "", agendaPedida = false, lugarAquecido = false;
 const SERVIDOR_AGENDA = "Google Calendar";
 
 /* ---------- desenhar ---------- */
@@ -6540,6 +6578,7 @@ function varrer() {
 }
 function aoMudarDados() {
   varrer();
+  if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
   if (PV.pronto && PV.cfg.agendaLigada && Cap.mcp && !agendaPedida) { agendaPedida = true; ligarAgenda(); }
   desenhar();
   conferirAssistente();
@@ -6748,7 +6787,7 @@ window.addEventListener("hashchange", () => { if (lerItemDoEndereco()) return; c
   if (Banco.nuvem) {
     Cap.fotos = Banco.fotos;
     window.addEventListener("online", () => Banco.voltouRede());
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && PV.pronto) Banco.voltouRede(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && PV.pronto) { Banco.voltouRede(); aquecerLugar(); } });
   }
   document.getElementById("voz-anotar").addEventListener("click", receberFraseDitada);
   setInterval(atualizarCronometro, 500);
