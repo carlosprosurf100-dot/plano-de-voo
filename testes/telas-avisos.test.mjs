@@ -313,6 +313,7 @@ test("Testar e Parar so aparecem no app do celular", () => {
 test("todos os '?' dos avisos tem explicacao", () => {
   const { r } = carregar();
   for (const k of ["tipoaviso", "naoconfirmada", "jeitos", "repetir"]) assert.equal(r(`Array.isArray(AJUDA["${k}"]) && AJUDA["${k}"][1].length > 20`), true, k);
+  assert.match(r("AJUDA.naoconfirmada[1]"), /Escolher horário abre a folha Quando/, "o botao novo da linha de adiar tambem tem explicacao");
 });
 
 /* ---- achados da revisao de 30/11 ---- */
