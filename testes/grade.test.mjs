@@ -175,6 +175,15 @@ test("proximo bloco e o primeiro que ainda nao acabou", () => {
   assert.equal(mundo({ hora: [17, 30] }).r("blocoEmAndamento(Date.now())"), null);
 });
 
+test("bloco depois do da tarefa: o primeiro seguinte que ainda nao acabou", () => {
+  const q = (hora, campos) => mundo({ hora }).r(`(b => b && b.id)(blocoDepoisDoItem(novoItem(${JSON.stringify(Object.assign({ id: "x", lista: "proximas" }, campos))}), Date.now()))`);
+  assert.equal(q([15, 0], { bloco: { dia: "2026-12-10", id: "h0900" } }), "h1430", "o h1200 acabou as 14:30");
+  assert.equal(q([12, 0], { quando: "2026-12-10T16:00" }), "h1630", "nunca para tras: o do relogio seria o h1200");
+  assert.equal(q([16, 40], { bloco: { dia: "2026-12-10", id: "h1630" } }), null, "ultimo bloco");
+  assert.equal(q([17, 30], { bloco: { dia: "2026-12-10", id: "h1200" } }), null, "todos acabaram");
+  assert.equal(q([12, 0], {}), null, "fora de bloco");
+});
+
 test("mover sem horario", () => {
   const i = { id: "x", titulo: "x" };
   const m = (hora, para) => mundo({ hora }).r(`mudarDeBloco(${JSON.stringify(i)}, ${JSON.stringify(para)}, Date.now())`);

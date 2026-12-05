@@ -277,6 +277,37 @@ test("quando: amanha, escolher dia e hora e proximo bloco gravam o certo e calam
   assert.equal(itens(f.r)[0][0].titulo, "Outro titulo");
 });
 
+test("quando: proximo bloco pula os blocos que ja acabaram; sem nenhum, o botao diz Amanha cedo", () => {
+  // 15:00, sem horario no h0900: o seguinte (h1200) acabou as 14:30; vai para o h1430 e o aviso nao volta
+  const a = carregar();
+  a.r("__agora = new __Data(2026, 11, 10, 15, 0).getTime()");
+  aberto(a.r, { hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h0900" } });
+  assert.match(a.html(), /data-acao="quando-proximo">Próximo bloco</);
+  ACAO(a.r, "quando-proximo");
+  assert.deepEqual(itens(a.r)[0][0].bloco, { dia: "2026-12-10", id: "h1430" });
+  assert.equal(a.r("fimDeBlocoPendente(agora())"), null, "o fim do bloco nao volta a avisar");
+  // no ultimo bloco do dia: o botao diz Amanha cedo e leva ao primeiro bloco de amanha
+  const b = carregar();
+  b.r("__agora = new __Data(2026, 11, 10, 16, 40).getTime()");
+  aberto(b.r, { hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h1630" } });
+  assert.match(b.html(), /data-acao="quando-proximo">Amanhã cedo</);
+  assert.doesNotMatch(b.html(), />Próximo bloco</);
+  ACAO(b.r, "quando-proximo");
+  const it = itens(b.r)[0][0];
+  assert.deepEqual([it.bloco, it.hoje, it.dia], [{ dia: "2026-12-11", id: "h0700" }, "2026-12-11", "2026-12-11"]);
+  // todos os seguintes ja acabaram (16:40, tarefa no h1200 com o h1430 acabado as 16:30): pula para o h1630, que ainda corre
+  const c = carregar();
+  c.r("__agora = new __Data(2026, 11, 10, 16, 40).getTime()");
+  aberto(c.r, { hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h1200" } });
+  ACAO(c.r, "quando-proximo");
+  assert.deepEqual(itens(c.r)[0][0].bloco, { dia: "2026-12-10", id: "h1630" });
+  // 17:30, num bloco que acabou e sem outro hoje: tambem Amanha cedo
+  const d = carregar();
+  d.r("__agora = new __Data(2026, 11, 10, 17, 30).getTime()");
+  aberto(d.r, { hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h1430" } });
+  assert.match(d.html(), /data-acao="quando-proximo">Amanhã cedo</);
+});
+
 test("a estrela segue a tarefa que vai para outro dia", () => {
   const dias = (r, k = 0) => { const it = itens(r)[k][0]; return [it.quando, it.hoje || null, it.bloco || null]; };
   // Amanha, com horario e a estrela de hoje

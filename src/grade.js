@@ -164,6 +164,14 @@ function blocoEmAndamento(agoraMs) {
   return (bs && bs.find(b => minDeHora(b.inicio) <= m && m < minDeHora(b.fim))) || null;
 }
 
+/* O "Próximo bloco" da folha Quando: o primeiro bloco DEPOIS do da propria tarefa (o do relogio faria ela andar para tras)
+   que ainda nao acabou. null = nao ha nenhum hoje (vira amanha cedo) ou a tarefa nao esta num bloco de hoje. */
+function blocoDepoisDoItem(i, agoraMs) {
+  const dia = diaDeAgora(agoraMs), bs = blocosDoDia(dia), meu = blocoDoItem(i, dia), m = minDeAgora(agoraMs);
+  if (!bs || !meu) return null;
+  return bs.slice(bs.findIndex(b => b.id === meu) + 1).find(b => minDeHora(b.fim) > m) || null;
+}
+
 const abertosNoBloco = (dia, b) => [...PV.itens.values()].filter(i => noBloco(i, dia, b));
 
 /* O bloco de hoje que acabou mais recentemente e ainda tem tarefa aberta. Os itens vem por pontos; no empate, pelo relogio. */

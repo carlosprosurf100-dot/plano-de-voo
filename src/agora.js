@@ -72,9 +72,9 @@ function abrirQuando(id, voltar) {
     id, Q: true, aoFechar: voltar || null,
     desenhar: () => {
       const it = acharItem(id); if (!it) return cabecalho("Quando", "quando") + `<p class="sub">Esta tarefa não está mais aqui.</p>`;
-      const noBloco = !!blocoDoItem(it, diaDeAgora(agora()));
+      const noBloco = !!blocoDoItem(it, diaDeAgora(agora())), rotulo = blocoDepoisDoItem(it, agora()) ? "Próximo bloco" : "Amanhã cedo";
       return cabecalho("Quando", "quando") + `<p class="sub">${esc(it.titulo)}</p>
-        <div class="av-botoes"><button type="button" class="bt forte" data-acao="quando-amanha">Amanhã</button>${noBloco ? `<button type="button" class="bt" data-acao="quando-proximo">Próximo bloco</button>` : ""}</div>
+        <div class="av-botoes"><button type="button" class="bt forte" data-acao="quando-amanha">Amanhã</button>${noBloco ? `<button type="button" class="bt" data-acao="quando-proximo">${rotulo}</button>` : ""}</div>
         <form data-form="quando-escolher"><div class="linha2"><label class="campo"><span class="rotulo">Escolher dia e hora</span><input type="datetime-local" id="q-quando" value=""></label>
         <button type="submit" class="bt">Adiar</button></div></form>`;
     },
@@ -151,10 +151,9 @@ const ACOES_AGORA = {
   "quando-proximo"() {
     const f = quandoAberto(); if (!f) return;
     const it = acharItem(f.id); if (!it) return fecharFolha();
-    /* o bloco SEGUINTE ao da propria tarefa (o "proximo" do relogio costuma ser o bloco atual, e faria a tarefa andar para tras) */
-    const bs = blocosDoDia(diaDeAgora(agora())) || [], meu = blocoDoItem(it, diaDeAgora(agora()));
-    const seguinte = bs[bs.findIndex(b => b.id === meu) + 1];
-    adiarDaFolha(mudarDeBloco(it, meu && seguinte ? { id: seguinte.id } : "amanha", agora()));
+    /* depois do bloco da propria tarefa e ainda por acabar; sem nenhum, amanha cedo (o mesmo que o botao diz) */
+    const alvo = blocoDepoisDoItem(it, agora());
+    adiarDaFolha(mudarDeBloco(it, alvo ? { id: alvo.id } : "amanha", agora()));
   },
   "bloco-passar"(d) {
     if (toqueRepetido()) return;
