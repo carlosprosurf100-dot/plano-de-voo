@@ -70,8 +70,9 @@ function dataDaFrase(iso, agoraMs = agora()) {
 
 const regVazio = v => v == null || v === "" || (Array.isArray(v) && !v.length);
 const regCorta = (s, n) => String(s == null ? "" : s).slice(0, n);
-const regRota = id => (id ? ((rotaPorId(id) || {}).nome || String(id)) : "Sem rota");
-const regSub = (rota, id) => (id ? ((subDaRota(rota, id) || {}).nome || String(id)) : "—");
+/* rota ou subcategoria que nao existe mais: o id dela nao diz nada a ninguem */
+const regRota = id => (id ? ((rotaPorId(id) || {}).nome || "uma rota apagada") : "Sem rota");
+const regSub = (rota, id) => (id ? ((subDaRota(rota, id) || {}).nome || "uma subcategoria apagada") : "—");
 const regOuTraco = v => (regVazio(v) ? "—" : String(v));
 const regListaNome = l => REG_LISTAS[l] || String(l || "");
 const regTemPasta = c => ("rota" in c) || ("sub" in c);
@@ -103,10 +104,10 @@ function regFrasesItem(l, atual, agoraMs) {
     if (k === "lista") {
       if (b === "referencia") { virouAnotacao = true; const p = regPasta(c, atual); out.push(p ? "Virou anotação em " + p : "Virou anotação"); }
       else if (a === "referencia" && b === "proximas") out.push("Virou tarefa em Próximas ações");
-      else if (a === "passo") out.push("Virou tarefa");
-      else if (b === "lixo") out.push("Foi para o lixo");
+      else if (b === "lixo") out.push("Foi para o lixo");  // antes do "passo": apagar um plano manda os passos ao lixo
       else if (a === "lixo") out.push("Saiu do lixo para " + regListaNome(b));
       else if (b === "feito") out.push("Foi para Concluídos");
+      else if (a === "passo") out.push("Virou tarefa");
       else out.push("Foi para " + regListaNome(b));
     } else if (k === "titulo") out.push(`Mudou o título: ${regCorta(a, 60)} → ${regCorta(b, 60)}`);
     else if (k === "nota") out.push("Mudou os detalhes");
@@ -124,7 +125,12 @@ function regFrasesItem(l, atual, agoraMs) {
       else if (!regVazio(a) && regVazio(b)) out.push(tira);
       else out.push(`${muda}: ${dataDaFrase(a, agoraMs)} → ${dataDaFrase(b, agoraMs)}`);
     } else if (k === "rota") out.push(`Mudou a rota: ${regRota(a)} → ${regRota(b)}`);
-    else if (k === "sub") { const r = (c.rota && c.rota[1]) || (atual && atual.rota) || ""; out.push(`Mudou a subcategoria: ${regSub(r, a)} → ${regSub(r, b)}`); }
+    else if (k === "sub") {
+      /* a subcategoria velha se le na rota velha. Mudou de rota e ficou sem subcategoria: "Mudou a rota" ja diz tudo */
+      if (c.rota && regVazio(b)) continue;
+      const r = c.rota ? c.rota[1] || "" : (atual && atual.rota) || "";
+      out.push(`Mudou a subcategoria: ${regSub(c.rota ? c.rota[0] : r, a)} → ${regSub(r, b)}`);
+    }
     else if (k === "milhas") out.push(`Mudou as milhas: ${regOuTraco(a)} → ${regOuTraco(b)}`);
     else if (k === "fotos") {
       const A = Array.isArray(a) ? a : [], B = Array.isArray(b) ? b : [];

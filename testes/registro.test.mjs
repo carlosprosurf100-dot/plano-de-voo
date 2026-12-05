@@ -63,6 +63,29 @@ test("frases de itens: criar, apagar e mudar de lista", () => {
   assert.deepEqual(l("proximas", "feito"), ["Foi para Concluídos"]);
   assert.deepEqual(l("proximas", "umdia"), ["Foi para Um dia, talvez"]);
   assert.deepEqual(l("entrada", "proximas"), ["Foi para Próximas ações"]);
+  // apagar um plano manda cada passo para o lixo: e lixo, nao "Virou tarefa"
+  assert.deepEqual(l("passo", "lixo"), ["Foi para o lixo"]);
+  assert.deepEqual(l("passo", "feito"), ["Foi para Concluídos"]);
+  assert.deepEqual(l("lixo", "feito"), ["Saiu do lixo para Concluídos"]);
+});
+
+test("rota e subcategoria: a velha se le na rota velha; apagada nao mostra o id", () => {
+  const t = novo({ "rota.pessoal": { id: "pessoal", nome: "Pessoal", peso: 2, subs: [{ id: "cartas", nome: "Cartas" }] } });
+  const f = (campos, op) => um(t, item(campos), op);
+  // mudou de rota e ficou sem subcategoria: "Mudou a rota" ja diz tudo
+  assert.deepEqual(f({ rota: ["saude", "trabalho"], sub: ["exames", null] }), ["Mudou a rota: Saúde → Trabalho"]);
+  assert.deepEqual(f({ rota: ["saude", "trabalho"], sub: ["lq3k9xz2", null] }), ["Mudou a rota: Saúde → Trabalho"]);
+  assert.deepEqual(f({ rota: ["saude", "pessoal"], sub: ["exames", "cartas"] }), ["Mudou a rota: Saúde → Pessoal", "Mudou a subcategoria: Exames → Cartas"]);
+  assert.deepEqual(f({ rota: ["pessoal", "saude"], sub: [null, "exames"] }), ["Mudou a rota: Pessoal → Saúde", "Mudou a subcategoria: — → Exames"]);
+  // a rota foi para "sem rota": a subcategoria nova nao se le na rota de hoje do item
+  assert.deepEqual(f({ rota: ["saude", null], sub: ["exames", null] }, { atual: { rota: "pessoal" } }), ["Mudou a rota: Saúde → Sem rota"]);
+  // apagadas: nunca o id
+  assert.deepEqual(f({ sub: ["sumiu", "exames"] }, { atual: { rota: "saude" } }), ["Mudou a subcategoria: uma subcategoria apagada → Exames"]);
+  assert.deepEqual(f({ rota: ["zz9", "saude"] }), ["Mudou a rota: uma rota apagada → Saúde"]);
+  assert.deepEqual(f({ rota: ["zz9", "pessoal"], sub: ["s1", "cartas"] }), ["Mudou a rota: uma rota apagada → Pessoal", "Mudou a subcategoria: uma subcategoria apagada → Cartas"]);
+  t.r(`PV.cfg["rota.trabalho"] = null`);
+  assert.deepEqual(f({ rota: ["trabalho", "saude"] }), ["Mudou a rota: uma rota apagada → Saúde"]);
+  assert.deepEqual(um(t, { tabela: "planos", alvo: "p", acao: "mudou", campos: { rota: ["trabalho", "saude"] } }), ["Mudou a rota: uma rota apagada → Saúde"]);
 });
 
 test("frases de itens: campos", () => {
