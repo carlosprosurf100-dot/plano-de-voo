@@ -392,6 +392,7 @@ function criarBanco(cliente, guarda, opcoes) {
       if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
     },
     plano(p) {
+      completarRota(p);
       tocar("p:" + p.id);
       p.mudado = depoisDe(Math.max(p.mudado || 0, (PV.planos.get(p.id) || {}).mudado || 0));
       PV.planos.set(p.id, p);
@@ -495,7 +496,7 @@ function criarBancoLocal() {
       PV.itens.delete(id); PV.arquivo = PV.arquivo.filter(i => i.id !== id); gravarLocal();
       if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
     },
-    plano(p) { p.mudado = agora(); PV.planos.set(p.id, p); gravarLocal(); },
+    plano(p) { completarRota(p); p.mudado = agora(); PV.planos.set(p.id, p); gravarLocal(); },
     apagarPlano(id) { PV.planos.delete(id); gravarLocal(); },
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
     async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); },

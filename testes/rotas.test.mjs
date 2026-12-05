@@ -1,0 +1,81 @@
+// Testes das rotas (src/rotas.js): fabrica, cfg, heranca e milhas. So dados, sem tela e sem banco.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const RAIZ = new URL("../src/", import.meta.url);
+
+function mundo({ planos = [], itens = [], cfg = {} } = {}) {
+  const ctx = vm.createContext({ console, Date });
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
+  r(`PV.cfg = ${JSON.stringify(cfg)}`);
+  planos.forEach((p, k) => r(`PV.planos.set(${JSON.stringify(p.id)}, ${JSON.stringify(Object.assign({ destino: p.id, escalas: [], chega: [], estado: "em_voo", criado: k }, p))})`));
+  itens.forEach((i, k) => r(`PV.itens.set(${JSON.stringify(i.id)}, ${JSON.stringify(Object.assign({ titulo: i.id, lista: "proximas", plano: null, escala: null, feitoEm: null, criado: k }, i))})`));
+  return { r, p: id => `PV.planos.get(${JSON.stringify(id)})`, i: id => `PV.itens.get(${JSON.stringify(id)})` };
+}
+
+test("rotas de fabrica", () => {
+  const { r } = mundo();
+  assert.deepEqual(r("rotas().map(x => x.nome)"), ["Trabalho", "Família", "Saúde", "Pessoal"]);
+  assert.ok(r("rotas()").every(x => x.peso === 2));
+});
+
+test("rota do cfg substitui a de fabrica e null apaga", () => {
+  const { r } = mundo({ cfg: { "rota.saude": { nome: "Saúde", peso: 3, ordem: 3, subs: [{ id: "ex", nome: "Exames" }] }, "rota.pessoal": null, "rota.lixo": 5 } });
+  const saude = r(`rotaPorId("saude")`);
+  assert.equal(saude.peso, 3);
+  assert.equal(saude.subs.length, 1);
+  assert.equal(r(`rotaPorId("pessoal")`), null);
+  assert.equal(r(`rotas().some(x => x.id === "lixo")`), false);
+});
+
+test("rota apagada vale como sem rota", () => {
+  const { r, i } = mundo({ cfg: { "rota.pessoal": null }, itens: [{ id: "a", rota: "pessoal" }] });
+  assert.equal(r(`rotaDoItem(${i("a")})`), null);
+});
+
+test("heranca: item, voo, destino final pela cadeia chega", () => {
+  const { r, i } = mundo({
+    planos: [{ id: "v", chega: [{ plano: "f", escala: null }] }, { id: "f", final: true, rota: "saude" }],
+    itens: [{ id: "a", plano: "v" }, { id: "b", plano: "v", rota: "trabalho" }],
+  });
+  assert.equal(r(`rotaDoItem(${i("a")})`), "saude");
+  assert.equal(r(`rotaDoItem(${i("b")})`), "trabalho");
+});
+
+test("heranca termina em circulo", () => {
+  const { r, p } = mundo({ planos: [{ id: "a", chega: [{ plano: "b", escala: null }] }, { id: "b", chega: [{ plano: "a", escala: null }] }] });
+  assert.equal(r(`rotaDoPlano(${p("a")})`), null);
+});
+
+test("rumo antigo", () => {
+  const { r, p } = mundo({ planos: [{ id: "x", rumo: "Família" }] });
+  assert.equal(r(`rotaDoRumo(" saúde ")`), "saude");
+  assert.equal(r(`rotaDoRumo("SAUDE")`), "saude");
+  assert.equal(r(`rotaDoRumo("Crescer a empresa")`), null);
+  assert.equal(r(`rotaDoPlano(${p("x")})`), "familia");
+});
+
+test("completarRota so preenche quando falta", () => {
+  const { r } = mundo();
+  assert.equal(r(`completarRota({ rumo: "Trabalho" }).rota`), "trabalho");
+  assert.equal(r(`completarRota({ rumo: "Trabalho", rota: "saude" }).rota`), "saude");
+});
+
+test("sub de outra rota nao vale", () => {
+  const { r, i } = mundo({ cfg: { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "ex", nome: "Exames" }] } },
+    itens: [{ id: "a", rota: "trabalho", sub: "ex" }, { id: "b", rota: "saude", sub: "ex" }] });
+  assert.equal(r(`subDoItem(${i("a")})`), null);
+  assert.equal(r(`subDoItem(${i("b")})`).nome, "Exames");
+});
+
+test("milhas", () => {
+  const { r } = mundo();
+  assert.equal(r("milhasDe({})"), 250);
+  assert.equal(r("milhasDe({ milhas: 500 })"), 500);
+  assert.deepEqual([100, 250, 500].map(m => r(`baseDasMilhas(${m})`)), [1, 2, 4]);
+  assert.equal(r("pesoDaRota(null)"), 2);
+});

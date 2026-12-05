@@ -11,7 +11,7 @@ const AGORA = new Date(2026, 11, 10, 12, 0).getTime();  // 10/12/2026, meio-dia
 function mundo({ planos = [], itens = [] } = {}) {
   const ctx = vm.createContext({ console, Date });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
   planos.forEach((p, k) => r(`PV.planos.set(${JSON.stringify(p.id)}, ${JSON.stringify(Object.assign({ destino: p.id, escalas: [], chega: [], estado: "em_voo", criado: k }, p))})`));
   itens.forEach((i, k) => r(`PV.itens.set(${JSON.stringify(i.id)}, ${JSON.stringify(Object.assign({ titulo: i.id, lista: "passo", plano: null, escala: null, feitoEm: null, criado: k }, i))})`));

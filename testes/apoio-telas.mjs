@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const RAIZ = new URL("../src/", import.meta.url);
-const ARQUIVOS = ["dados.js", "avisos.js", "planos.js", "ajuda.js", "voo.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"];
+const ARQUIVOS = ["dados.js", "avisos.js", "planos.js", "rotas.js", "ajuda.js", "voo.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"];
 
 export const RUIM = '"><img src=x onerror=1>';
 export const esc = (id, mais = {}) => Object.assign({ id, nome: "Escala " + id, feita: false }, mais);
