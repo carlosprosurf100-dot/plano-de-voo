@@ -1,0 +1,269 @@
+/* Regras do Registro: quem fez, de onde e o que mudou, em portugues claro.
+   So funcoes puras: sem tela e sem banco. Quem desenha escapa o texto (esc) antes de mostrar. */
+
+const REG_MOBILE = /Android|iPhone|iPad|Mobile/i;
+const REG_IGNORADAS = ["mudado", "marcas", "id", "criado"];
+/* ao virar anotacao a limpeza de datas, sapo, bloco e plano acontece junto: a frase e uma so */
+const REG_LIMPEZA_ANOTACAO = ["hoje", "dia", "quando", "prazo", "sapo", "bloco", "plano", "escala", "rota", "sub"];
+const REG_LISTAS = { entrada: "Caixa de entrada", proximas: "Próximas ações", aguardando: "Aguardando", umdia: "Um dia, talvez", referencia: "Anotações", passo: "Passos de um plano", origem: "Guardados num plano", feito: "Concluídos", lixo: "Lixo" };
+const REG_CRIOU = { entrada: "Criou na Caixa de entrada", proximas: "Criou em Próximas ações", aguardando: "Criou em Aguardando", umdia: "Criou em Um dia, talvez", passo: "Criou como passo de um plano", origem: "Criou guardado num plano", feito: "Criou já concluída", lixo: "Criou no Lixo" };
+const REG_DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+function rotuloDaOrigem({ origem, agente, via } = {}) {
+  const ag = typeof agente === "string" ? agente : "";
+  const celular = REG_MOBILE.test(ag);
+  let r;
+  if (origem === "app") r = "Celular · app";
+  else if (origem === "site") r = celular ? "Celular · site" : "PC · site";
+  else if (origem === "celular-captura") r = "Celular · Caixa de entrada (ícone ou Compartilhar)";
+  else if (origem === "celular-aviso") r = "Celular · botão do aviso";
+  else if (origem) r = "Outro programa";
+  else if (ag.includes("Python-urllib")) r = "PC · Ditado";
+  else if (ag.includes("Dalvik")) r = "Celular · app 1.6 (fora da tela)";
+  else if (/^Mozilla\//.test(ag)) r = celular ? "Celular · versão antiga (app 1.6 ou site sem recarregar)" : "PC · site (versão antiga, sem recarregar)";
+  else if (!agente) r = "Manutenção (direto no banco)";
+  else r = "Outro programa";
+  if (via === "aviso:feito") r += " · pelo aviso (Feito)";
+  else if (via === "aviso:adiado") r += " · pelo aviso (Adiar)";
+  return r;
+}
+
+function tipoDoRotulo(rotulo) {
+  const r = String(rotulo || "");
+  return r.startsWith("PC") ? "PC" : r.startsWith("Celular") ? "Celular" : "";
+}
+
+/* "PC 1", "PC 2"... so para o tipo que tem 2 ou mais aparelhos nas linhas; o mais antigo e o 1. */
+function numerarAparelhos(linhas, primeiras) {
+  const menor = new Map(), tipoDe = new Map();
+  for (const l of linhas || []) {
+    if (!l || !l.aparelho) continue;
+    const tipo = tipoDoRotulo(rotuloDaOrigem(l));
+    if (!tipo) continue;
+    if (!tipoDe.has(l.aparelho)) tipoDe.set(l.aparelho, tipo);
+    if (!menor.has(l.aparelho) || l.id < menor.get(l.aparelho)) menor.set(l.aparelho, l.id);
+  }
+  const chave = a => (primeiras && primeiras.has(a) ? primeiras.get(a) : menor.get(a));
+  const saida = new Map();
+  for (const tipo of ["PC", "Celular"]) {
+    const aps = [...tipoDe].filter(([, t]) => t === tipo).map(([a]) => a);
+    if (aps.length < 2) continue;
+    aps.sort((a, b) => chave(a) - chave(b));
+    aps.forEach((a, k) => saida.set(a, tipo + " " + (k + 1)));
+  }
+  return saida;
+}
+
+function rotuloDaLinha(linha, numeros) {
+  const r = rotuloDaOrigem(linha || {});
+  const n = numeros && linha && numeros.get(linha.aparelho);
+  return n ? r.replace(/^(PC|Celular)/, n) : r;
+}
+
+/* "2026-12-06" -> "06/12"; com hora -> "06/12 09:30"; ano diferente do atual acrescenta "/AA". */
+function dataDaFrase(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(iso || ""));
+  if (!m) return String(iso || "");
+  const ano = Number(m[1]) !== new Date().getFullYear() ? "/" + m[1].slice(2) : "";
+  return `${m[3]}/${m[2]}${ano}${m[4] ? " " + m[4] + ":" + m[5] : ""}`;
+}
+
+const regVazio = v => v == null || v === "" || (Array.isArray(v) && !v.length);
+const regCorta = (s, n) => String(s == null ? "" : s).slice(0, n);
+const regRota = id => (id ? ((rotaPorId(id) || {}).nome || String(id)) : "Sem rota");
+const regSub = (rota, id) => (id ? ((subDaRota(rota, id) || {}).nome || String(id)) : "—");
+const regOuTraco = v => (regVazio(v) ? "—" : String(v));
+const regListaNome = l => REG_LISTAS[l] || String(l || "");
+const regTemPasta = c => ("rota" in c) || ("sub" in c);
+
+function regPasta(campos, atual) {
+  if (regTemPasta(campos)) {
+    const rota = "rota" in campos ? campos.rota[1] : atual && atual.rota;
+    const sub = "sub" in campos ? campos.sub[1] : atual && atual.sub;
+    return nomeDaPasta(rota, sub);
+  }
+  if (atual) { const p = pastaDaAnotacao(atual); return nomeDaPasta(p.rota && p.rota.id, p.sub && p.sub.id); }
+  return null;
+}
+
+function regFrasesItem(l, atual) {
+  const c = l.campos || {}, out = [];
+  if (l.acao === "criou") {
+    const lista = c.lista && c.lista[1];
+    if (lista === "referencia") out.push("Criou como anotação em " + (regPasta(c, atual) || "Sem pasta"));
+    else out.push(REG_CRIOU[lista] || "Criou");
+    return out;
+  }
+  if (l.acao === "apagou") return ["Apagou de vez"];
+  const chaves = Object.keys(c).filter(k => !REG_IGNORADAS.includes(k));
+  let virouAnotacao = false, outros = false;
+  const par = k => c[k] || [null, null];
+  for (const k of chaves) {
+    const [a, b] = par(k);
+    if (k === "lista") {
+      if (b === "referencia") { virouAnotacao = true; const p = regPasta(c, atual); out.push(p ? "Virou anotação em " + p : "Virou anotação"); }
+      else if (a === "referencia" && b === "proximas") out.push("Virou tarefa em Próximas ações");
+      else if (a === "passo") out.push("Virou tarefa");
+      else if (b === "lixo") out.push("Foi para o lixo");
+      else if (a === "lixo") out.push("Saiu do lixo para " + regListaNome(b));
+      else if (b === "feito") out.push("Foi para Concluídos");
+      else out.push("Foi para " + regListaNome(b));
+    } else if (k === "titulo") out.push(`Mudou o título: ${regCorta(a, 60)} → ${regCorta(b, 60)}`);
+    else if (k === "nota") out.push("Mudou os detalhes");
+    else if (k === "feitoEm") {
+      const lista = c.lista && c.lista[1], antes = c.lista && c.lista[0];
+      if (a == null && b != null) { if (lista !== "feito") out.push("Concluiu"); }
+      else if (a != null && b == null) { if (antes !== "feito") out.push("Reabriu"); }
+      else out.push("Mudou outros detalhes");
+    } else if (REG_LIMPEZA_ANOTACAO.includes(k) && c.lista && c.lista[1] === "referencia") continue;
+    else if (k === "hoje") out.push(regVazio(a) && !regVazio(b) ? "Pôs em Hoje" : !regVazio(a) && regVazio(b) ? "Tirou de Hoje" : "Mudou o dia de Hoje");
+    else if (k === "dia" || k === "quando" || k === "prazo") {
+      const [nome, tira, muda] = k === "dia" ? ["Marcou o dia", "Tirou o dia marcado", "Mudou o dia marcado"]
+        : k === "quando" ? ["Pôs lembrete", "Tirou o lembrete", "Mudou o lembrete"] : ["Pôs prazo", "Tirou o prazo", "Mudou o prazo"];
+      if (regVazio(a) && !regVazio(b)) out.push(k === "dia" ? `${nome} ${dataDaFrase(b)}` : `${nome}: ${dataDaFrase(b)}`);
+      else if (!regVazio(a) && regVazio(b)) out.push(tira);
+      else out.push(`${muda}: ${dataDaFrase(a)} → ${dataDaFrase(b)}`);
+    } else if (k === "rota") out.push(`Mudou a rota: ${regRota(a)} → ${regRota(b)}`);
+    else if (k === "sub") { const r = (c.rota && c.rota[1]) || (atual && atual.rota) || ""; out.push(`Mudou a subcategoria: ${regSub(r, a)} → ${regSub(r, b)}`); }
+    else if (k === "milhas") out.push(`Mudou as milhas: ${regOuTraco(a)} → ${regOuTraco(b)}`);
+    else if (k === "fotos") {
+      const A = Array.isArray(a) ? a : [], B = Array.isArray(b) ? b : [];
+      const pos = B.filter(x => !A.includes(x)).length, tir = A.filter(x => !B.includes(x)).length;
+      const f = n => (n === 1 ? "1 foto" : n + " fotos");
+      if (pos && !tir) out.push("Pôs " + f(pos)); else if (tir && !pos) out.push("Tirou " + f(tir)); else out.push("Trocou as fotos");
+    } else if (k === "plano") {
+      const dest = id => ((PV.planos.get(id) || {}).destino) || "um plano";
+      if (!a && b) out.push("Ligou ao plano " + dest(b)); else if (a && !b) out.push("Desligou do plano"); else out.push("Mudou de plano: " + dest(b));
+    } else if (k === "escala") out.push("Mudou a escala");
+    else if (k === "subtarefas") out.push("Mudou os passos");
+    else if (k === "alarme") out.push("Mudou o tipo de aviso");
+    else if (k === "urgente") out.push("Mudou a urgência");
+    else if (k === "importante") out.push("Mudou a importância");
+    else if (k === "bloco") out.push(!a && b ? "Pôs num bloco de hoje" : a && !b ? "Tirou do bloco" : "Mudou de bloco");
+    else if (k === "sapo") out.push(b ? "Virou o sapo do dia" : "Deixou de ser o sapo");
+    else if (k === "contexto") out.push(`Mudou onde: ${a ? nomeCtx(a) : "Qualquer lugar"} → ${b ? nomeCtx(b) : "Qualquer lugar"}`);
+    else if (k === "minutos") out.push(`Mudou o tempo estimado: ${regOuTraco(a)} → ${regOuTraco(b)} min`);
+    else if (k === "quem") out.push(`Mudou de quem espera: ${regOuTraco(a)} → ${regOuTraco(b)}`);
+    else if (k === "agenda") out.push("Pôs na Google Agenda");
+    else if (k === "ordem") out.push("Mudou de posição");
+    else outros = true;
+  }
+  if (outros) out.push("Mudou outros detalhes");
+  return out;
+}
+
+function regFrasesPlano(l) {
+  const c = l.campos || {}, out = [];
+  const dest = (c.destino && (c.destino[1] != null ? c.destino[1] : c.destino[0])) || l.titulo || "";
+  if (l.acao === "criou") return [(c.estado && c.estado[1]) === "rascunho" ? "Começou o rascunho " + dest : "Criou o plano " + dest];
+  if (l.acao === "apagou") return ["Apagou o plano"];
+  let outros = false;
+  for (const k of Object.keys(c).filter(x => !REG_IGNORADAS.includes(x))) {
+    const [a, b] = c[k];
+    if (k === "estado") {
+      if (a === "rascunho" && b === "em_voo") out.push("Decolou");
+      else if (b === "pousou") out.push("Pousou");
+      else if (a === "pousou" && b === "em_voo") out.push("Voltou para o ar");
+      else outros = true;
+    } else if (k === "destino") out.push(`Mudou o destino: ${regCorta(a, 60)} → ${regCorta(b, 60)}`);
+    else if (k === "data") out.push(`Mudou a estimativa: ${a ? dataDaFrase(a) : "—"} → ${b ? dataDaFrase(b) : "—"}`);
+    else if (k === "rota") out.push(`Mudou a rota: ${regRota(a)} → ${regRota(b)}`);
+    else if (k === "escalas") out.push("Mudou as escalas");
+    else if (k === "tempestades") out.push("Mudou as tempestades");
+    else if (k === "diario") out.push("Escreveu no diário");
+    else if (k === "chega") out.push("Mudou onde o plano chega");
+    else if (k === "porque") out.push("Mudou o porquê");
+    else if (k === "final") out.push(b ? "Virou destino final" : "Deixou de ser destino final");
+    else outros = true;
+  }
+  if (outros) out.push("Mudou outros detalhes");
+  return out;
+}
+
+function regFrasesRota(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  if (l.acao === "criou") return ["Criou a rota " + ((b && b.nome) || "")];
+  if (l.acao === "apagou") return ["Apagou a rota " + ((a && a.nome) || "")];
+  const A = a || {}, B = b || {}, nome = B.nome || A.nome || "", out = [];
+  const subsA = Array.isArray(A.subs) ? A.subs : [], subsB = Array.isArray(B.subs) ? B.subs : [];
+  if (A.nome !== B.nome) out.push(`Mudou a rota: ${A.nome || ""} → ${B.nome || ""}`);
+  for (const s of subsB) {
+    const antes = subsA.find(x => x.id === s.id);
+    if (!antes) out.push(`Mudou a rota ${nome}: nova subcategoria ${s.nome}`);
+    else if (antes.nome !== s.nome) out.push(`Mudou a rota ${nome}: subcategoria ${antes.nome} → ${s.nome}`);
+  }
+  for (const s of subsA) if (!subsB.some(x => x.id === s.id)) out.push(`Mudou a rota ${nome}: tirou a subcategoria ${s.nome}`);
+  if (A.peso !== B.peso) out.push("Mudou o peso da rota " + nome);
+  return out.length ? out : ["Mudou a rota " + nome];
+}
+
+function regFrasesConfig(l) {
+  const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
+  if (k.startsWith("rota.")) return regFrasesRota(l);
+  if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
+  if (k === "revisao") return ["Fez a revisão semanal"];
+  if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];
+  if (k === "registro.lugar") return [depois === false ? "Desligou o lugar no registro" : "Ligou o lugar no registro"];
+  return ["Mudou uma configuração"];
+}
+
+/* As frases de uma linha do log, em texto simples (a tela escapa). */
+function frasesDaLinha(linha, { atual } = {}) {
+  const l = linha || {};
+  if (l.tabela === "planos") return regFrasesPlano(l);
+  if (l.tabela === "tipos_aviso") {
+    if (l.acao === "criou") return ["Criou o tipo de aviso " + (((l.campos || {}).nome || [])[1] || l.titulo || "")];
+    return [l.acao === "apagou" ? "Apagou o tipo de aviso" : "Mudou o tipo de aviso"];
+  }
+  if (l.tabela === "config") return regFrasesConfig(l);
+  return regFrasesItem(l, atual);
+}
+
+const regMinuto = em => Math.floor(new Date(em).getTime() / 60000);
+const regSoOrdem = l => l && l.tabela === "itens" && l.acao === "mudou" && l.campos && Object.keys(l.campos).filter(k => !REG_IGNORADAS.includes(k)).join() === "ordem";
+
+/* Linhas seguidas que so mudaram a ordem, do mesmo aparelho e do mesmo minuto, viram um grupo. */
+function agruparOrdem(linhas) {
+  const saida = [];
+  let corrente = null;
+  const mesmo = (a, b) => a.origem === b.origem && a.aparelho === b.aparelho && a.agente === b.agente && regMinuto(a.em) === regMinuto(b.em);
+  const fechar = () => { if (corrente) saida.push(corrente.length === 1 ? corrente[0] : { grupo: true, n: corrente.length, linhas: corrente }); corrente = null; };
+  for (const l of linhas || []) {
+    if (regSoOrdem(l)) {
+      if (corrente && mesmo(corrente[0], l)) corrente.push(l);
+      else { fechar(); corrente = [l]; }
+    } else { fechar(); saida.push(l); }
+  }
+  fechar();
+  return saida;
+}
+
+const fraseDoGrupo = g => `Mudou a ordem de ${g.n} tarefas`;
+
+function diaDoRegistro(em, agoraMs) {
+  const d = new Date(em), hoje = new Date(agoraMs);
+  const dia = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dif = Math.round((dia(hoje) - dia(d)) / 86400000);
+  if (dif === 0) return "Hoje";
+  if (dif === 1) return "Ontem";
+  return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}`;
+}
+
+function horaCurta(em) {
+  const d = new Date(em);
+  return `${dois(d.getHours())}:${dois(d.getMinutes())}`;
+}
+
+function textoDoLugar(lugar) {
+  const ok = v => typeof v === "number" && Number.isFinite(v);
+  if (!lugar || !ok(lugar.lat) || !ok(lugar.lon) || !ok(lugar.precisao)) return null;
+  return { url: `https://www.google.com/maps?q=${lugar.lat},${lugar.lon}`, texto: lugar.precisao > 1000 ? "lugar aproximado" : "ver no mapa" };
+}
+
+/* A mudanca foi feita sem internet quando o banco so a recebeu mais de 5 minutos depois. */
+function semInternet(linha) {
+  const l = linha || {};
+  if (typeof l.feito_em !== "number") return "";
+  if (new Date(l.em).getTime() - l.feito_em <= 5 * 60000) return "";
+  return "feita sem internet às " + horaCurta(l.feito_em);
+}
