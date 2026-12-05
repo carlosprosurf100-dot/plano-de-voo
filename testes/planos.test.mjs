@@ -33,6 +33,20 @@ test("progresso: passos, tarefas e planos que chegam contam na escala da vez; ra
   assert.equal(r(`progressoDoPlano(${p("pai")})`).toFixed(6), ((1 + (2 / 3) * 0.85) / 3).toFixed(6));
 });
 
+test("progresso: tarefas pesam as milhas", () => {
+  const { r, p } = mundo({ planos: [{ id: "a", escalas: [esc("e1")] }],
+    itens: [{ id: "g", plano: "a", escala: "e1", lista: "feito", feitoEm: 1, milhas: 500 }, { id: "m", plano: "a", escala: "e1", milhas: 100 }] });
+  assert.equal(r(`progressoDoPlano(${p("a")})`).toFixed(6), (((500 / 600) * 0.85) / 2).toFixed(6));
+});
+
+test("progresso: voo que chega pesa a soma das milhas dele, no minimo 250", () => {
+  const { r, p } = mundo({ planos: [{ id: "pai" }, { id: "voo", chega: [{ plano: "pai", escala: null }], escalas: [esc("v1", true)] }, { id: "vazio", chega: [{ plano: "pai", escala: null }] }],
+    itens: [{ id: "t1", plano: "voo", milhas: 500 }, { id: "t2", plano: "voo", milhas: 500 }, { id: "x", plano: "pai" }] });
+  /* voo pesa 1000 (progresso 1/2), o voo vazio pesa 250 (progresso 0), a tarefa 250 (aberta) */
+  const total = 1000 + 250 + 250, feito = 1000 * 0.5;
+  assert.equal(r(`progressoDoPlano(${p("pai")})`).toFixed(6), (((feito / total) * 0.85) / 1).toFixed(6));
+});
+
 test("progresso: funciona sem escalas, depois da ultima escala e pousado", () => {
   const { r, p } = mundo({
     planos: [{ id: "so-voos" }, { id: "v", estado: "pousou", chega: [{ plano: "so-voos", escala: null }] }, { id: "vazio" }, { id: "fim", escalas: [esc("f1", true)] }, { id: "ok", estado: "pousou" }],
@@ -298,4 +312,20 @@ test("ordem: a lista do plano segue `ordem` e, sem ela, a criação; mover dá a
   r('PV.itens.get("a").ordem = "x"');  // lixo no campo: vale a criacao
   assert.deepEqual(ids(r('acoesDoPlano("p", "e1")')), ["a", "c", "b"]);
   assert.equal(r('chaveDeOrdem(PV.itens.get("a"))'), 1);
+});
+
+test("milhas voadas soma em todos os niveis e termina em circulo", () => {
+  const { r, p } = mundo({ planos: [{ id: "a" }, { id: "b", chega: [{ plano: "a", escala: null }] }, { id: "c", chega: [{ plano: "b", escala: null }] },
+    { id: "d", estado: "rascunho", chega: [{ plano: "a", escala: null }] }],
+    itens: [{ id: "1", plano: "a", lista: "feito", feitoEm: 1, milhas: 500 }, { id: "2", plano: "a" }, { id: "3", plano: "b", lista: "feito", feitoEm: 1 },
+      { id: "4", plano: "c", lista: "feito", feitoEm: 1, milhas: 100 }, { id: "5", plano: "d", lista: "feito", feitoEm: 1, milhas: 500 }] });
+  assert.equal(r(`milhasVoadas(${p("a")})`), 500 + 250 + 100);
+  r(`${p("a")}.chega = [{ plano: "c", escala: null }]`);
+  assert.equal(r(`milhasVoadas(${p("a")})`), 500 + 250 + 100);
+});
+
+test("destino final decola sem escala e sem voo", () => {
+  const { r } = mundo();
+  assert.equal(r(`prontoParaDecolar({ id: "f", final: true, escalas: [], chega: [], estado: "rascunho" })`), true);
+  assert.equal(r(`prontoParaDecolar({ id: "g", escalas: [], chega: [], estado: "rascunho" })`), false);
 });

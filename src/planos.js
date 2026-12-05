@@ -81,7 +81,7 @@ function vezPendente(p) {
 /* ---- decolar ---- */
 /* Um rascunho pode decolar se tem escala ou se algum plano que chega nele ja voou (ou tambem pode). */
 function prontoParaDecolar(p, vistos = new Set()) {
-  if (p.escalas.length) return true;
+  if (p.final || p.escalas.length) return true;
   if (vistos.has(p.id)) return false;
   vistos.add(p.id);
   return planosQueChegam(p.id).some(q => q.estado !== "rascunho" || prontoParaDecolar(q, vistos));
@@ -108,10 +108,20 @@ function progressoDoPlano(p, vistos = []) {
   if (p.estado === "pousou") return 1;
   if (vistos.includes(p.id)) return 0;
   const trecho = idDoTrecho(p), caminho = [...vistos, p.id];
-  const partes = [...acoesDoPlano(p.id, trecho).map(a => (a.feitoEm ? 1 : 0)),
-    ...planosQueChegam(p.id, trecho).filter(q => q.estado !== "rascunho").map(q => progressoDoPlano(q, caminho))];
-  const parcial = partes.length ? partes.reduce((a, b) => a + b, 0) / partes.length * 0.85 : 0;
+  const partes = [...acoesDoPlano(p.id, trecho).map(a => ({ peso: milhasDe(a), feito: a.feitoEm ? 1 : 0 })),
+    ...planosQueChegam(p.id, trecho).filter(q => q.estado !== "rascunho").map(q => ({ peso: pesoDoVoo(q), feito: progressoDoPlano(q, caminho) }))];
+  const total = partes.reduce((a, x) => a + x.peso, 0);
+  const parcial = total ? partes.reduce((a, x) => a + x.peso * x.feito, 0) / total * 0.85 : 0;
   return Math.min(1, (p.escalas.filter(e => e.feita).length + parcial) / (p.escalas.length + 1));
+}
+/* Um plano que chega pesa a soma das milhas das tarefas dele, e nunca menos que uma tarefa media. */
+const pesoDoVoo = q => Math.max(250, acoesDoPlano(q.id).reduce((a, x) => a + milhasDe(x), 0));
+/* Milhas ja voadas: tarefas feitas do plano e de todo plano (fora rascunho) que chega nele, em qualquer nivel. */
+function milhasVoadas(p, vistos = []) {
+  if (!p || vistos.includes(p.id)) return 0;
+  const caminho = [...vistos, p.id];
+  return acoesDoPlano(p.id).filter(a => a.feitoEm).reduce((s, a) => s + milhasDe(a), 0)
+    + planosQueChegam(p.id).filter(q => q.estado !== "rascunho").reduce((s, q) => s + milhasVoadas(q, caminho), 0);
 }
 
 /* ---- listas e revisao ---- */

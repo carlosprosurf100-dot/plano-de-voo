@@ -83,18 +83,19 @@ function linhaDoVoo(q, paiId, escalaId) {
 }
 function criarVoo(planoId, escalaId, nome) {
   const pai = PV.planos.get(planoId);
-  const q = comoRascunho(novoPlano({ estado: "rascunho", destino: nome, rumo: (pai && pai.rumo) || "", chega: [{ plano: planoId, escala: escalaId || null }] }));
+  const q = comoRascunho(novoPlano(Object.assign({ estado: "rascunho", destino: nome }, pai && pai.rota ? { rota: pai.rota } : {}, pai && pai.rumo ? { rumo: pai.rumo } : {}, { chega: [{ plano: planoId, escala: escalaId || null }] })));
   Banco.plano(q);
   return q;
 }
 const ligadoEm = (q, planoId, escalaId) => ondeChega(q).some(o => o.plano.id === planoId && (o.escala ? o.escala.id : null) === (escalaId || null));
 const planosParaLigar = (planoId, escalaId) => [...PV.planos.values()]
-  .filter(q => q.estado !== "pousou" && !formariaCirculo(q.id, planoId) && !ligadoEm(q, planoId, escalaId))
+  .filter(q => q.estado !== "pousou" && !q.final && !formariaCirculo(q.id, planoId) && !ligadoEm(q, planoId, escalaId))
   .sort((a, b) => a.destino.localeCompare(b.destino, "pt-BR"));
 /* Confere tudo de novo na hora: os dados podem ter mudado com a folha aberta. */
 function ligarPlano(id, planoId, escalaId) {
   const q = PV.planos.get(id), pai = PV.planos.get(planoId);
   const erro = !q || !pai || q.estado === "pousou" ? "Este plano já pousou ou não existe mais."
+    : q.final ? "Um destino final não chega em outro plano."
     : escalaId && !escalaValida(pai, escalaId) ? "Esta escala não existe mais."
     : formariaCirculo(id, planoId) ? "Esta ligação formaria um círculo." : "";
   if (erro) { brinde(erro); return false; }

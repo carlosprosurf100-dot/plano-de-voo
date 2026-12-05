@@ -605,3 +605,18 @@ test("mudar ordem: liga e desliga, e fechar o plano desliga", () => {
   m.r("abrirPlano('p')");
   assert.equal(m.r("T.ordenar"), null);
 });
+
+test("destino final nunca chega em outro plano", () => {
+  const { r } = carregar({ planos: [PLANO, { id: "f", destino: "Meta", final: true }, { id: "n", destino: "Normal" }] });
+  assert.ok(!r('planosParaLigar("p", null)').some(q => q.id === "f"));
+  assert.ok(r('planosParaLigar("p", null)').some(q => q.id === "n"));
+  assert.equal(r('ligarPlano("f", "p", null)'), false);
+  assert.equal(r("__brindes").pop(), "Um destino final não chega em outro plano.");
+  assert.deepEqual(r("__gravou"), []);
+});
+
+test("voo criado dentro de um plano herda a rota, e o rumo so se o pai tem", () => {
+  const { r } = carregar({ planos: [{ id: "a", destino: "A", rota: "saude", rumo: "Crescer" }, { id: "b", destino: "B", rota: "familia" }] });
+  assert.deepEqual([r('criarVoo("a", null, "X").rota'), r('criarVoo("a", null, "X").rumo')], ["saude", "Crescer"]);
+  assert.deepEqual([r('criarVoo("b", null, "Y").rota'), r('criarVoo("b", null, "Y").rumo')], ["familia", ""]);
+});
