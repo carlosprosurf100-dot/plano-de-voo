@@ -284,7 +284,8 @@ public final class Agenda {
             String h = it.isNull("hoje") ? "" : it.optString("hoje", "");
             String d = it.isNull("dia") ? "" : it.optString("dia", "");  // dia marcado, sem hora (nao toca)
             String q = it.isNull("quando") ? "" : it.optString("quando", "");
-            String pz = it.isNull("prazo") ? "" : it.optString("prazo", "");  // prazo vencido ou de hoje puxa para hoje (nao toca)
+            // prazo vencido ou de hoje puxa para hoje (nao toca), menos no Um dia: la ele fica guardado (prazoPuxaParaHoje, em src/fila.js)
+            String pz = it.isNull("prazo") || "umdia".equals(it.optString("lista")) ? "" : it.optString("prazo", "");
             if ((!h.isEmpty() && h.compareTo(hoje) <= 0) || (!d.isEmpty() && d.compareTo(hoje) <= 0) || (q.length() >= 10 && q.substring(0, 10).compareTo(hoje) <= 0) || (pz.length() >= 10 && pz.substring(0, 10).compareTo(hoje) <= 0)) n++;
         }
         return n;

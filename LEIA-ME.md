@@ -111,7 +111,8 @@ o banco as recusaria de vez.
     (Python, no Ditado) e `juntar_item` (SQL);
   - adiar: `adiarPara` (JS e Java) e `adiar_para` (Python);
   - tipos e assinatura do aviso: `avisos.js` e `Tipos.java`;
-  - contar o que é para hoje: `paraHoje` (JS) e `Agenda.paraHoje` (Java), ambos com `prazo`.
+  - contar o que é para hoje: `paraHoje` (JS) e `Agenda.paraHoje` (Java), ambos com `prazo`, que não puxa
+    o que está em Um dia (`prazoPuxaParaHoje`).
 - **`cfg` junta por chave (`juntar_cfg`):** a página manda só as chaves que mudou; rotas e grade ficam
   uma chave cada.
 - **Estado gravado antes de tocar**, com `commit()` (não `apply()`): o app pode morrer logo em seguida.

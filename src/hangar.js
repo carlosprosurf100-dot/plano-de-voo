@@ -185,9 +185,19 @@ function abrirCongestionamento() {
     },
   });
 }
+/* A folha e velha: a tarefa pode ter sido concluida ou apagada em outro aparelho. Devolve a tarefa, se
+   ainda estiver aberta; senao avisa, refaz a folha e devolve null. */
+function itemAbertoDaFolha(id) {
+  const it = acharItem(id);
+  if (it && !it.feitoEm && ATIVAS.includes(it.lista)) return it;
+  refazerCongestionamento();
+  brinde(it && it.feitoEm ? "Essa tarefa já foi concluída." : "Essa tarefa não existe mais.");
+  return null;
+}
 /* Escreve uma copia nova do item, so com o que mudou. */
 function mexerNoItemDaFolha(id, mudou) {
-  const it = acharItem(id); if (!it || toqueRepetido()) return false;
+  if (toqueRepetido()) return false;
+  const it = itemAbertoDaFolha(id); if (!it) return false;
   Banco.item(Object.assign(copia(it), mudou));
   return true;
 }
@@ -199,10 +209,9 @@ const ACOES_CONGESTIONAMENTO = {
     redesenharFolha();
   },
   "congest-adiar"(d) {
-    const it = acharItem(d.id), dia = valor("#cg-data");
-    if (!it) return;
+    const dia = valor("#cg-data");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return brinde("Escolha a nova data do prazo.");
-    const hora = String(it.prazo || "").length > 10 ? String(it.prazo).slice(10) : "";
+    const it = acharItem(d.id), hora = it && String(it.prazo || "").length > 10 ? String(it.prazo).slice(10) : "";
     if (mexerNoItemDaFolha(d.id, { prazo: dia + hora })) refazerCongestionamento();
   },
   "congest-delegar"(d) {
@@ -211,7 +220,7 @@ const ACOES_CONGESTIONAMENTO = {
     if (mexerNoItemDaFolha(d.id, { lista: "aguardando", quem })) refazerCongestionamento();
   },
   "congest-um-dia"(d) { if (mexerNoItemDaFolha(d.id, { lista: "umdia" })) refazerCongestionamento(); },
-  "congest-lixo"(d) { if (acharItem(d.id) && !toqueRepetido()) { mandarParaOLixo(d.id); refazerCongestionamento(); } },
+  "congest-lixo"(d) { if (!toqueRepetido() && itemAbertoDaFolha(d.id)) { mandarParaOLixo(d.id); refazerCongestionamento(); } },
 };
 
 /* ---------- a folha da rota ---------- */

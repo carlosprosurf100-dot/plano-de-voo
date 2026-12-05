@@ -296,6 +296,8 @@ test("desistir manda para um dia ou para o lixo", () => {
   assert.match(m.html(), /data-acao="congest-lixo" data-id="a">Lixo/);
   acao(m, "congest-um-dia", { id: "a" });
   assert.equal(m.it("a").lista, "umdia");
+  assert.deepEqual([m.it("a").prazo, m.r('paraHoje().some(i => i.id === "a")'), m.r('ehDeHoje(PV.itens.get("a"))')], ["2026-12-10", false, false],
+    "no Um dia o prazo fica guardado, mas nao puxa mais para Hoje");
   acao(m, "congest-lixo", { id: "b" });
   assert.deepEqual(m.r("__gravou.filter(g => g[1].id === 'b').map(g => g[1].lista)"), ["lixo"], "o Lixo e o mesmo caminho do resto do app");
   assert.ok(m.r("folhaAtual"));
@@ -319,4 +321,23 @@ test("o aviso do Hoje, o Hangar e o Montar o dia abrem a grade e o congestioname
   assert.match(m.html(), /Grade de slots/);
   assert.ok(m.r("typeof ACOES_HANGAR.congestionamento") === "function");
   assert.ok(m.r('AJUDA.grade[1].includes("Só avisa, nunca trava")') && m.r("!!AJUDA.livregrade"));
+});
+
+test("congestionamento: folha velha nao mexe em tarefa concluida ou sumida em outro aparelho, e se redesenha", () => {
+  const m = abrirACongest([pesada("a"), pesada("b"), pesada("c")]);
+  m.r('PV.itens.get("a").feitoEm = Date.now()');  // concluida em outro aparelho, com a folha aberta
+  for (const [nome, campos] of [["congest-um-dia"], ["congest-lixo"], ["congest-delegar", { "cg-quem": "Ana" }], ["congest-adiar", { "cg-data": "2027-01-20" }]]) {
+    if (campos) m.preencher(campos);
+    acao(m, nome, { id: "a" });
+    assert.equal(m.r("__brindes[__brindes.length - 1]"), "Essa tarefa já foi concluída.", nome);
+  }
+  assert.equal(m.r("__gravou.length"), 0);
+  assert.deepEqual([m.it("a").lista, m.it("a").prazo, m.it("a").quem], ["proximas", "2026-12-10", ""]);
+  assert.ok(!m.html().includes("Item a"), "a folha se redesenha sem a tarefa concluida");
+  m.r('PV.itens.delete("b")');
+  acao(m, "congest-lixo", { id: "b" });
+  acao(m, "congest-um-dia", { id: "b" });
+  assert.equal(m.r("__gravou.length"), 0);
+  assert.equal(m.r("__brindes[__brindes.length - 1]"), "Essa tarefa não existe mais.");
+  assert.ok(!m.html().includes("Item b") && m.html().includes("Item c"));
 });

@@ -150,3 +150,16 @@ test("faixa de congestionamento aparece e some sozinha", () => {
   r('PV.itens.get("a").feitoEm = Date.now(); PV.itens.get("b").feitoEm = Date.now()');
   assert.ok(!r("telaHoje()").includes("congest"));
 });
+
+test("Um dia nao e puxado pelo prazo: fica fora de Hoje e de Vence hoje, e o prazo continua guardado", () => {
+  const r = carregar([
+    { id: "umdiaVenceu", lista: "umdia", hoje: null, prazo: "2026-12-09" },
+    { id: "umdiaHoje", lista: "umdia", hoje: null, prazo: "2026-12-10T09:00" },
+    { id: "umdiaEstrela", lista: "umdia", prazo: "2026-12-09" },
+    { id: "proxVenceu", hoje: null, prazo: "2026-12-09" },
+  ]);
+  assert.deepEqual(ids(r), ["proxVenceu", "umdiaEstrela"], "a estrela continua valendo no Um dia; o prazo, nao");
+  assert.deepEqual(r("grupoVenceHoje(paraHoje()).map(i => i.id)"), ["proxVenceu"]);
+  assert.deepEqual(["umdiaVenceu", "umdiaHoje"].map(id => r(`[ehDeHoje(PV.itens.get("${id}")), venceHoje(PV.itens.get("${id}"), Date.now())]`)), [[false, false], [false, false]]);
+  assert.deepEqual([r('PV.itens.get("umdiaVenceu").prazo'), r('PV.itens.get("umdiaHoje").prazo')], ["2026-12-09", "2026-12-10T09:00"]);
+});
