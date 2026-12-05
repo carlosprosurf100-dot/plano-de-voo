@@ -69,6 +69,10 @@ function dataDaFrase(iso, agoraMs = agora()) {
 }
 
 const regVazio = v => v == null || v === "" || (Array.isArray(v) && !v.length);
+/* Numa mudanca, null, undefined, "", [] e false sao o mesmo nada: de nada para nada nao e frase
+   (o banco ve null -> [] como mudanca; ninguem ve isso na tela). */
+const regNada = v => regVazio(v) || v === false;
+const regChavesQueMudaram = c => Object.keys(c).filter(k => !REG_IGNORADAS.includes(k) && !(Array.isArray(c[k]) && regNada(c[k][0]) && regNada(c[k][1])));
 const regCorta = (s, n) => String(s == null ? "" : s).slice(0, n);
 /* rota ou subcategoria que nao existe mais: o id dela nao diz nada a ninguem */
 const regRota = id => (id ? ((rotaPorId(id) || {}).nome || "uma rota apagada") : "Sem rota");
@@ -96,7 +100,7 @@ function regFrasesItem(l, atual, agoraMs) {
     return out;
   }
   if (l.acao === "apagou") return ["Apagou de vez"];
-  const chaves = Object.keys(c).filter(k => !REG_IGNORADAS.includes(k));
+  const chaves = regChavesQueMudaram(c);
   let virouAnotacao = false, outros = false;
   const par = k => c[k] || [null, null];
   for (const k of chaves) {
@@ -127,7 +131,7 @@ function regFrasesItem(l, atual, agoraMs) {
     } else if (k === "rota") out.push(`Mudou a rota: ${regRota(a)} → ${regRota(b)}`);
     else if (k === "sub") {
       /* a subcategoria velha se le na rota velha. Mudou de rota e ficou sem subcategoria: "Mudou a rota" ja diz tudo */
-      if (c.rota && regVazio(b)) continue;
+      if (chaves.includes("rota") && regVazio(b)) continue;
       const r = c.rota ? c.rota[1] || "" : (atual && atual.rota) || "";
       out.push(`Mudou a subcategoria: ${regSub(c.rota ? c.rota[0] : r, a)} → ${regSub(r, b)}`);
     }
@@ -164,7 +168,7 @@ function regFrasesPlano(l, agoraMs) {
   if (l.acao === "criou") return [(c.estado && c.estado[1]) === "rascunho" ? "Começou o rascunho " + dest : "Criou o plano " + dest];
   if (l.acao === "apagou") return ["Apagou o plano"];
   let outros = false;
-  for (const k of Object.keys(c).filter(x => !REG_IGNORADAS.includes(x))) {
+  for (const k of regChavesQueMudaram(c)) {
     const [a, b] = c[k];
     if (k === "estado") {
       if (a === "rascunho" && b === "em_voo") out.push("Decolou");
@@ -226,7 +230,7 @@ function frasesDaLinha(linha, { atual, agoraMs } = {}) {
 }
 
 const regMinuto = em => Math.floor(new Date(em).getTime() / 60000);
-const regSoOrdem = l => l && l.tabela === "itens" && l.acao === "mudou" && l.campos && Object.keys(l.campos).filter(k => !REG_IGNORADAS.includes(k)).join() === "ordem";
+const regSoOrdem = l => l && l.tabela === "itens" && l.acao === "mudou" && l.campos && regChavesQueMudaram(l.campos).join() === "ordem";
 
 /* Linhas seguidas que so mudaram a ordem, do mesmo aparelho e do mesmo minuto, viram um grupo. */
 function agruparOrdem(linhas) {

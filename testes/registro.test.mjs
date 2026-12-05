@@ -120,7 +120,7 @@ test("frases de itens: campos", () => {
   assert.deepEqual(f({ plano: [null, "zz"] }), ["Ligou ao plano um plano"]);
   assert.deepEqual(f({ plano: ["p", null] }), ["Desligou do plano"]);
   assert.deepEqual(f({ plano: ["q", "p"] }), ["Mudou de plano: Paris"]);
-  assert.deepEqual([f({ escala: [1, 2] }), f({ subtarefas: [[], []] }), f({ alarme: [1, 2] }), f({ urgente: [false, true] }), f({ importante: [false, true] })].flat(),
+  assert.deepEqual([f({ escala: [1, 2] }), f({ subtarefas: [[], [{ t: "a" }]] }), f({ alarme: [1, 2] }), f({ urgente: [false, true] }), f({ importante: [false, true] })].flat(),
     ["Mudou a escala", "Mudou os passos", "Mudou o tipo de aviso", "Mudou a urgência", "Mudou a importância"]);
   assert.deepEqual([f({ bloco: [null, "b"] }), f({ bloco: ["b", null] }), f({ bloco: ["a", "b"] })].flat(), ["Pôs num bloco de hoje", "Tirou do bloco", "Mudou de bloco"]);
   assert.deepEqual([f({ sapo: [false, true] }), f({ sapo: [true, false] })].flat(), ["Virou o sapo do dia", "Deixou de ser o sapo"]);
@@ -132,6 +132,25 @@ test("frases de itens: campos", () => {
   assert.deepEqual(f({ mudado: [1, 2], marcas: [{}, {}], id: [1, 2], criado: [1, 2] }), []);
   assert.deepEqual(f({ zzz: [1, 2], yyy: [1, 2], mudado: [1, 2] }), ["Mudou outros detalhes"]);
   assert.deepEqual(f({ titulo: ["a", "b"], prazo: [null, "2026-12-06"] }), ["Mudou o título: a → b", "Pôs prazo: 06/12"]);
+});
+
+test("de vazio para vazio nao e mudanca: null, undefined, '', [] e false sao o mesmo nada", () => {
+  const t = novo(); const f = campos => um(t, item(campos));
+  assert.deepEqual(f({ fotos: [null, []] }), []);
+  assert.deepEqual(f({ sapo: [null, false] }), []);
+  assert.deepEqual(f({ nota: [null, ""] }), []);
+  assert.deepEqual(f({ quem: ["", null], subtarefas: [[], null], urgente: [false, null] }), []);
+  assert.deepEqual(f({ fotos: [null, []], titulo: ["a", "b"] }), ["Mudou o título: a → b"]);
+  assert.deepEqual(f({ fotos: [null, ["a"]] }), ["Pôs 1 foto"]);
+  assert.deepEqual(f({ sapo: [null, true] }), ["Virou o sapo do dia"]);
+  assert.deepEqual(f({ minutos: [null, 0] }), ["Mudou o tempo estimado: — → 0 min"]);  // zero e valor, nao vazio
+  const p = campos => um(t, { tabela: "planos", alvo: "p", acao: "mudou", campos, titulo: "Paris" });
+  assert.deepEqual(p({ final: [null, false], diario: ["", null] }), []);
+  assert.deepEqual(p({ final: [null, true] }), ["Virou destino final"]);
+  // uma linha so de ordem continua sendo so de ordem, mesmo com um campo vazio-para-vazio junto
+  assert.equal(t.r(`regSoOrdem({ tabela: "itens", acao: "mudou", campos: { ordem: [1, 2], fotos: [null, []] } })`), true);
+  // criar e apagar continuam iguais
+  assert.deepEqual(um(t, item({ lista: [null, "entrada"], fotos: [null, []] }, "criou")), ["Criou na Caixa de entrada"]);
 });
 
 test("as escolhas de frase ficam fixadas", () => {
@@ -151,7 +170,7 @@ test("frases de planos, tipos de aviso e configuracoes", () => {
   assert.deepEqual(p({ destino: ["a", "b"] }), ["Mudou o destino: a → b"]);
   assert.deepEqual(p({ data: ["2026-12-06", "2026-12-08"] }), ["Mudou a estimativa: 06/12 → 08/12"]);
   assert.deepEqual(p({ rota: ["saude", "pessoal"] }), ["Mudou a rota: Saúde → Pessoal"]);
-  assert.deepEqual([p({ escalas: [[], []] }), p({ tempestades: [[], []] }), p({ diario: ["", "x"] }), p({ chega: [1, 2] }), p({ porque: ["a", "b"] })].flat(),
+  assert.deepEqual([p({ escalas: [[], [{ id: "e1" }]] }), p({ tempestades: [[], [{ id: "t1" }]] }), p({ diario: ["", "x"] }), p({ chega: [1, 2] }), p({ porque: ["a", "b"] })].flat(),
     ["Mudou as escalas", "Mudou as tempestades", "Escreveu no diário", "Mudou onde o plano chega", "Mudou o porquê"]);
   assert.deepEqual([p({ final: [false, true] }), p({ final: [true, false] })].flat(), ["Virou destino final", "Deixou de ser destino final"]);
   assert.deepEqual(p({ destino: ["Paris", null] }, "apagou"), ["Apagou o plano"]);
