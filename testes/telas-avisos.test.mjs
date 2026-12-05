@@ -15,7 +15,7 @@ function carregar() {
     querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [] };
   const ctx = vm.createContext({ console, Date, setTimeout, clearTimeout, document: documento });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "agora.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __ch = []; var desenhar = () => {}; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t]); __desfazer = f; }; var __desfazer = null;
     var Nativo = { P: null };
@@ -70,11 +70,31 @@ test("bloco de nao confirmadas: vazio sem pendencia; com uma, os tres botoes e o
   assert.match(h, /Não confirmada/);
 });
 
-test("adiar no bloco abre as tres opcoes so daquela tarefa", () => {
+test("nao confirmada tem Escolher horario e abre a folha", () => {
+  const { r, html } = carregar();
+  r(`var __parou = []; var pararNoAparelho = k => __parou.push(k); PV.itens.set("a", ${tarefa()}); ACOES_AVISOS["aviso-adiar"]({ id: "a" });`);
+  const h = r("blocoNaoConfirmados()");
+  for (const t of ["10 min", "1 hora", "Amanhã", "Escolher horário"]) assert.ok(h.includes(t), t);
+  assert.ok(h.includes('data-acao="aviso-horario" data-id="a"'));
+  r(`botoesMudaramEm = 0; ACOES_AVISOS["aviso-horario"]({ id: "a" })`);
+  assert.equal(r("folhaAtual !== null && folhaAtual.Q === true"), true);
+  assert.match(html(), /Escolher dia e hora/);
+  assert.ok(!r("blocoNaoConfirmados()").includes('data-r="adiado"'), "a linha de adiar fechou");
+  // escolher grava o horario como adiado e cala a hora antiga
+  r(`document.campos["#q-quando"] = { value: "2099-01-02T08:00" }; botoesMudaramEm = 0; FORMS_AGORA["quando-escolher"]()`);
+  const [, it, op] = r("__ch.find(c => c[0] === 'item')");
+  assert.equal(it.quando, "2099-01-02T08:00");
+  assert.deepEqual(op, { porAdiar: true });
+  assert.deepEqual(r("__parou"), ["a@" + PASSOU]);
+});
+
+test("adiar no bloco abre as quatro opcoes so daquela tarefa", () => {
   const { r } = carregar();
   r(`PV.itens.set("a", ${tarefa()}); PV.itens.set("b", ${tarefa({ id: "b" })}); ACOES_AVISOS["aviso-adiar"]({ id: "a" });`);
   const h = r("blocoNaoConfirmados()");
   for (const o of ["10", "60", "amanha"]) assert.ok(h.includes(`data-id="a" data-r="adiado" data-o="${o}"`), o);
+  assert.ok(h.includes('data-acao="aviso-horario" data-id="a"'));
+  assert.ok(!h.includes('data-acao="aviso-horario" data-id="b"'));
   assert.ok(!h.includes('data-id="b" data-r="adiado"'));
 });
 

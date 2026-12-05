@@ -80,7 +80,7 @@ function blocoNaoConfirmados() {
   return secao(lista.length === 1 ? "Não confirmada" : "Não confirmadas", "naoconfirmada", `<div class="fichas">${lista.map(it => `<div class="av-pendente">
       <button class="corpo" data-acao="editar" data-id="${esc(it.id)}"><span class="titulo">${esc(it.titulo)}</span><span class="meta"><span class="etq amb">${esc(quandoCurto(it.quando))}</span></span></button>
       <div class="av-botoes">${adiandoAviso === it.id
-        ? bt(it, "adiado", "10 min", ' data-o="10"') + bt(it, "adiado", "1 hora", ' data-o="60"') + bt(it, "adiado", "Amanhã", ' data-o="amanha"')
+        ? bt(it, "adiado", "10 min", ' data-o="10"') + bt(it, "adiado", "1 hora", ' data-o="60"') + bt(it, "adiado", "Amanhã", ' data-o="amanha"') + `<button class="bt" data-acao="aviso-horario" data-id="${esc(it.id)}">Escolher horário</button>`
         : bt(it, "feito", "Feito", "", true) + `<button class="bt" data-acao="aviso-adiar" data-id="${esc(it.id)}">Adiar</button>` + bt(it, "visto", "Visto")}</div></div>`).join("")}</div>`);
 }
 function responderAviso(id, resposta, opcao) {
@@ -221,6 +221,7 @@ function mudouNoAviso(el, evento) {
 
 const ACOES_AVISOS = {
   "aviso-resp"(d) { if (!toqueRepetido()) responderAviso(d.id, d.r, d.o); },
+  "aviso-horario"(d) { if (!toqueRepetido()) { adiandoAviso = null; abrirQuando(d.id); } },
   "aviso-adiar"(d) { if (!toqueRepetido()) { adiandoAviso = d.id; desenhar(); } },
   "av-tipos"() { abrirTipos(); },
   "av-mudar-so"() { abrirSoNesta(); },

@@ -183,26 +183,33 @@ function horaArredondada(agoraMs) {
   return dois(d.getHours()) + ":" + dois(d.getMinutes());
 }
 
-/* Os campos a gravar para levar `i` a `para` ("proximo" | "amanha" | "qualquer" | {id}). Nunca muda `i`; `quando` nunca fica no passado. */
+/* Os campos a gravar para levar `i` a `para` ("proximo" | "amanha" | "qualquer" | {id}). Nunca muda `i`; `quando` nunca fica no passado
+   nem fora do bloco de destino: se "agora arredondado" ja passou do fim dele, vale o bloco seguinte do dia e, sem outro, amanha cedo.
+   Tudo em minutos (minDeHora), nunca texto: "7:00" sem zero e a virada da meia-noite contam certo. */
 function mudarDeBloco(i, para, agoraMs) {
   const hoje = diaDeAgora(agoraMs), comHora = !!i.quando;
+  const hhmm = min => dois(Math.floor(min / 60)) + ":" + dois(min % 60);
   const amanha = () => {
     const dia = diaMais(agoraMs, 1), bs = blocosDoDia(dia);
-    if (comHora) return { quando: bs ? dia + "T" + bs[0].inicio : adiarPara(i.quando, "amanha", agoraMs) };
+    if (comHora) return { quando: bs ? dia + "T" + hhmm(minDeHora(bs[0].inicio)) : adiarPara(i.quando, "amanha", agoraMs) };
     return { bloco: bs ? { dia, id: bs[0].id } : null, hoje: dia, dia };
   };
   if (para === "qualquer") return comHora ? { quando: null, hoje } : { bloco: null, hoje };
   if (para === "amanha") return amanha();
+  const bs = blocosDoDia(hoje);
   let b;
   if (para === "proximo") { b = proximoBloco(agoraMs); if (!b) return amanha(); }
   else {
-    const bs = blocosDoDia(hoje);
     b = para && bs && bs.find(x => x.id === para.id);
     if (!b) return {};
   }
   if (comHora) {
-    const agoraHHMM = horaArredondada(agoraMs);
-    return { quando: hoje + "T" + (agoraHHMM > b.inicio ? agoraHHMM : b.inicio) };
+    const arred = new Date(Math.ceil(agoraMs / 300000) * 300000);
+    if (diaISO(arred) !== hoje) return amanha();  // passou da meia-noite
+    const m = arred.getHours() * 60 + arred.getMinutes();
+    const alvo = bs.slice(bs.findIndex(x => x.id === b.id)).find(x => m < minDeHora(x.fim));
+    if (!alvo) return amanha();
+    return { quando: hoje + "T" + hhmm(Math.max(m, minDeHora(alvo.inicio))) };
   }
   return { bloco: { dia: hoje, id: b.id }, hoje };
 }

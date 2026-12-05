@@ -194,6 +194,27 @@ test("mover com horario para bloco ja comecado nao volta no tempo", () => {
   assert.deepEqual(m([17, 30], "proximo"), { quando: "2026-12-11T07:00" }, "amanha cedo com horario");
 });
 
+test("com horario, o destino nunca fica fora do bloco: passou do fim, vale o seguinte; sem seguinte, amanha cedo", () => {
+  const i = { id: "x", titulo: "x", quando: "2026-12-10T16:00" };
+  const m = (hora, para, cfg) => mundo({ hora, cfg }).r(`mudarDeBloco(${JSON.stringify(i)}, ${JSON.stringify(para)}, Date.now())`);
+  assert.deepEqual(m([16, 58], { id: "h1630" }), { quando: "2026-12-11T07:00" }, "16:58 arredonda para 17:00 = fim do h1630");
+  assert.deepEqual(m([16, 58], "proximo"), { quando: "2026-12-11T07:00" });
+  assert.deepEqual(m([13, 2], { id: "h0900" }), { quando: "2026-12-10T13:05" }, "bloco que ja acabou: o seguinte");
+  // hora sem zero na grade e comparacao em minutos, nunca em texto
+  const grade = { "grade.4": [{ inicio: "7:00", fim: "9:00", nome: "a", tipo: "tarefas", contextos: [] }, { inicio: "10:00", fim: "11:00", nome: "b", tipo: "tarefas", contextos: [] }] };
+  assert.deepEqual(m([6, 0], { id: "h0700" }, grade), { quando: "2026-12-10T07:00" });
+  assert.deepEqual(m([8, 58], { id: "h0700" }, grade), { quando: "2026-12-10T10:00" }, "9:00 e fim de 9:00");
+  // depois das 23:55 o arredondado cai no dia seguinte
+  const noite = { "grade.4": [{ inicio: "22:00", fim: "23:59", nome: "n", tipo: "tarefas", contextos: [] }] };
+  assert.deepEqual(m([23, 57], "proximo", noite), { quando: "2026-12-11T07:00" });
+  // sem grade amanha: o mesmo dia seguinte, com a hora que ja tinha
+  const sem = { "grade.5": null };
+  assert.deepEqual(m([16, 58], { id: "h1630" }, sem), { quando: "2026-12-11T16:00" });
+  // sem horario nao ha arredondamento: continua no bloco pedido
+  const u = { id: "x", titulo: "x" };
+  assert.deepEqual(mundo({ hora: [16, 58] }).r(`mudarDeBloco(${JSON.stringify(u)}, { id: "h1630" }, Date.now())`), { bloco: { dia: "2026-12-10", id: "h1630" }, hoje: "2026-12-10" });
+});
+
 test("mudar de bloco nao mexe no item nem na grade", () => {
   const { r } = mundo({ itens: [["a", { quando: "2026-12-10T16:00" }]] });
   assert.equal(r('(() => { const i = PV.itens.get("a"); const antes = JSON.stringify(i); mudarDeBloco(i, "proximo", Date.now()); mudarDeBloco(i, "amanha", Date.now()); return antes === JSON.stringify(i); })()'), true);

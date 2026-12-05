@@ -21,7 +21,8 @@ function carregar() {
   vm.runInContext(`var __ch = []; var desenhar = () => {}; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t, !!f]); };
     var avisarNoSistema = t => { __ch.push(["sistema", t]); };
     var Nativo = { P: null };
-    var Banco = { item: it => { __ch.push(["item", copia(it)]); PV.itens.set(it.id, it); }, cfg: p => { __ch.push(["cfg", copia(p)]); PV.cfg = Object.assign({}, PV.cfg, p); } };
+    var __parou = []; var pararNoAparelho = k => { __parou.push(k); };
+    var Banco = { item: (it, o) => { __ch.push(["item", copia(it), o || null]); PV.itens.set(it.id, it); }, cfg: p => { __ch.push(["cfg", copia(p)]); PV.cfg = Object.assign({}, PV.cfg, p); } };
     PV.pronto = true;`, ctx);
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
   return { r, campos, html: () => els.folha ? els.folha.innerHTML : "", el: id => els[id] };
@@ -198,4 +199,148 @@ test("o texto da tarefa e escapado nas duas folhas", () => {
   assert.doesNotMatch(html(), /<b>x<\/b>/);
   r(`fecharFolha(); abrirAgora("a")`);
   assert.doesNotMatch(html(), /<b>x<\/b>/);
+});
+
+/* ---------- Quando e Fim de bloco ---------- */
+const itens = r => r("__ch.filter(c => c[0] === 'item').map(c => [c[1], c[2]])");
+const aberto = (r, mais) => r(`PV.itens.set("a", ${tarefa(mais)}); abrirQuando("a");`);
+
+test("quando: amanha, escolher dia e hora e proximo bloco gravam o certo e calam", () => {
+  // com horario: Amanha mantem a hora
+  const a = carregar();
+  aberto(a.r, { quando: "2026-12-10T16:00" });
+  for (const t of ["Amanhã", "Escolher dia e hora", "Adiar", "Próximo bloco"]) assert.ok(a.html().includes(t), t);
+  assert.match(a.html(), /quando-proximo/);
+  assert.match(a.html(), /data-ajuda="quando"/);
+  ACAO(a.r, "quando-amanha");
+  let [[it, op]] = itens(a.r);
+  assert.equal(it.quando, "2026-12-11T16:00");
+  assert.deepEqual(op, { porAdiar: true });
+  assert.deepEqual(a.r("__parou"), ["a@2026-12-10T16:00"]);
+  assert.match(brindes(a.r).pop(), /^Adiada para /);
+  assert.equal(aberta(a.r), false);
+  // escolher: campo vazio recusa; preenchido grava
+  const b = carregar();
+  aberto(b.r, { quando: "2026-12-10T16:00" });
+  b.campos["#q-quando"] = { value: "" };
+  b.r(`botoesMudaramEm = 0; FORMS_AGORA["quando-escolher"]()`);
+  assert.equal(brindes(b.r).pop(), "Escolha o dia e a hora.");
+  assert.equal(itens(b.r).length, 0);
+  assert.equal(aberta(b.r), true);
+  b.campos["#q-quando"] = { value: "2026-12-12T08:30" };
+  b.r(`botoesMudaramEm = 0; FORMS_AGORA["quando-escolher"]()`);
+  [[it, op]] = itens(b.r);
+  assert.equal(it.quando, "2026-12-12T08:30");
+  assert.deepEqual(op, { porAdiar: true });
+  assert.deepEqual(b.r("__parou"), ["a@2026-12-10T16:00"]);
+  // proximo bloco (a tarefa das 16:00 esta no h1430; o proximo de agora, 12:00, e o h1200)
+  const c = carregar();
+  aberto(c.r, { quando: "2026-12-10T16:00" });
+  ACAO(c.r, "quando-proximo");
+  [[it]] = itens(c.r);
+  assert.equal(it.quando, "2026-12-10T12:00");
+  assert.deepEqual(c.r("__parou"), ["a@2026-12-10T16:00"]);
+  // sem horario: nada a calar, porAdiar falso; Amanha vai para o dia e solta o bloco
+  const d = carregar();
+  aberto(d.r, { bloco: { dia: "2026-12-10", id: "h0900" } });
+  assert.equal(d.r("fimDeBlocoPendente(agora()).itens.length"), 1);
+  ACAO(d.r, "quando-amanha");
+  [[it, op]] = itens(d.r);
+  assert.deepEqual([it.hoje, it.dia, it.bloco, it.quando], ["2026-12-11", "2026-12-11", null, null]);
+  assert.deepEqual(op, { porAdiar: false });
+  assert.deepEqual(d.r("__parou"), []);
+  assert.equal(d.r("fimDeBlocoPendente(agora())"), null, "ja nao conta no fim do bloco de hoje");
+  // sem horario + Escolher dia e hora: vira com horario e tambem solta o bloco
+  const e = carregar();
+  aberto(e.r, { bloco: { dia: "2026-12-10", id: "h0900" } });
+  e.campos["#q-quando"] = { value: "2026-12-14T09:00" };
+  e.r(`botoesMudaramEm = 0; FORMS_AGORA["quando-escolher"]()`);
+  [[it]] = itens(e.r);
+  assert.deepEqual([it.quando, it.bloco], ["2026-12-14T09:00", null]);
+  assert.equal(e.r("fimDeBlocoPendente(agora())"), null);
+  // escreve uma copia fresca do que esta vivo, nao a ficha antiga
+  const f = carregar();
+  aberto(f.r, { quando: "2026-12-10T16:00" });
+  f.r(`PV.itens.get("a").titulo = "Outro titulo"`);
+  ACAO(f.r, "quando-amanha");
+  assert.equal(itens(f.r)[0][0].titulo, "Outro titulo");
+});
+
+test("quando sem bloco nao mostra proximo bloco", () => {
+  const a = carregar();
+  aberto(a.r);
+  assert.doesNotMatch(a.html(), /quando-proximo/);
+  for (const t of ["Amanhã", "Escolher dia e hora"]) assert.ok(a.html().includes(t), t);
+  // fora de toda bloco (timed 20:00): tambem nao
+  const b = carregar();
+  aberto(b.r, { quando: "2026-12-10T20:00" });
+  assert.doesNotMatch(b.html(), /quando-proximo/);
+});
+
+test("fim de bloco: passar todas; uma a uma; fecha quando acaba", () => {
+  const tres = r => r(`for (const id of ["a", "b", "c"]) PV.itens.set(id, ${tarefa({ bloco: { dia: "2026-12-10", id: "h0900" } })}); for (const id of ["a", "b", "c"]) PV.itens.get(id).id = id;`);
+  // passar todas
+  const a = carregar(); tres(a.r);
+  a.r(`botoesMudaramEm = 0; ACOES_AGORA["bloco-passar"]({ dia: "2026-12-10", id: "h0900" })`);
+  const gravados = itens(a.r);
+  assert.equal(gravados.length, 3);
+  for (const [it] of gravados) assert.deepEqual([it.bloco, it.hoje], [{ dia: "2026-12-10", id: "h1200" }, "2026-12-10"]);
+  assert.equal(a.r("fimDeBlocoPendente(agora())"), null);
+  // uma a uma
+  const b = carregar(); tres(b.r);
+  b.r(`botoesMudaramEm = 0; ACOES_AGORA["bloco-ver"]({ dia: "2026-12-10", id: "h0900" })`);
+  for (const t of ["Próximo bloco", "Escolher dia e hora", "Qualquer hora"]) assert.ok(b.html().includes(t), t);
+  assert.match(b.html(), /data-ajuda="fimdebloco"/);
+  assert.equal((b.html().match(/data-acao="fim-mover" data-id="[abc]" data-para="proximo"/g) || []).length, 3);
+  ACAO(b.r, "fim-mover", { id: "a", para: "proximo" });
+  assert.equal((b.html().match(/data-para="proximo"/g) || []).length, 2, "a saiu da lista");
+  ACAO(b.r, "fim-mover", { id: "b", para: "qualquer" });
+  assert.deepEqual(itens(b.r)[1][0].bloco, null);
+  assert.equal(aberta(b.r), true);
+  ACAO(b.r, "fim-mover", { id: "c", para: "amanha" });
+  assert.equal(aberta(b.r), false);
+  assert.equal(brindes(b.r).pop(), "Pista livre.");
+  assert.deepEqual(itens(b.r)[2][0].bloco, { dia: "2026-12-11", id: "h0700" });
+  // sem proximo bloco hoje, o botao diz Amanha cedo
+  const c = carregar(); tres(c.r);
+  c.r(`__agora = new __Data(2026, 11, 10, 17, 30).getTime(); botoesMudaramEm = 0; ACOES_AGORA["bloco-ver"]({ dia: "2026-12-10", id: "h0900" })`);
+  assert.ok(c.html().includes("Amanhã cedo"));
+  assert.doesNotMatch(c.html(), />Próximo bloco</);
+  // Escolher dia e hora abre o Quando; ao acabar, volta para a lista que sobrou
+  const d = carregar(); tres(d.r);
+  d.r(`botoesMudaramEm = 0; ACOES_AGORA["bloco-ver"]({ dia: "2026-12-10", id: "h0900" })`);
+  ACAO(d.r, "fim-quando", { id: "a" });
+  assert.match(d.html(), /Escolher dia e hora/);
+  assert.match(d.html(), /data-ajuda="quando"/);
+  ACAO(d.r, "quando-amanha");
+  assert.equal(aberta(d.r), true);
+  assert.match(d.html(), /fim-mover/);
+  assert.equal((d.html().match(/data-para="proximo"/g) || []).length, 2);
+  // texto da tarefa escapado
+  const e = carregar();
+  e.r(`PV.itens.set("a", ${tarefa({ titulo: "<b>x</b>", bloco: { dia: "2026-12-10", id: "h0900" } })}); abrirFimDeBloco("2026-12-10", "h0900")`);
+  assert.doesNotMatch(e.html(), /<b>x<\/b>/);
+  // sem nada aberto no bloco: so o brinde
+  const f = carregar();
+  f.r(`abrirFimDeBloco("2026-12-10", "h0900")`);
+  assert.equal(aberta(f.r), false);
+  assert.equal(brindes(f.r).pop(), "Pista livre.");
+});
+
+test("tempo-mais nao religa o timer de tarefa que ja foi concluida ou sumiu", () => {
+  const a = carregar();
+  a.r(`PV.itens.set("a", ${tarefa()}); abrirTempo({ item: "a", sub: null, titulo: "x" }); PV.itens.get("a").feitoEm = 7; botoesMudaramEm = 0; ACOES_AGORA["tempo-mais"]()`);
+  assert.equal(cfgs(a.r).length, 0);
+  assert.equal(aberta(a.r), false);
+  const b = carregar();
+  b.r(`PV.itens.set("a", ${tarefa()}); abrirTempo({ item: "a", sub: null, titulo: "x" }); PV.itens.delete("a"); botoesMudaramEm = 0; ACOES_AGORA["tempo-mais"]()`);
+  assert.equal(cfgs(b.r).length, 0);
+});
+
+test("ligar um timer novo apaga o Terminou? que esperava uma folha", () => {
+  const { r } = carregar();
+  r(`PV.itens.set("a", ${tarefa()}); tempoPendente = { item: "a", sub: null, titulo: "velho" }; iniciarTimer(25, "novo", "a", null);`);
+  assert.equal(r("tempoPendente"), null);
+  r("fecharFolha()");
+  assert.equal(aberta(r), false);
 });

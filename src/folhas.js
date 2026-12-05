@@ -522,6 +522,7 @@ async function triar(o) {
 /* ---------- timer ---------- */
 let somCtx = null;
 function iniciarTimer(min, titulo, item, sub) {
+  tempoPendente = null;  // um "Terminou?" antigo que esperava uma folha nao pode aparecer por cima do timer novo
   try { somCtx = somCtx || new (window.AudioContext || window.webkitAudioContext)(); if (somCtx.state === "suspended") somCtx.resume(); } catch (e) { somCtx = null; }
   Banco.cfg({ timer: { fim: agora() + min * 60000, minutos: min, titulo: titulo || "", item: item || null, sub: sub || null } });
 }
