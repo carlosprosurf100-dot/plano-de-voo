@@ -89,7 +89,7 @@ function secoesDoHoje(agoraMs) {
   }
   return { vence, qualquer, blocos, feitas: lista.filter(i => i.feitoEm) };
 }
-const tituloDoBloco = b => `${b.inicio}–${b.fim} · ${esc(b.nome)}`;
+const tituloDoBloco = b => `${esc(b.inicio)}–${esc(b.fim)} · ${esc(b.nome)}`;
 const secaoDoHoje = (id, titulo, chave, corpo, classe) =>
   `<section class="secao ${classe || ""}" data-secao="${id}"><header><div class="esq"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div></header>${corpo}</section>`;
 function blocoDeHoje(g, comAjuda) {
@@ -121,8 +121,14 @@ function faixaDoHorario(quando, agoraMs) {
   return { classe: min <= 15 ? "hora-perto" : "hora-breve", texto: `em ${min} min` };
 }
 /* Muda so quando algum sinal do Hoje muda: o relogio redesenha a tela so nessa hora. */
-const marcaDosHorarios = () => paraHoje().filter(i => i.quando && !i.feitoEm)
-  .map(i => { const f = faixaDoHorario(i.quando, agora()); return `${i.id}:${f.classe}:${f.texto}`; }).join("|");
+const marcaDosHorarios = () => {
+  const itens = paraHoje().filter(i => i.quando && !i.feitoEm)
+    .map(i => { const f = faixaDoHorario(i.quando, agora()); return `${i.id}:${f.classe}:${f.texto}`; }).join("|");
+  /* o estado de cada bloco e o fim de bloco pendente tambem dependem do relogio */
+  const em = secoesDoHoje(agora()), fim = fimDeBlocoPendente(agora());
+  const blocos = em ? em.blocos.map(g => g.bloco.id + g.estado[0]).join(",") : "";
+  return itens + "#" + blocos + "#" + (fim ? fim.bloco.id + ":" + fim.itens.length : "");
+};
 function blocoAgenda() {
   if (Agenda.estado === "indisponivel") return "";
   let corpo;

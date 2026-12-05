@@ -229,3 +229,16 @@ test("faixa de fim de bloco", () => {
   r('PV.itens.set("u", novoItem({ id: "u", titulo: "u", lista: "proximas", criado: 2, bloco: { dia: "2026-12-10", id: "h0900" } })); PV.itens.set("v", novoItem({ id: "v", titulo: "v", lista: "proximas", criado: 3, bloco: { dia: "2026-12-10", id: "h0900" } }))');
   assert.ok(r("telaHoje()").includes("terminou com 2 tarefas abertas"));
 });
+
+test("a marca dos horarios muda quando o relogio cruza o limite de um bloco", () => {
+  const r = carregar([{ id: "t", bloco: { dia: "2026-12-10", id: "h0900" } }]);
+  as(r, 11, 59);
+  const antes = r("marcaDosHorarios()");
+  as(r, 11, 59, 30);
+  assert.equal(r("marcaDosHorarios()"), antes, "dentro do mesmo minuto nada muda");
+  as(r, 12, 0);
+  const depois = r("marcaDosHorarios()");
+  assert.notEqual(depois, antes, "as 12:00 o bloco acaba (estado e faixa mudam)");
+  as(r, 14, 30);
+  assert.notEqual(r("marcaDosHorarios()"), depois, "as 14:30 o bloco das 12:00 acaba");
+});
