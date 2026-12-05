@@ -229,7 +229,15 @@ function abrirPedido(ped) {
   }
   if (ped.acao === "agora") abrirAgora(ped.id);
   else if (ped.acao === "quando") abrirQuando(ped.id);
-  else if (ped.acao === "fim-timer") abrirTempo({ item: ped.id, sub: ped.sub, titulo: it.titulo });
+  else if (ped.acao === "fim-timer") {
+    if (it.feitoEm) { abrirEdicao(ped.id); return; }  // ja concluida: nao pergunta "terminou?"
+    /* este link e o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo */
+    const t = PV.cfg && PV.cfg.timer, meu = t && t.item === ped.id;
+    const passo = ped.sub && subtarefasDe(it).find(x => x.id === ped.sub);
+    const titulo = meu && t.titulo ? String(t.titulo) : passo ? `${it.titulo} › ${passo.texto}` : it.titulo;
+    if (meu) { tempoPendente = null; pararTimer(); }
+    abrirTempo({ item: ped.id, sub: ped.sub, titulo });
+  }
   else abrirEdicao(ped.id);
 }
 function lerItemDoEndereco() {

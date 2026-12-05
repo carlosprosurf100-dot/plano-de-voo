@@ -306,7 +306,8 @@ function comPedido(r, item = { id: "x1", titulo: "boleto", quando: Q }) {
      var abrirEdicao = id => __ab.push('ficha:' + id); var abrirAgora = id => __ab.push('agora:' + id); var abrirQuando = id => __ab.push('quando:' + id);
      var abrirTempo = t => __ab.push('tempo:' + t.item + ':' + t.sub + ':' + t.titulo); var abrirFimDeBloco = (d, b) => __ab.push('bloco:' + d + ':' + b);
      Banco.resposta = o => __resp.push(o.item + '@' + o.quando + '=' + o.resposta); Nativo.P = { parar: async o => __para.push(o.chaves[0]) };
-     PV.respostas = new Map(); PV.itens = new Map([[${JSON.stringify(item.id)}, ${JSON.stringify(item)}]]); PV.pronto = false;`);
+     var tempoPendente = 'velho'; var __parouT = 0; var pararTimer = () => { __parouT++; PV.cfg = Object.assign({}, PV.cfg, { timer: null }); };
+     PV.cfg = {}; PV.respostas = new Map(); PV.itens = new Map([[${JSON.stringify(item.id)}, ${JSON.stringify(item)}]]); PV.pronto = false;`);
 }
 test("pedido espera os dados e abre a folha certa", () => {
   const r = carregar();
@@ -333,6 +334,28 @@ test("visto so com o mesmo quando e sem resposta", () => {
   assert.equal(r("__resp").length, 1);
   r(`abrirLinkDoApp("planodevoo://item?id=x1&q=${Q}")`);  // sem acao: so abre a ficha
   assert.equal(r("__resp").length, 1);
+});
+
+test("fim-timer com o timer vencido ainda na pagina: gasta o timer, sem segundo Tempo!", () => {
+  const r = carregar();
+  comPedido(r);
+  r(`PV.pronto = true; PV.cfg = { timer: { fim: 1, titulo: "boleto", item: "x1", sub: null } }; abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer")`);
+  assert.deepEqual([r("__ab"), r("__parouT"), r("tempoPendente"), r("PV.cfg.timer")], [["tempo:x1:null:boleto"], 1, null, null]);
+});
+
+test("fim-timer de um passo sem timer na pagina: titulo tarefa › passo", () => {
+  const r = carregar();
+  comPedido(r, { id: "x1", titulo: "boleto", quando: Q, subtarefas: [{ id: "s1", texto: "pagar", feito: null }] });
+  r(`PV.pronto = true; abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer&sub=s1"); abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer")`);
+  assert.deepEqual(r("__ab"), ["tempo:x1:s1:boleto › pagar", "tempo:x1:null:boleto"]);
+  assert.equal(r("__parouT"), 0);
+});
+
+test("fim-timer de tarefa ja feita: abre a ficha, sem Tempo!", () => {
+  const r = carregar();
+  comPedido(r, { id: "x1", titulo: "boleto", quando: Q, feitoEm: 5 });
+  r(`PV.pronto = true; abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer")`);
+  assert.deepEqual(r("__ab"), ["ficha:x1"]);
 });
 
 test("link do bloco abre o Hoje e a folha do fim de bloco", () => {
