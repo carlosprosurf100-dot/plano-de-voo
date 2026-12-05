@@ -129,3 +129,183 @@ test("nova subcategoria na folha da rota: um cfg so, sem tocar em item; vazio e 
   assert.deepEqual([g[0]["rota.saude"].nome, g[0]["rota.saude"].peso, g[0]["rota.saude"].ordem], ["Saúde", 2, 3]);
   assert.equal(m.r("__gravou.length"), 0);
 });
+
+/* ---------- grade de slots e congestionamento ---------- */
+/* relogio de mentira: 10/12/2026, 12:00 (quinta, dia 4 da semana) */
+function comRelogio(m) {
+  m.r(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
+    Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`);
+  return m;
+}
+const FABRICA = [["07:00", "09:00", "Rotina pessoal", "rotina"], ["09:00", "12:00", "Rotina e agenda do trabalho", "agenda"], ["12:00", "14:30", "Escola e almoço", "tarefas"], ["14:30", "16:30", "Agenda e tarefas", "tarefas"], ["16:30", "17:00", "Rotina", "rotina"]];
+/* o que a folha mostra para a grade de fabrica, com alteracoes por bloco: { k: { campo: valor } } */
+function camposDaGrade(mudancas = {}, livre = "2") {
+  const c = { "gr-livre": livre };
+  FABRICA.forEach(([i, f, n, t], k) => Object.assign(c, { ["gr-i-" + k]: i, ["gr-f-" + k]: f, ["gr-n-" + k]: n, ["gr-t-" + k]: t }, Object.fromEntries(Object.entries(mudancas[k] || {}).map(([a, v]) => ["gr-" + a + "-" + k, v]))));
+  return c;
+}
+const salvarGrade = m => { m.semTrava(); m.r('FORMS_HANGAR["grade-salvar"]({})'); };
+const abrirAGrade = () => { const m = comRelogio(carregar()); m.r("abrirGrade()"); return m; };
+
+test("grade salva so o dia que mudou", () => {
+  const m = abrirAGrade();
+  assert.match(m.html(), /Grade de slots/);
+  assert.match(m.html(), /data-d="4" aria-selected="true"/, "abre no dia de hoje (quinta)");
+  m.preencher(camposDaGrade());
+  salvarGrade(m);
+  assert.deepEqual(m.r("__cfg"), [], "nada mudou, nada grava");
+  m.r("abrirGrade()");
+  m.preencher(camposDaGrade({ 0: { n: "Rotina da manhã" } }, "3"));
+  salvarGrade(m);
+  const g = m.r("__cfg");
+  assert.equal(g.length, 1);
+  assert.deepEqual(Object.keys(g[0]).sort(), ["grade.4", "livreSemGrade"]);
+  assert.equal(g[0]["grade.4"].length, 5);
+  assert.deepEqual(g[0]["grade.4"][0], { inicio: "07:00", fim: "09:00", nome: "Rotina da manhã", tipo: "rotina", contextos: [] });
+  assert.deepEqual(g[0]["grade.4"][2].contextos, ["carro"]);
+  assert.equal(g[0].livreSemGrade, 3);
+  assert.equal(m.r("folhaAtual"), null, "salvar fecha a folha");
+  assert.ok(m.r("gradeDoDia('2026-12-10')").some(b => b.nome === "Rotina da manhã"));
+  assert.equal(m.r("GRADE_DE_FABRICA[0].nome"), "Rotina pessoal", "a fabrica nunca e mexida");
+});
+
+test("copiar para os outros dias grava os dias escolhidos", () => {
+  const m = abrirAGrade();
+  m.preencher(camposDaGrade({ 1: { n: "Trabalho de quinta" } }));
+  acao(m, "grade-copia-dia", { d: "5" });   // tira a sexta
+  acao(m, "grade-copia-dia", { d: "6" });   // poe o sabado
+  acao(m, "grade-copiar");
+  assert.deepEqual(m.r("__cfg"), [], "copiar nao grava: so o Salvar grava");
+  assert.match(m.r("__brindes[__brindes.length - 1]"), /Copiado para Seg, Ter, Qua, Sáb/);
+  salvarGrade(m);
+  const g = m.r("__cfg");
+  assert.equal(g.length, 1);
+  assert.deepEqual(Object.keys(g[0]).sort(), ["grade.1", "grade.2", "grade.3", "grade.4", "grade.6"]);
+  for (const k of Object.keys(g[0])) assert.equal(g[0][k][1].nome, "Trabalho de quinta");
+  assert.equal(g[0]["grade.6"].length, 5);
+});
+
+test("bloco invalido nao salva", () => {
+  let m = abrirAGrade();
+  m.preencher(camposDaGrade({ 3: { i: "15:00", f: "14:00" } }));
+  salvarGrade(m);
+  assert.deepEqual(m.r("__cfg"), []);
+  assert.equal(m.r("__brindes[__brindes.length - 1]"), "O bloco precisa terminar depois de começar.");
+  assert.ok(m.r("folhaAtual"), "a folha continua aberta");
+  m = abrirAGrade();
+  m.preencher(camposDaGrade({ 1: { i: "08:00" } }));
+  salvarGrade(m);
+  assert.deepEqual(m.r("__cfg"), []);
+  assert.equal(m.r("__brindes[__brindes.length - 1]"), "Dois blocos se sobrepõem às 08:00.");
+  m.preencher(camposDaGrade({}, "abc"));
+  salvarGrade(m);
+  assert.deepEqual(m.r("__cfg"), []);
+});
+
+test("grade: dia vazio grava [], bloco novo e remover, contexto liga e desliga", () => {
+  const m = abrirAGrade();
+  m.preencher(camposDaGrade());
+  acao(m, "grade-ctx", { k: "0", c: "casa" });
+  assert.match(m.html(), /data-k="0" data-c="casa" aria-pressed="true"/);
+  acao(m, "grade-ctx", { k: "2", c: "carro" });
+  assert.match(m.html(), /data-k="2" data-c="carro" aria-pressed="false"/);
+  acao(m, "grade-bloco");
+  assert.match(m.html(), /id="gr-i-5" value="17:00"/);
+  acao(m, "grade-remover", { k: "5" });
+  acao(m, "grade-dia", { d: "6" });
+  assert.match(m.html(), /data-d="6" aria-selected="true"/);
+  assert.match(m.html(), /Sem grade neste dia/);
+  acao(m, "grade-dia", { d: "4" });
+  assert.match(m.html(), /id="gr-n-4" value="Rotina"/, "voltar ao dia mostra o que ja estava la");
+  assert.equal(m.r("GRADE_DE_FABRICA[0].contextos.length"), 0, "a fabrica nunca e mexida");
+  m.preencher(camposDaGrade());
+  salvarGrade(m);
+  const g = m.r("__cfg")[0];
+  assert.deepEqual(g["grade.4"][0].contextos, ["casa"]);
+  assert.deepEqual(g["grade.4"][2].contextos, [], "o bloco do carro perdeu o contexto");
+  assert.equal(g["grade.4"].length, 5);
+  assert.deepEqual(Object.keys(g), ["grade.4"]);
+});
+
+test("grade: nomes com HTML aparecem como texto", () => {
+  const m = comRelogio(carregar());
+  m.r(`PV.cfg = { "grade.4": [{ inicio: "09:00", fim: "10:00", nome: ${JSON.stringify(RUIM)}, tipo: "tarefas", contextos: [] }] }; abrirGrade()`);
+  assert.ok(!m.html().includes("<img src=x") && m.html().includes("&lt;img"));
+});
+
+/* tres tarefas pesadas com prazo hoje: a conta estoura (so ha 2h livres hoje depois das 14:30) */
+const pesada = (id, mais = {}) => solto(id, Object.assign({ minutos: 600, prazo: "2026-12-10", criado: 1 }, mais));
+const abrirACongest = itens => { const m = comRelogio(carregar({ itens })); m.r("abrirCongestionamento()"); return m; };
+
+test("congestionamento: a lista mostra titulo, esforco e prazo; sem minutos diz sem estimativa", () => {
+  const m = abrirACongest([pesada("a"), pesada("b", { titulo: RUIM, minutos: null })]);
+  const h = m.html();
+  assert.match(h, /Congestionamento/);
+  assert.match(h, /Congestionamento: .* de tarefas com prazo até hoje/);
+  assert.match(h, /Item a/);
+  assert.match(h, /10h · prazo hoje/);
+  assert.match(h, /sem estimativa · prazo hoje/);
+  assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"));
+  assert.match(m.r("ACOES_HANGAR.congestionamento.toString()"), /abrirCongestionamento/);
+});
+
+test("adiar o prazo grava so o prazo e guarda a hora", () => {
+  const m = abrirACongest([pesada("a", { prazo: "2026-12-10T09:00" }), pesada("b")]);
+  acao(m, "congest-painel", { id: "a", modo: "adiar" });
+  assert.match(m.html(), /type="date" id="cg-data" value="2026-12-10"/);
+  m.preencher({ "cg-data": "" });
+  acao(m, "congest-adiar", { id: "a" });
+  assert.equal(m.r("__gravou.length"), 0);
+  m.preencher({ "cg-data": "2027-01-20" });
+  acao(m, "congest-adiar", { id: "a" });
+  assert.equal(m.r("__gravou.length"), 1);
+  assert.equal(m.it("a").prazo, "2027-01-20T09:00");
+  assert.equal(m.it("a").lista, "proximas");
+  assert.ok(!m.html().includes("Item a"), "sai da lista que estoura");
+  assert.ok(m.r("folhaAtual"), "ainda congestionado: a folha segue aberta");
+});
+
+test("delegar manda para aguardando com quem", () => {
+  const m = abrirACongest([pesada("a"), pesada("b")]);
+  acao(m, "congest-painel", { id: "a", modo: "delegar" });
+  assert.match(m.html(), /placeholder="De quem\?"/);
+  m.preencher({ "cg-quem": "  " });
+  acao(m, "congest-delegar", { id: "a" });
+  assert.equal(m.it("a").lista, "proximas", "sem nome nao delega");
+  m.preencher({ "cg-quem": "Ana" });
+  acao(m, "congest-delegar", { id: "a" });
+  assert.deepEqual([m.it("a").lista, m.it("a").quem], ["aguardando", "Ana"]);
+  assert.ok(m.r("folhaAtual") && !m.html().includes("Item a") && m.html().includes("Item b"), "a folha se redesenha sem o item");
+});
+
+test("desistir manda para um dia ou para o lixo", () => {
+  const m = abrirACongest([pesada("a"), pesada("b"), pesada("c")]);
+  acao(m, "congest-painel", { id: "a", modo: "desistir" });
+  assert.match(m.html(), /data-acao="congest-um-dia" data-id="a">Um dia/);
+  assert.match(m.html(), /data-acao="congest-lixo" data-id="a">Lixo/);
+  acao(m, "congest-um-dia", { id: "a" });
+  assert.equal(m.it("a").lista, "umdia");
+  acao(m, "congest-lixo", { id: "b" });
+  assert.deepEqual(m.r("__gravou.filter(g => g[1].id === 'b').map(g => g[1].lista)"), ["lixo"], "o Lixo e o mesmo caminho do resto do app");
+  assert.ok(m.r("folhaAtual"));
+});
+
+test("a folha fecha quando o congestionamento acaba", () => {
+  const m = abrirACongest([pesada("a")]);
+  acao(m, "congest-painel", { id: "a", modo: "delegar" });
+  m.preencher({ "cg-quem": "Ana" });
+  acao(m, "congest-delegar", { id: "a" });
+  assert.equal(m.r("folhaAtual"), null);
+  assert.equal(m.r("__brindes[__brindes.length - 1]"), "Pista livre.");
+});
+
+test("o aviso do Hoje, o Hangar e o Montar o dia abrem a grade e o congestionamento", () => {
+  const m = comRelogio(carregar());
+  assert.match(m.r("telaHangar()"), /data-acao="grade-abrir">Grade de slots/);
+  m.r("abrirDia135()");
+  assert.match(m.html(), /data-acao="grade-abrir">Editar a grade/);
+  acao(m, "grade-abrir");
+  assert.match(m.html(), /Grade de slots/);
+  assert.ok(m.r("typeof ACOES_HANGAR.congestionamento") === "function");
+  assert.ok(m.r('AJUDA.grade[1].includes("Só avisa, nunca trava")') && m.r("!!AJUDA.livregrade"));
+});
