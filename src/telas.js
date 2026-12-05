@@ -16,7 +16,10 @@ function etiquetas(i) {
   const deAntes = [i.hoje, i.dia].filter(d => d && d < diaISO()).sort()[0];
   if (deAntes && !i.feitoEm) e.push(`<span class="etq amb">de ${esc(dataCurta(deAntes))}</span>`);
   if (i.dia && i.dia > diaISO() && !i.feitoEm) { const d = dataCurta(i.dia); e.push(`<span class="etq">${/\d/.test(d) ? "dia " : ""}${esc(d)}</span>`); }
-  if (i.quando) e.push(`<span class="etq ceu">${esc(quandoCurto(i.quando))}${i.agenda ? " · agenda" : ""}</span>`);
+  if (i.quando) {
+    const f = i.feitoEm ? { classe: "", texto: "" } : faixaDoHorario(i.quando, agora());
+    e.push(`<span class="etq ceu${f.classe ? " " + f.classe : ""}">${esc(quandoCurto(i.quando))}${f.texto ? " · " + esc(f.texto) : ""}${i.agenda ? " · agenda" : ""}</span>`);
+  }
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
   if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
   if (i.contexto) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
@@ -46,13 +49,32 @@ const secao = (titulo, chave, corpo, extra) => `<section class="secao"><header><
 const rapido = (form, dica, botao) => `<form class="rapido" data-form="${form}" autocomplete="off"><input type="text" id="rapido-${form}" name="t" placeholder="${dica}" aria-label="${dica}" enterkeyhint="done"><button class="bt" type="submit">${botao || "Adicionar"}</button></form>`;
 
 /* ---------- Hoje ---------- */
+/* Primeiro o que nao tem hora (o sapo no topo), depois o que tem, na ordem do relogio; feitas no fim. */
 function paraHoje() {
   const hoje = diaISO();
   return [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
     (marcadaParaHoje(i) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
     (!i.feitoEm || i.feitoEm >= inicioDoDia()))
-    .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (b.sapo - a.sapo) || String(a.quando || "9").localeCompare(String(b.quando || "9")) || (a.criado - b.criado));
+    .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (!!a.quando - !!b.quando) || (!a.quando && !b.quando ? b.sapo - a.sapo : 0)
+      || String(a.quando || "").localeCompare(String(b.quando || "")) || (a.criado - b.criado));
 }
+/* O quanto falta para a hora: neutro com mais de 60 min, ambar ate 60, laranja ate 15, vermelho depois. */
+const UM_MINUTO = 60000;
+function faixaDoHorario(quando, agoraMs) {
+  const nada = { classe: "", texto: "" }, hora = msDoQuando(quando);
+  if (hora < 0 || String(quando).length < 16) return nada;
+  const falta = hora - agoraMs;
+  if (falta <= 0) {
+    const passou = Math.floor(-falta / UM_MINUTO);
+    return { classe: "hora-atrasada", texto: passou < 1 ? "agora" : passou < 60 ? `há ${passou} min` : passou < 1440 ? `há ${Math.floor(passou / 60)} h` : "" };
+  }
+  const min = Math.ceil(falta / UM_MINUTO);
+  if (min > 60) return nada;
+  return { classe: min <= 15 ? "hora-perto" : "hora-breve", texto: `em ${min} min` };
+}
+/* Muda so quando algum sinal do Hoje muda: o relogio redesenha a tela so nessa hora. */
+const marcaDosHorarios = () => paraHoje().filter(i => i.quando && !i.feitoEm)
+  .map(i => { const f = faixaDoHorario(i.quando, agora()); return `${i.id}:${f.classe}:${f.texto}`; }).join("|");
 function blocoAgenda() {
   if (Agenda.estado === "indisponivel") return "";
   let corpo;

@@ -127,6 +127,18 @@ function ligarDitado() {
   d.onState(({ state }) => { const m = $("#mic"); if (m) m.classList.toggle("ouvindo", state === "listening" || state === "starting"); });
 }
 
+/* ---------- o relogio do Hoje: redesenha quando o sinal de alguma hora muda ---------- */
+let marcaDoHoje = "";
+function conferirHorarios() {
+  if (T.rota !== "hoje" || folhaAtual || $("#visor") || document.visibilityState !== "visible" || !PV.pronto) return;
+  const ativo = document.activeElement;
+  if (ativo && /^(INPUT|TEXTAREA|SELECT)$/.test(ativo.tagName)) return;  // nunca no meio do que ele escreve
+  const marca = marcaDosHorarios();
+  if (marca === marcaDoHoje) return;
+  marcaDoHoje = marca;
+  desenhar();
+}
+
 /* ---------- arrumacao diaria ---------- */
 function varrer() {
   const dia = diaISO(); if (varreuEm === dia || !PV.pronto) return; varreuEm = dia;
@@ -325,5 +337,6 @@ window.addEventListener("hashchange", () => { const r = location.hash.slice(1); 
   document.getElementById("voz-anotar").addEventListener("click", receberFraseDitada);
   setInterval(atualizarCronometro, 500);
   setInterval(conferirLembretes, 20000);
+  setInterval(conferirHorarios, 30000);
   setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); desenhar(); } }, 60000);
 })();

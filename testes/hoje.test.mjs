@@ -1,0 +1,82 @@
+// Testes da ordem do Hoje e do sinal do horario (anotacao do Carlos, 04/12/2026).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const RAIZ = new URL("../src/", import.meta.url);
+/* a pagina com um relogio de mentira: agora e 10/12/2026, 12:00 */
+function carregar(itens = []) {
+  const elemento = () => ({ innerHTML: "", dataset: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {} });
+  const els = {};
+  const documento = { body: elemento(), createElement: elemento, getElementById: id => els[id] || (els[id] = elemento()), querySelector: () => null, querySelectorAll: () => [] };
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, document: documento });
+  vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
+    Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
+    vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  vm.runInContext(`var desenhar = () => {}; var preencherFotos = () => {}; var Nativo = { P: null }; var imgFoto = id => "";
+    var brinde = () => {}; var Banco = { item: () => {} }; PV.pronto = true;`, ctx);
+  const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
+  itens.forEach((i, k) => r(`PV.itens.set(${JSON.stringify(i.id)}, novoItem(${JSON.stringify(Object.assign({ titulo: i.id, lista: "proximas", hoje: "2026-12-10", criado: k + 1 }, i))}))`));
+  return r;
+}
+const ids = r => r("paraHoje().map(i => i.id)");
+const as = (r, hh, mm, ss = 0) => r(`__agora = new Date(2026, 11, 10, ${hh}, ${mm}, ${ss}).getTime()`);
+const faixa = (r, q) => r(`faixaDoHorario(${JSON.stringify(q)}, Date.now())`);
+
+test("Hoje: primeiro as sem horário (sapo no topo), depois as com horário na ordem do relógio, feitas no fim", () => {
+  const r = carregar([
+    { id: "solta1" },
+    { id: "as15", quando: "2026-12-10T15:00" },
+    { id: "feita", feitoEm: new Date(2026, 11, 10, 9, 0).getTime() },
+    { id: "as09", quando: "2026-12-10T09:00" },
+    { id: "sapo", sapo: true },
+    { id: "solta2" },
+    { id: "ontem", hoje: null, quando: "2026-12-09T18:00" },
+    { id: "sapoComHora", sapo: true, quando: "2026-12-10T13:00" },
+  ]);
+  assert.deepEqual(ids(r), ["sapo", "solta1", "solta2", "ontem", "as09", "sapoComHora", "as15", "feita"]);
+});
+
+test("sinal do horário: neutro, âmbar, laranja e vermelho, com as fronteiras de 60 e 15 min", () => {
+  const r = carregar();
+  assert.deepEqual(faixa(r, "2026-12-10T14:00"), { classe: "", texto: "" });
+  assert.deepEqual(faixa(r, "2026-12-10T13:01"), { classe: "", texto: "" });
+  assert.deepEqual(faixa(r, "2026-12-10T13:00"), { classe: "hora-breve", texto: "em 60 min" });
+  assert.deepEqual(faixa(r, "2026-12-10T12:30"), { classe: "hora-breve", texto: "em 30 min" });
+  assert.deepEqual(faixa(r, "2026-12-10T12:16"), { classe: "hora-breve", texto: "em 16 min" });
+  assert.deepEqual(faixa(r, "2026-12-10T12:15"), { classe: "hora-perto", texto: "em 15 min" });
+  assert.deepEqual(faixa(r, "2026-12-10T12:01"), { classe: "hora-perto", texto: "em 1 min" });
+  assert.deepEqual(faixa(r, "2026-12-10T12:00"), { classe: "hora-atrasada", texto: "agora" });
+  assert.deepEqual(faixa(r, "2026-12-10T11:40"), { classe: "hora-atrasada", texto: "há 20 min" });
+  assert.deepEqual(faixa(r, "2026-12-10T09:00"), { classe: "hora-atrasada", texto: "há 3 h" });
+  assert.deepEqual(faixa(r, "2026-12-08T09:00"), { classe: "hora-atrasada", texto: "" });
+  assert.deepEqual(faixa(r, "2026-12-10"), { classe: "", texto: "" });
+  assert.deepEqual(faixa(r, ""), { classe: "", texto: "" });
+  as(r, 12, 0, 30);
+  assert.deepEqual(faixa(r, "2026-12-10T12:01"), { classe: "hora-perto", texto: "em 1 min" });
+});
+
+test("a etiqueta da hora leva o sinal só enquanto a tarefa está aberta", () => {
+  const r = carregar([{ id: "a", quando: "2026-12-10T12:30" }, { id: "b", quando: "2026-12-10T12:30", feitoEm: 1 }]);
+  const a = r('etiquetas(PV.itens.get("a"))'), b = r('etiquetas(PV.itens.get("b"))');
+  assert.match(a, /class="etq ceu hora-breve">hoje 12:30 · em 30 min</);
+  assert.match(b, /class="etq ceu">hoje 12:30</);
+});
+
+test("a marca dos horários muda só quando algum sinal muda", () => {
+  const r = carregar([{ id: "a", quando: "2026-12-10T13:00" }, { id: "solta" }]);
+  as(r, 12, 20);
+  const m1 = r("marcaDosHorarios()");
+  as(r, 12, 20, 30);
+  assert.equal(r("marcaDosHorarios()"), m1);
+  as(r, 12, 44);
+  const m2 = r("marcaDosHorarios()");
+  assert.notEqual(m2, m1);
+  as(r, 12, 46);
+  const m3 = r("marcaDosHorarios()");
+  assert.notEqual(m3, m2);
+  assert.match(m3, /hora-perto/);
+});

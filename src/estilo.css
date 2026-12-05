@@ -125,6 +125,9 @@ p { margin: 0; }
 .etq.amb { border-color: var(--ambar); color: var(--ambar); }
 .etq.ver { border-color: var(--verde); color: var(--verde); }
 .etq.ceu { border-color: var(--ceu); color: var(--ceu); }
+.etq.hora-breve { border-color: var(--ambar); color: var(--ambar); }
+.etq.hora-perto { --laranja: color-mix(in srgb, var(--ambar) 50%, var(--vermelho)); border-color: var(--laranja); background: var(--laranja); color: var(--sobre-cor); }
+.etq.hora-atrasada { border-color: var(--vermelho); color: var(--vermelho); }
 .mini-foto { width: 34px; height: 34px; object-fit: cover; border: 1px solid var(--linha); }
 .vazio { border: 1px dashed var(--linha); padding: 18px 14px; color: var(--tinta-2); text-align: center; font-size: .95rem; }
 .vazio b { display: block; font: 600 1.05rem/1.2 var(--titulo); letter-spacing: .1em; text-transform: uppercase; color: var(--tinta); margin-bottom: 4px; }
