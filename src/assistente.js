@@ -34,7 +34,6 @@ function lerCamposDoAssistente(W) {
   ler("w-destino", v => { p.destino = v; });
   ler("w-porque", v => { p.porque = v; });
   ler("w-data", v => { p.data = v || null; });
-  ler("w-rumo", v => { p.rumo = v; });
   ler("w-escala", v => { t.escala = v; });
   ler("w-temp-n", v => { t.risco = v; });
   ler("w-temp-b", v => { t.desvio = v; });
@@ -88,8 +87,9 @@ function conferirAssistente() {
 /* ---------- abrir ---------- */
 /* planoId: continua um rascunho. deItem: o item que vira plano (se ja ha rascunho dele, continua).
    chega: onde o plano novo chega. volta: ids dos assistentes de cima. tela: o plano em cuja tela se abriu.
-   guardar: cria o rascunho ja (o destino foi digitado por ele, no "+"). */
-function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], volta = [], tela = null, guardar = false } = {}) {
+   guardar: cria o rascunho ja (o destino foi digitado por ele, no "+").
+   final: um destino final (sem escalas, sem tempestades); porque, rota e data vem da folha "Novo destino final". */
+function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], volta = [], tela = null, guardar = false, final = false, porque = "", rota = "", data = null } = {}) {
   const existente = planoId ? PV.planos.get(planoId) : deItem ? rascunhoDoItem(deItem) : null;
   if (planoId && (!existente || existente.estado !== "rascunho")) {
     if (folhaAtual) fecharFolha();
@@ -98,7 +98,8 @@ function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], vol
     return navegarParaPlano();
   }
   const pai = chega.length && PV.planos.get(chega[0].plano);
-  const p = comoRascunho(existente || novoPlano(Object.assign({ estado: "rascunho", destino, chega, rumo: pai ? pai.rumo || "" : "" }, deItem ? { origem: deItem } : {})));
+  const p = comoRascunho(existente || novoPlano(Object.assign({ estado: "rascunho", destino, chega, rumo: pai ? pai.rumo || "" : "" },
+    deItem ? { origem: deItem } : {}, final ? { final: true } : {}, porque ? { porque } : {}, rota ? { rota } : {}, data ? { data } : {})));
   const inicial = retratoDoPlano(p), W = { p, base: existente ? inicial : null, inicial, volta, tela, aberta: "", saiu: false, pensando: false };
   botoesMudaram();
   abrirFolha({
@@ -144,26 +145,34 @@ function capturarPlano() {
 
 /* ---------- desenhar ---------- */
 function desenharAssistente(W) {
-  const { p } = W, passo = p.rasc.passo, cima = assistenteDeCima(W), item = p.origem && acharItem(p.origem);
+  const { p } = W, passo = p.rasc.passo, final = !!p.final, passos = final ? [1, 2, 4] : [1, 2, 3, 4], cima = assistenteDeCima(W), item = p.origem && acharItem(p.origem);
   const topo = (titulo, chave) => cabecalho(titulo, chave)
     + (cima ? `<div><button class="bt leve voltar" data-acao="w-subir">${ICO.voltar}Voltar para “${esc(cima.destino)}”</button></div>` : "")
     + ondeChega(p).map(o => `<p class="sub">Este plano chega em “${esc(o.escala ? o.escala.nome : o.plano.destino)}”${o.escala ? `, do plano “${esc(o.plano.destino)}”` : ""}. ${ajuda("convergencia")}</p>`).join("")
     + (item ? `<p class="sub">Nasceu de “${esc(item.titulo)}”. O item só muda quando o plano decolar.</p>` : "")
-    + `<div class="passos" aria-label="Passo ${passo} de 4">${[1, 2, 3, 4].map(n => `<i class="${n <= passo ? "ok" : ""}"></i>`).join("")}</div>`;
+    + `<div class="passos" aria-label="Passo ${passos.indexOf(passo) + 1} de ${passos.length}">${passos.map(n => `<i class="${n <= passo ? "ok" : ""}"></i>`).join("")}</div>`;
   const apagar = W.base === null ? "" : `<button class="bt perigo" data-acao="w-apagar">${ICO.lixo}Apagar rascunho</button>`;
   const rodape = (rotulo, acao = "w-seguir") => `<div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="${passo > 1 ? "w-voltar" : "fechar-folha"}">${passo > 1 ? "Voltar" : "Fechar"}</button><button class="bt forte" data-acao="${acao}">${rotulo}</button></div>
     <div class="rodape" style="justify-content:space-between;align-items:center"><span class="sub">Tudo fica guardado como rascunho. ${ajuda("rascunho")}</span>${apagar}</div>`;
-  if (passo === 1) return topo("Novo plano de voo", "planos") + passoDestino(p) + rodape("Traçar a rota");
-  if (passo === 2) return topo("De trás para frente", "tras") + passoDeTras(W) + rodape("Daqui eu já começo");
+  if (passo === 1) return (final ? topo("Novo destino final", "destinofinal") : topo("Novo plano de voo", "planos")) + passoDestino(p) + rodape("Traçar a rota");
+  if (passo === 2) return topo("De trás para frente", "tras") + (final ? passoDeTrasFinal(W) : passoDeTras(W)) + rodape("Daqui eu já começo");
   if (passo === 3) return topo("Tempestades", "tempestades") + passoTempestades(p) + rodape(p.tempestades.length ? "Seguir" : "Sem riscos, seguir");
   return topo("Decolagem") + passoDecolagem(p, cima) + (cima ? rodape("Guardar e voltar", "w-subir") : rodape("Decolar", "w-decolar"));
 }
 function passoDestino(p) {
-  const rumos = [...new Set([...PV.planos.values()].map(x => x.rumo).filter(Boolean))];
-  return `<label class="campo"><span class="rotulo">Destino: o que você deseja?</span><input type="text" id="w-destino" data-foco value="${esc(p.destino)}" placeholder="Ex.: loja própria vendendo sozinha"></label>
+  const rota = rotaPorId(p.rota), pil = (v, rot, on) => `<button type="button" class="pilula" data-acao="w-rota" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
+  return `<label class="campo"><span class="rotulo">${p.final ? "O que é chegar lá?" : "Destino: o que você deseja?"}</span><input type="text" id="w-destino" data-foco value="${esc(p.destino)}" placeholder="Ex.: loja própria vendendo sozinha"></label>
     <label class="campo"><span class="rotulo">Por que isso importa?</span><input type="text" id="w-porque" value="${esc(p.porque || "")}" placeholder="O motivo é o combustível"></label>
-    <div class="linha2"><label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="w-data" value="${esc(p.data || "")}"></label>
-      <label class="campo"><span class="rotulo">Rumo ${ajuda("rumo")}</span><input type="text" id="w-rumo" list="w-rumos" value="${esc(p.rumo || "")}" placeholder="Ex.: Crescer a empresa"><datalist id="w-rumos">${rumos.map(x => `<option value="${esc(x)}">`).join("")}</datalist></label></div>`;
+    <label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="w-data" value="${esc(p.data || "")}"></label>
+    <div class="campo"><span class="rotulo">Rota ${ajuda("rota")}</span><div class="trilho" role="group" aria-label="Rota">${pil("", "Sem rota", !rota) + rotas().map(r => pil(r.id, r.nome, !!rota && rota.id === r.id)).join("")}</div>
+      ${!p.rota && p.rumo ? `<p class="sub">Rumo antigo: “${esc(p.rumo)}”</p>` : ""}</div>`;
+}
+/* Destino final: so os voos que ja chegam nele, e o botao para criar mais um. Nao ha escalas nem pergunta de escala. */
+function passoDeTrasFinal(W) {
+  const { p } = W;
+  return `<div class="cadeia"><div class="elo destino"><span class="rotulo">Destino final</span><span class="nome">${esc(p.destino)}</span></div>${planosQueChegam(p.id).map(q => linhaDoVoo(q, p.id, null)).join("")}
+    <div><button type="button" class="bt forte" data-acao="w-outro-plano" data-escala="">${ICO.planos}Que voo leva até lá?</button></div></div>
+    <p class="sub">Cada voo é um plano que chega aqui. Dá para decolar sem nenhum e ligar os voos depois.</p>`;
 }
 function passoDeTras(W) {
   const { p, aberta } = W, t = p.rasc.textos, alvo = p.escalas[0] ? p.escalas[0].nome : p.destino;
@@ -295,17 +304,18 @@ const ACOES_ASSISTENTE = {
       }
       if (passo === 2) {
         if (p.rasc.textos.escala.trim()) { gravarAssistente(W); brinde(resolvaOTexto(p.rasc.textos.escala.trim())); return false; }
-        if (!p.escalas.length && !planosQueChegam(p.id).length) { brinde("Adicione pelo menos uma escala ou outro plano antes do destino."); return false; }
+        if (!p.final && !p.escalas.length && !planosQueChegam(p.id).length) { brinde("Adicione pelo menos uma escala ou outro plano antes do destino."); return false; }
         for (const id of Object.keys(p.rasc.textos.passos)) adicionarPassoDigitado(W, id);
       }
       if (passo === 3) adicionarRiscoDigitado(W);
-      p.rasc.passo = Math.min(4, passo + 1);
+      p.rasc.passo = p.final && passo === 2 ? 4 : Math.min(4, passo + 1);
       W.aberta = "";
       gravarAssistente(W, true);
       botoesMudaram();
     });
   },
-  "w-voltar"() { noAssistente(W => { W.p.rasc.passo = Math.max(1, W.p.rasc.passo - 1); botoesMudaram(); }); },
+  "w-voltar"() { noAssistente(W => { const p = W.p; p.rasc.passo = p.final && p.rasc.passo === 4 ? 2 : Math.max(1, p.rasc.passo - 1); botoesMudaram(); }); },
+  "w-rota"(d) { noAssistente(W => { if (d.v) W.p.rota = d.v; else delete W.p.rota; }, "#nenhum"); },
   "w-abrir"(d) { noAssistente(W => { W.aberta = W.aberta === d.id ? "" : d.id; }, "#nenhum"); },
   "w-tirar"(d) {
     noAssistente(W => {

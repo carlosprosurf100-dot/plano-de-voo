@@ -247,7 +247,7 @@ function cartaoDaEscala(p, e, numero) {
 }
 function telaPlano(p) {
   const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length, prox = trechoDaVez(p), voando = p.estado === "em_voo";
-  const pct = Math.round(progressoDoPlano(p) * 100), passou = voando && p.data && p.data < diaISO();
+  const pct = Math.round(progressoDoPlano(p) * 100), milhas = milhasVoadas(p), passou = voando && p.data && p.data < diaISO();
   const soltos = acoesDoPlano(p.id, null), noDestino = planosQueChegam(p.id, null);
   const temp = p.tempestades.map(s => {
     const e = p.escalas.find(x => x.id === s.escala);
@@ -261,7 +261,7 @@ function telaPlano(p) {
       <div class="acoes-topo"><button class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button>${Cap.amostra ? `<button class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}` : ""}</div></header>
     ${blocoDeOndeVeio(p)}
     <div class="mapa"><div class="ceu"><canvas id="mapa" aria-label="Mapa do plano de voo: ${pct}% do caminho, ${feitas} de ${n} escalas"></canvas></div>
-      <div class="placa">${p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${passou ? " · ESTIMATIVA PASSOU" : ""}`}<br>${prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS"}${p.data ? "<br>POUSO ESTIMADO: " + esc(diaMes(p.data)) : ""}</div></div>
+      <div class="placa">${p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${milhas > 0 ? ` · ${milhas} MILHAS VOADAS` : ""}${passou ? " · ESTIMATIVA PASSOU" : ""}`}<br>${prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS"}${p.data ? "<br>POUSO ESTIMADO: " + esc(diaMes(p.data)) : ""}${milhas > 0 && p.estado !== "pousou" ? " " + ajuda("milhasvoadas") : ""}</div></div>
     ${voando && !prox ? `<div class="aviso"><span>${n ? "Todas as escalas concluídas. Pista liberada." : "Nenhuma escala por concluir. Dá para pousar quando quiser."}</span><button class="bt forte" data-acao="pousar" data-id="${esc(p.id)}">Pousar</button></div>` : ""}
     ${secao("Escalas", "escalas", `<div class="fichas">${p.escalas.map((e, k) => cartaoDaEscala(p, e, k + 1)).join("") || vazio("Sem escalas", "Adicione a primeira etapa abaixo. Um plano também pode ser feito só de outros planos.")}</div>` + rapido("escala", "Nova escala (etapa)…"), botaoMudarOrdem(p))}
     ${secao("Antes do destino", "convergencia", `${noDestino.map(q => linhaDoVoo(q, p.id, null)).join("")}${voando && !prox ? textoEsperando(planosEsperados(p)) : ""}${botaoOutroPlano(null, "Outro plano antes do destino")}`)}
@@ -426,11 +426,17 @@ function linhaDoRascunho(p) {
 }
 const TEXTO_APAGAR_RASCUNHO = "Apagar este rascunho? Os passos dele vão para o Lixo. O item de origem e os planos que chegam nele continuam.";
 function listaEmVoo() {
-  const porData = (a, b) => b.mudado - a.mudado, principais = planosPrincipais();
+  const porData = (a, b) => b.mudado - a.mudado, todos = planosPrincipais(), finais = todos.filter(p => p.final), principais = todos.filter(p => !p.final);
   const rascunhos = [...PV.planos.values()].filter(p => p.estado === "rascunho").sort(porData);
+  const grupo = p => `<div class="grupo-plano">${cartaoPlano(p)}${linhasRecuadas(p)}</div>`;
+  /* os destinos finais no topo, uma rota de cada vez (a que foi apagada vale como "Sem rota") */
+  const rotaDe = p => rotaDoPlano(p), nomes = [...rotas().map(r => [r.id, r.nome]), [null, "Sem rota"]];
+  const dosFinais = nomes.map(([id, nome]) => [nome, finais.filter(p => rotaDe(p) === id)]).filter(([, l]) => l.length)
+    .map(([nome, l]) => `<div class="rotulo">${esc(nome)}</div><div class="cartoes">${l.map(grupo).join("")}</div>`).join("");
   return (rascunhos.length ? secao("Rascunhos", "rascunho", `<div class="fichas">${rascunhos.map(linhaDoRascunho).join("")}</div>`) : "")
-    + (principais.length ? `<div class="cartoes">${principais.map(p => `<div class="grupo-plano">${cartaoPlano(p)}${linhasRecuadas(p)}</div>`).join("")}</div>`
-      : vazio("Nenhum voo no ar", "Tem um desejo que pede mais de um passo? Monte o plano de trás para frente."));
+    + (finais.length ? secao("Destinos finais", "destinofinal", dosFinais) : "")
+    + (principais.length ? `<div class="cartoes">${principais.map(grupo).join("")}</div>`
+      : finais.length ? "" : vazio("Nenhum voo no ar", "Tem um desejo que pede mais de um passo? Monte o plano de trás para frente."));
 }
 function telaPlanos() {
   const aberto = PV.planos.get(T.planoAberto);
@@ -440,12 +446,53 @@ function telaPlanos() {
   const corpo = T.planosSub === "hangar" ? secao("Hangar", "hangar", telaHangar()) : T.planosSub === "voos" ? listaEmVoo()
     : pousados.length ? `<div class="cartoes">${pousados.map(cartaoPlano).join("")}</div>` : vazio("Nenhum pouso ainda", "Os planos concluídos ficam guardados aqui.");
   return `<header class="topo"><div><div class="rotulo">Do desejo ao primeiro passo</div><h1>Planos de voo ${ajuda("planos")}</h1></div>
-      <div class="acoes-topo"><button class="bt forte" data-acao="novo-plano">${ICO.planos}Novo plano</button>${ajuda("tras")}</div></header>
+      <div class="acoes-topo"><button class="bt" data-acao="novo-destino-final">${ICO.planos}Novo destino final</button><button class="bt forte" data-acao="novo-plano">${ICO.planos}Novo plano</button>${ajuda("tras")}</div></header>
     <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-psub="${s}" aria-selected="${T.planosSub === s}">${n}</button>`).join("")}</div>${corpo}`;
 }
 
 /* ---------- toques ---------- */
+/* ---------- novo destino final ---------- */
+function abrirDestinoFinal() {
+  const DF = { rota: "" };
+  botoesMudaram();
+  abrirFolha({
+    DF,
+    desenhar() {
+      const pil = (v, rot, on) => `<button type="button" class="pilula" data-acao="df-rota" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
+      return cabecalho("Novo destino final", "destinofinal")
+        + `<label class="campo"><span class="rotulo">O que é chegar lá?</span><input type="text" id="df-destino" data-foco value="${esc(DF.destino || "")}" placeholder="Ex.: loja própria vendendo sozinha"></label>
+        <label class="campo"><span class="rotulo">Por que isso importa?</span><input type="text" id="df-porque" value="${esc(DF.porque || "")}" placeholder="O motivo é o combustível"></label>
+        <div class="campo"><span class="rotulo">Rota ${ajuda("rota")}</span><div class="trilho" role="group" aria-label="Rota">${pil("", "Sem rota", !rotaPorId(DF.rota)) + rotas().map(r => pil(r.id, r.nome, DF.rota === r.id)).join("")}</div></div>
+        <label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="df-data" value="${esc(DF.data || "")}"></label>
+        <div class="rodape"><button class="bt" data-acao="df-perguntas">Responder perguntas</button><button class="bt forte" data-acao="df-criar">Criar</button></div>`;
+    },
+  });
+}
+/* O que ele escreveu na folha passa para DF antes de qualquer redesenho. */
+function lerDestinoFinal(DF) {
+  DF.destino = valor("#df-destino"); DF.porque = valor("#df-porque"); DF.data = valor("#df-data");
+  return DF;
+}
 const ACOES_PLANOS = {
+  "novo-destino-final"() { if (!toqueRepetido()) abrirDestinoFinal(); },
+  "df-rota"(d) { const DF = folhaAtual && folhaAtual.DF; if (!DF) return; lerDestinoFinal(DF).rota = d.v; redesenharFolha("#nenhum"); },
+  "df-criar"() {
+    const DF = folhaAtual && folhaAtual.DF; if (!DF || toqueRepetido()) return;
+    lerDestinoFinal(DF);
+    const destino = DF.destino.trim();
+    if (!destino) return brinde("Diga qual é o destino.");
+    const p = novoPlano(Object.assign({ final: true, estado: "em_voo", destino, porque: DF.porque.trim(), data: DF.data || null }, rotaPorId(DF.rota) ? { rota: DF.rota } : {}));
+    Banco.plano(p);
+    fecharFolha();
+    abrirPlano(p.id);
+  },
+  "df-perguntas"() {
+    const DF = folhaAtual && folhaAtual.DF; if (!DF || toqueRepetido()) return;
+    lerDestinoFinal(DF);
+    const destino = DF.destino.trim();
+    fecharFolha();
+    abrirAssistente({ final: true, destino, porque: DF.porque.trim(), rota: rotaPorId(DF.rota) ? DF.rota : "", data: DF.data || null, guardar: !!destino });
+  },
   "virar-tarefa"(d) { if (!toqueRepetido()) abrirVirarTarefa(d.id, { voltar: reabrirDepois() }); },
   vt(d) { escolherVirarTarefa({ modo: d.modo }); },
   "escala-feita"(d) { if (!toqueRepetido()) concluirEscala(d.plano, d.id); },

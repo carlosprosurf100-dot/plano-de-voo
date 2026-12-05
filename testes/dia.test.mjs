@@ -18,7 +18,7 @@ function carregar(itens = []) {
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __gravou = [], __brindes = [], __desfazer = null; var desenhar = () => {}; var preencherFotos = () => {}; var Nativo = { P: null };
     var brinde = (t, f) => { __brindes.push(t); __desfazer = f || null; };
-    var Banco = { item: it => __gravou.push(copia(it)) }; PV.pronto = true;`, ctx);
+    var Banco = { item: it => __gravou.push(copia(it)), buscarArquivo: () => Promise.resolve() }; PV.pronto = true;`, ctx);
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
   itens.forEach((i, k) => r(`PV.itens.set(${JSON.stringify(i.id)}, novoItem(${JSON.stringify(Object.assign({ titulo: i.id, lista: "proximas", criado: k + 1 }, i))}))`));
   return { r, html: () => els.folha ? els.folha.innerHTML : "" };
@@ -150,4 +150,37 @@ test("montar o dia mostra os blocos e o aviso de excesso", () => {
   r("abrirDia135()");
   assert.ok(html().includes("Tarefas de hoje: 5h · Livre nos blocos de tarefas: 4h30"));
   assert.ok(html().includes('<div class="aviso">Passa do tempo livre'));
+});
+
+test("revisao tem equilibrio das rotas com milhas da semana, inclusive do arquivo", async () => {
+  const dia = 864e5, agoraMs = new Date(2026, 11, 10, 12, 0).getTime();
+  const { r, html } = carregar([
+    { id: "t1", lista: "proximas", rota: "trabalho", milhas: 500, feitoEm: agoraMs - 2 * dia },
+    { id: "s1", lista: "proximas", rota: "saude", milhas: 100, feitoEm: agoraMs - dia },
+    { id: "velho", lista: "proximas", rota: "saude", milhas: 500, feitoEm: agoraMs - 8 * dia },
+    { id: "aberto", lista: "proximas", rota: "saude", milhas: 500 },
+    { id: "pai", lista: "proximas" },
+  ]);
+  r(`PV.arquivo = [novoItem({ id: "t2", lista: "feito", rota: "trabalho", milhas: 250, feitoEm: ${agoraMs - 3 * dia} }), PV.itens.get("t1"),
+    novoItem({ id: "lx", lista: "lixo", rota: "familia", milhas: 500, feitoEm: ${agoraMs - dia} })]`);
+  r('PV.planos.set("f", novoPlano({ id: "f", destino: "Meta", final: true, rota: "saude" }))');
+  r('PV.planos.set("g", novoPlano({ id: "g", destino: "Outra meta", final: true, rota: "saude" })); PV.itens.set("m", novoItem({ id: "m", lista: "proximas", plano: "g", escala: null }))');
+  r("var __achou = 0; Banco.buscarArquivo = () => { __achou++; return Promise.resolve(); }");
+  r("abrirRevisao()");
+  await Promise.resolve();
+  const h = html();
+  assert.equal(r("__achou"), 1, "busca o arquivo ao abrir");
+  assert.match(h, /Equilíbrio das rotas/);
+  const linha = nome => new RegExp(`<span>${nome}</span><div class="barra" style="width:(\\d+)%"></div><b class="mono">(\\d+)</b>`).exec(h);
+  assert.deepEqual([linha("Trabalho").slice(1), linha("Saúde").slice(1), linha("Família").slice(1), linha("Pessoal").slice(1)], [["100", "750"], ["13", "100"], ["0", "0"], ["0", "0"]]);
+  assert.match(h, /Destinos finais sem voo andando: 1/);
+  assert.match(h, /Congestionamento à frente/);
+  assert.match(h, /Nada acumulando nos próximos 14 dias/);
+  assert.match(h, /data-acao="congestionamento"/);
+});
+
+test("revisao: com prazo que nao cabe, o passo 8 traz o texto do congestionamento", () => {
+  const { r, html } = carregar(Array.from({ length: 30 }, (_, k) => ({ id: "x" + k, lista: "proximas", prazo: "2026-12-11", minutos: 120 })));
+  r("abrirRevisao()");
+  assert.match(html(), /Congestionamento: /);
 });

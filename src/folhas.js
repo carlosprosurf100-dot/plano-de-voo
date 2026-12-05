@@ -499,22 +499,45 @@ function abrirDia135() {
 }
 
 /* ---------- revisao semanal ---------- */
+/* Milhas feitas na ultima semana, por rota, de tudo o que foi concluido (as listas e o arquivo). Sem rota vem por ultimo. */
+function milhasDaSemanaPorRota(agoraMs) {
+  const corte = agoraMs - 7 * 864e5, vistos = new Set(), soma = new Map();
+  for (const i of [...PV.itens.values(), ...PV.arquivo]) {
+    if (vistos.has(i.id)) continue;
+    vistos.add(i.id);
+    if (!i.feitoEm || i.feitoEm < corte || i.lista === "lixo") continue;
+    const rota = rotaDoItem(i);
+    soma.set(rota, (soma.get(rota) || 0) + milhasDe(i));
+  }
+  return [...rotas().map(r => ({ nome: r.nome, milhas: soma.get(r.id) || 0 })), ...(soma.get(null) ? [{ nome: "Sem rota", milhas: soma.get(null) }] : [])];
+}
 function abrirRevisao() {
+  const S = {};
   abrirFolha({
+    S,
     desenhar() {
       const semAcao = planosVivos().filter(semAndamento).length, parados = passosParados().reduce((n, g) => n + g.itens.length, 0);
       const passo = (n, titulo, sub, botao) => `<div class="escolha" style="grid-template-columns:34px minmax(0,1fr) auto"><span class="mono" style="font-size:1.2rem;color:var(--ceu)">${n}</span><span><b>${titulo}</b><small>${sub}</small></span>${botao}</div>`;
       const ir = (rota, sub, rot, acao) => `<button class="bt" ${acao ? `data-acao="${acao}"` : `data-ir="${rota}" data-sub="${sub || ""}" data-fecha="1"`}>${rot}</button>`;
+      const semana = milhasDaSemanaPorRota(agora()), maior = Math.max(1, ...semana.map(x => x.milhas));
+      const finaisParados = planosVivos().filter(p => p.final && semAndamento(p)).length, cong = congestionamento(agora());
+      const equilibrio = `<div class="escolha" style="grid-template-columns:34px minmax(0,1fr)"><span class="mono" style="font-size:1.2rem;color:var(--ceu)">7</span><span><b>Equilíbrio das rotas ${ajuda("equilibrio")}</b><small>Milhas feitas nos últimos 7 dias</small>
+        <div class="equilibrio">${semana.map(x => `<div class="eq-linha"><span>${esc(x.nome)}</span><div class="barra" style="width:${Math.round(x.milhas / maior * 100)}%"></div><b class="mono">${x.milhas}</b></div>`).join("")}</div>
+        <small>Destinos finais sem voo andando: ${finaisParados}</small></span></div>`;
       return cabecalho("Revisão semanal", "revisao") + `<div class="escolhas">
         ${passo(1, "Esvaziar a caixa de entrada", plural(abertos("entrada").length, "item esperando", "itens esperando"), ir("", "", "Triar", "triar"))}
         ${passo(2, "Repassar as próximas ações", `${plural(abertos("proximas").length, "ação", "ações")}: alguma já foi feita ou perdeu o sentido?`, ir("acoes", "proximas", "Ver"))}
         ${passo(3, "Cobrar o que está aguardando", plural(abertos("aguardando").length, "pendência com outra pessoa", "pendências com outras pessoas"), ir("acoes", "aguardando", "Ver"))}
         ${passo(4, "Olhar cada plano em voo", semAcao ? `${plural(semAcao, "plano está", "planos estão")} sem andamento: avião parado no ar` : "Todos os planos têm uma tarefa ou outro plano a caminho", ir("planos", "", "Ver"))}
         ${passo(5, "Decidir os passos parados", parados ? `${plural(parados, "passo parado: ficou", "passos parados: ficaram")} para depois, numa escala já concluída ou sem escala` : "Nenhum passo parado", ir("", "", "Ver", "passos-parados"))}
-        ${passo(6, "Passear pelo Um dia", `${plural(abertos("umdia").length, "ideia guardada", "ideias guardadas")}: alguma amadureceu?`, ir("acoes", "umdia", "Ver"))}</div>
+        ${passo(6, "Passear pelo Um dia", `${plural(abertos("umdia").length, "ideia guardada", "ideias guardadas")}: alguma amadureceu?`, ir("acoes", "umdia", "Ver"))}
+        ${equilibrio}
+        ${passo(8, "Congestionamento à frente", esc(cong ? textoDoCongestionamento(cong) : "Nada acumulando nos próximos 14 dias"), ir("", "", "Ver", "congestionamento"))}</div>
         <div class="rodape"><button class="bt forte" data-acao="revisao-ok">Revisão concluída</button></div>`;
     },
   });
+  /* o arquivo (feitas e lixo) nao fica na memoria: busca e refaz a folha, se ela ainda for esta */
+  Promise.resolve(Banco.buscarArquivo()).then(() => { if (folhaAtual && folhaAtual.S === S) redesenharFolha(); }).catch(() => {});
 }
 
 /* ---------- pequenas folhas ---------- */

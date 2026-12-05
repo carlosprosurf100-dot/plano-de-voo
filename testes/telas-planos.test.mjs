@@ -634,3 +634,32 @@ test("voo criado dentro de um plano herda a rota, e o rumo so se o pai tem", () 
   assert.deepEqual([r('criarVoo("a", null, "X").rota'), r('criarVoo("a", null, "X").rumo')], ["saude", "Crescer"]);
   assert.deepEqual([r('criarVoo("b", null, "Y").rota'), r('criarVoo("b", null, "Y").rumo')], ["familia", ""]);
 });
+
+/* ---------- destino final e placa (Task 12) ---------- */
+test("em voo: destinos finais no topo agrupados por rota", () => {
+  const { r } = carregar({ planos: [
+    { id: "n", destino: "Plano comum", criado: 1 },
+    { id: "f1", destino: "Meta saude", final: true, rota: "saude", criado: 2 },
+    { id: "f2", destino: "Meta trabalho", final: true, rota: "trabalho", criado: 3 },
+    { id: "f3", destino: "Meta solta", final: true, criado: 4 },
+    { id: "f4", destino: "Meta rota apagada", final: true, rota: "rota-sumiu", criado: 5 },
+    { id: "v", destino: "Voo da saude", chega: [{ plano: "f1", escala: null }], criado: 6 },
+  ] });
+  r('T.planosSub = "voos"');
+  const h = r("listaEmVoo()");
+  const pos = t => h.indexOf(t);
+  assert.ok([pos("Meta trabalho"), pos("Meta saude"), pos("Meta solta"), pos("Plano comum")].every(x => x >= 0));
+  assert.ok(pos("Meta trabalho") < pos("Meta saude") && pos("Meta saude") < pos("Meta solta") && pos("Meta solta") < pos("Plano comum"), "rotas na ordem, sem rota, depois os planos comuns");
+  assert.ok(pos(">Trabalho<") < pos("Meta trabalho") && pos(">Saúde<") < pos("Meta saude") && pos(">Sem rota<") < pos("Meta solta"));
+  assert.ok(pos("Meta rota apagada") > pos(">Sem rota<") && pos("Meta rota apagada") < pos("Plano comum"), "rota apagada vale como sem rota");
+  assert.ok(pos("Voo da saude") > pos("Meta saude") && pos("Voo da saude") < pos("Meta solta"), "o voo que chega aparece recuado, logo abaixo");
+  assert.match(r("telaPlanos()"), /data-acao="novo-destino-final"/);
+});
+
+test("placa mostra milhas voadas", () => {
+  const { r } = carregar({ planos: [{ id: "p", destino: "P", escalas: [esc("e1")] }],
+    itens: [{ id: "a", lista: "proximas", escala: "e1", milhas: 500, feitoEm: 5 }, { id: "b", lista: "proximas", escala: "e1", feitoEm: 6 }, { id: "c", lista: "proximas", escala: "e1" }] });
+  assert.match(r('telaPlano(PV.planos.get("p"))'), /% DO CAMINHO · 750 MILHAS VOADAS/);
+  const v = carregar({ planos: [{ id: "p", destino: "P", escalas: [esc("e1")] }], itens: [{ id: "c", lista: "proximas", escala: "e1" }] });
+  assert.ok(!v.r('telaPlano(PV.planos.get("p"))').includes("MILHAS VOADAS"));
+});

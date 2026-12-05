@@ -158,7 +158,8 @@ test("detalhes da escala: renomear, estimativa, passo e Tirar com Desfazer, sem 
 test("E outro plano: nasce chegando na escala mais perto de hoje (ou no destino), com o rumo, e volta ao mesmo ponto em dois niveis", () => {
   const m = carregar();
   m.r("abrirAssistente({})");
-  m.preencher(P1({ "w-rumo": "Crescer" }));
+  m.preencher(P1());
+  m.r('folhaAtual.W.p.rumo = "Crescer"');  // o rumo antigo nao tem mais campo na tela, mas continua guardado e herdado
   acao(m, "w-seguir");
   const avo = W(m, "p.id");
   m.preencher({ "w-escala": "Licença tirada" });
@@ -750,4 +751,82 @@ test("apagar um rascunho cujo item ja tinha sido guardado (decolagem recusada) d
   const m = carregar({ planos: [{ id: "r", estado: "rascunho", origem: "i" }], itens: [{ id: "i", lista: "origem", plano: "r", escala: null, antes: { lista: "umdia", plano: null, escala: null } }] });
   m.r('apagarPlanoInteiro("r")');
   assert.deepEqual([m.it("i").lista, m.it("i").plano, "antes" in m.it("i")], ["umdia", null, false]);
+});
+
+/* ---------- rota e destino final (Task 12) ---------- */
+test("assistente mostra rota em pilulas e dica do rumo antigo", () => {
+  const m = carregar({ planos: [{ id: "r", estado: "rascunho", destino: "Abrir uma loja", rumo: "Crescer a empresa", rasc: { passo: 1 } }] });
+  m.r('abrirAssistente({ planoId: "r" })');
+  const h = m.html();
+  assert.ok(!h.includes('id="w-rumo"'), "o campo de rumo saiu da tela");
+  assert.match(h, /data-acao="w-rota" data-v="" aria-pressed="true">Sem rota/);
+  for (const [id, nome] of [["trabalho", "Trabalho"], ["familia", "Família"], ["saude", "Saúde"], ["pessoal", "Pessoal"]]) assert.match(h, new RegExp(`data-acao="w-rota" data-v="${id}" aria-pressed="false">${nome}`));
+  assert.match(h, /Rumo antigo: “Crescer a empresa”/);
+  acao(m, "w-rota", { v: "saude" });
+  assert.match(m.html(), /data-v="saude" aria-pressed="true"/);
+  assert.ok(!m.html().includes("Rumo antigo"), "com rota escolhida a dica some");
+  assert.deepEqual([W(m, "p.rota"), W(m, "p.rumo"), planosGravados(m).pop().rota], ["saude", "Crescer a empresa", "saude"]);
+  acao(m, "w-rota", { v: "" });
+  assert.equal(W(m, "p.rota"), undefined);
+});
+
+test("destino final do zero nasce em voo e final; a folha lembra o que foi digitado ao trocar a rota", () => {
+  const m = carregar();
+  m.r("abrirDestinoFinal()");
+  assert.match(m.html(), /Novo destino final/);
+  m.preencher({ "df-destino": "Loja vendendo sozinha", "df-porque": "liberdade", "df-data": "2027-06-01" });
+  m.semTrava(); m.r('ACOES_PLANOS["df-rota"]({ v: "trabalho" })');
+  assert.match(m.html(), /value="Loja vendendo sozinha"/);
+  m.preencher({ "df-destino": "Loja vendendo sozinha", "df-porque": "liberdade", "df-data": "2027-06-01" });
+  m.semTrava(); m.r('ACOES_PLANOS["df-criar"]()');
+  const p = planosGravados(m)[0];
+  assert.deepEqual([p.final, p.estado, p.destino, p.porque, p.data, p.rota, p.escalas], [true, "em_voo", "Loja vendendo sozinha", "liberdade", "2027-06-01", "trabalho", []]);
+  assert.deepEqual([m.r("T.planoAberto"), m.r("folhaAtual")], [p.id, null]);
+  const n = carregar();
+  n.r("abrirDestinoFinal()"); n.preencher({ "df-destino": "  " }); n.semTrava(); n.r('ACOES_PLANOS["df-criar"]()');
+  assert.deepEqual([planosGravados(n).length, n.r("__brindes")], [0, ["Diga qual é o destino."]]);
+});
+
+test("assistente em modo final pula as tempestades e mostra os voos", () => {
+  const m = carregar({ planos: [{ id: "v", destino: "Voo que chega", chega: [{ plano: "f", escala: null }] }, { id: "f", estado: "rascunho", destino: "Meta", final: true, rasc: { passo: 1 } }] });
+  m.r('abrirAssistente({ planoId: "f" })');
+  assert.match(m.html(), /Novo destino final/);
+  assert.match(m.html(), /O que é chegar lá\?/);
+  assert.match(m.html(), /aria-label="Passo 1 de 3"/);
+  acao(m, "w-seguir");
+  const h = m.html();
+  assert.match(h, /Que voo leva até lá\?/);
+  assert.match(h, /data-acao="w-outro-plano" data-escala=""/);
+  assert.match(h, /Voo que chega/);
+  assert.ok(!h.includes("É uma escala") && !h.includes('id="w-escala"'), "sem formulario de escalas");
+  acao(m, "w-seguir");   // sem escalas e sem nenhum voo novo: um final segue mesmo assim
+  assert.equal(W(m, "p.rasc.passo"), 4, "pulou as tempestades");
+  assert.match(m.html(), /Decolagem/);
+  acao(m, "w-voltar");
+  assert.equal(W(m, "p.rasc.passo"), 2);
+  acao(m, "w-voltar");
+  assert.equal(W(m, "p.rasc.passo"), 1);
+});
+
+test("abrirAssistente com final cria o rascunho com final, rota, porque e estimativa; decolar mantem o final", () => {
+  const m = carregar();
+  m.r('abrirAssistente({ final: true, destino: "Meta", porque: "x", rota: "saude", data: "2027-01-01", guardar: true })');
+  const g = planosGravados(m)[0];
+  assert.deepEqual([g.estado, g.final, g.porque, g.rota, g.data], ["rascunho", true, "x", "saude", "2027-01-01"]);
+  acao(m, "w-seguir"); acao(m, "w-seguir");
+  m.semTrava();
+  const subiram = m.r("decolar().length");
+  assert.equal(subiram, 1);
+  const p = planosGravados(m).pop();
+  assert.deepEqual([p.estado, p.final, p.rota], ["em_voo", true, "saude"]);
+});
+
+test("Responder perguntas leva destino, porque, rota e estimativa para o assistente em modo final", () => {
+  const m = carregar();
+  m.r("abrirDestinoFinal()");
+  m.preencher({ "df-destino": "Meta", "df-porque": "x", "df-data": "2027-01-01" });
+  m.semTrava(); m.r('ACOES_PLANOS["df-rota"]({ v: "familia" })');
+  m.preencher({ "df-destino": "Meta", "df-porque": "x", "df-data": "2027-01-01" });
+  m.semTrava(); m.r('ACOES_PLANOS["df-perguntas"]()');
+  assert.deepEqual([W(m, "p.final"), W(m, "p.destino"), W(m, "p.porque"), W(m, "p.rota"), W(m, "p.data"), W(m, "p.rasc.passo")], [true, "Meta", "x", "familia", "2027-01-01", 1]);
 });

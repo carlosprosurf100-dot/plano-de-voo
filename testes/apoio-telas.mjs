@@ -25,6 +25,7 @@ export function carregar({ planos = [], itens = [] } = {}) {
     var Banco = { item: it => { it.mudado = agora(); __gravou.push(["item", copia(it)]); if (ficaNaMemoria(it)) PV.itens.set(it.id, it); else PV.itens.delete(it.id); },
       criarItem: it => { if (!PV.itens.has(it.id)) Banco.item(it); }, apagarItem: id => { __gravou.push(["apagarItem", id]); PV.itens.delete(id); },
       plano: p => { p.mudado = agora(); __gravou.push(["plano", copia(p)]); PV.planos.set(p.id, p); },
+      buscarArquivo: () => Promise.resolve(),
       cfg: parcial => { __cfg.push(copia(parcial)); PV.cfg = Object.assign({}, PV.cfg, parcial); },
       apagarPlano: id => { __gravou.push(["apagarPlano", id]); PV.planos.delete(id); } };
     PV.pronto = true;`, ctx);
