@@ -9,6 +9,10 @@ declare
   passo jsonb;
   orig jsonb;
   base jsonb := '{"titulo":"original","lista":"proximas","quando":"2026-12-01T10:00","feitoEm":null,"mudado":1000}';
+  marco bigint;
+  a bigint;
+  b bigint;
+  h record;
 begin
   select id into d from auth.users order by created_at limit 1;
   assert d is not null, 'precisa de um usuario';
@@ -258,5 +262,184 @@ begin
   select dados into v from public.config where dono = d;
   assert v ? 'rota.teste' and v -> 'rota.teste' = '{"nome":"X"}'::jsonb, 'cfg_cheia_antiga: ' || v::text;
 
+  -- historico: o banco anota cada criacao, mudanca e exclusao (05/12/2026). So contam as linhas deste
+  -- bloco (id > marco); os recados de cada pedido sao simulados em request.headers.
+  select coalesce(max(id), 0) into marco from public.historico;
+
+  -- historico_cria: os recados entram na linha; o eco do arrumar_item_novo nao muda nada e nao anota
+  perform set_config('request.headers', '{"x-pv-origem":"site","user-agent":"Mozilla/5.0 (Windows NT 10.0)","x-pv-aparelho":"abc12345","x-pv-lugar":"-23.55052,-46.63331,25"}', true);
+  insert into public.itens (id, dono, lista, dados, mudado, formato)
+  values ('teste-h-cab', d, 'proximas', base || '{"titulo":"Cabeçalho","mudado":1000}', to_timestamp(1), 2);
+  select count(*), max(id) into n, a from public.historico where id > marco and alvo = 'teste-h-cab' and acao = 'criou';
+  select * into h from public.historico where id = a;
+  assert n = 1 and h.tabela = 'itens' and h.titulo = 'Cabeçalho' and h.origem = 'site' and h.agente like 'Mozilla%'
+    and h.aparelho = 'abc12345' and h.lugar = '{"lat":-23.55052,"lon":-46.63331,"precisao":25}'::jsonb
+    and h.feito_em = 1000 and h.campos -> 'titulo' = '[null,"Cabeçalho"]'::jsonb,
+    'historico_cria: ' || n || ' ' || coalesce(to_jsonb(h)::text, 'null');
+  select count(*) into n from public.historico where id > marco and alvo = 'teste-h-cab' and acao = 'mudou';
+  assert n = 0, 'historico_cria, eco do arrumar_item_novo: ' || n;
+
+  -- historico_muda: so o campo que mudou, com a hora do aparelho
+  insert into public.itens as i (id, dono, lista, dados, mudado, formato)
+  values ('teste-h-cab', d, 'proximas', base || '{"titulo":"Novo","mudado":3000}', to_timestamp(3), 2)
+  on conflict (id) do update set dono = excluded.dono, lista = excluded.lista, dados = excluded.dados,
+    mudado = excluded.mudado, formato = excluded.formato;
+  select count(*), max(id) into n, a from public.historico where id > marco and alvo = 'teste-h-cab' and acao = 'mudou';
+  select * into h from public.historico where id = a;
+  assert n = 1 and h.campos = '{"titulo":["Cabeçalho","Novo"]}'::jsonb and h.feito_em = 3000,
+    'historico_muda: ' || n || ' ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- historico_so_mudado: regravar so `mudado` (e as marcas) grava, mas nao anota
+  insert into public.itens as i (id, dono, lista, dados, mudado, formato)
+  values ('teste-h-cab', d, 'proximas',
+          base || '{"titulo":"Novo","mudado":4000,"marcas":{"quando":4000,"feito":0,"quandoMao":0}}', to_timestamp(4), 2)
+  on conflict (id) do update set dono = excluded.dono, lista = excluded.lista, dados = excluded.dados,
+    mudado = excluded.mudado, formato = excluded.formato;
+  select dados into v from public.itens where id = 'teste-h-cab';
+  select count(*) into n from public.historico where id > marco and alvo = 'teste-h-cab';
+  assert n = 2 and (v ->> 'mudado')::bigint = 4000, 'historico_so_mudado: ' || n || ' ' || coalesce(v::text, 'null');
+
+  -- historico_lugar_invalido: lugar fora do mundo ou ilegivel fica nulo, o resto do recado fica, e a gravacao entra
+  perform set_config('request.headers', '{"x-pv-origem":"site","x-pv-lugar":"91,0,5"}', true);
+  insert into public.itens as i (id, dono, lista, dados, mudado, formato)
+  values ('teste-h-cab', d, 'proximas', base || '{"titulo":"Lugar 1","mudado":6000}', to_timestamp(6), 2)
+  on conflict (id) do update set dono = excluded.dono, lista = excluded.lista, dados = excluded.dados,
+    mudado = excluded.mudado, formato = excluded.formato;
+  select dados into v from public.itens where id = 'teste-h-cab';
+  select * into h from public.historico where id > marco and alvo = 'teste-h-cab' and campos #>> '{titulo,1}' = 'Lugar 1';
+  assert v ->> 'titulo' = 'Lugar 1' and h.id is not null and h.lugar is null and h.origem = 'site',
+    'historico_lugar_invalido, 91,0,5: ' || coalesce(to_jsonb(h)::text, 'null');
+  perform set_config('request.headers', '{"x-pv-origem":"site","x-pv-lugar":"abc"}', true);
+  insert into public.itens as i (id, dono, lista, dados, mudado, formato)
+  values ('teste-h-cab', d, 'proximas', base || '{"titulo":"Lugar 2","mudado":7000}', to_timestamp(7), 2)
+  on conflict (id) do update set dono = excluded.dono, lista = excluded.lista, dados = excluded.dados,
+    mudado = excluded.mudado, formato = excluded.formato;
+  select dados into v from public.itens where id = 'teste-h-cab';
+  select * into h from public.historico where id > marco and alvo = 'teste-h-cab' and campos #>> '{titulo,1}' = 'Lugar 2';
+  assert v ->> 'titulo' = 'Lugar 2' and h.id is not null and h.lugar is null and h.origem = 'site',
+    'historico_lugar_invalido, abc: ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- historico_cabecalho_quebrado: recado que nao e JSON perde so o recado; a mudanca entra e e anotada
+  perform set_config('request.headers', '{quebrado', true);
+  insert into public.itens as i (id, dono, lista, dados, mudado, formato)
+  values ('teste-h-cab', d, 'proximas', base || '{"titulo":"Quebrado","mudado":8000}', to_timestamp(8), 2)
+  on conflict (id) do update set dono = excluded.dono, lista = excluded.lista, dados = excluded.dados,
+    mudado = excluded.mudado, formato = excluded.formato;
+  select dados into v from public.itens where id = 'teste-h-cab';
+  select * into h from public.historico where id > marco and alvo = 'teste-h-cab' and campos #>> '{titulo,1}' = 'Quebrado';
+  assert v ->> 'titulo' = 'Quebrado' and h.id is not null and h.origem is null,
+    'historico_cabecalho_quebrado: ' || coalesce(to_jsonb(h)::text, 'null') || ' ' || coalesce(v::text, 'null');
+
+  -- historico_sem_cabecalho: sem pedido (manutencao direto no SQL), nada de origem, programa, aparelho ou lugar
+  perform set_config('request.headers', '', true);
+  insert into public.itens as i (id, dono, lista, dados, mudado, formato)
+  values ('teste-h-cab', d, 'proximas', base || '{"titulo":"Sem cabeçalho","mudado":9000}', to_timestamp(9), 2)
+  on conflict (id) do update set dono = excluded.dono, lista = excluded.lista, dados = excluded.dados,
+    mudado = excluded.mudado, formato = excluded.formato;
+  select * into h from public.historico where id > marco and alvo = 'teste-h-cab' and campos #>> '{titulo,1}' = 'Sem cabeçalho';
+  assert h.id is not null and h.origem is null and h.agente is null and h.aparelho is null and h.lugar is null,
+    'historico_sem_cabecalho: ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- historico_resposta_via: a resposta do aviso anota a via, sem hora de aparelho; depois a marca se apaga
+  insert into public.itens (id, dono, lista, dados, mudado, formato) values ('teste-h-via', d, 'proximas', base, to_timestamp(1), 2);
+  insert into public.respostas (id, dono, item, quando, resposta, aplicar, em)
+  values ('teste-h-r1', d, 'teste-h-via', '2026-12-01T10:00', 'feito', true, 2000);
+  select count(*), max(id) into n, a from public.historico where id > marco and alvo = 'teste-h-via' and acao = 'mudou';
+  select * into h from public.historico where id = a;
+  assert n = 1 and h.via = 'aviso:feito' and h.campos ? 'feitoEm' and h.feito_em is null,
+    'historico_resposta_via: ' || n || ' ' || coalesce(to_jsonb(h)::text, 'null');
+  insert into public.itens as i (id, dono, lista, dados, mudado, formato)
+  values ('teste-h-via', d, 'proximas', base || '{"titulo":"Via nova","mudado":5000}', to_timestamp(5), 2)
+  on conflict (id) do update set dono = excluded.dono, lista = excluded.lista, dados = excluded.dados,
+    mudado = excluded.mudado, formato = excluded.formato;
+  select * into h from public.historico where id > marco and alvo = 'teste-h-via' and campos #>> '{titulo,1}' = 'Via nova';
+  assert h.id is not null and h.via is null, 'historico_resposta_via, depois: ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- historico_cria_antes: a resposta que chegou antes da tarefa e anotada DEPOIS da criacao
+  insert into public.respostas (id, dono, item, quando, resposta, aplicar, em)
+  values ('teste-h-r2', d, 'teste-h-depois', '2026-12-01T10:00', 'feito', true, 2000);
+  insert into public.itens (id, dono, lista, dados, mudado, formato) values ('teste-h-depois', d, 'proximas', base, to_timestamp(1), 2);
+  select max(id) filter (where acao = 'criou'), max(id) filter (where acao = 'mudou') into a, b
+    from public.historico where id > marco and alvo = 'teste-h-depois';
+  select * into h from public.historico where id = b;
+  assert a < b and h.campos ? 'feitoEm',
+    'historico_cria_antes: ' || coalesce(a::text, 'null') || ' ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- historico_apaga: guarda o dados inteiro como "antes" (e o que permite recuperar)
+  delete from public.itens where id = 'teste-h-cab';
+  select count(*), max(id) into n, a from public.historico where id > marco and alvo = 'teste-h-cab' and acao = 'apagou';
+  select * into h from public.historico where id = a;
+  assert n = 1 and h.campos -> 'titulo' ->> 0 = 'Sem cabeçalho' and h.campos ? 'lista' and h.feito_em is null
+    and not exists (select 1 from jsonb_each(h.campos) e where e.value -> 1 is distinct from 'null'::jsonb),
+    'historico_apaga: ' || n || ' ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- historico_plano: criar, mudar e apagar um plano, nessa ordem, com o destino como titulo
+  insert into public.planos (id, dono, dados, mudado) values ('teste-h-p', d, '{"destino":"Destino H","estado":"em_voo"}', to_timestamp(1));
+  update public.planos set dados = '{"destino":"Destino H2","estado":"em_voo"}', mudado = to_timestamp(2) where id = 'teste-h-p';
+  delete from public.planos where id = 'teste-h-p';
+  select string_agg(acao, ',' order by id), max(id) filter (where acao = 'criou') into caso, a
+    from public.historico where id > marco and tabela = 'planos' and alvo = 'teste-h-p';
+  select * into h from public.historico where id = a;
+  assert caso = 'criou,mudou,apagou' and h.titulo = 'Destino H',
+    'historico_plano: ' || coalesce(caso, 'null') || ' ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- historico_tipo: o tipo de aviso anota com o nome como titulo
+  insert into public.tipos_aviso (dono, id, dados, mudado) values (d, 'teste-h-t', '{"nome":"Tipo H"}', to_timestamp(1));
+  select count(*), max(id) into n, a from public.historico where id > marco and alvo = 'teste-h-t';
+  select * into h from public.historico where id = a;
+  assert n = 1 and h.tabela = 'tipos_aviso' and h.acao = 'criou' and h.titulo = 'Tipo H',
+    'historico_tipo: ' || n || ' ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- historico_cfg: uma linha por chave que mudou, inclusive a apagada (null); o cronometro (timer) nao entra
+  foreach v in array array['{"teste-h":1}', '{"teste-h":null}', '{"timer":{"fim":1}}']::jsonb[] loop
+    insert into public.config (dono, dados) values (d, v)
+    on conflict (dono) do update set dados = excluded.dados;
+  end loop;
+  select string_agg(acao, ',' order by id), max(id) into caso, a
+    from public.historico where id > marco and tabela = 'config' and alvo = 'teste-h';
+  select * into h from public.historico where id = a;
+  select count(*) into n from public.historico where id > marco and alvo = 'timer';
+  assert caso = 'criou,apagou' and h.campos = '{"teste-h":[1,null]}'::jsonb and n = 0,
+    'historico_cfg: ' || coalesce(caso, 'null') || ' timer ' || n || ' ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- historico_cfg_rota: a rota anota com o nome como titulo
+  insert into public.config (dono, dados) values (d, '{"rota.teste-h":{"nome":"Rota H"}}')
+  on conflict (dono) do update set dados = excluded.dados;
+  select * into h from public.historico where id > marco and tabela = 'config' and alvo = 'rota.teste-h';
+  assert h.acao = 'criou' and h.titulo = 'Rota H', 'historico_cfg_rota: ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- historico_dono_nao_grava: o registro so se le
+  begin
+    insert into public.historico (dono, tabela, alvo, acao) values (d, 'itens', 'teste-h-x', 'criou');
+    assert false, 'historico_dono_nao_grava: aceitou insert';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.historico set titulo = 'x' where id > marco;
+    assert false, 'historico_dono_nao_grava: aceitou update';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.historico where id > marco;
+    assert false, 'historico_dono_nao_grava: aceitou delete';
+  exception when insufficient_privilege then null;
+  end;
+  -- nem o contador do id fica aberto (o Supabase o da a anon e authenticated por padrao)
+  assert not (has_sequence_privilege('anon', 'public.historico_id_seq', 'usage,update')
+              or has_sequence_privilege('authenticated', 'public.historico_id_seq', 'usage,update')),
+    'historico_dono_nao_grava: contador aberto';
+
+  -- historico_estranho_nao_le
+  perform set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
+  select count(*) into n from public.historico;
+  perform set_config('request.jwt.claims', json_build_object('sub', d, 'role', 'authenticated')::text, true);
+  assert n = 0, 'historico_estranho_nao_le: ' || n;
+
+  -- historico_fora_do_ao_vivo: o registro nao vai aos aparelhos pela publicacao ao vivo
+  select count(*) into n from pg_publication_tables
+  where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'historico';
+  assert n = 0, 'historico_fora_do_ao_vivo: ' || n;
+
+  perform set_config('request.headers', '', true);
   raise exception 'TUDO_OK';
 end $$;

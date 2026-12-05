@@ -19,7 +19,7 @@ from criar_projeto import API, RAIZ, chamar, ler_env  # noqa: E402
 
 env = ler_env()
 REF, URL, ANON = env["SUPABASE_REF"], env["SUPABASE_URL"], env["SUPABASE_ANON"]
-TABELAS = ("itens", "planos", "config", "tipos_aviso", "respostas")
+TABELAS = ("itens", "planos", "config", "tipos_aviso", "respostas", "historico")
 SITE = "https://carlosprosurf100-dot.github.io/plano-de-voo/"
 
 MODELO_EMAIL = """<h2>Seu código do Plano de Voo</h2>
@@ -82,10 +82,15 @@ def conferir() -> bool:
     prova("estranho nao lista fotos", st in (400, 401, 403) or corpo.strip() == "[]", f"{st} {corpo[:80]}")
     nomes = ",".join(f"'{t}'" for t in TABELAS)
     linhas = sql(f"select relname, relrowsecurity from pg_class where relname in ({nomes}) and relnamespace = 'public'::regnamespace")
-    prova(f"RLS ligada nas {len(TABELAS)} tabelas", len(linhas) == len(TABELAS) and all(l["relrowsecurity"] for l in linhas), str(linhas))
+    todas = len(linhas) == len(TABELAS)
+    prova(f"RLS ligada nas {len(TABELAS)} tabelas", todas and all(l["relrowsecurity"] for l in linhas), str(linhas))
     linhas = sql("select has_table_privilege('authenticated', 'public.respostas', 'update') or "
-                 "has_table_privilege('authenticated', 'public.respostas', 'delete') as muda") if len(linhas) == len(TABELAS) else [{"muda": True}]
+                 "has_table_privilege('authenticated', 'public.respostas', 'delete') as muda") if todas else [{"muda": True}]
     prova("resposta dada nao se muda nem se apaga", not linhas[0]["muda"], str(linhas))
+    linhas = sql("select has_table_privilege('authenticated', 'public.historico', 'insert') or "
+                 "has_table_privilege('authenticated', 'public.historico', 'update') or "
+                 "has_table_privilege('authenticated', 'public.historico', 'delete') as grava") if todas else [{"grava": True}]
+    prova("registro so se le", not linhas[0]["grava"], str(linhas))
     for papel in ("anon", "authenticated"):
         linhas = sql("select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
                      f"where n.nspname = 'public' and has_function_privilege('{papel}', p.oid, 'execute')")

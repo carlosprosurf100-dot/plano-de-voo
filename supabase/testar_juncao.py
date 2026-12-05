@@ -19,6 +19,7 @@ from criar_projeto import RAIZ  # noqa: E402
 PASTA = RAIZ / "supabase"
 CONFIG = "select dados from public.config order by dono"
 TEM_RESPOSTAS = "select to_regclass('public.respostas') is not null as tem"
+TEM_HISTORICO = "select to_regclass('public.historico') is not null as tem"
 
 
 def rodar() -> str:
@@ -33,6 +34,7 @@ def rodar() -> str:
 
 def main() -> int:
     tinha = sql(TEM_RESPOSTAS)[0]["tem"]
+    tinha_historico = sql(TEM_HISTORICO)[0]["tem"]
     config_antes = sql(CONFIG)
     resposta = rodar()
     passou = "TUDO_OK" in resposta
@@ -44,7 +46,10 @@ def main() -> int:
     print(f"{'OK   ' if tem == tinha else 'FALHA'} esquema desfeito (respostas existe: antes {tinha}, depois {tem})")
     config_igual = sql(CONFIG) == config_antes
     print(f"{'OK   ' if config_igual else 'FALHA'} config intacta")
-    return 0 if passou and sobra == 0 and tem == tinha and config_igual else 1
+    tem_historico = sql(TEM_HISTORICO)[0]["tem"]
+    historico_igual = tem_historico == tinha_historico
+    print(f"{'OK   ' if historico_igual else 'FALHA'} historico desfeito (antes {tinha_historico}, depois {tem_historico})")
+    return 0 if passou and sobra == 0 and tem == tinha and config_igual and historico_igual else 1
 
 
 if __name__ == "__main__":

@@ -254,11 +254,15 @@ begin
   return null;
 end $$;
 
--- Resposta nova da notificacao ou do PC: refaz a juncao da tarefa.
+-- Resposta nova da notificacao ou do PC: refaz a juncao da tarefa. A marca `pv.via` diz ao registro
+-- (anotar_historico) que a mudanca veio da resposta; ela se apaga logo depois, para nao contaminar
+-- as outras gravacoes da mesma transacao.
 create or replace function public.aplicar_resposta() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 begin
+  perform set_config('pv.via', 'aviso:' || new.resposta, true);
   update public.itens set formato = 3 where id = new.item and dono = new.dono;
+  perform set_config('pv.via', '', true);
   return null;
 end $$;
 
@@ -270,3 +274,141 @@ drop trigger if exists arrumar_item_novo on public.itens;
 create trigger arrumar_item_novo after insert on public.itens for each row execute function public.arrumar_item_novo();
 drop trigger if exists aplicar_resposta on public.respostas;
 create trigger aplicar_resposta after insert on public.respostas for each row when (new.aplicar) execute function public.aplicar_resposta();
+
+-- ============================================================================
+-- Registro (05/12/2026): o banco anota sozinho cada criacao, mudanca e exclusao
+-- ============================================================================
+
+-- O dono so le; quem escreve e so o gatilho anotar_historico. Fora do ao vivo (nao vai aos aparelhos).
+create table if not exists public.historico (
+  id       bigint generated always as identity primary key,
+  dono     uuid not null references auth.users (id) on delete cascade,
+  tabela   text not null,
+  alvo     text not null,
+  acao     text not null check (acao in ('criou', 'mudou', 'apagou')),
+  em       timestamptz not null default now(),
+  feito_em bigint,
+  aparelho text,
+  titulo   text,
+  campos   jsonb not null default '{}'::jsonb,
+  origem   text,
+  agente   text,
+  via      text,
+  lugar    jsonb
+);
+create index if not exists historico_alvo on public.historico (dono, tabela, alvo, em desc);
+create index if not exists historico_em on public.historico (dono, em desc);
+
+alter table public.historico enable row level security;
+drop policy if exists "so o dono le" on public.historico;
+create policy "so o dono le" on public.historico for select to authenticated using (dono = auth.uid());
+revoke all on public.historico from public, anon, authenticated;
+grant select on public.historico to authenticated;
+revoke all on sequence public.historico_id_seq from public, anon, authenticated;  -- o contador do id tambem
+
+-- Uma linha por gravacao que mudou algo; no config, uma por chave (menos `timer`, o cronometro).
+-- Os recados do pedido (request.headers) dizem de onde veio: x-pv-origem, user-agent, x-pv-aparelho
+-- e x-pv-lugar ("lat,lon,precisao"); recado ausente ou invalido fica null.
+--   campos: criou = [null, valor] de cada chave; apagou = [valor, null]; mudou = so as chaves que
+--           mudaram, sem `mudado` e `marcas` (chave ausente vale null; sem mudanca real, sem linha).
+--   feito_em: o `mudado` do aparelho, so quando a gravacao dele entrou (criou, ou mudou com `mudado`
+--           novo); null na exclusao, no config, na gravacao que perdeu a juncao e no que o banco fez.
+--   via: `pv.via`, marcado por aplicar_resposta.
+-- Nunca derruba a gravacao: qualquer erro aqui vira aviso e a mudanca entra sem linha.
+create or replace function public.anotar_historico() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  h jsonb;
+  pos text;
+  lat numeric;
+  lon numeric;
+  onde jsonb;
+  pela text;
+  quem uuid;
+  k text;
+  antes jsonb;
+  depois jsonb;
+  ac text;
+  cs jsonb;
+  fe bigint;
+  nome text;
+begin
+  begin
+    -- os recados num bloco proprio: um cabecalho quebrado perde so o cabecalho
+    begin
+      h := nullif(current_setting('request.headers', true), '')::jsonb;
+    exception when others then
+      h := null;
+    end;
+    pos := h ->> 'x-pv-lugar';
+    begin
+      if pos ~ '^-?\d+(\.\d+)?,-?\d+(\.\d+)?,\d+(\.\d+)?$' then
+        lat := split_part(pos, ',', 1)::numeric;
+        lon := split_part(pos, ',', 2)::numeric;
+        if abs(lat) <= 90 and abs(lon) <= 180 then
+          onde := jsonb_build_object('lat', lat, 'lon', lon, 'precisao', split_part(pos, ',', 3)::numeric);
+        end if;
+      end if;
+    exception when others then
+      onde := null;
+    end;
+    pela := nullif(current_setting('pv.via', true), '');
+    quem := coalesce(new.dono, old.dono);
+
+    if tg_table_name = 'config' then
+      for k in select jsonb_object_keys(coalesce(old.dados, '{}'::jsonb) || coalesce(new.dados, '{}'::jsonb)) loop
+        continue when k = 'timer';
+        antes := coalesce(old.dados -> k, 'null'::jsonb);
+        depois := coalesce(new.dados -> k, 'null'::jsonb);
+        continue when antes = depois;
+        insert into public.historico (dono, tabela, alvo, acao, aparelho, titulo, campos, origem, agente, via, lugar)
+        values (quem, tg_table_name, k,
+                case when antes = 'null'::jsonb then 'criou' when depois = 'null'::jsonb then 'apagou' else 'mudou' end,
+                left(h ->> 'x-pv-aparelho', 40),
+                case when k like 'rota.%' then left(coalesce(depois ->> 'nome', antes ->> 'nome'), 120) end,
+                jsonb_build_object(k, jsonb_build_array(antes, depois)),
+                left(h ->> 'x-pv-origem', 40), left(h ->> 'user-agent', 300), pela, onde);
+      end loop;
+    else
+      ac := case tg_op when 'INSERT' then 'criou' when 'DELETE' then 'apagou' else 'mudou' end;
+      select coalesce(jsonb_object_agg(c.chave, jsonb_build_array(coalesce(old.dados -> c.chave, 'null'::jsonb),
+                                                                  coalesce(new.dados -> c.chave, 'null'::jsonb))), '{}'::jsonb)
+        into cs
+        from jsonb_object_keys(coalesce(old.dados, '{}'::jsonb) || coalesce(new.dados, '{}'::jsonb)) as c (chave)
+       where ac <> 'mudou'
+          or (c.chave not in ('mudado', 'marcas')
+              and coalesce(old.dados -> c.chave, 'null'::jsonb) <> coalesce(new.dados -> c.chave, 'null'::jsonb));
+      if ac <> 'mudou' or cs <> '{}'::jsonb then
+        fe := case when jsonb_typeof(new.dados -> 'mudado') = 'number'
+                        and (ac = 'criou'
+                             or coalesce(new.dados -> 'mudado', 'null'::jsonb) <> coalesce(old.dados -> 'mudado', 'null'::jsonb))
+                   then (new.dados ->> 'mudado')::numeric::bigint end;
+        nome := case tg_table_name when 'itens' then 'titulo' when 'planos' then 'destino' else 'nome' end;
+        insert into public.historico (dono, tabela, alvo, acao, feito_em, aparelho, titulo, campos, origem, agente, via, lugar)
+        values (quem, tg_table_name, coalesce(new.id, old.id), ac, fe, left(h ->> 'x-pv-aparelho', 40),
+                left(coalesce(new.dados ->> nome, old.dados ->> nome), 120), cs,
+                left(h ->> 'x-pv-origem', 40), left(h ->> 'user-agent', 300), pela, onde);
+      end if;
+    end if;
+  exception when others then
+    raise warning 'historico: %', sqlerrm;
+  end;
+  return null;
+end $$;
+revoke all on function public.anotar_historico() from public, anon, authenticated;
+
+-- AFTER: anota o que de fato entrou, ja juntado. Em itens, "anotar_historico" vem antes de
+-- "arrumar_item_novo" na ordem alfabetica dos gatilhos: a criacao ganha id menor que a mudanca que
+-- ele causa (a resposta que chegou antes da tarefa).
+drop trigger if exists anotar_historico on public.itens;
+create trigger anotar_historico after insert or update or delete on public.itens
+  for each row execute function public.anotar_historico();
+drop trigger if exists anotar_historico on public.planos;
+create trigger anotar_historico after insert or update or delete on public.planos
+  for each row execute function public.anotar_historico();
+drop trigger if exists anotar_historico on public.tipos_aviso;
+create trigger anotar_historico after insert or update or delete on public.tipos_aviso
+  for each row execute function public.anotar_historico();
+drop trigger if exists anotar_historico on public.config;
+create trigger anotar_historico after insert or update on public.config
+  for each row execute function public.anotar_historico();
