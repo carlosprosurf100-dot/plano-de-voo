@@ -114,8 +114,10 @@ test("salvar nao apaga os booleanos antigos", async () => {
 test("triagem aplica rota, milhas e prazo; pular e lixo nao aplicam", async () => {
   const { r, campos } = carregar();
   const abre = id => { r(`PV.itens.set("${id}", ${tarefa({ id, lista: "entrada" })}); abrirTriagem("${id}"); Object.assign(folhaAtual.Tr, { rota: "saude", milhas: 500, prazo: "2026-12-20" });`); campos["#t-titulo"] = { value: "x" }; };
-  abre("p"); await r(`triar("pular")`);
+  abre("p"); r(`PV.itens.set("q", ${tarefa({ id: "q", lista: "entrada", criado: 0 })}); Object.assign(folhaAtual.Tr, { sub: "s", novaSub: true, ctx: "rua" })`);
+  await r(`triar("pular")`);
   assert.equal(r(`PV.itens.get("p").milhas`), undefined);
+  assert.deepEqual(r("(({ rota, sub, milhas, prazo, novaSub, ctx }) => [rota, sub, milhas, prazo, novaSub, ctx])(folhaAtual.Tr)"), ["", "", null, "", false, ""]);
   abre("l"); await r(`triar("lixo")`);
   assert.deepEqual([r(`PV.itens.get("l").lista`), r(`PV.itens.get("l").milhas`)], ["lixo", undefined]);
   abre("b"); await r(`triar("proximas")`);

@@ -411,11 +411,12 @@ async function triar(o) {
   const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
   const it = PV.itens.get(Tr.atual); if (!it) return redesenharFolha();
   const titulo = valor("#t-titulo").trim(); if (titulo) it.titulo = titulo;
-  const avancar = () => { Tr.feitos++; Tr.passo = "raiz"; Tr.ctx = ""; Tr.rota = Tr.sub = Tr.prazo = ""; Tr.milhas = null; Tr.novaSub = false; Tr.atual = null; redesenharFolha(); };
+  const zerar = () => { Tr.passo = "raiz"; Tr.ctx = ""; Tr.rota = Tr.sub = Tr.prazo = ""; Tr.milhas = null; Tr.novaSub = false; };  // nada do item de antes vai para o proximo
+  const avancar = () => { Tr.feitos++; zerar(); Tr.atual = null; redesenharFolha(); };
   if (Tr.ctx) it.contexto = Tr.ctx;
   const prazoNaTela = lerPrazo("t"); if (prazoNaTela !== undefined) Tr.prazo = prazoNaTela;
   if (o === "voltar") { Tr.passo = "raiz"; return redesenharFolha(); }
-  if (o === "pular") { const fila = abertos("entrada").reverse(), k = fila.findIndex(i => i.id === it.id); Tr.atual = (fila[k + 1] || fila[0] || {}).id || null; return redesenharFolha(); }
+  if (o === "pular") { const fila = abertos("entrada").reverse(), k = fila.findIndex(i => i.id === it.id); Tr.atual = (fila[k + 1] || fila[0] || {}).id || null; zerar(); return redesenharFolha(); }
   if (o === "dois") { Tr.passo = "dois"; iniciarTimer(2, it.titulo, it.id); return redesenharFolha(); }
   if (o === "feito-ja") { pararTimer(); it.lista = "proximas"; it.feitoEm = agora(); destinoDaTriagem(it, Tr); Banco.item(it); return avancar(); }
   if (o === "nao-deu") { pararTimer(); it.lista = "proximas"; destinoDaTriagem(it, Tr); Banco.item(it); return avancar(); }
