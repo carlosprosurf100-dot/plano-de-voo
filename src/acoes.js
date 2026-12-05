@@ -4,7 +4,7 @@
 
 const $ = (s, r) => (r || document).querySelector(s);
 const progAnterior = new Map(); // ate onde o aviao de cada plano ja foi desenhado
-let mapa = null, varreuEm = "", agendaPedida = false;
+let mapa = null, varreuEm = "", agendaPedida = false, lugarAquecido = false;
 const SERVIDOR_AGENDA = "Google Calendar";
 
 /* ---------- desenhar ---------- */
@@ -148,6 +148,7 @@ function varrer() {
 }
 function aoMudarDados() {
   varrer();
+  if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
   if (PV.pronto && PV.cfg.agendaLigada && Cap.mcp && !agendaPedida) { agendaPedida = true; ligarAgenda(); }
   desenhar();
   conferirAssistente();
@@ -356,7 +357,7 @@ window.addEventListener("hashchange", () => { if (lerItemDoEndereco()) return; c
   if (Banco.nuvem) {
     Cap.fotos = Banco.fotos;
     window.addEventListener("online", () => Banco.voltouRede());
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && PV.pronto) Banco.voltouRede(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && PV.pronto) { Banco.voltouRede(); aquecerLugar(); } });
   }
   document.getElementById("voz-anotar").addEventListener("click", receberFraseDitada);
   setInterval(atualizarCronometro, 500);

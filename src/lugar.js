@@ -7,6 +7,10 @@
    - o recado sai NA HORA, com o que ja se sabe: salvar nunca espera a posicao;
    - a posicao e pedida por fora, no maximo uma vez por minuto e nunca duas ao mesmo tempo, e so vale
      ate 15 min; fica guardada no aparelho (pv:lugar) para a proxima abertura;
+   - ela e pedida na gravacao e tambem de antemao, ao abrir e ao voltar para a pagina (aquecerLugar),
+     mas o primeiro aviso de permissao vem sempre na primeira gravacao, nunca ao abrir;
+   - o aparelho que negou nao e mais perguntado sozinho: so o ligar do Registro tenta de novo
+     (pedirPosicao(true)). A permissao e pedida pelo sistema uma vez so;
    - cfg["registro.lugar"] === false desliga o lugar (nem manda, nem pede); qualquer outro valor liga;
    - o aparelho e um id de 8 letras criado uma vez por instalacao (pv:aparelho). No app, vale o id do
      Android, entregue pela sessao (nativo.js). */
@@ -54,12 +58,13 @@ function posicaoGuardada() {
   } catch (e) { return null; }
 }
 
-/* Pede a posicao sem segurar ninguem. Sempre se resolve (nunca rejeita). forcar: ignora o minuto de
-   espera (o "ligar" do Registro), mas nunca abre um segundo pedido com um no ar. */
+/* Pede a posicao sem segurar ninguem. Sempre se resolve (nunca rejeita). forcar: o "ligar" do Registro,
+   que ignora o minuto de espera e tenta de novo no aparelho que negou, mas nunca abre um segundo pedido
+   com um no ar. */
 function pedirPosicao(forcar) {
   try {
     if (Lugar.pedindo) return posicaoNoAr || Promise.resolve();
-    if (!lugarLigado() || (!forcar && Math.abs(agora() - Lugar.pedidoEm) < LUGAR_INTERVALO)) return Promise.resolve();
+    if (!lugarLigado() || (!forcar && (Lugar.negado || Math.abs(agora() - Lugar.pedidoEm) < LUGAR_INTERVALO))) return Promise.resolve();
     const geo = typeof navigator !== "undefined" && navigator ? navigator.geolocation : null;
     if (!geo || typeof geo.getCurrentPosition !== "function") return Promise.resolve();
     let fim, acabou = false, vigia = null;
@@ -100,6 +105,22 @@ function pedirPosicao(forcar) {
   }
 }
 
+/* Ao abrir a pagina e ao voltar para ela: pede a posicao de antemao, para a primeira mudanca da sessao
+   ja sair com lugar. So quando este aparelho ja deu uma posicao antes (pv:lugar) ou a permissao ja esta
+   concedida: o primeiro aviso de permissao continua vindo na primeira gravacao. Nunca espera nada. */
+function aquecerLugar() {
+  try {
+    const pode = () => PV.pronto && lugarLigado() && !Lugar.negado;  // pronto: o cfg (lugar ligado ou nao) ja chegou
+    if (!pode()) return;
+    if (posicaoGuardada()) { pedirPosicao(); return; }
+    const perm = typeof navigator !== "undefined" && navigator ? navigator.permissions : null;
+    if (!perm || typeof perm.query !== "function") return;
+    Promise.resolve(perm.query({ name: "geolocation" }))
+      .then(s => { if (s && s.state === "granted" && pode()) pedirPosicao(); })
+      .catch(() => { /* navegador que nao sabe responder: a gravacao pede */ });
+  } catch (e) { /* idem */ }
+}
+
 /* "lat,lon,precisao": 5 casas (cerca de 1 m) e a precisao em metros inteiros. */
 const lugarParaRecado = p => p.lat.toFixed(5) + "," + p.lon.toFixed(5) + "," + Math.round(p.precisao);
 
@@ -113,7 +134,7 @@ function recadoAgora() {
       if (!Lugar.pos) Lugar.pos = posicaoGuardada();
       const p = Lugar.pos;
       if (p && [p.lat, p.lon, p.precisao, p.em].every(numeroFinito) && Math.abs(agora() - p.em) <= LUGAR_VALE) rec.lugar = lugarParaRecado(p);
-      pedirPosicao();  // para a proxima: esta gravacao nao espera
+      pedirPosicao();  // para a proxima: esta gravacao nao espera (e o aparelho que negou nao e perguntado de novo)
     }
   } catch (e) { rec.lugar = ""; }
   return rec;

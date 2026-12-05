@@ -110,19 +110,94 @@ test("lugar desligado no cfg nao manda nem pede", () => {
   assert.equal(r("lugarLigado()"), true);
 });
 
-test("aparelho que negou: sem lugar e Lugar.negado", async () => {
+test("aparelho que negou: sem lugar, Lugar.negado, e nada mais pede sozinho; so o ligar do Registro tenta de novo", async () => {
   const { r, geo, hora } = carregar();
   r("recadoAgora()");
   geo.pedidos[0].erro({ code: 1, message: "User denied Geolocation" });
   assert.equal(r("Lugar.negado"), true);
   assert.equal(r("Lugar.pedindo"), false);
   assert.equal(r("recadoAgora()").lugar, "");
-  // liberou depois nas configuracoes: a proxima posicao apaga a marca
-  hora(T0 + 60000);
-  r("recadoAgora()");
+  // a permissao e pedida uma vez so: nem as gravacoes seguintes nem um pedido comum pedem de novo
+  for (const ms of [60000, 10 * 60000, 60 * 60000]) { hora(T0 + ms); r("recadoAgora()"); }
+  r("pedirPosicao()");  // sem esperar: com um pedido no ar (o erro), esta promessa nunca acabaria
+  assert.equal(geo.pedidos.length, 1);
+  assert.equal(r("Lugar.pedindo"), false);
+  // liberou depois nas configuracoes e tocou no ligar do Registro: a posicao apaga a marca
+  const forcado = r("pedirPosicao(true)");
+  assert.equal(geo.pedidos.length, 2);
   geo.pedidos[1].ok(SAO_PAULO);
+  await forcado;
   assert.equal(r("Lugar.negado"), false);
   assert.equal(r("recadoAgora()").lugar, "-23.55052,-46.63331,25");
+  // de volta ao normal: a gravacao de um minuto depois pede de novo
+  hora(T0 + 61 * 60000);
+  r("recadoAgora()");
+  assert.equal(geo.pedidos.length, 3);
+});
+
+/* Aquecer: ao abrir a pagina e ao voltar para ela, pede a posicao de antemao, para a primeira mudanca da
+   sessao ja sair com lugar. Nunca traz o PRIMEIRO pedido de permissao para a frente. */
+const depois = () => new Promise(ok => setImmediate(ok));
+const permissoes = estado => ({ query: q => (q && q.name === "geolocation" ? Promise.resolve({ state: estado }) : Promise.reject(new Error("nome"))) });
+const JA_TEVE = { "pv:lugar": JSON.stringify({ lat: 1, lon: 2, precisao: 3, em: T0 - 3 * 3600000 }) };
+
+test("aquecer pede a posicao quando este aparelho ja deu uma antes (pv:lugar), sem esperar nada", async () => {
+  const { r, geo } = carregar({ guarda: guardaFalsa(JA_TEVE) });
+  r("PV.pronto = true");
+  assert.equal(r("aquecerLugar()"), undefined);  // nao e promessa: ninguem espera
+  assert.equal(geo.pedidos.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(geo.pedidos[0].opcoes)), OPCOES);
+  // a posicao de 3 h atras nao vai no recado; a nova vai
+  assert.equal(r("recadoAgora()").lugar, "");
+  geo.pedidos[0].ok(SAO_PAULO);
+  assert.equal(r("recadoAgora()").lugar, "-23.55052,-46.63331,25");
+  // voltar para a pagina logo depois respeita o minuto
+  r("aquecerLugar()");
+  assert.equal(geo.pedidos.length, 1);
+});
+
+test("aquecer pede quando a permissao ja esta concedida, mesmo sem posicao anterior", async () => {
+  const geo = geoFalsa();
+  const { r } = carregar({ geo, navegador: { geolocation: geo, permissions: permissoes("granted") } });
+  r("PV.pronto = true; aquecerLugar()");
+  assert.equal(geo.pedidos.length, 0);  // a pergunta a permissao e assincrona
+  await depois();
+  assert.equal(geo.pedidos.length, 1);
+});
+
+test("aquecer nao pede sem posicao anterior e sem permissao concedida: o primeiro aviso vem na primeira gravacao", async () => {
+  for (const navegador of ["prompt", "denied", null, "quebrada", "rejeita"]) {
+    const geo = geoFalsa();
+    const perm = navegador === null ? undefined : navegador === "quebrada" ? { query() { throw new TypeError("nao sei"); } }
+      : navegador === "rejeita" ? { query: () => Promise.reject(new TypeError("nao sei")) } : permissoes(navegador);
+    const { r } = carregar({ geo, navegador: perm ? { geolocation: geo, permissions: perm } : { geolocation: geo } });
+    r("PV.pronto = true");
+    assert.equal(r("aquecerLugar()"), undefined, String(navegador));
+    await depois();
+    assert.equal(geo.pedidos.length, 0, String(navegador));
+    // a primeira gravacao continua pedindo
+    r("recadoAgora()");
+    assert.equal(geo.pedidos.length, 1, String(navegador));
+  }
+});
+
+test("aquecer nao pede com o lugar desligado, com o aparelho que negou, nem antes dos dados abrirem", async () => {
+  const geo = geoFalsa();
+  const { r } = carregar({ geo, guarda: guardaFalsa(JA_TEVE), navegador: { geolocation: geo, permissions: permissoes("granted") } });
+  r("aquecerLugar()");  // PV.pronto ainda falso: o cfg (lugar ligado ou nao) ainda nao chegou
+  r('PV.pronto = true; PV.cfg["registro.lugar"] = false; aquecerLugar()');
+  r('PV.cfg["registro.lugar"] = true; Lugar.negado = true; aquecerLugar()');
+  await depois();
+  assert.equal(geo.pedidos.length, 0);
+  r("Lugar.negado = false; aquecerLugar()");
+  assert.equal(geo.pedidos.length, 1);
+});
+
+test("a pagina aquece o lugar ao abrir (uma vez, com os dados prontos) e ao voltar para a frente", async () => {
+  const { readFileSync } = await import("node:fs");
+  const fonte = readFileSync(new URL("../src/acoes.js", import.meta.url), "utf8");
+  assert.match(fonte, /function aoMudarDados\(\) \{[^}]*if \(PV\.pronto && Banco\.nuvem && !lugarAquecido\) \{ lugarAquecido = true; aquecerLugar\(\); \}/);
+  assert.match(fonte, /visibilitychange", \(\) => \{ if \(document\.visibilityState === "visible" && PV\.pronto\) \{ Banco\.voltouRede\(\); aquecerLugar\(\); \} \}/);
 });
 
 test("sem geolocalizacao ou com erro, o recado sai mesmo assim", async () => {
