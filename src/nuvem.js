@@ -1,6 +1,7 @@
 "use strict";
 /* O banco na nuvem (Supabase). Mesma interface do Banco antigo (que morava dentro do Claude):
-   ligar, item, apagarItem, plano, apagarPlano, cfg, buscarArquivo, existeItem, gravarItem.
+   ligar, item, apagarItem, plano, apagarPlano, cfg, buscarArquivo, existeItem, gravarItem; e as leituras
+   do registro (historico, primeiraVezDoAparelho), que so leem.
 
    Regras:
    - tudo o que vem do banco passa por copia(): os dados chegam congelados;
@@ -57,6 +58,7 @@ function criarBanco(cliente, guarda, opcoes) {
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
   let doAparelho = [];  // respostas dadas na notificacao e ainda na fila do Android
   const retratos = criarRetratos();
+  const primeiras = new Map();  // aparelho -> promessa do menor id dele no registro (uma leitura por sessao)
   /* O que mudou ENQUANTO o banco era lido: a resposta dele ja chega velha e nao pode apagar isso.
      O que mudou antes nao conta: uma mudanca recusada tem de dar lugar ao que esta no banco. */
   const toques = new Map();
@@ -424,6 +426,38 @@ function criarBanco(cliente, guarda, opcoes) {
       PV.arquivo = r.data.map(l => copia(l.dados));
       for (const i of PV.arquivo) retratos.guardar(i);
     },
+    /* ---- o registro (historico): o banco anota sozinho; a pagina so le ----
+       Do mais novo para o mais velho pelo id (a ordem em que o banco anotou); `antesDe` pagina pelo id.
+       null = nao deu para ler (sem login, sem rede, sem a tabela): a tela diz "com internet". Nao entra
+       no ao vivo nem no cache. */
+    async historico({ tabela, alvo, antesDe, limite = 100 } = {}) {
+      if (!dono) return null;
+      try {
+        let q = cliente.from("historico").select("id,tabela,alvo,acao,em,feito_em,aparelho,titulo,campos,origem,agente,via,lugar");
+        if (tabela) q = q.eq("tabela", tabela);
+        if (alvo) q = q.eq("alvo", alvo);
+        if (antesDe != null) q = q.lt("id", antesDe);
+        const r = await q.order("id", { ascending: false }).limit(limite);
+        return r && !r.error && Array.isArray(r.data) ? copia(r.data) : null;
+      } catch (e) { return null; }
+    },
+    /* O menor id de um aparelho no registro inteiro: numera "PC 1", "PC 2" sempre do mesmo jeito.
+       Guardado na memoria (uma leitura por aparelho); o que falhou nao fica guardado. */
+    primeiraVezDoAparelho(aparelho) {
+      if (!dono || typeof aparelho !== "string" || !aparelho) return Promise.resolve(null);
+      if (!primeiras.has(aparelho)) {
+        const pedido = (async () => {
+          try {
+            const r = await cliente.from("historico").select("id").eq("aparelho", aparelho).order("id", { ascending: true }).limit(1);
+            const id = r && !r.error && Array.isArray(r.data) && r.data.length ? Number(r.data[0].id) : NaN;
+            return Number.isFinite(id) ? id : null;
+          } catch (e) { return null; }
+        })();
+        primeiras.set(aparelho, pedido);
+        pedido.then(id => { if (id == null && primeiras.get(aparelho) === pedido) primeiras.delete(aparelho); });
+      }
+      return primeiras.get(aparelho);
+    },
     /* ---- entrar e sair ---- */
     async enviarCodigo(email) { await sessao.enviarCodigo(email); },
     async confirmarCodigo(email, codigo) {
@@ -439,6 +473,7 @@ function criarBanco(cliente, guarda, opcoes) {
       doAparelho = [];
       retratos.limpar();
       toques.clear();
+      primeiras.clear();
       PV.itens = new Map(); PV.planos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
       PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
       avisar();
@@ -515,6 +550,9 @@ function criarBancoLocal() {
     apagarPlano(id) { PV.planos.delete(id); gravarLocal(); },
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
     async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); },
+    /* a previa nao tem banco: o Historico e o Registro dizem "com internet" */
+    historico() { return Promise.resolve(null); },
+    primeiraVezDoAparelho() { return Promise.resolve(null); },
     async enviarCodigo() {}, async confirmarCodigo() {}, async sair() {},
     idsPendentes() { return []; },
     fotos: null,

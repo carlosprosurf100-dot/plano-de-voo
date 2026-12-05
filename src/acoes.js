@@ -37,7 +37,7 @@ function navegar(rota, sub) {
   T.rota = rota; if (sub) T.sub = sub;
   if (rota !== "planos") T.planoAberto = null;
   if (location.hash !== "#" + rota) { try { history.replaceState(null, "", "#" + rota); } catch (e) { location.hash = rota; } }
-  if (rota === "arquivo") Banco.buscarArquivo().then(desenhar);
+  if (rota === "arquivo") { Banco.buscarArquivo().then(desenhar); if (T.arquivoSub === "registro") carregarRegistro(); }
   if (rota === "hoje" && Agenda.estado === "ok" && agora() - (Agenda.quando || 0) > 10 * 60000) ligarAgenda();
   desenhar(); window.scrollTo(0, 0);
 }
@@ -169,6 +169,7 @@ const ACOES = {
   ...ACOES_ARRASTAR,
   ...ACOES_HANGAR,
   ...ACOES_ANOTACOES,
+  ...ACOES_REGISTRO,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } atualizarFolhaViva(); } },
   capturar,
@@ -293,7 +294,7 @@ document.addEventListener("click", ev => {
   const ctx = alvo.closest("[data-ctx]"); if (ctx) { T.ctx = ctx.dataset.ctx; return desenhar(); }
   const sub = alvo.closest("[data-sub]"); if (sub) { T.sub = sub.dataset.sub; return desenhar(); }
   const ps = alvo.closest("[data-psub]"); if (ps) { T.planosSub = ps.dataset.psub; return desenhar(); }
-  const as = alvo.closest("[data-asub]"); if (as) { T.arquivoSub = as.dataset.asub; return desenhar(); }
+  const as = alvo.closest("[data-asub]"); if (as) { T.arquivoSub = as.dataset.asub; if (T.arquivoSub === "registro") carregarRegistro(); return desenhar(); }
 });
 document.addEventListener("submit", ev => {
   const f = ev.target.closest("form[data-form]"); if (!f) return;

@@ -243,12 +243,12 @@ function telaArquivo() {
     <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}${i.feitoEm ? `<span class="etq ver">feito ${new Date(i.feitoEm).toLocaleDateString("pt-BR")}</span>` : ""}</span></button>
     <span class="lado"><button data-acao="restaurar" data-id="${i.id}" title="Devolver para as próximas ações" aria-label="Restaurar">${ICO.voltar}</button></span></div>`;
   const chaveAjuda = { referencia: "referencia", feito: "concluidos", lixo: "concluidos", registro: "registro" }[sub] || "concluidos";
-  const corpo = ehRegistro ? (typeof telaRegistro === "function" ? telaRegistro() : "")
+  const corpo = ehRegistro ? telaRegistro()
     : ehAnot ? `<div><button class="bt forte" data-acao="anot-nova">+ Anotação</button></div>${telaAnotacoes(lista, !!termo)}`
     : `<div class="fichas" id="arquivo-lista">${lista.length ? lista.map(linha).join("") : vazio("Nada aqui", termo ? "Nenhum item com esse texto." : "Ainda não há itens nesta parte do arquivo.")}</div>`;
   const temExemplo = [...PV.itens.values()].some(i => i.exemplo) || [...PV.planos.values()].some(p => p.exemplo);
   return `<header class="topo"><div><h1>Arquivo</h1><p class="sub">O que você guardou e o que já fez.</p></div></header>
-    ${ehRegistro ? "" : '<input type="search" id="busca" placeholder="Procurar no arquivo…" aria-label="Procurar no arquivo" value="' + esc(T.busca) + '">'}
+    <input type="search" id="busca" placeholder="Procurar no arquivo…" aria-label="Procurar no arquivo" value="${esc(T.busca)}">
     <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-asub="${s}" aria-selected="${sub === s}">${n}</button>`).join("")}${ajuda(chaveAjuda)}</div>
     ${corpo}
     ${sub === "lixo" && fonte.length ? '<div><button class="bt perigo" data-acao="esvaziar-lixo">Esvaziar o lixo</button></div>' : ""}

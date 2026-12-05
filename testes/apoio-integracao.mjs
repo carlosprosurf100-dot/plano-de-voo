@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const RAIZ = new URL("../src/", import.meta.url);
-const ARQUIVOS = ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "ajuda.js", "voo.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "nativo.js", "lugar.js", "nuvem.js"];
+const ARQUIVOS = ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "registro.js", "ajuda.js", "voo.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js", "nativo.js", "lugar.js", "nuvem.js"];
 
 export function guardaFalsa(inicial = {}) {
   const m = new Map(Object.entries(inicial));

@@ -15,7 +15,7 @@ function guardaFalsa(inicial = {}) {
 /* Supabase de mentira: guarda tabelas em memoria, devolve dados CONGELADOS (como o real),
    pode ficar "fora do ar" e deixa o teste simular um evento ao vivo de outro aparelho. */
 function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {}) {
-  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map() };
+  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), historico: new Map() };
   const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, juntarCfg: false, aoSubir: null, semRetorno: false, cabecalhos: [] };
   const congela = o => { if (o === null || typeof o !== "object") return o; Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") congela(v); return o; };
   const resposta = data => (estado.foraDoAr ? { data: null, error: { message: "sem rede" } } : { data: congela(JSON.parse(JSON.stringify(data))), error: null });
@@ -1144,4 +1144,68 @@ test("virar anotacao tira o lembrete de vez, mesmo contra a versao do banco", as
   assert.ok(fila.marcas.quando > 1000, "marcas.quando avancou");
   const junto = r(`juntarItem(${JSON.stringify(noBanco)}, ${JSON.stringify(fila)})`);
   assert.equal(junto.quando, null);
+});
+
+/* ---------- o registro (historico): so leitura, da mais nova para a mais velha, pelo id ---------- */
+const linhaLog = (id, alvo, mais = {}) => Object.assign({ id, dono: "u1", tabela: "itens", alvo, acao: "mudou", em: new Date(1.7e12 + id * 1000).toISOString(),
+  feito_em: null, aparelho: "aaaa", titulo: "t " + alvo, campos: { titulo: ["a", "b"] }, origem: "site", agente: "Mozilla/5.0", via: null, lugar: null }, mais);
+const ids = linhas => Array.from(linhas, l => l.id);
+
+test("historico le do mais novo para o mais velho, filtra por item e pagina pelo id", async () => {
+  const sb = supabaseFalso();
+  for (const l of [linhaLog(3, "a"), linhaLog(1, "a", { acao: "criou" }), linhaLog(5, "a", { tabela: "planos" }), linhaLog(4, "a"), linhaLog(2, "b")]) sb.tabelas.historico.set(l.id, l);
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  assert.deepEqual(ids(await B.historico({})), [5, 4, 3, 2, 1]);
+  const doA = await B.historico({ tabela: "itens", alvo: "a" });
+  assert.deepEqual(ids(doA), [4, 3, 1]);
+  assert.doesNotThrow(() => { doA[0].campos.titulo[0] = "mexido"; }, "passa por copia(): nada chega congelado");
+  assert.deepEqual(ids(await B.historico({ tabela: "itens", alvo: "a", antesDe: 4 })), [3, 1]);
+  assert.deepEqual(ids(await B.historico({ tabela: "itens", alvo: "a", antesDe: 4, limite: 1 })), [3]);
+  assert.deepEqual(ids(await B.historico({ antesDe: 3, limite: 100 })), [2, 1]);
+  const cem = await B.historico({ antesDe: 1 });
+  assert.equal(cem.length, 0);
+});
+
+test("sem rede, historico devolve null", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.historico.set(1, linhaLog(1, "a"));
+  const { B } = carregar(sb);
+  assert.equal(await B.historico({}), null, "antes de entrar (sem dono)");
+  assert.equal(await B.primeiraVezDoAparelho("aaaa"), null, "antes de entrar (sem dono)");
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  assert.equal(await B.historico({ tabela: "itens", alvo: "a" }), null);
+  assert.equal(await B.primeiraVezDoAparelho("aaaa"), null);
+  sb.estado.foraDoAr = false;
+  assert.equal(await B.primeiraVezDoAparelho("aaaa"), 1, "o erro nao fica guardado: tenta de novo");
+  const de = sb.from;
+  sb.from = () => { throw new Error("quebrou"); };
+  assert.equal(await B.historico({}), null, "erro jogado tambem vira null");
+  sb.from = de;
+});
+
+test("a primeira vez de cada aparelho e lida uma vez so", async () => {
+  const sb = supabaseFalso();
+  for (const l of [linhaLog(7, "a"), linhaLog(3, "a"), linhaLog(5, "b", { aparelho: "bbbb" }), linhaLog(9, "b", { aparelho: "bbbb" })]) sb.tabelas.historico.set(l.id, l);
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  const de = sb.from;
+  let leituras = 0;
+  sb.from = nome => { if (nome === "historico") leituras++; return de(nome); };
+  const [a1, a2] = await Promise.all([B.primeiraVezDoAparelho("aaaa"), B.primeiraVezDoAparelho("aaaa")]);
+  assert.deepEqual([a1, a2, await B.primeiraVezDoAparelho("aaaa")], [3, 3, 3]);
+  assert.equal(await B.primeiraVezDoAparelho("bbbb"), 5);
+  assert.equal(await B.primeiraVezDoAparelho("bbbb"), 5);
+  assert.equal(leituras, 2, "uma leitura por aparelho");
+});
+
+test("banco local: historico devolve null", async () => {
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, localStorage: guardaFalsa() });
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "anotacoes.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  const L = vm.runInContext("criarBancoLocal()", ctx);
+  await L.ligar(() => {});
+  assert.equal(await L.historico({ tabela: "itens", alvo: "x", limite: 50 }), null);
+  assert.equal(await L.primeiraVezDoAparelho("aaaa"), null);
 });
