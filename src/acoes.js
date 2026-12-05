@@ -165,6 +165,7 @@ const ACOES = {
   ...ACOES_ASSISTENTE,
   ...ACOES_DESTINO,
   ...ACOES_SUBTAREFAS,
+  ...ACOES_AGORA,
   ...ACOES_ARRASTAR,
   ...ACOES_HANGAR,
   "fechar-folha": fecharFolha,
@@ -268,6 +269,7 @@ const FORMS = {
   ...FORMS_ASSISTENTE,
   ...FORMS_ARRASTAR,
   ...FORMS_HANGAR,
+  ...FORMS_AGORA,
 };
 
 /* ---------- ouvir a pagina ---------- */

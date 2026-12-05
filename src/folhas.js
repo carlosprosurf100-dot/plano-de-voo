@@ -29,6 +29,7 @@ function fecharFolha() {
   if (Cap.ditado && Cap.ditado.active()) Cap.ditado.stop().catch(() => {});
   if (f && f.aoFechar) f.aoFechar();
   desenhar();
+  abrirTempoPendente();
 }
 const cabecalho = (titulo, chave) => `<header><div style="display:flex;gap:8px;align-items:center;min-width:0"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div><button class="fechar" data-acao="fechar-folha" aria-label="Fechar">×</button></header>`;
 const valor = sel => { const el = document.querySelector("#folha " + sel); return el ? el.value : ""; };
@@ -265,9 +266,10 @@ function abrirEdicao(id) {
   });
 }
 /* Os passos da tarefa na Ficha. Valem na hora (nao esperam o Salvar): salvarItem nunca escreve `subtarefas`. */
-function campoDeSubtarefas(it, rascunho = "") {
+function campoDeSubtarefas(it, rascunho = "", comFazer = false) {
   const linhas = subtarefasDe(it).map(s => `<div class="passo-linha"><button type="button" class="pilula" data-acao="sub-marcar" data-id="${esc(it.id)}" data-sub="${esc(s.id)}" data-feito="${s.feito != null ? "" : "1"}" aria-pressed="${s.feito != null}" aria-label="${s.feito != null ? "Desmarcar" : "Marcar como feito"}">${s.feito != null ? "✓" : "○"}</button>
     <span${s.feito != null ? ' style="text-decoration:line-through;opacity:.6"' : ""}>${esc(s.texto)}</span>
+ ${comFazer && s.feito == null ? `<button type="button" class="bt" data-acao="agora-passo" data-id="${esc(it.id)}" data-sub="${esc(s.id)}">Fazer este</button>` : ""}
     <button type="button" class="mic" data-acao="sub-tirar" data-id="${esc(it.id)}" data-sub="${esc(s.id)}" aria-label="Tirar este passo">×</button></div>`).join("");
   const conta = contagemDeSubtarefas(it);
   return `<div class="campo"><span class="rotulo">Passos${conta ? " " + conta : ""} ${ajuda("subtarefas")}</span>${linhas}
@@ -278,7 +280,7 @@ function redesenharSubtarefas(id) {
   if (!folhaAtual || folhaAtual.id !== id) return;
   const el = document.getElementById("e-subs"), it = acharItem(id);
   if (!el || !it) return;
-  el.innerHTML = campoDeSubtarefas(it, valor("#e-sub-novo"));
+  el.innerHTML = campoDeSubtarefas(it, valor("#e-sub-novo"), !!folhaAtual.fazerPasso);
 }
 /* Le o item vivo, aplica a regra pura, grava uma copia nova e redesenha os passos. `fn(it)` devolve
    { subtarefas, feitoEm? } como as funcoes de subtarefas.js. */
@@ -519,9 +521,9 @@ async function triar(o) {
 
 /* ---------- timer ---------- */
 let somCtx = null;
-function iniciarTimer(min, titulo, item) {
+function iniciarTimer(min, titulo, item, sub) {
   try { somCtx = somCtx || new (window.AudioContext || window.webkitAudioContext)(); if (somCtx.state === "suspended") somCtx.resume(); } catch (e) { somCtx = null; }
-  Banco.cfg({ timer: { fim: agora() + min * 60000, minutos: min, titulo: titulo || "", item: item || null } });
+  Banco.cfg({ timer: { fim: agora() + min * 60000, minutos: min, titulo: titulo || "", item: item || null, sub: sub || null } });
 }
 function pararTimer() { if (PV.cfg.timer) Banco.cfg({ timer: null }); }
 function apitar() {
@@ -534,7 +536,22 @@ function atualizarCronometro() {
   const t = PV.cfg.timer; if (!t || !t.fim) return;
   const resta = Math.max(0, t.fim - agora()), txt = `${Math.floor(resta / 60000)}:${dois(Math.floor(resta / 1000) % 60)}`;
   for (const id of ["cronometro-t", "t-relogio"]) { const el = document.getElementById(id); if (el) el.textContent = txt; }
-  if (resta <= 0) { apitar(); const titulo = t.titulo; pararTimer(); brinde(titulo ? `Tempo! “${String(titulo).slice(0, 40)}”` : "Tempo!"); avisarNoSistema(titulo ? "Tempo! " + titulo : "Tempo do timer acabou."); }
+  if (resta <= 0) {
+    apitar(); const titulo = t.titulo; pararTimer();
+    avisarNoSistema(titulo ? "Tempo! " + titulo : "Tempo do timer acabou.");
+    const it = t.item && acharItem(t.item), aberta = !!it && !it.feitoEm && ATIVAS.includes(it.lista);
+    if (aberta && !folhaAtual) return abrirTempo(t);  // o timer carregava uma tarefa: pergunta se terminou
+    if (aberta) tempoPendente = t;  // ele esta numa folha: nao a derrubo, o Tempo! abre quando ela fechar
+    brinde(titulo ? `Tempo! “${String(titulo).slice(0, 40)}”` : "Tempo!");
+  }
+}
+/* O Tempo! que esperou por uma folha aberta. So abre se a tarefa ainda estiver aberta e nada mais estiver na frente. */
+let tempoPendente = null;
+function abrirTempoPendente() {
+  const t = tempoPendente; if (!t || folhaAtual) return;
+  tempoPendente = null;
+  const it = acharItem(t.item);
+  if (it && !it.feitoEm && ATIVAS.includes(it.lista)) abrirTempo(t);
 }
 
 /* ---------- torre: o que faco agora ---------- */
