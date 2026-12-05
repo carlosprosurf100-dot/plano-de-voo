@@ -180,7 +180,7 @@ function virarTarefa(it, escolha, agoraMs = agora()) {
 }
 function voltarAPasso(it) {
   Object.assign(it, { lista: "passo", hoje: null, dia: null, quando: null, sapo: false });
-  delete it.alarme;
+  delete it.alarme; delete it.prazo;  // o passo nunca tem prazo
 }
 
 /* ---- item <-> plano ---- */

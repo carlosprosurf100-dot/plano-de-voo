@@ -14,7 +14,7 @@ function carregar(itens = []) {
   vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
     Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __gravou = [], __brindes = [], __desfazer = null; var desenhar = () => {}; var preencherFotos = () => {}; var Nativo = { P: null };
     var brinde = (t, f) => { __brindes.push(t); __desfazer = f || null; };
@@ -107,4 +107,14 @@ test("arrumacao diaria: a concluida de ontem vai para o arquivo sem hoje, dia e 
   r("guardarConcluidas()");
   assert.deepEqual([r('PV.itens.get("a").lista'), ...datas(r)], ["feito", null, null, false]);
   assert.deepEqual([r('PV.itens.get("s").lista'), r('PV.itens.get("agora").lista'), r("__gravou.length")], ["passo", "proximas", 1]);
+});
+
+test("torre usa a fila de decolagem: o G de saude com prazo amanha vem antes do M de trabalho", () => {
+  const { r, html } = carregar([
+    { id: "reuniao", rota: "trabalho", milhas: 250, criado: 1 },
+    { id: "exame", rota: "saude", milhas: 500, prazo: "2026-12-11", criado: 2 },
+  ]);
+  r('PV.cfg["rota.trabalho"] = { nome: "Trabalho", peso: 3, ordem: 1, subs: [] }');
+  r("abrirTorre()");
+  assert.ok(html().includes('data-acao="torre-ir" data-id="exame"'));
 });

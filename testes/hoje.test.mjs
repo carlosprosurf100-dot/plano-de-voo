@@ -14,7 +14,7 @@ function carregar(itens = []) {
   vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
     Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var desenhar = () => {}; var preencherFotos = () => {}; var Nativo = { P: null }; var imgFoto = id => "";
     var brinde = () => {}; var Banco = { item: () => {} }; PV.pronto = true;`, ctx);
@@ -79,4 +79,49 @@ test("a marca dos horários muda só quando algum sinal muda", () => {
   const m3 = r("marcaDosHorarios()");
   assert.notEqual(m3, m2);
   assert.match(m3, /hora-perto/);
+});
+
+test("Hoje: Vence hoje no topo, depois sapo, soltas pelos pontos e com hora pelo relogio", () => {
+  const r = carregar([
+    { id: "prazoOntem", hoje: null, prazo: "2026-12-09" },
+    { id: "solta" },
+    { id: "soltaG", milhas: 500 },
+    { id: "sapo", sapo: true },
+    { id: "as15", quando: "2026-12-10T15:00" },
+    { id: "feita", feitoEm: new Date(2026, 11, 10, 9, 0).getTime() },
+  ]);
+  assert.deepEqual(ids(r), ["prazoOntem", "sapo", "soltaG", "solta", "as15", "feita"]);
+  assert.deepEqual(r("grupoVenceHoje(paraHoje()).map(i => i.id)"), ["prazoOntem"]);
+});
+
+test("prazo puxa para hoje sem acender a estrela, e a estrela continua pondo em hoje", () => {
+  const r = carregar([{ id: "a", hoje: null, prazo: "2026-12-10" }]);
+  assert.equal(r('ehDeHoje(PV.itens.get("a"))'), true);
+  assert.match(r('ficha(PV.itens.get("a"))'), /data-acao="hoje"[^>]*aria-pressed="false"/);
+  r('alternarHoje("a")');
+  assert.equal(r('PV.itens.get("a").hoje'), "2026-12-10");
+  assert.equal(r('PV.itens.get("a").prazo'), "2026-12-10");
+});
+
+test("etiqueta do prazo: venceu, vence hoje, prazo futuro e 500 milhas", () => {
+  const r = carregar([
+    { id: "v", prazo: "2026-12-09" }, { id: "h", prazo: "2026-12-10" }, { id: "hp", prazo: "2026-12-10T09:00" },
+    { id: "hf", prazo: "2026-12-10T15:00" }, { id: "f", prazo: "2026-12-11" }, { id: "g", milhas: 500, prazo: "2026-12-20" },
+    { id: "feito", prazo: "2026-12-09", feitoEm: 5 },
+  ]);
+  const e = id => r(`etiquetas(PV.itens.get("${id}"))`);
+  assert.match(e("v"), />venceu 09\/12</);
+  assert.match(e("h"), />vence hoje</);
+  assert.match(e("hp"), />venceu hoje</);
+  assert.match(e("hf"), />vence hoje</);
+  assert.match(e("f"), />prazo amanhã</);
+  assert.match(e("g"), />500 milhas</);
+  assert.ok(!e("feito").includes("venceu"));
+});
+
+test("passo nunca tem prazo", () => {
+  const r = carregar([{ id: "a", prazo: "2026-12-11" }]);
+  r('voltarAPasso(PV.itens.get("a"))');
+  assert.equal(r('PV.itens.get("a").lista'), "passo");
+  assert.ok(!r('PV.itens.get("a").prazo'));
 });

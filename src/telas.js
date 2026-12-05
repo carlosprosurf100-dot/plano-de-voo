@@ -20,6 +20,16 @@ function etiquetas(i) {
     const f = i.feitoEm ? { classe: "", texto: "" } : faixaDoHorario(i.quando, agora());
     e.push(`<span class="etq ceu${f.classe ? " " + f.classe : ""}">${esc(quandoCurto(i.quando))}${f.texto ? " · " + esc(f.texto) : ""}${i.agenda ? " · agenda" : ""}</span>`);
   }
+  if (diaDoPrazo(i) && !i.feitoEm) {
+    const agoraMs = agora(), dia = diaDoPrazo(i);
+    if (prazoVencido(i, agoraMs)) {
+      const [a, m, d] = dia.split("-");
+      const quando = dia === diaISO() ? "hoje" : `${d}/${m}${Number(a) !== new Date().getFullYear() ? "/" + a.slice(2) : ""}`;
+      e.push(`<span class="etq mag">venceu ${esc(quando)}</span>`);
+    } else if (dia === diaISO()) e.push('<span class="etq mag">vence hoje</span>');
+    else e.push(`<span class="etq">prazo ${esc(dataCurta(dia))}</span>`);
+  }
+  if (i.milhas === 500 && !i.feitoEm) e.push('<span class="etq">500 milhas</span>');
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
   if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
   if (i.contexto) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
@@ -39,7 +49,7 @@ function ficha(i, modo) {
   const passo = i.lista === "passo";  // escondido das listas: no lugar da estrela, o botao de virar tarefa
   const direita = modo === "triar" || modo === "simples" || (passo && feita) ? "" : passo
     ? `<span class="lado"><button class="virar" data-acao="virar-tarefa" data-id="${esc(i.id)}">Virar tarefa</button></span>` :
-    `<span class="lado"><button data-acao="hoje" data-id="${i.id}" aria-pressed="${ehDeHoje(i) && !feita}" title="Fazer hoje" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button></span>`;
+    `<span class="lado"><button data-acao="hoje" data-id="${i.id}" aria-pressed="${marcadaParaHoje(i) && !feita}" title="Fazer hoje" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button></span>`;
   return `<div class="ficha${feita ? " feita" : ""}${passo ? " passo" : ""}${i.sapo && !feita ? " sapo" : ""}">${esquerda}
     <button class="corpo" data-acao="editar" data-id="${i.id}"><span class="titulo">${esc(i.titulo) || "<span class='apagado'>(sem título)</span>"}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</button>${direita}</div>`;
 }
@@ -49,15 +59,22 @@ const secao = (titulo, chave, corpo, extra) => `<section class="secao"><header><
 const rapido = (form, dica, botao) => `<form class="rapido" data-form="${form}" autocomplete="off"><input type="text" id="rapido-${form}" name="t" placeholder="${dica}" aria-label="${dica}" enterkeyhint="done"><button class="bt" type="submit">${botao || "Adicionar"}</button></form>`;
 
 /* ---------- Hoje ---------- */
-/* Primeiro o que nao tem hora (o sapo no topo), depois o que tem, na ordem do relogio; feitas no fim. */
+/* Primeiro o que vence hoje (ou ja venceu), depois o que nao tem hora (sapo no topo, o resto pelos pontos),
+   depois o que tem hora, na ordem do relogio; feitas no fim. */
 function paraHoje() {
-  const hoje = diaISO();
-  return [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
-    (marcadaParaHoje(i) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
-    (!i.feitoEm || i.feitoEm >= inicioDoDia()))
-    .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (!!a.quando - !!b.quando) || (!a.quando && !b.quando ? b.sapo - a.sapo : 0)
-      || String(a.quando || "").localeCompare(String(b.quando || "")) || (a.criado - b.criado));
+  const hoje = diaISO(), agoraMs = agora();
+  const todas = [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
+    (marcadaParaHoje(i) || venceHoje(i, agoraMs) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
+    (!i.feitoEm || i.feitoEm >= inicioDoDia()));
+  const abertas = todas.filter(i => !i.feitoEm), vence = abertas.filter(i => venceHoje(i, agoraMs));
+  const resto = abertas.filter(i => !vence.includes(i)), soltas = resto.filter(i => !i.quando), comHora = resto.filter(i => i.quando);
+  const peloRelogio = (a, b) => String(a.quando || "").localeCompare(String(b.quando || "")) || (a.criado - b.criado);
+  const feitas = todas.filter(i => i.feitoEm)
+    .sort((a, b) => (!!a.quando - !!b.quando) || (!a.quando && !b.quando ? b.sapo - a.sapo : 0) || peloRelogio(a, b));
+  return [...ordenarPorPontos(vence, agoraMs), ...ordenarPorPontos(soltas, agoraMs), ...comHora.sort(peloRelogio), ...feitas];
 }
+/* O grupo do topo do Hoje: o que ja venceu ou vence hoje, ainda aberto. */
+const grupoVenceHoje = lista => lista.filter(i => venceHoje(i, agora()));
 /* O quanto falta para a hora: neutro com mais de 60 min, ambar ate 60, laranja ate 15, vermelho depois. */
 const UM_MINUTO = 60000;
 function faixaDoHorario(quando, agoraMs) {
@@ -96,6 +113,7 @@ function blocoTimer() {
 }
 function telaHoje() {
   const lista = paraHoje(), feitas = lista.filter(i => i.feitoEm).length, total = lista.length;
+  const vence = grupoVenceHoje(lista), restante = lista.filter(i => !vence.includes(i));
   const frac = total ? feitas / total : 0, d = new Date();
   const semana = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][d.getDay()];
   const nEntrada = abertos("entrada").length, ultima = (PV.cfg.revisao && PV.cfg.revisao.ultima) || 0;
@@ -115,7 +133,8 @@ function telaHoje() {
     ${blocoAjustesDoCelular()}
     ${blocoTimer()}
     ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
-    ${secao("Para hoje", "hoje", (lista.length ? fichas(lista) : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}
+    ${vence.length ? secao("Vence hoje", "vencehoje", fichas(vence)) : ""}
+    ${secao("Para hoje", "hoje", (restante.length ? fichas(restante) : vence.length ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}
     ${blocoAgenda()}`;
 }
 

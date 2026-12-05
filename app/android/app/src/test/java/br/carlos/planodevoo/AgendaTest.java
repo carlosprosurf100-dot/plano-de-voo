@@ -42,6 +42,16 @@ public class AgendaTest {
     }
 
     @Test
+    public void widgetContaOPrazoQueVenceu() throws Exception {
+        JSONArray itens = new JSONArray()
+            .put(new JSONObject().put("lista", "proximas").put("prazo", "2000-01-01"))
+            .put(new JSONObject().put("lista", "proximas").put("prazo", "2000-01-01T09:00"))
+            .put(new JSONObject().put("lista", "proximas").put("prazo", "2999-01-01"))
+            .put(new JSONObject().put("lista", "proximas").put("prazo", "2000-01-01").put("feitoEm", 5L));
+        assertEquals(2, Agenda.paraHoje(itens));
+    }
+
+    @Test
     public void lembreteCriadoOfflineSobreviveAoConferidor() throws Exception {
         // o banco ainda nao tem "novo" (esta na fila do celular); a pagina ja o armou
         JSONArray banco = new JSONArray().put(l("velho", 100));

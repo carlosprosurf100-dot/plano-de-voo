@@ -41,6 +41,7 @@ const AJUDA = {
   repetir: ["Se ninguém responder", "Depois do último aviso, espera esse tempo e recomeça a sequência. Nada toca mais de 12 horas depois da hora marcada: a partir daí, a tarefa só fica como Não confirmada na tela Hoje."],
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
   despejo: ["Despejo mental", "Fale ou escreva tudo o que está na cabeça, uma coisa por linha. Cada linha vira um item separado na caixa de entrada."],
+  vencehoje: ["Vence hoje", "Tarefas cujo prazo é hoje ou já passou. Elas entram em Hoje sozinhas, no topo, sem acender a estrela. O prazo nunca toca: se precisa de aviso, marque um lembrete."],
   torre: ["Torre, o que faço agora?", "Você diz quanto tempo tem e a torre escolhe a melhor ação: primeiro o sapo, depois o que é de hoje, depois o urgente e importante que caiba no tempo."],
   dia135: ["Montar o dia 1-3-5", "Um jeito de não lotar o dia: escolha 1 coisa grande, 3 médias e 5 pequenas. Passou disso, é promessa que não cabe."],
   revisao: ["Revisão semanal", "Uma vez por semana você esvazia a caixa de entrada, repassa as listas e olha os planos. É o que mantém o sistema confiável."],

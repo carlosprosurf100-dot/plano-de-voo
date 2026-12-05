@@ -1,0 +1,112 @@
+// Testes da fila de decolagem (src/fila.js): prazo, urgencia, pontos e ordem. So contas, sem tela e sem banco.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const RAIZ = new URL("../src/", import.meta.url);
+/* relogio de mentira: 10/12/2026, 12:00 */
+function mundo({ cfg = {} } = {}) {
+  const ctx = vm.createContext({ console });
+  vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
+    Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
+  r(`PV.cfg = ${JSON.stringify(cfg)}`);
+  const item = (id, c = {}) => `novoItem(${JSON.stringify(Object.assign({ id, titulo: id, lista: "proximas", criado: 1 }, c))})`;
+  const ordem = lista => r(`ordenarPorPontos([${lista.map(([id, c]) => item(id, c)).join(",")}], Date.now()).map(i => i.id)`);
+  const pts = (c = {}) => r(`pontosDeDecolagem(${item("x", c)}, Date.now())`);
+  return { r, item, ordem, pts };
+}
+const urg = (r, prazo) => r(`urgenciaDoPrazo({ prazo: ${JSON.stringify(prazo)} }, Date.now())`);
+
+test("urgenciaDoPrazo segue a tabela", () => {
+  const { r } = mundo();
+  const dias = [null, "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-24", "2026-12-25"];
+  assert.deepEqual(dias.map(d => urg(r, d)), [0, 200, 150, 100, 60, 40, 35, 30, 25, 20, 10, 10, 0]);
+});
+
+test("urgenciaDoPrazo com hora: hoje as 9h ja venceu, hoje as 15h ainda nao", () => {
+  const { r } = mundo();
+  assert.equal(urg(r, "2026-12-10T09:00"), 200);
+  assert.equal(urg(r, "2026-12-10T15:00"), 150);
+  assert.equal(r('prazoVencido({ prazo: "2026-12-10T09:00" }, Date.now())'), true);
+  assert.equal(r('prazoVencido({ prazo: "2026-12-10T15:00" }, Date.now())'), false);
+  assert.equal(r('prazoVencido({ prazo: "2026-12-10" }, Date.now())'), false);
+  assert.equal(r('prazoVencido({ prazo: "2026-12-09" }, Date.now())'), true);
+  assert.equal(r('prazoVencido({}, Date.now())'), false);
+});
+
+test("diasAtePrazo, diaDoPrazo e venceHoje", () => {
+  const { r } = mundo();
+  assert.equal(r('diasAtePrazo({ prazo: "2026-12-09" }, Date.now())'), -1);
+  assert.equal(r('diasAtePrazo({ prazo: "2026-12-13T08:00" }, Date.now())'), 3);
+  assert.equal(r("diasAtePrazo({}, Date.now())"), null);
+  assert.equal(r('diaDoPrazo({ prazo: "2026-12-13T08:00" })'), "2026-12-13");
+  assert.equal(r("diaDoPrazo({})"), "");
+  assert.equal(r('venceHoje({ prazo: "2026-12-09" }, Date.now())'), true);
+  assert.equal(r('venceHoje({ prazo: "2026-12-10T23:00" }, Date.now())'), true);
+  assert.equal(r('venceHoje({ prazo: "2026-12-11" }, Date.now())'), false);
+  assert.equal(r('venceHoje({ prazo: "2026-12-09", feitoEm: 5 }, Date.now())'), false);
+  assert.equal(r("venceHoje({}, Date.now())"), false);
+});
+
+test("caso 1, exame: G de saude com prazo amanha vem antes de M de trabalho sem prazo", () => {
+  const { ordem } = mundo({ cfg: { "rota.trabalho": { nome: "Trabalho", peso: 3, ordem: 1, subs: [] } } });
+  const exame = { rota: "saude", milhas: 500, prazo: "2026-12-11" }, reuniao = { rota: "trabalho", milhas: 250 };
+  assert.deepEqual(ordem([["reuniao", reuniao], ["exame", exame]]), ["exame", "reuniao"]);
+  const estrelas = { hoje: "2026-12-10" };
+  assert.deepEqual(ordem([["reuniao", Object.assign({}, reuniao, estrelas)], ["exame", Object.assign({}, exame, estrelas)]]), ["exame", "reuniao"]);
+});
+
+test("caso 2: M de trabalho (peso 3) vem antes de M pessoal (peso 1), sem prazo", () => {
+  const { ordem } = mundo({ cfg: { "rota.trabalho": { nome: "Trabalho", peso: 3, ordem: 1, subs: [] }, "rota.pessoal": { nome: "Pessoal", peso: 1, ordem: 4, subs: [] } } });
+  assert.deepEqual(ordem([["p", { rota: "pessoal", milhas: 250 }], ["t", { rota: "trabalho", milhas: 250 }]]), ["t", "p"]);
+});
+
+test("caso 3: o que venceu passa de tudo, em qualquer tamanho", () => {
+  const { ordem } = mundo({ cfg: { "rota.trabalho": { nome: "Trabalho", peso: 3, ordem: 1, subs: [] }, "rota.pessoal": { nome: "Pessoal", peso: 1, ordem: 4, subs: [] } } });
+  /* o mais forte sem prazo: M, rota de peso 3, estrela, lembrete de hoje, plano e urgente+importante */
+  const forte = { rota: "trabalho", milhas: 250, hoje: "2026-12-10", quando: "2026-12-10T18:00", plano: "p", urgente: true, importante: true };
+  /* o legado sem milhas (urgente + importante), com a estrela */
+  const legado = { urgente: true, importante: true, hoje: "2026-12-10" };
+  for (const milhas of [100, 250, 500]) {
+    const vencida = { rota: "pessoal", milhas, prazo: "2026-12-09" };
+    assert.deepEqual(ordem([["forte", forte], ["legado", legado], ["vencida", vencida]])[0], "vencida", `milhas ${milhas}`);
+  }
+});
+
+test("caso 4: o sapo sem mais nada fica na frente do mais forte", () => {
+  const { ordem } = mundo();
+  const forte = { rota: "trabalho", milhas: 500, hoje: "2026-12-10", quando: "2026-12-10T18:00", prazo: "2026-12-09", urgente: true, importante: true };
+  assert.deepEqual(ordem([["forte", forte], ["sapo", { sapo: true }]]), ["sapo", "forte"]);
+});
+
+test("caso 5: sem milhas, prazo e rota, a ordem e a da formula antiga da torre sem o termo do sapo", () => {
+  const { r, ordem } = mundo();
+  const antiga = i => (r("diaISO()") && 0) + (i.hoje ? 50 : 0) + (i.urgente && i.importante ? 40 : 0) + (i.importante ? 20 : 0) + (i.urgente ? 15 : 0) + (i.plano ? 5 : 0) + (i.quando && String(i.quando).slice(0, 10) <= "2026-12-10" ? 60 : 0);
+  const itens = [
+    ["a", { criado: 1 }],
+    ["b", { criado: 2, hoje: "2026-12-10" }],
+    ["c", { criado: 3, quando: "2026-12-10T18:00", plano: "p" }],
+    ["d", { criado: 4, urgente: true, importante: true, hoje: "2026-12-10" }],
+    ["e", { criado: 5, importante: true, plano: "p" }],
+    ["f", { criado: 6, urgente: true, quando: "2026-12-09T08:00" }],
+  ];
+  const esperado = itens.map(([id, c]) => ({ id, c })).sort((x, y) => antiga(y.c) - antiga(x.c) || x.c.criado - y.c.criado).map(x => x.id);
+  assert.deepEqual(ordem(itens), esperado);
+});
+
+test("os pontos: milhas x peso x 10, estrela, plano e bonus do legado so sem milhas e sem prazo", () => {
+  const { pts } = mundo();
+  assert.equal(pts({}), 40);                                  // M (2) x peso 2 x 10
+  assert.equal(pts({ milhas: 100 }), 20);
+  assert.equal(pts({ milhas: 500 }), 80);
+  assert.equal(pts({ plano: "p" }), 45);
+  assert.equal(pts({ urgente: true }), 55);
+  assert.equal(pts({ milhas: 250, urgente: true, importante: true }), 55);   // com milhas o legado so conta o urgente
+  assert.equal(pts({ prazo: "2026-12-11", urgente: true }), 40 + 100);       // com prazo o urgente nao conta
+  assert.equal(pts({ prazo: "2026-12-11", importante: true }), 40 + 100 + 20);
+  assert.equal(pts({ sapo: true }), 40);                      // o sapo nao entra nos pontos
+});

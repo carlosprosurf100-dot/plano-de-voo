@@ -63,7 +63,7 @@ const abertos = lista => itensDe(lista).filter(i => !i.feitoEm);
 /* Tres datas independentes: `hoje` (a estrela), `dia` (dia marcado, sem tocar) e `quando` (lembrete,
    com hora, que toca). E de hoje o que tem a estrela ou cujo dia ja chegou. */
 const marcadaParaHoje = i => !!((i.hoje && i.hoje <= diaISO()) || (i.dia && i.dia <= diaISO()));
-const ehDeHoje = i => marcadaParaHoje(i) && ATIVAS.includes(i.lista) && i.lista !== "referencia";
+const ehDeHoje = i => (marcadaParaHoje(i) || venceHoje(i, agora())) && ATIVAS.includes(i.lista) && i.lista !== "referencia";
 function listaDeHoje() {
   return [...PV.itens.values()].filter(ehDeHoje)
     .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (b.sapo - a.sapo) || (a.criado - b.criado));

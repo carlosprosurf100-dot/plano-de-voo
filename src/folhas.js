@@ -212,7 +212,7 @@ function mandarParaOLixo(id) {
 /* Estrela: tira de hoje ou poe em hoje. Um dia marcado que ainda nao chegou nunca se perde. */
 function alternarHoje(id) {
   const it = acharItem(id); if (!it) return;
-  if (!ehDeHoje(it)) { it.hoje = diaISO(); Banco.item(it); return; }
+  if (!marcadaParaHoje(it)) { it.hoje = diaISO(); Banco.item(it); return; }
   const antes = { hoje: it.hoje, dia: it.dia, sapo: it.sapo }, perdeODia = it.dia && it.dia <= diaISO();
   Object.assign(it, { hoje: null, sapo: false }, perdeODia ? { dia: null } : {});
   Banco.item(it);
@@ -221,7 +221,7 @@ function alternarHoje(id) {
     if (x && !x.hoje && !x.dia) { Object.assign(x, antes); Banco.item(x); }
   });
 }
-function porEmHoje(it) { if (!ehDeHoje(it)) it.hoje = diaISO(); }
+function porEmHoje(it) { if (!marcadaParaHoje(it)) it.hoje = diaISO(); }
 function alternarSapo(id) {
   const it = acharItem(id); if (!it) return;
   for (const o of PV.itens.values()) if (o.sapo && o.id !== it.id) { o.sapo = false; Banco.item(o); }
@@ -363,8 +363,7 @@ function atualizarCronometro() {
 function abrirTorre() {
   const S = { min: 0, k: 0 };
   const candidatos = () => {
-    const pts = i => (i.sapo ? 100 : 0) + (ehDeHoje(i) ? 50 : 0) + (i.urgente && i.importante ? 40 : 0) + (i.importante ? 20 : 0) + (i.urgente ? 15 : 0) + (i.plano ? 5 : 0) + (i.quando && String(i.quando).slice(0, 10) <= diaISO() ? 60 : 0);
-    return abertos("proximas").filter(i => !S.min || !i.minutos || i.minutos <= S.min).sort((a, b) => pts(b) - pts(a) || a.criado - b.criado);
+    return ordenarPorPontos(abertos("proximas").filter(i => !S.min || !i.minutos || i.minutos <= S.min), agora());
   };
   abrirFolha({
     S,
@@ -384,7 +383,7 @@ function abrirDia135() {
   abrirFolha({
     desenhar() {
       const prox = abertos("proximas"), hoje = prox.filter(ehDeHoje), n = t => hoje.filter(i => tam(i) === t).length;
-      const grupo = (t, nome, teto) => { const l = prox.filter(i => tam(i) === t); return `<div class="rotulo">${nome} · <span class="mono">${n(t)}/${teto}</span></div><div class="fichas">${l.map(i => `<div class="ficha${i.sapo ? " sapo" : ""}"><button class="caixa" data-acao="dia-alternar" data-id="${i.id}" aria-label="Pôr ou tirar de hoje" aria-pressed="${ehDeHoje(i)}" style="color:${ehDeHoje(i) ? "var(--magenta)" : "var(--tinta-2)"}">${ICO.estrela}</button><button class="corpo" data-acao="dia-alternar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}</span></button><span class="lado"><button data-acao="dia-sapo" data-id="${i.id}" aria-pressed="${!!i.sapo}" title="Sapo do dia" style="width:58px;font:600 .7rem var(--mono)">SAPO</button></span></div>`).join("") || '<span class="apagado" style="font-size:.9rem">Nenhuma deste tamanho.</span>'}</div>`; };
+      const grupo = (t, nome, teto) => { const l = prox.filter(i => tam(i) === t); return `<div class="rotulo">${nome} · <span class="mono">${n(t)}/${teto}</span></div><div class="fichas">${l.map(i => `<div class="ficha${i.sapo ? " sapo" : ""}"><button class="caixa" data-acao="dia-alternar" data-id="${i.id}" aria-label="Pôr ou tirar de hoje" aria-pressed="${marcadaParaHoje(i)}" style="color:${marcadaParaHoje(i) ? "var(--magenta)" : "var(--tinta-2)"}">${ICO.estrela}</button><button class="corpo" data-acao="dia-alternar" data-id="${i.id}"><span class="titulo">${esc(i.titulo)}</span><span class="meta">${etiquetas(i)}</span></button><span class="lado"><button data-acao="dia-sapo" data-id="${i.id}" aria-pressed="${!!i.sapo}" title="Sapo do dia" style="width:58px;font:600 .7rem var(--mono)">SAPO</button></span></div>`).join("") || '<span class="apagado" style="font-size:.9rem">Nenhuma deste tamanho.</span>'}</div>`; };
       return cabecalho("Montar o dia", "dia135") + `<p class="sub">Toque na estrela para escolher. O tamanho vem dos minutos estimados de cada ação.</p>
         ${grupo("g", "1 grande (1 hora ou mais)", 1)}${grupo("m", "3 médias", 3)}${grupo("p", "5 pequenas (até 15 min)", 5)}
         <div class="rodape">${ajuda("sapo")}<button class="bt forte" data-acao="fechar-folha">Pronto</button></div>`;
