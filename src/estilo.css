@@ -158,6 +158,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .pilula { flex: none; border: 1px solid var(--linha); background: var(--folha); padding: 7px 12px; min-height: 38px; font: 600 .86rem/1 var(--titulo); letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-2); white-space: nowrap; }
 .destino { display: flex; flex-direction: column; gap: 10px; }
 .destino .trilho { flex-wrap: wrap; overflow-x: visible; }
+#e-bloco .trilho { flex-wrap: wrap; overflow-x: visible; }  /* os blocos de hoje na ficha: quebra a linha, nenhum fica cortado */
 .pilula[aria-pressed="true"], .pilula[aria-selected="true"] { background: var(--tinta); border-color: var(--tinta); color: var(--papel); }
 
 /* ---------- matriz ---------- */
