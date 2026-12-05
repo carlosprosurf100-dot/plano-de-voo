@@ -93,6 +93,7 @@ public class PlanoPlugin extends Plugin {
         r.put("entrou", Nuvem.entrou(getContext()));
         r.put("usuario", Nuvem.usuario(getContext()));
         r.put("email", Nuvem.email(getContext()));
+        r.put("aparelho", Nuvem.aparelho(getContext()));
         call.resolve(r);
     }
 

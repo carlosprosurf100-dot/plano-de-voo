@@ -116,5 +116,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- ate 70% do volume de alarme, so enquanto um aviso toca -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- o registro de mudancas guarda o lugar aproximado, so se ele deixar -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 </manifest>

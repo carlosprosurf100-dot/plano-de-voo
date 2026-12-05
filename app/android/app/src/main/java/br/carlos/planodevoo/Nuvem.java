@@ -16,6 +16,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
@@ -65,6 +66,19 @@ public final class Nuvem {
 
     static String email(Context ctx) { return prefs(ctx).getString("email", ""); }
 
+    /** Id deste aparelho (8 caracteres), criado uma vez por instalacao. O sair() nunca o apaga. */
+    static String aparelho(Context ctx) {
+        synchronized (TRAVA) {
+            SharedPreferences p = prefs(ctx);
+            String a = p.getString("aparelho", null);
+            if (a == null || a.isEmpty()) {
+                a = Recado.novoId(new SecureRandom());
+                p.edit().putString("aparelho", a).commit();
+            }
+            return a;
+        }
+    }
+
     static void sair(Context ctx) {
         prefs(ctx).edit().remove("access").remove("refresh").remove("expira").remove("usuario").remove("email").apply();
     }
@@ -77,6 +91,10 @@ public final class Nuvem {
     }
 
     static Resposta pedir(Context ctx, String metodo, String caminho, String corpo, String token) throws IOException {
+        return pedir(ctx, metodo, caminho, corpo, token, null);
+    }
+
+    static Resposta pedir(Context ctx, String metodo, String caminho, String corpo, String token, Map<String, String> extra) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url(ctx) + caminho).openConnection();
         c.setRequestMethod(metodo);
         c.setConnectTimeout(15000);
@@ -86,6 +104,7 @@ public final class Nuvem {
         c.setRequestProperty("Content-Type", "application/json");
         // item que ja existe fica como esta: reenviar nao desfaz o que foi mudado depois
         if (caminho.startsWith("/rest/v1/") && "POST".equals(metodo)) c.setRequestProperty("Prefer", "resolution=ignore-duplicates,return=minimal");
+        if (extra != null) for (Map.Entry<String, String> e : extra.entrySet()) c.setRequestProperty(e.getKey(), e.getValue());
         if (corpo != null) {
             c.setDoOutput(true);
             try (OutputStream o = c.getOutputStream()) { o.write(corpo.getBytes(StandardCharsets.UTF_8)); }
@@ -166,7 +185,7 @@ public final class Nuvem {
         utc.setTimeZone(TimeZone.getTimeZone("UTC"));
         JSONObject linha = new JSONObject().put("id", item.getString("id")).put("dono", dono).put("lista", item.getString("lista"))
             .put("dados", item).put("mudado", utc.format(new Date(item.getLong("mudado"))));
-        conferir(pedir(ctx, "POST", "/rest/v1/itens", linha.toString(), tokenOuErro(ctx)));
+        conferir(pedir(ctx, "POST", "/rest/v1/itens", linha.toString(), tokenOuErro(ctx), Recado.cabecalhos(Recado.CAPTURA, aparelho(ctx))));
     }
 
     /** Sobe uma foto direto do arquivo (sem carregar tudo na memoria) e devolve o caminho dela. */
@@ -193,7 +212,7 @@ public final class Nuvem {
 
     /** Grava uma resposta da notificacao. Reenviar a mesma nao duplica (o banco ignora o id repetido). */
     static void gravarResposta(Context ctx, JSONObject linha) throws Exception {
-        conferir(pedir(ctx, "POST", "/rest/v1/respostas", linha.toString(), tokenOuErro(ctx)));
+        conferir(pedir(ctx, "POST", "/rest/v1/respostas", linha.toString(), tokenOuErro(ctx), Recado.cabecalhos(Recado.AVISO, aparelho(ctx))));
     }
 
     private static JSONArray ler(Context ctx, String caminho) throws Exception {
