@@ -90,7 +90,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
 function carregar(cliente, guarda = guardaFalsa()) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, setInterval, clearInterval });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext("var B = criarBanco(__cliente, __guarda, { espera: 3600000 });", Object.assign(ctx, { __cliente: cliente, __guarda: guarda }));
   const r = codigo => vm.runInContext(codigo, ctx);
   return { ctx, r, B: r("B"), PV: r("PV"), guarda };
@@ -1020,7 +1020,7 @@ test("criarItem so cria: se ja existe no banco, nada muda la e a pagina mostra o
 test("modo local: guarda passo e item de origem, e criarItem nao troca o que existe", () => {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, localStorage: guardaFalsa() });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "nativo.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   const r = codigo => vm.runInContext(codigo, ctx);
   r(`var L = criarBancoLocal(); L.item(novoItem({ id: "s", lista: "passo", plano: "p" })); L.item(novoItem({ id: "o", lista: "origem", plano: "p" }));
     L.criarItem(novoItem({ id: "s", titulo: "outro" })); L.criarItem(novoItem({ id: "n", titulo: "novo" }));`);
