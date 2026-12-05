@@ -39,8 +39,8 @@ function etiquetas(i) {
   if (i.nota) e.push('<span class="etq">nota</span>');
   return e.join("");
 }
-function ficha(i, modo) {
-  const feita = !!i.feitoEm, meta = etiquetas(i);
+function ficha(i, modo, etqExtra) {
+  const feita = !!i.feitoEm, meta = etiquetas(i) + (etqExtra || "");
   const esquerda = modo === "triar"
     ? `<button class="caixa" data-acao="triar" data-id="${i.id}" title="Decidir o que fazer com isto" aria-label="Fazer a triagem deste item">${ICO.seta}</button>`
     : `<button class="caixa" data-acao="concluir" data-id="${i.id}" aria-label="${feita ? "Reabrir" : "Concluir"}"><i></i></button>`;
@@ -73,6 +73,39 @@ function paraHoje() {
 }
 /* O grupo do topo do Hoje: o que ja venceu ou vence hoje, ainda aberto. */
 const grupoVenceHoje = lista => lista.filter(i => venceHoje(i, agora()));
+/* O Hoje em blocos: Vence hoje, Qualquer hora, um grupo por bloco da grade (na ordem do relogio), feitas no fim.
+   Cada aberta cai em exatamente um grupo. Dia sem grade: null, e a tela fica como era. A ordem dentro de cada grupo
+   e a de paraHoje (sem hora pelos pontos, depois pelo relogio), que so e filtrada aqui. */
+function secoesDoHoje(agoraMs) {
+  const dia = diaDeAgora(agoraMs), bs = blocosDoDia(dia);
+  if (!bs) return null;
+  const lista = paraHoje(), abertas = lista.filter(i => !i.feitoEm), m = minDeAgora(agoraMs);
+  const vence = grupoVenceHoje(abertas), resto = abertas.filter(i => !vence.includes(i));
+  const blocos = bs.map(b => ({ bloco: b, itens: [], estado: minDeHora(b.fim) <= m ? "passou" : minDeHora(b.inicio) <= m ? "agora" : "depois" }));
+  const qualquer = [];
+  for (const i of resto) {
+    const g = blocos.find(x => noBloco(i, dia, x.bloco));
+    (g ? g.itens : qualquer).push(i);
+  }
+  return { vence, qualquer, blocos, feitas: lista.filter(i => i.feitoEm) };
+}
+const tituloDoBloco = b => `${b.inicio}–${b.fim} · ${esc(b.nome)}`;
+const secaoDoHoje = (id, titulo, chave, corpo, classe) =>
+  `<section class="secao ${classe || ""}" data-secao="${id}"><header><div class="esq"><h2>${titulo}</h2>${chave ? ajuda(chave) : ""}</div></header>${corpo}</section>`;
+function blocoDeHoje(g, comAjuda) {
+  const b = g.bloco, classe = "bloco-hoje " + g.estado;
+  if (!g.itens.length) return `<div class="bloco-vazio ${g.estado}" data-secao="${b.id}">${tituloDoBloco(b)}${g.estado === "agora" ? ' <span class="marca-agora">agora</span>' : ""}</div>`;
+  const titulo = tituloDoBloco(b) + (g.estado === "agora" ? ' <span class="marca-agora">agora</span>' : "");
+  return `<section class="secao ${classe}" data-secao="${b.id}"><header><div class="esq"><h2>${titulo}</h2>${comAjuda ? ajuda("blocohoje") : ""}</div></header>${fichas(g.itens)}</section>`;
+}
+/* O aviso do bloco que acabou com tarefa aberta. Os botoes so aparecem aqui; quem os atende e acoes.js. */
+function faixaFimDeBloco(agoraMs) {
+  const f = fimDeBlocoPendente(agoraMs);
+  if (!f) return "";
+  const prox = proximoBloco(agoraMs), n = f.itens.length;
+  return `<div class="aviso fim-bloco"><span>${esc(f.bloco.nome)} terminou com ${plural(n, "tarefa aberta", "tarefas abertas")}</span>
+    <span class="botoes-aviso"><button class="bt" data-acao="bloco-passar" data-dia="${diaDeAgora(agoraMs)}" data-id="${f.bloco.id}">Passar para ${prox ? esc(prox.nome) : "amanhã cedo"}</button><button class="bt" data-acao="bloco-ver">Ver uma a uma</button>${ajuda("fimdebloco")}</span></div>`;
+}
 /* O quanto falta para a hora: neutro com mais de 60 min, ambar ate 60, laranja ate 15, vermelho depois. */
 const UM_MINUTO = 60000;
 function faixaDoHorario(quando, agoraMs) {
@@ -109,6 +142,17 @@ function blocoTimer() {
   return `<div class="cronometro" id="cronometro"><div><div class="rotulo">Foco${t.titulo ? " · " + esc(String(t.titulo).slice(0, 40)) : ""}</div><div class="t" id="cronometro-t">--:--</div></div>
     <div style="display:flex;gap:6px"><button class="bt" data-acao="timer-parar">Parar</button></div></div>`;
 }
+function corpoEmBlocos(em) {
+  const dia = diaISO(), nomeDe = i => { const g = em.blocos.find(x => noBloco(i, dia, x.bloco)); return g ? `<span class="etq">${esc(g.bloco.nome)}</span>` : ""; };
+  const primeiro = em.blocos.findIndex(g => g.itens.length);
+  const tudoVazio = !em.vence.length && !em.qualquer.length && primeiro < 0 && !em.feitas.length;
+  return [
+    em.vence.length ? secaoDoHoje("vence", "Vence hoje", "vencehoje", `<div class="fichas">${em.vence.map(i => ficha(i, undefined, nomeDe(i))).join("")}</div>`) : "",
+    secaoDoHoje("qualquer", "Qualquer hora", "qualquerhora", (em.qualquer.length ? fichas(em.qualquer) : tudoVazio ? vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.") : "") + rapido("hoje", "Algo para fazer hoje…")),
+    ...em.blocos.map((g, k) => blocoDeHoje(g, k === primeiro)),
+    em.feitas.length ? secaoDoHoje("feitas", "Feitas", "", fichas(em.feitas)) : "",
+  ].join("\n    ");
+}
 function telaHoje() {
   const lista = paraHoje(), feitas = lista.filter(i => i.feitoEm).length, total = lista.length;
   const vence = grupoVenceHoje(lista), restante = lista.filter(i => !vence.includes(i));
@@ -116,10 +160,12 @@ function telaHoje() {
   const semana = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][d.getDay()];
   const nEntrada = abertos("entrada").length, ultima = (PV.cfg.revisao && PV.cfg.revisao.ultima) || 0;
   const congest = congestionamento(agora());
+  const em = secoesDoHoje(agora());
   const pedeRevisao = PV.pronto && (PV.itens.size > 0) && (agora() - ultima > 7 * 864e5);
   return `<header class="topo"><div><div class="rotulo mono">${semana} · ${dois(d.getDate())}/${dois(d.getMonth() + 1)}</div><h1>Hoje</h1></div>
       <div class="acoes-topo"><button class="bt" data-acao="dia135">Montar o dia</button><button class="bt ceu" data-acao="torre">${ICO.torre}O que faço agora?</button></div></header>
     ${congest ? `<div class="aviso congest"><button type="button" class="abre" data-acao="congestionamento">${esc(textoDoCongestionamento(congest))}</button>${ajuda("congestionamento")}</div>` : ""}
+    ${em ? faixaFimDeBloco(agora()) : ""}
     <div class="torre" role="group" aria-label="Painel">
       <button data-ir="entrada"><span class="n${nEntrada ? " alerta" : ""}">${nEntrada}</span><span class="rotulo">Entrada</span></button>
       <button data-ir="hoje"><span class="n">${total - feitas}</span><span class="rotulo">Para hoje</span></button>
@@ -133,8 +179,8 @@ function telaHoje() {
     ${blocoAjustesDoCelular()}
     ${blocoTimer()}
     ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
-    ${vence.length ? secao("Vence hoje", "vencehoje", fichas(vence)) : ""}
-    ${secao("Para hoje", "hoje", (restante.length ? fichas(restante) : vence.length ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}
+    ${em ? corpoEmBlocos(em) : `${vence.length ? secao("Vence hoje", "vencehoje", fichas(vence)) : ""}
+    ${secao("Para hoje", "hoje", (restante.length ? fichas(restante) : vence.length ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}`}
     ${blocoAgenda()}`;
 }
 

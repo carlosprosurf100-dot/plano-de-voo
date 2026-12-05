@@ -231,3 +231,10 @@ test("fins para o aparelho", () => {
   assert.ok(f.every(x => x.fim > new Date(2026, 11, 10, 12, 0).getTime()));
   assert.equal(r("finsDeBlocoParaOAparelho(Date.now(), 1).length"), 3);
 });
+
+test("blocosDoDia devolve os blocos na ordem do relogio, mesmo com a grade gravada fora de ordem", () => {
+  const bloco = (inicio, fim, nome) => ({ inicio, fim, nome, tipo: "tarefas", contextos: [] });
+  const { r } = mundo({ cfg: { "grade.4": [bloco("14:30", "16:00", "C"), bloco("9:00", "10:00", "A"), bloco("10:00", "12:00", "B")] } });
+  assert.deepEqual(r('blocosDoDia("2026-12-10").map(b => b.nome)'), ["A", "B", "C"], "9:00 vem antes de 10:00 (nao pela comparacao de texto)");
+  assert.deepEqual(r('blocosDoDia("2026-12-10").map(b => b.id)'), ["h0900", "h1000", "h1430"]);
+});

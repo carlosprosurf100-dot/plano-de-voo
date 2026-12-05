@@ -75,6 +75,13 @@ p { margin: 0; }
 .aviso.congest { flex-wrap: nowrap; }
 .aviso.congest .abre { flex: 1; min-width: 0; min-height: 36px; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
 
+.aviso.fim-bloco .botoes-aviso { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+/* Hoje em blocos: o que passou esmaece, o vazio vira uma linha fina, o atual leva a marca */
+.bloco-hoje.passou { opacity: .6; }
+.bloco-vazio { font: 500 .78rem/1 var(--mono); color: var(--tinta-2); padding: 6px 2px; border-bottom: 1px dashed var(--linha); }
+.bloco-vazio.passou { opacity: .6; }
+.marca-agora { font: 600 .7rem/1.2 var(--mono); padding: 2px 6px; margin-left: 6px; border: 1px solid var(--verde); color: var(--verde); text-transform: uppercase; letter-spacing: .06em; vertical-align: middle; }
+
 /* ---------- botoes ---------- */
 .bt { border: 1px solid var(--linha); background: var(--folha); padding: 9px 14px; min-height: 42px; font: 600 .95rem/1.1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; }

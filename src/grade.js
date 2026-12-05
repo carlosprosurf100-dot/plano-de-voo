@@ -128,7 +128,8 @@ const idDoBloco = b => { const m = minDeHora(b.inicio); return "h" + dois(Math.f
 /* Os blocos do dia como objetos NOVOS, ja com `id`; null sem grade. Nunca mexe na cfg nem na grade de fabrica. */
 function blocosDoDia(dataISO) {
   const g = gradeDoDia(dataISO);
-  return g ? g.map(b => Object.assign({}, b, { contextos: (b.contextos || []).slice(), id: idDoBloco(b) })) : null;
+  /* No relogio: pelo inicio em minutos ("9:00" vem antes de "10:00"); a grade gravada pode estar fora de ordem. */
+  return g ? g.map(b => Object.assign({}, b, { contextos: (b.contextos || []).slice(), id: idDoBloco(b) })).sort((a, b) => minDeHora(a.inicio) - minDeHora(b.inicio)) : null;
 }
 
 /* "HH:MM" do lembrete; so a data vale 09:00 (como msDoQuando). */

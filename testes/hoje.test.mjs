@@ -17,7 +17,7 @@ function carregar(itens = []) {
   for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var desenhar = () => {}; var preencherFotos = () => {}; var Nativo = { P: null }; var imgFoto = id => "";
-    var brinde = () => {}; var Banco = { item: () => {} }; PV.pronto = true;`, ctx);
+    var blocoAjustesDoCelular = () => ''; var brinde = () => {}; var Banco = { item: () => {} }; PV.pronto = true;`, ctx);
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
   itens.forEach((i, k) => r(`PV.itens.set(${JSON.stringify(i.id)}, novoItem(${JSON.stringify(Object.assign({ titulo: i.id, lista: "proximas", hoje: "2026-12-10", criado: k + 1 }, i))}))`));
   return r;
@@ -162,4 +162,70 @@ test("Um dia nao e puxado pelo prazo: fica fora de Hoje e de Vence hoje, e o pra
   assert.deepEqual(r("grupoVenceHoje(paraHoje()).map(i => i.id)"), ["proxVenceu"]);
   assert.deepEqual(["umdiaVenceu", "umdiaHoje"].map(id => r(`[ehDeHoje(PV.itens.get("${id}")), venceHoje(PV.itens.get("${id}"), Date.now())]`)), [[false, false], [false, false]]);
   assert.deepEqual([r('PV.itens.get("umdiaVenceu").prazo'), r('PV.itens.get("umdiaHoje").prazo')], ["2026-12-09", "2026-12-10T09:00"]);
+});
+
+/* ---------- Hoje em blocos (pacote 3) ---------- */
+const itensBlocos = () => [
+  { id: "vence", hoje: null, prazo: "2026-12-10" },
+  { id: "solta" },
+  { id: "as13", quando: "2026-12-10T13:00" },
+  { id: "noBloco", bloco: { dia: "2026-12-10", id: "h1430" } },
+  { id: "as18", quando: "2026-12-10T18:00" },
+  { id: "ontem", hoje: null, quando: "2026-12-09T18:00" },
+  { id: "feita", feitoEm: new Date(2026, 11, 10, 9, 0).getTime() },
+];
+const secoes = r => r("(() => { const s = secoesDoHoje(Date.now()); return s && { vence: s.vence.map(i => i.id), qualquer: s.qualquer.map(i => i.id), feitas: s.feitas.map(i => i.id), blocos: s.blocos.map(b => ({ id: b.bloco.id, estado: b.estado, itens: b.itens.map(i => i.id) })) }; })()");
+
+test("hoje em blocos: vence, qualquer hora, blocos na ordem da grade, feitas no fim", () => {
+  const r = carregar(itensBlocos());
+  const s = secoes(r);
+  assert.deepEqual(s.vence, ["vence"]);
+  assert.deepEqual(s.qualquer, ["solta", "ontem", "as18"], "sem hora primeiro; depois por hora: o atrasado de ontem antes das 18:00");
+  assert.deepEqual(s.blocos.map(b => b.id), ["h0700", "h0900", "h1200", "h1430", "h1630"]);
+  assert.deepEqual(s.blocos.map(b => b.itens), [[], [], ["as13"], ["noBloco"], []]);
+  assert.deepEqual(s.blocos.map(b => b.estado), ["passou", "passou", "agora", "depois", "depois"]);
+  assert.deepEqual(s.feitas, ["feita"]);
+  const html = r("telaHoje()"), pos = k => html.indexOf(`data-secao="${k}"`);
+  const ordem = ["vence", "qualquer", "h0700", "h0900", "h1200", "h1430", "h1630", "feitas"].map(pos);
+  assert.ok(ordem.every(p => p > 0) && ordem.every((p, k) => !k || p > ordem[k - 1]), "secoes na ordem: " + ordem);
+  assert.ok(html.includes("12:00–14:30 · Escola e almoço"));
+});
+
+test("cada aberta aparece uma vez so", () => {
+  const r = carregar([...itensBlocos(), { id: "vence2", hoje: null, prazo: "2026-12-10", quando: "2026-12-10T10:00" }, { id: "noBloco2", bloco: { dia: "2026-12-10", id: "h0900" } }]);
+  const s = secoes(r), todos = [...s.vence, ...s.qualquer, ...s.blocos.flatMap(b => b.itens)];
+  assert.equal(new Set(todos).size, todos.length);
+  assert.deepEqual([...todos].sort(), r("paraHoje().filter(i => !i.feitoEm).map(i => i.id)").sort());
+  assert.ok(r("telaHoje()").includes('<span class="etq">Rotina e agenda do trabalho</span>'), "o Vence hoje que tem bloco leva o nome do bloco");
+});
+
+test("bloco em andamento e marcado agora, os passados esmaecidos, vazios recolhidos", () => {
+  const r = carregar([...itensBlocos(), { id: "manha", bloco: { dia: "2026-12-10", id: "h0900" } }]);
+  const html = r("telaHoje()");
+  assert.equal((html.match(/class="marca-agora"/g) || []).length, 1);
+  assert.ok(/data-secao="h1200"[^>]*>[\s\S]*?marca-agora/.test(html), "a marca esta no bloco das 12:00");
+  assert.ok(html.includes('class="secao bloco-hoje passou" data-secao="h0900"'), "passado com tarefa: esmaecido, mas lista a tarefa");
+  assert.ok(html.includes('class="bloco-vazio passou" data-secao="h0700"'), "bloco vazio vira uma linha fina");
+  assert.ok(html.includes('class="bloco-vazio depois" data-secao="h1630"') && !/data-secao="h1630"[^>]*><header/.test(html));
+});
+
+test("dia sem grade fica como antes", () => {
+  const r = carregar([{ id: "a", hoje: "2026-12-12" }, { id: "b", hoje: "2026-12-12", quando: "2026-12-12T15:00" }]);
+  r("__agora = new Date(2026, 11, 12, 12, 0).getTime()");
+  assert.equal(r("secoesDoHoje(Date.now())"), null);
+  const html = r("telaHoje()");
+  assert.ok(html.includes("<h2>Para hoje</h2>") && !html.includes("data-secao") && !html.includes("Qualquer hora"));
+});
+
+test("faixa de fim de bloco", () => {
+  const r = carregar([{ id: "t", bloco: { dia: "2026-12-10", id: "h0900" } }]);
+  const html = r("telaHoje()");
+  assert.ok(html.includes("Rotina e agenda do trabalho terminou com 1 tarefa aberta"));
+  assert.ok(html.includes("Passar para Escola e almoço"));
+  assert.ok(html.includes('data-acao="bloco-passar" data-dia="2026-12-10" data-id="h0900"') && html.includes('data-acao="bloco-ver"'));
+  assert.ok(html.includes('<div class="aviso fim-bloco">') && html.indexOf("fim-bloco") > html.indexOf("</header>") && html.indexOf("fim-bloco") < html.indexOf('class="torre"'));
+  r('PV.itens.get("t").feitoEm = Date.now()');
+  assert.ok(!r("telaHoje()").includes("fim-bloco"));
+  r('PV.itens.set("u", novoItem({ id: "u", titulo: "u", lista: "proximas", criado: 2, bloco: { dia: "2026-12-10", id: "h0900" } })); PV.itens.set("v", novoItem({ id: "v", titulo: "v", lista: "proximas", criado: 3, bloco: { dia: "2026-12-10", id: "h0900" } }))');
+  assert.ok(r("telaHoje()").includes("terminou com 2 tarefas abertas"));
 });
