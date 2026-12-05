@@ -45,3 +45,37 @@ function ordenarPorPontos(lista, agoraMs) {
   const pts = new Map(lista.map(i => [i, pontosDeDecolagem(i, agoraMs)]));
   return [...lista].sort((a, b) => (!!b.sapo - !!a.sapo) || (pts.get(b) - pts.get(a)) || (a.criado - b.criado));
 }
+
+/* ---------- A matriz: onde cada tarefa cai, e o que gravar quando ela e solta em outro quadrante ---------- */
+/* Importante: milhas valida manda (so 500 e importante); sem milhas valida, vale o booleano antigo. */
+const ehImportante = i => (MILHAS.includes(i.milhas) ? i.milhas === 500 : !!i.importante);
+/* Urgente pelo lembrete: o lembrete e de hoje ou de antes e a tarefa segue aberta. */
+const urgentePeloLembrete = (i, agoraMs) => !!i.quando && !i.feitoEm && String(i.quando).slice(0, 10) <= diaDeAgora(agoraMs);
+/* Urgente: prazo a ate 2 dias (ou vencido); sem prazo, o booleano antigo; ou o lembrete de hoje. */
+function ehUrgente(i, agoraMs) {
+  const porPrazo = diaDoPrazo(i) ? diasAtePrazo(i, agoraMs) <= 2 : !!i.urgente;
+  return porPrazo || urgentePeloLembrete(i, agoraMs);
+}
+/* q1 urgente e importante, q2 so importante, q3 so urgente, q4 nenhum. */
+function quadranteDe(i, agoraMs) {
+  const u = ehUrgente(i, agoraMs), im = ehImportante(i);
+  return u ? (im ? "q1" : "q3") : (im ? "q2" : "q4");
+}
+const diaMais = (agoraMs, n) => { const d = new Date(agoraMs); d.setDate(d.getDate() + n); return diaISO(d); };
+/* Soltar `i` no quadrante `para`. Devolve os campos a gravar, ou { recusa } (o lembrete segura a urgencia),
+   ou { perguntarPrazo } (a folha pergunta o prazo e grava { prazo, urgente:false }). So o eixo que mudou e escrito; nunca `quando`. */
+function mudancaAoSoltar(i, para, agoraMs) {
+  const querU = para === "q1" || para === "q3", querI = para === "q1" || para === "q2";
+  const virouU = querU !== ehUrgente(i, agoraMs), virouI = querI !== ehImportante(i);
+  const campos = {};
+  if (virouI) Object.assign(campos, querI ? { milhas: 500, importante: false } : { milhas: 250, importante: false });
+  if (virouU && querU) Object.assign(campos, { prazo: diaMais(agoraMs, 1), urgente: false });
+  if (virouU && !querU) {
+    if (urgentePeloLembrete(i, agoraMs)) {
+      const hora = String(i.quando).slice(11, 16);
+      return { recusa: "Urgente pelo lembrete de " + dataCurta(i.quando) + (hora ? " às " + hora : "") + ". Mude o lembrete na ficha" };
+    }
+    campos.perguntarPrazo = diaMais(agoraMs, 7);
+  }
+  return campos;
+}

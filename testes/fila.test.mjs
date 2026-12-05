@@ -110,3 +110,82 @@ test("os pontos: milhas x peso x 10, estrela, plano e bonus do legado so sem mil
   assert.equal(pts({ prazo: "2026-12-11", importante: true }), 40 + 100 + 20);
   assert.equal(pts({ sapo: true }), 40);                      // o sapo nao entra nos pontos
 });
+
+const quad = (r, c) => r(`quadranteDe(${JSON.stringify(c)}, Date.now())`);
+const solta = (r, c, para) => r(`mudancaAoSoltar(${JSON.stringify(c)}, ${JSON.stringify(para)}, Date.now())`);
+
+test("quadrante: milhas e prazo mandam, booleanos antigos so na falta", () => {
+  const { r } = mundo();
+  assert.equal(quad(r, { milhas: 500, prazo: "2026-12-11" }), "q1");
+  assert.equal(quad(r, { milhas: 500, prazo: "2026-12-20" }), "q2");
+  assert.equal(quad(r, { milhas: 250, prazo: "2026-12-12" }), "q3");
+  assert.equal(quad(r, { milhas: 100 }), "q4");
+  assert.equal(quad(r, { milhas: 250, importante: true, urgente: true }), "q3", "milhas manda sobre importante; urgente antigo vale sem prazo");
+  assert.equal(quad(r, { milhas: 250, urgente: true, prazo: "2026-12-30" }), "q4", "com prazo, urgente antigo nao conta");
+  assert.equal(quad(r, { importante: true, urgente: true }), "q1");
+  assert.equal(quad(r, { importante: true }), "q2");
+  assert.equal(quad(r, { urgente: true }), "q3");
+  assert.equal(quad(r, {}), "q4");
+  assert.equal(quad(r, { prazo: "2026-12-01" }), "q3", "vencido e urgente");
+  assert.equal(r("ehImportante({ milhas: '500', importante: true })"), true, "milhas invalida (texto) nao conta: vale o booleano");
+  assert.equal(r("ehImportante({ milhas: 300, importante: true })"), true, "milhas invalida (300) nao conta: vale o booleano");
+  assert.equal(r("ehImportante({ milhas: 300 })"), false);
+  assert.equal(r("ehImportante({ milhas: 250, importante: true })"), false);
+});
+
+test("urgente pelo lembrete de hoje", () => {
+  const { r } = mundo();
+  assert.equal(quad(r, { quando: "2026-12-10T15:00" }), "q3");
+  assert.equal(quad(r, { quando: "2026-12-09T08:00", milhas: 500 }), "q1");
+  assert.equal(quad(r, { quando: "2026-12-11T08:00" }), "q4");
+  assert.equal(quad(r, { quando: "2026-12-10T15:00", feitoEm: 5 }), "q4", "feita nao e urgente");
+  assert.equal(r('urgentePeloLembrete({ quando: "2026-12-10T15:00" }, Date.now())'), true);
+});
+
+test("soltar em importante grava 500 e apaga so importante", () => {
+  const { r } = mundo();
+  assert.deepEqual(solta(r, { milhas: 100, prazo: "2026-12-30" }, "q2"), { milhas: 500, importante: false });
+  assert.deepEqual(solta(r, { milhas: 500, prazo: "2026-12-30" }, "q4"), { milhas: 250, importante: false });
+  assert.deepEqual(solta(r, { milhas: 500, prazo: "2026-12-30" }, "q2"), {}, "mesmo quadrante nao grava nada");
+});
+
+test("soltar em urgente sem prazo grava amanha", () => {
+  const { r } = mundo();
+  assert.deepEqual(solta(r, { milhas: 250 }, "q3"), { prazo: "2026-12-11", urgente: false });
+  assert.deepEqual(solta(r, { milhas: 250, prazo: "2026-12-30" }, "q3"), { prazo: "2026-12-11", urgente: false });
+  assert.deepEqual(solta(r, { milhas: 250 }, "q1"), { milhas: 500, importante: false, prazo: "2026-12-11", urgente: false });
+  assert.deepEqual(solta(r, { milhas: 500, prazo: "2026-12-11" }, "q1"), {}, "ja urgente: sem campo de urgencia");
+});
+
+test("sair de urgente pergunta o prazo com +7 dias", () => {
+  const { r } = mundo();
+  assert.deepEqual(solta(r, { milhas: 250, prazo: "2026-12-11" }, "q4"), { perguntarPrazo: "2026-12-17" });
+  assert.deepEqual(solta(r, { milhas: 500, prazo: "2026-12-11" }, "q2"), { perguntarPrazo: "2026-12-17" });
+  assert.deepEqual(solta(r, { milhas: 500, prazo: "2026-12-11" }, "q4"), { perguntarPrazo: "2026-12-17", milhas: 250, importante: false }, "os dois eixos mudaram");
+});
+
+test("sair de urgente pelo lembrete e recusado com o texto da ficha", () => {
+  const { r } = mundo();
+  assert.deepEqual(solta(r, { milhas: 250, quando: "2026-12-10T15:00" }, "q4"), { recusa: "Urgente pelo lembrete de hoje às 15:00. Mude o lembrete na ficha" });
+  assert.deepEqual(solta(r, { milhas: 500, quando: "2026-12-10T15:00" }, "q2"), { recusa: "Urgente pelo lembrete de hoje às 15:00. Mude o lembrete na ficha" });
+});
+
+test("mudancaAoSoltar preserva o outro eixo", () => {
+  const { r } = mundo();
+  const a = { importante: true }, ca = solta(r, a, "q1");
+  assert.deepEqual(ca, { prazo: "2026-12-11", urgente: false });
+  assert.equal("importante" in ca, false);
+  assert.equal(quad(r, Object.assign({}, a, ca)), "q1");
+  const b = { urgente: true }, cb = solta(r, b, "q1");
+  assert.deepEqual(cb, { milhas: 500, importante: false });
+  assert.equal("urgente" in cb, false);
+  assert.equal(quad(r, Object.assign({}, b, cb)), "q1");
+});
+
+test("matriz nunca escreve quando", () => {
+  const { r } = mundo();
+  const itens = [{}, { milhas: 500 }, { importante: true, urgente: true }, { prazo: "2026-12-11" }, { quando: "2026-12-10T15:00" }, { quando: "2026-12-20T09:00", milhas: 500 }];
+  for (const i of itens) for (const para of ["q1", "q2", "q3", "q4"]) {
+    assert.equal("quando" in solta(r, i, para), false, JSON.stringify(i) + " -> " + para);
+  }
+});
