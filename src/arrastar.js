@@ -205,18 +205,21 @@ function soltarNaMatriz(id, quadrante) {
   botoesMudaram();
   desenhar();
 }
-/* A recusa fica numa linha em cima da matriz ate o proximo desenho: o brinde so tem o botao Desfazer. */
+/* A recusa aparece no brinde, que se ve mesmo com o topo da matriz fora da tela (no celular, a matriz
+   e mais alta que a tela). E fica numa linha em cima da matriz, com o botao Abrir ficha (o brinde so tem
+   Desfazer), ate o proximo desenho; a pagina rola ate a linha. O leitor de tela ouve so o brinde. */
 function mostrarRecusa(id, texto) {
+  brinde(texto);
   const matriz = document.querySelector("#palco .matriz");
-  if (!matriz) return brinde(texto);
+  if (!matriz) return;
   const velha = document.getElementById("recusa-matriz");
   if (velha) velha.remove();
   const linha = document.createElement("div");
   linha.id = "recusa-matriz";
   linha.className = "aviso";
-  linha.setAttribute("role", "status");
   linha.innerHTML = `<span>${esc(texto)}</span><button class="bt" data-acao="editar" data-id="${esc(id)}">Abrir ficha</button>`;
   matriz.parentNode.insertBefore(linha, matriz);
+  linha.scrollIntoView({ block: "nearest" });
   botoesMudaram();
 }
 /* Saiu de urgente: pergunta o prazo novo, com +7 dias ja preenchido. Cancelar nao grava nada; Salvar e

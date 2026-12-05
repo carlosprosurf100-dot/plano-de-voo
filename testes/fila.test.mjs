@@ -206,7 +206,8 @@ test("ordemAoSoltar: no topo, no fim e entre dois, a chave fica entre os vizinho
 /* a pagina (telas, folhas e o arrastar) com o mesmo relogio de mentira; o banco anota o que grava */
 function pagina(itens = []) {
   const els = {}, campos = {}, inseridos = [];
-  const elemento = () => ({ innerHTML: "", dataset: {}, style: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {}, focus() {} });
+  const elemento = () => ({ innerHTML: "", dataset: {}, style: {}, rolou: [], querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {}, focus() {},
+    scrollIntoView(o) { this.rolou.push(o); } });
   const matriz = { parentNode: { insertBefore: n => inseridos.push(n) } };
   const documento = { body: elemento(), createElement: elemento, getElementById: id => els[id] || (els[id] = elemento()),
     querySelector: s => (s.includes(".matriz") ? matriz : campos[s.replace("#folha ", "")] || null), querySelectorAll: () => [] };
@@ -301,7 +302,9 @@ test("soltar fora de urgente pelo lembrete: nada gravado, a linha diz por que e 
   assert.equal(r("__gravou.length"), 0, "a recusa vale para a soltura inteira, milhas inclusive");
   assert.equal(r("folhaAtual"), null);
   assert.equal(it("a").milhas, 500);
+  assert.deepEqual(r("__brindes"), ["Urgente pelo lembrete de hoje às 15:00. Mude o lembrete na ficha"], "o brinde se ve mesmo com o topo da matriz fora da tela");
   assert.equal(inseridos.length, 1);
+  assert.equal(JSON.stringify(inseridos[0].rolou), '[{"block":"nearest"}]', "a pagina rola ate a linha");
   assert.match(inseridos[0].className, /aviso/);
   assert.match(inseridos[0].innerHTML, /Urgente pelo lembrete de hoje às 15:00\. Mude o lembrete na ficha/);
   assert.match(inseridos[0].innerHTML, /data-acao="editar" data-id="a">Abrir ficha</);
