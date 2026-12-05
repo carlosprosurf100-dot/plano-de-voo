@@ -59,6 +59,12 @@ CENAS = {
     "ficha-destino": 'abrirEdicao("ex-12");',
     "revisao": 'PV.itens.get("ex-9").depois = true; abrirRevisao();',
     "parados": 'PV.itens.get("ex-9").depois = true; abrirPassosParados();',
+    "hoje-blocos": 'navegar("hoje");',
+    "agora": 'abrirAgora("ex-4");',
+    "tempo": 'abrirTempo({ item: "ex-4", sub: null, titulo: "Exemplo" });',
+    "quando": 'abrirQuando("ex-13");',
+    "fim-bloco": 'abrirFimDeBloco(diaISO(), "h0900");',
+    "ficha-passos": 'abrirEdicao("ex-4");',
     "arquivo": 'PV.leuEm = 5; Banco.item(novoItem({ titulo: "Perdido", lista: "passo", plano: "sumiu", exemplo: true })); navegar("arquivo");',
 }
 INICIO = """<script>

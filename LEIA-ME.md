@@ -55,7 +55,9 @@ o banco as recusaria de vez.
 | `src/nativo.js` | Ponte com o app Android: alarmes, avisos tocando, respostas, links; e o `#item=<id>` com que o aviso do PC (Ditado) abre a tarefa no site |
 | `src/rotas.js` | Rotas (áreas da vida): de fábrica, trocadas ou apagadas pelo `cfg`; herança pela cadeia "chega"; milhas |
 | `src/fila.js` | Prazo, urgência, `pontosDeDecolagem`, ordem, quadrante da matriz e regras de soltar |
-| `src/grade.js` | Grade semanal de horários livres, tempo livre e congestionamento |
+| `src/grade.js` | Grade semanal de horários livres, tempo livre e congestionamento; id e dono de cada bloco (`noBloco`), mover tarefa de bloco, blocos que terminam |
+| `src/subtarefas.js` | Regras puras dos passos de uma tarefa (`subtarefas` no `dados` do item) |
+| `src/agora.js` | Folhas Agora, Quando, Fim de bloco e Tempo! |
 | `src/hangar.js` | Hangar (árvore por rota e subcategoria), folhas de rota e subcategoria, editor da grade, folha do congestionamento |
 | `src/arrastar.js` | Arrastar com eventos de ponteiro, para a matriz e o "Mudar ordem" |
 | `src/telas.js`, `src/folhas.js` | Telas e painéis (o "+", ficha, triagem, revisão…) |
@@ -81,6 +83,7 @@ o banco as recusaria de vez.
 | `Avisos`, `RespostaReceiver` | Notificações com Feito, Adiar e Visto |
 | `Agenda`, `AlarmeReceiver`, `InicioReceiver` | Alarmes dos lembretes e religar o celular |
 | `ConferirWorker`, `EntradaWorker` | Conferir o banco a cada 15 min; enviar as filas |
+| `FimDeBlocoWorker` | Trabalho único e urgente que, quando um bloco termina, busca os dados, conta as tarefas abertas e avisa uma vez (sem rede, usa a foto que a página deixou) |
 | `Nuvem`, `PlanoPlugin` | Login e banco; ponte com a página |
 | `EntradaActivity` | Ícone "Caixa de entrada" e Compartilhar |
 
@@ -112,7 +115,12 @@ o banco as recusaria de vez.
   - adiar: `adiarPara` (JS e Java) e `adiar_para` (Python);
   - tipos e assinatura do aviso: `avisos.js` e `Tipos.java`;
   - contar o que é para hoje: `paraHoje` (JS) e `Agenda.paraHoje` (Java), ambos com `prazo`, que não puxa
-    o que está em Um dia (`prazoPuxaParaHoje`).
+    o que está em Um dia (`prazoPuxaParaHoje`);
+  - pertencer a um bloco: `noBloco` (JS) e `Agenda.noBloco` (Java).
+- **Links de ação e blocos.** O link de uma tarefa pode levar `acao` (`agora`, `quando`, `fim-timer`),
+  `q` (o `quando` do lembrete, para só marcar `visto` se ainda for o mesmo) e `calar` (silenciar o aviso
+  no aparelho antes de a página abrir). O id de um bloco vem sempre do `inicio` (`"h" + HHMM`, 12:00 vira
+  `h1200`) e nunca é gravado na grade: a grade salva pelo app 1.5, sem `id`, continua valendo.
 - **`cfg` junta por chave (`juntar_cfg`):** a página manda só as chaves que mudou; rotas e grade ficam
   uma chave cada.
 - **Estado gravado antes de tocar**, com `commit()` (não `apply()`): o app pode morrer logo em seguida.

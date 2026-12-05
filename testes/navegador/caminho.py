@@ -178,6 +178,25 @@ async function tudo() {
   document.dispatchEvent(ev("pointerup", x1, y1)); await pausa(200);
   diz("arrastar para Faça já grava milhas 500 e o prazo de amanha", PV.itens.get("ex-13").milhas === 500 && PV.itens.get("ex-13").prazo === amanha, JSON.stringify(PV.itens.get("ex-13")));
   diz("e o item aparece em Faça já", !!q('.quad.q1 [data-arrasta="ex-13"]'));
+  // Hoje em blocos: arrastar de um bloco para "Qualquer hora" com ponteiro de verdade limpa o bloco
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await clica('#abas [data-ir="hoje"]');
+  const lin = q('[data-solta="bloco:h1430"] [data-arrasta="ex-13"]');
+  diz("ex-13 aparece no bloco das 14:30 do Hoje", !!lin && !!PV.itens.get("ex-13").bloco);
+  if (lin) {
+    lin.scrollIntoView({ block: "center" });
+    const a = lin.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+    lin.dispatchEvent(ev("pointerdown", ax, ay)); await pausa(30);
+    const alvoQ = q('[data-solta="bloco:"]'); alvoQ.scrollIntoView({ block: "center" });
+    const b = alvoQ.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    document.dispatchEvent(ev("pointermove", bx, by - 30)); await pausa(30);
+    document.dispatchEvent(ev("pointermove", bx, by)); await pausa(30);
+    document.dispatchEvent(ev("pointerup", bx, by)); await pausa(200);
+    diz("arrastar para Qualquer hora limpa o bloco", PV.itens.get("ex-13").bloco === null, JSON.stringify(PV.itens.get("ex-13")));
+  }
+  // link com acao abre a folha Agora
+  location.hash = "#item=ex-4&acao=agora"; await pausa(400);
+  diz("o link com acao=agora abre a folha Agora", !!folhaAtual && !!folhaAtual.A && tem("em 2 min"), (document.querySelector("#folha") || {}).innerText);
 }
 tudo().catch(e => R.push("PAROU: " + e.message + " " + (e.stack || "").split("\n")[1])).then(() => {
   diz("sem erros de programa", !__erros.length, __erros.join(" | "));
