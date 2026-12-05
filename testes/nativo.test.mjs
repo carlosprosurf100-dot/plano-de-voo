@@ -358,6 +358,21 @@ test("fim-timer de tarefa ja feita: abre a ficha, sem Tempo!", () => {
   assert.deepEqual(r("__ab"), ["ficha:x1"]);
 });
 
+test("link velho de fim-timer nao para um timer mais novo", () => {
+  const r = carregar();
+  comPedido(r, { id: "x1", titulo: "boleto", quando: Q, subtarefas: [{ id: "s1", texto: "pagar", feito: null }] });
+  // o mesmo passo, religado depois (Mais 5 min): o timer novo ainda corre
+  r(`PV.pronto = true; PV.cfg = { timer: { fim: Date.now() + 600000, titulo: "boleto › pagar", item: "x1", sub: "s1" } }; abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer&sub=s1")`);
+  assert.deepEqual([r("__parouT"), r("tempoPendente"), r("PV.cfg.timer.fim > Date.now()")], [0, "velho", true]);
+  // a tarefa inteira, com um timer vencido de um passo: nao e o mesmo timer
+  r(`PV.cfg = { timer: { fim: 1, titulo: "boleto › pagar", item: "x1", sub: "s1" } }; abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer")`);
+  assert.equal(r("__parouT"), 0);
+  // o mesmo item, o mesmo passo e vencido: esse sim e gasto
+  r(`abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer&sub=s1")`);
+  assert.deepEqual([r("__parouT"), r("tempoPendente"), r("PV.cfg.timer")], [1, null, null]);
+  assert.deepEqual(r("__ab"), ["tempo:x1:s1:boleto › pagar", "tempo:x1:null:boleto", "tempo:x1:s1:boleto › pagar"]);
+});
+
 test("link do bloco abre o Hoje e a folha do fim de bloco", () => {
   const r = carregar();
   comPedido(r);

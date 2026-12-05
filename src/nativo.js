@@ -231,8 +231,10 @@ function abrirPedido(ped) {
   else if (ped.acao === "quando") abrirQuando(ped.id);
   else if (ped.acao === "fim-timer") {
     if (it.feitoEm) { abrirEdicao(ped.id); return; }  // ja concluida: nao pergunta "terminou?"
-    /* este link e o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo */
-    const t = PV.cfg && PV.cfg.timer, meu = t && t.item === ped.id;
+    /* este link e o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo. So se for o mesmo
+       timer (mesma tarefa, mesmo passo) e ja vencido: um link velho nao para o timer que ele religou depois */
+    const t = PV.cfg && PV.cfg.timer;
+    const meu = !!t && t.item === ped.id && (t.sub || null) === (ped.sub || null) && t.fim <= agora();
     const passo = ped.sub && subtarefasDe(it).find(x => x.id === ped.sub);
     const titulo = meu && t.titulo ? String(t.titulo) : passo ? `${it.titulo} › ${passo.texto}` : it.titulo;
     if (meu) { tempoPendente = null; pararTimer(); }
