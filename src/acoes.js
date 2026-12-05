@@ -9,6 +9,7 @@ const SERVIDOR_AGENDA = "Google Calendar";
 
 /* ---------- desenhar ---------- */
 function desenhar() {
+  if (adiarDesenho()) return;  // arrastando: a tela e refeita quando ele soltar (arrastar.js)
   const palco = $("#palco"), ativo = document.activeElement;
   const foco = ativo && palco.contains(ativo) && ativo.id ? { id: ativo.id, valor: ativo.value, ini: ativo.selectionStart, fim: ativo.selectionEnd } : null;
   palco.innerHTML = telaAtual();
@@ -30,6 +31,7 @@ function desenhar() {
   }
   atualizarCronometro();
   avisarAndroid();
+  ligarArrastar();
 }
 function navegar(rota, sub) {
   T.rota = rota; if (sub) T.sub = sub;
@@ -162,6 +164,7 @@ const ACOES = {
   ...ACOES_PLANOS,
   ...ACOES_ASSISTENTE,
   ...ACOES_DESTINO,
+  ...ACOES_ARRASTAR,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } atualizarFolhaViva(); } },
   capturar,
@@ -265,6 +268,7 @@ const FORMS = {
   ...FORMS_ENTRAR,
   ...FORMS_PLANOS,
   ...FORMS_ASSISTENTE,
+  ...FORMS_ARRASTAR,
 };
 
 /* ---------- ouvir a pagina ---------- */

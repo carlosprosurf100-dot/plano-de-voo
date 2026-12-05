@@ -32,6 +32,15 @@ function ordemAoMover(lista, id, dir) {
   const vizinho = chaveDeOrdem(lista[alvo]), alem = lista[alvo + dir];
   return alem ? (vizinho + chaveDeOrdem(alem)) / 2 : vizinho + dir;
 }
+/* A `ordem` nova para soltar o item logo antes de `antesDeId` (null = no fim), com a mesma regra:
+   o meio entre os vizinhos novos, ou um a mais/menos na ponta. null quando ele fica no mesmo lugar. */
+function ordemAoSoltar(lista, id, antesDeId) {
+  const k = lista.findIndex(i => i.id === id), resto = lista.filter(i => i.id !== id);
+  const j = antesDeId == null ? resto.length : resto.findIndex(i => i.id === antesDeId);
+  if (k < 0 || j < 0 || j === k || !resto.length) return null;
+  const antes = resto[j - 1], depois = resto[j];
+  return antes && depois ? (chaveDeOrdem(antes) + chaveDeOrdem(depois)) / 2 : depois ? chaveDeOrdem(depois) - 1 : chaveDeOrdem(antes) + 1;
+}
 const passosAbertos = (planoId, escalaId) => acoesDoPlano(planoId, escalaId).filter(i => i.lista === "passo" && !i.feitoEm);
 
 /* O que a pagina guarda na memoria e no cache: as listas ativas, os passos, os itens guardados nos

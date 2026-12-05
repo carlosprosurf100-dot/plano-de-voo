@@ -168,9 +168,11 @@ function telaAcoes() {
     const lista = abertos("umdia");
     corpo = secao("Um dia, talvez", "umdia", (lista.length ? fichas(lista, "simples") : vazio("Lista vazia", "Guarde aqui as vontades que ainda não têm hora.")) + rapido("umdia", "Um dia eu quero…"));
   } else {
-    const prox = abertos("proximas"), q = (u, im) => prox.filter(i => !!i.urgente === u && !!i.importante === im);
-    const quad = (cls, titulo, dica, lista) => `<div class="quad ${cls}"><h3>${titulo}</h3><span class="apagado" style="font-size:.82rem">${dica}</span>${lista.map(i => `<button class="linha" data-acao="editar" data-id="${i.id}">${esc(i.titulo)}</button>`).join("") || '<span class="apagado" style="font-size:.85rem">—</span>'}</div>`;
-    corpo = secao("Urgente × importante", "matriz", `<div class="matriz">${quad("q1", "Faça já", "urgente e importante", q(true, true))}${quad("q2", "Agende", "importante, sem pressa", q(false, true))}${quad("q3", "Delegue", "urgente, pouco importante", q(true, false))}${quad("q4", "Corte", "nem um nem outro", q(false, false))}</div><p class="sub">Toque numa ação para marcar se é urgente e se é importante.</p>`);
+    /* O quadrante vem das milhas e do prazo (fila.js); dentro dele, a ordem dos pontos. Arrastar e o arrastar.js. */
+    const agoraMs = agora(), por = { q1: [], q2: [], q3: [], q4: [] };
+    for (const i of ordenarPorPontos(abertos("proximas"), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
+    const quad = (q, titulo, dica) => `<div class="quad ${q}" data-solta="${q}"><h3>${titulo}</h3><span class="apagado" style="font-size:.82rem">${dica}</span>${por[q].map(i => `<button class="linha" data-acao="editar" data-id="${esc(i.id)}" data-arrasta="${esc(i.id)}">${esc(i.titulo)}</button>`).join("") || '<span class="apagado" style="font-size:.85rem">—</span>'}</div>`;
+    corpo = secao("Urgente × importante", "matriz", `<div class="matriz">${quad("q1", "Faça já", "urgente e importante")}${quad("q2", "Agende", "importante, sem pressa")}${quad("q3", "Delegue", "urgente, pouco importante")}${quad("q4", "Corte", "nem um nem outro")}</div><p class="sub">Arraste uma ação para outro quadrante para mudar as milhas ou o prazo. Toque para abrir a ficha.</p>`);
   }
   return `<header class="topo"><h1>Ações</h1></header>
     <div class="trilho" role="tablist">${subs.map(([s, n]) => `<button class="pilula" role="tab" data-sub="${s}" aria-selected="${T.sub === s}">${n}</button>`).join("")}</div>${corpo}`;

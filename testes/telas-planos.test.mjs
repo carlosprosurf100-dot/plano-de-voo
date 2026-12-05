@@ -594,6 +594,32 @@ test("mover: grava só o item que mudou, entre os vizinhos novos; na ponta, não
   assert.equal(m.r("__gravou.length"), 1);
 });
 
+test("mudar ordem: cada linha se arrasta e cada lista é uma zona de soltar só dela; fora do modo, nada se arrasta", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "a" }, { id: "b" }, { id: "solta1", escala: null }, { id: "solta2", escala: null }] });
+  assert.ok(!tela(m, "p").includes("data-arrasta"));
+  m.r('T.ordenar = "p"');
+  const h = tela(m, "p");
+  assert.match(h, /<div class="fichas" data-solta="ordem:p:e1"><div class="ordenar" data-arrasta="a">/);
+  assert.match(h, /<div class="fichas" data-solta="ordem:p:"><div class="ordenar" data-arrasta="solta1">/);
+  assert.match(h, /data-acao="ordem-mover" data-id="b" data-dir="-1"/, "as setas continuam");
+});
+
+test("soltar na ordem: grava só o item movido, entre os vizinhos novos; outra lista ou o mesmo lugar não grava", () => {
+  const m = carregar({ planos: [PLANO], itens: [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "solta1", escala: null }] });
+  m.r('var __antes = PV.itens.get("c"); soltarNaOrdem("ordem:p:e1", "c", "a")');
+  assert.equal(m.r("__gravou.length"), 1);
+  assert.deepEqual([m.r("__gravou[0][1].id"), m.r("__gravou[0][1].ordem")], ["c", 0]);
+  assert.equal(m.r('PV.itens.get("c") === __antes'), false, "grava numa cópia");
+  assert.deepEqual(m.r('acoesDoPlano("p", "e1").map(i => i.id)'), ["c", "a", "b"]);
+  m.r('soltarNaOrdem("ordem:p:e1", "a", null)');
+  assert.deepEqual(m.r('acoesDoPlano("p", "e1").map(i => i.id)'), ["c", "b", "a"]);
+  m.r('soltarNaOrdem("ordem:p:e1", "c", "b")');  // c ja esta logo antes de b
+  m.r('soltarNaOrdem("ordem:p:", "a", "solta1")');  // outra lista: a escala nao muda por aqui
+  m.r('soltarNaOrdem("ordem:p:e1", "zz", null)');
+  assert.equal(m.r("__gravou.length"), 2);
+  assert.equal(m.it("a").escala, "e1");
+});
+
 test("mudar ordem: liga e desliga, e fechar o plano desliga", () => {
   const m = carregar({ planos: [PLANO], itens: [{ id: "a" }, { id: "b" }] });
   m.r('T.planoAberto = "p"');

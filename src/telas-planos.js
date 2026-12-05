@@ -125,12 +125,14 @@ function abrirPlano(id) {
   navegarParaPlano();
 }
 /* ---------- mudar a ordem: setas no lugar da estrela, so enquanto o modo esta ligado ---------- */
+/* Tambem se arrasta (arrastar.js), mas so dentro da propria lista: a zona de soltar e a da escala. */
 const ordenando = p => T.ordenar === p.id;
-function fichasComSetas(lista) {
+const zonaDaOrdem = (planoId, escalaId) => `ordem:${planoId}:${escalaId || ""}`;
+function fichasComSetas(lista, zona) {
   const seta = (i, dir, rotulo, ico, ponta) => `<button class="bt leve" data-acao="ordem-mover" data-id="${esc(i.id)}" data-dir="${dir}" aria-label="${rotulo} “${esc(i.titulo)}”" title="${rotulo}"${ponta ? " disabled" : ""}>${ico}</button>`;
-  return `<div class="fichas">${lista.map((i, k) => `<div class="ordenar">${ficha(i, "simples")}<span class="setas">${seta(i, -1, "Subir", "↑", k === 0)}${seta(i, 1, "Descer", "↓", k === lista.length - 1)}</span></div>`).join("")}</div>`;
+  return `<div class="fichas" data-solta="${esc(zona)}">${lista.map((i, k) => `<div class="ordenar" data-arrasta="${esc(i.id)}">${ficha(i, "simples")}<span class="setas">${seta(i, -1, "Subir", "↑", k === 0)}${seta(i, 1, "Descer", "↓", k === lista.length - 1)}</span></div>`).join("")}</div>`;
 }
-const listaDoPlano = (p, lista) => (ordenando(p) ? fichasComSetas(lista) : fichas(lista));
+const listaDoPlano = (p, lista, escalaId) => (ordenando(p) ? fichasComSetas(lista, zonaDaOrdem(p.id, escalaId)) : fichas(lista));
 function botaoMudarOrdem(p) {
   const listas = [...p.escalas.map(e => acoesDoPlano(p.id, e.id)), acoesDoPlano(p.id, null)];
   if (!listas.some(l => l.length >= 2)) return "";
@@ -144,6 +146,18 @@ function moverNaOrdem(id, dir) {
   if (nova === null) return;
   it.ordem = nova;
   Banco.item(it);
+  botoesMudaram();
+  desenhar();
+}
+/* Soltou um item arrastado: so na propria lista (a escala nao muda por aqui) e so o item movido e gravado. */
+function soltarNaOrdem(zona, id, antesDeId) {
+  const it = PV.itens.get(id), p = it && PV.planos.get(it.plano), escala = p ? escalaValida(p, it.escala) : null;
+  if (!p || zona !== zonaDaOrdem(p.id, escala)) return desenhar();
+  const nova = ordemAoSoltar(acoesDoPlano(p.id, escala), id, antesDeId);
+  if (nova === null) return;
+  const x = copia(it);
+  x.ordem = nova;
+  Banco.item(x);
   botoesMudaram();
   desenhar();
 }
@@ -227,7 +241,7 @@ function cartaoDaEscala(p, e, numero) {
       <div><div class="nome">${esc(e.nome)}</div><button class="est" data-acao="escala-editar" data-id="${esc(e.id)}" data-plano="${esc(p.id)}">${e.data ? esc(textoDaEstimativa(e.data)) : "pôr estimativa (opcional)"}</button></div>
       <span class="lado" style="display:flex"><button class="bt leve" data-acao="escala-editar" data-id="${esc(e.id)}" data-plano="${esc(p.id)}" aria-label="Editar a escala" title="Editar a escala">${ICO.lapis}</button><button class="bt leve" data-acao="escala-apagar" data-plano="${esc(p.id)}" data-id="${esc(e.id)}" aria-label="Apagar escala" title="Apagar escala">${ICO.lixo}</button></span></header>
     <div class="dentro">${planosQueChegam(p.id, e.id).map(q => linhaDoVoo(q, p.id, e.id)).join("")}${daVez ? textoEsperando(planosEsperados(p)) : ""}
-      ${acoes.length ? listaDoPlano(p, acoes) : '<span class="apagado" style="font-size:.9rem">Nenhum passo nesta escala ainda.</span>'}
+      ${acoes.length ? listaDoPlano(p, acoes, e.id) : '<span class="apagado" style="font-size:.9rem">Nenhum passo nesta escala ainda.</span>'}
       <form class="rapido" data-form="passo-escala" data-escala="${esc(e.id)}" autocomplete="off"><input type="text" name="t" id="passo-${esc(e.id)}" placeholder="Novo passo desta escala…" aria-label="Novo passo desta escala"><button class="bt" type="submit">Adicionar</button></form>
       ${botaoOutroPlano(e.id, "Outro plano antes")}</div></div>`;
 }
@@ -251,7 +265,7 @@ function telaPlano(p) {
     ${voando && !prox ? `<div class="aviso"><span>${n ? "Todas as escalas concluídas. Pista liberada." : "Nenhuma escala por concluir. Dá para pousar quando quiser."}</span><button class="bt forte" data-acao="pousar" data-id="${esc(p.id)}">Pousar</button></div>` : ""}
     ${secao("Escalas", "escalas", `<div class="fichas">${p.escalas.map((e, k) => cartaoDaEscala(p, e, k + 1)).join("") || vazio("Sem escalas", "Adicione a primeira etapa abaixo. Um plano também pode ser feito só de outros planos.")}</div>` + rapido("escala", "Nova escala (etapa)…"), botaoMudarOrdem(p))}
     ${secao("Antes do destino", "convergencia", `${noDestino.map(q => linhaDoVoo(q, p.id, null)).join("")}${voando && !prox ? textoEsperando(planosEsperados(p)) : ""}${botaoOutroPlano(null, "Outro plano antes do destino")}`)}
-    ${soltos.length ? secao("Sem escala", "semescala", listaDoPlano(p, soltos)) : ""}
+    ${soltos.length ? secao("Sem escala", "semescala", listaDoPlano(p, soltos, null)) : ""}
     ${secao("Tempestades", "tempestades", `<div class="fichas">${temp || vazio("Céu limpo", "Nenhum risco anotado. O que pode dar errado no caminho?")}</div><button class="bt" data-acao="nova-tempestade">${ICO.nuvem}Anotar um risco</button>`)}
     ${secao("Diário de bordo", "diario", `<form data-form="diario" style="display:flex;flex-direction:column;gap:6px"><textarea name="t" id="diario-t" placeholder="Decisão, link, anotação…" aria-label="Nova anotação"></textarea><div><button class="bt" type="submit">Anotar</button></div></form><ul class="diario">${diario}</ul>`)}
     <div style="display:flex;gap:8px;flex-wrap:wrap">${p.estado === "pousou" ? '<button class="bt" data-acao="decolar-de-novo">Voltar para o ar</button>' : ""}<button class="bt perigo" data-acao="apagar-plano">${ICO.lixo}Apagar plano</button></div>`;

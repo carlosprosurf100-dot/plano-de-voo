@@ -182,6 +182,140 @@ test("mudancaAoSoltar preserva o outro eixo", () => {
   assert.equal(quad(r, Object.assign({}, b, cb)), "q1");
 });
 
+/* ---------- arrastar: soltar na lista do plano e na matriz ---------- */
+test("ordemAoSoltar: no topo, no fim e entre dois, a chave fica entre os vizinhos novos; no mesmo lugar, nada", () => {
+  const { r } = mundo();
+  const lista = JSON.stringify([{ id: "a", criado: 10 }, { id: "b", criado: 20 }, { id: "c", ordem: 25 }, { id: "d", criado: 30 }]);
+  const solta = (id, antes) => r(`ordemAoSoltar(${lista}, ${JSON.stringify(id)}, ${JSON.stringify(antes)})`);
+  const topo = solta("c", "a");
+  assert.ok(topo < 10, "no topo: antes do primeiro " + topo);
+  const fim = solta("a", null);
+  assert.ok(fim > 30, "no fim: depois do ultimo " + fim);
+  const meio = solta("d", "b");
+  assert.ok(meio > 10 && meio < 20, "entre a e b: " + meio);
+  const meio2 = solta("a", "d");
+  assert.ok(meio2 > 25 && meio2 < 30, "entre c (ordem 25) e d: " + meio2);
+  assert.equal(solta("b", "c"), null, "logo antes do vizinho de baixo: o mesmo lugar");
+  assert.equal(solta("d", null), null, "o ultimo solto no fim: o mesmo lugar");
+  assert.equal(solta("b", "b"), null);
+  assert.equal(solta("zz", "a"), null, "item que nao esta na lista");
+  assert.equal(solta("a", "zz"), null, "vizinho que sumiu");
+  assert.equal(r(`ordemAoSoltar([{ id: "a", criado: 1 }], "a", null)`), null, "lista de um so");
+});
+
+/* a pagina (telas, folhas e o arrastar) com o mesmo relogio de mentira; o banco anota o que grava */
+function pagina(itens = []) {
+  const els = {}, campos = {}, inseridos = [];
+  const elemento = () => ({ innerHTML: "", dataset: {}, style: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {}, focus() {} });
+  const matriz = { parentNode: { insertBefore: n => inseridos.push(n) } };
+  const documento = { body: elemento(), createElement: elemento, getElementById: id => els[id] || (els[id] = elemento()),
+    querySelector: s => (s.includes(".matriz") ? matriz : campos[s.replace("#folha ", "")] || null), querySelectorAll: () => [] };
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, document: documento });
+  vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
+    Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "arrastar.js"])
+    vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  vm.runInContext(`var __gravou = [], __brindes = [], __desenhou = 0; var desenhar = () => { __desenhou++; }; var preencherFotos = () => {};
+    var Nativo = { P: null }; var imgFoto = () => ""; var brinde = t => { __brindes.push(t); };
+    var Banco = { item: it => { __gravou.push(copia(it)); PV.itens.set(it.id, it); } }; PV.pronto = true;`, ctx);
+  const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
+  itens.forEach(([id, c], k) => r(`PV.itens.set(${JSON.stringify(id)}, novoItem(${JSON.stringify(Object.assign({ id, titulo: id, lista: "proximas", criado: k + 1 }, c))}))`));
+  return { r, campos, inseridos, it: id => r(`PV.itens.get(${JSON.stringify(id)})`), semTrava: () => r("botoesMudaramEm = 0") };
+}
+
+test("matriz agrupa pelos quadrantes derivados e ordena pelos pontos", () => {
+  const { r } = pagina([
+    ["q4-velho", {}],                                          // sem milhas: 250, 40 pontos
+    ["q1-fraco", { milhas: 500, prazo: "2026-12-12" }],        // 80 + 60
+    ["q1-forte", { milhas: 500, prazo: "2026-12-09" }],        // 80 + 200 + 50 (vencida entra em Hoje)
+    ["q2-legado", { importante: true }],                       // 40 + 20
+    ["q2", { milhas: 500, prazo: "2026-12-30" }],              // 80
+    ["q3-lembrete", { quando: "2026-12-10T15:00" }],           // 40 + 60
+    ["q3-prazo", { milhas: 100, prazo: "2026-12-11" }],        // 20 + 100
+    ["q4-pequena", { milhas: 100 }],                           // 20
+    ["q4-media", { milhas: 250 }],                             // 40, mais nova que q4-velho
+    ["feita", { milhas: 500, prazo: "2026-12-11", feitoEm: 5 }],
+    ["na-entrada", { lista: "entrada", milhas: 500, prazo: "2026-12-11" }],
+  ]);
+  const h = r('T.sub = "matriz"; telaAcoes()');
+  const quad = q => [...h.split(`data-solta="${q}"`)[1].split("data-solta=")[0].matchAll(/data-arrasta="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(quad("q1"), ["q1-forte", "q1-fraco"]);
+  assert.deepEqual(quad("q2"), ["q2", "q2-legado"]);
+  assert.deepEqual(quad("q3"), ["q3-prazo", "q3-lembrete"]);
+  assert.deepEqual(quad("q4"), ["q4-velho", "q4-media", "q4-pequena"]);
+  assert.match(h, /<button class="linha" data-acao="editar" data-id="q1-forte" data-arrasta="q1-forte">/, "um toque ainda abre a ficha");
+  assert.ok(!h.includes("feita") && !h.includes("na-entrada"));
+});
+
+test("soltar na matriz grava so o eixo que mudou, numa copia nova, e nunca o lembrete", () => {
+  const { r, it } = pagina([["a", { milhas: 100, quando: "2026-12-20T09:00", urgente: true, importante: true }]]);
+  assert.equal(r("quadranteDe(PV.itens.get('a'), Date.now())"), "q3", "urgente antigo sem prazo; milhas 100 manda sobre o importante antigo");
+  r('var __antes = PV.itens.get("a"); soltarNaMatriz("a", "q1")');
+  assert.equal(r("__gravou.length"), 1);
+  assert.deepEqual([it("a").milhas, it("a").importante, it("a").quando, it("a").urgente], [500, false, "2026-12-20T09:00", true], "so o eixo importante mudou");
+  assert.equal(r('PV.itens.get("a") === __antes'), false, "grava numa copia, nao no objeto da tela");
+  assert.equal(r("__antes.milhas"), 100);
+  assert.equal(r("quadranteDe(PV.itens.get('a'), Date.now())"), "q1", "urgente antigo, sem prazo: continua urgente");
+  r('soltarNaMatriz("a", "q1")');
+  assert.equal(r("__gravou.length"), 1, "mesmo quadrante: nada a gravar");
+  r('soltarNaMatriz("zz", "q1")');
+  assert.equal(r("__gravou.length"), 1);
+});
+
+test("sair de urgente pela matriz pergunta o prazo: Salvar, Sem prazo e cancelar", () => {
+  const caso = () => pagina([["a", { milhas: 500, prazo: "2026-12-11", quando: "2026-12-20T09:00" }]]);
+  // Salvar: o prazo escolhido e as milhas, juntos
+  let m = caso();
+  m.r('soltarNaMatriz("a", "q4")');
+  assert.equal(m.r("__gravou.length"), 0, "nada gravado antes da resposta");
+  const h = m.r("folhaAtual.desenhar()");
+  assert.match(h, /Novo prazo\?/);
+  assert.match(h, /id="np-prazo" value="2026-12-17"/, "+7 dias ja preenchido");
+  assert.match(h, /data-acao="np-sem-prazo"[^>]*>Sem prazo</);
+  assert.match(h, />Salvar</);
+  m.campos["#np-prazo"] = { value: "2026-12-24" };
+  m.semTrava();
+  m.r('FORMS_ARRASTAR["novo-prazo"]()');
+  assert.deepEqual([m.it("a").prazo, m.it("a").urgente, m.it("a").milhas, m.it("a").importante, m.it("a").quando], ["2026-12-24", false, 250, false, "2026-12-20T09:00"]);
+  assert.equal(m.r("__gravou.length"), 1);
+  assert.equal(m.r("folhaAtual"), null);
+  // Sem prazo
+  m = caso();
+  m.r('soltarNaMatriz("a", "q2")');
+  m.semTrava();
+  m.r('ACOES_ARRASTAR["np-sem-prazo"]()');
+  assert.deepEqual([m.it("a").prazo, m.it("a").urgente, m.it("a").milhas], [null, false, 500]);
+  assert.equal(m.r("__gravou.length"), 1);
+  // cancelar: nada muda
+  m = caso();
+  m.r('soltarNaMatriz("a", "q4")');
+  m.r("fecharFolha()");
+  assert.equal(m.r("__gravou.length"), 0);
+  assert.deepEqual([m.it("a").prazo, m.it("a").milhas], ["2026-12-11", 500]);
+});
+
+test("soltar fora de urgente pelo lembrete: nada gravado, a linha diz por que e abre a ficha", () => {
+  const { r, it, inseridos } = pagina([["a", { milhas: 500, quando: "2026-12-10T15:00" }]]);
+  r('soltarNaMatriz("a", "q4")');
+  assert.equal(r("__gravou.length"), 0, "a recusa vale para a soltura inteira, milhas inclusive");
+  assert.equal(r("folhaAtual"), null);
+  assert.equal(it("a").milhas, 500);
+  assert.equal(inseridos.length, 1);
+  assert.match(inseridos[0].className, /aviso/);
+  assert.match(inseridos[0].innerHTML, /Urgente pelo lembrete de hoje às 15:00\. Mude o lembrete na ficha/);
+  assert.match(inseridos[0].innerHTML, /data-acao="editar" data-id="a">Abrir ficha</);
+});
+
+test("zonaAceita: um quadrante aceita outro; a lista do plano so aceita a propria", () => {
+  const { r } = pagina();
+  assert.equal(r('zonaAceita("q1", "q4")'), true);
+  assert.equal(r('zonaAceita("q1", "ordem:p:e1")'), false);
+  assert.equal(r('zonaAceita("ordem:p:e1", "ordem:p:e1")'), true);
+  assert.equal(r('zonaAceita("ordem:p:e1", "ordem:p:e2")'), false);
+  assert.equal(r('zonaAceita("ordem:p:e1", "q1")'), false);
+});
+
 test("matriz nunca escreve quando", () => {
   const { r } = mundo();
   const itens = [{}, { milhas: 500 }, { importante: true, urgente: true }, { prazo: "2026-12-11" }, { quando: "2026-12-10T15:00" }, { quando: "2026-12-20T09:00", milhas: 500 }];
