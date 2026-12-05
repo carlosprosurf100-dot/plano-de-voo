@@ -161,6 +161,7 @@ const ACOES = {
   ...ACOES_AVISOS,
   ...ACOES_PLANOS,
   ...ACOES_ASSISTENTE,
+  ...ACOES_DESTINO,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } atualizarFolhaViva(); } },
   capturar,
@@ -190,7 +191,7 @@ const ACOES = {
   },
   triar(d) { abrirTriagem(d.id); },
   tri(d) { triar(d.o); },
-  "tri-ctx"(d, bt) { const Tr = folhaAtual.Tr; Tr.ctx = Tr.ctx === d.c ? "" : d.c; for (const b of bt.parentElement.querySelectorAll("[data-c]")) b.setAttribute("aria-pressed", String(b.dataset.c === Tr.ctx)); },
+  "tri-ctx"(d, bt) { const Tr = folhaAtual.Tr; Tr.ctx = Tr.ctx === d.c ? "" : d.c; for (const b of bt.parentElement.querySelectorAll("[data-c]")) b.setAttribute("aria-pressed", String(b.dataset.c === Tr.ctx)); atualizarAvisoDaGrade(); },
   dia135: abrirDia135,
   "dia-alternar"(d) { alternarHoje(d.id); redesenharFolha(); },
   "dia-sapo"(d) { alternarSapo(d.id); redesenharFolha(); },
@@ -293,11 +294,13 @@ document.addEventListener("submit", ev => {
   ev.preventDefault(); const fn = FORMS[f.dataset.form]; if (!fn) return;
   if (fn(f) !== "folha") desenhar();
 });
-document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); digitouNoAssistente(); });
+document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); if (/^[et]-quando$/.test(ev.target.id)) atualizarAvisoDaGrade(); digitouNoAssistente(); });
 document.addEventListener("change", ev => {
   const el = ev.target;
   if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
   if (el.id === "e-plano") mostrarEscalas(el.value);
+  if (/^[et]-sub$/.test(el.id)) mudouSubDoDestino(el);
+  if (el.id === "e-ctx") atualizarAvisoDaGrade();
   mudouNoAviso(el, "change");
   digitouNoAssistente();
   if (el.id === "arquivo-foto") { for (const a of el.files) anexar(a); el.value = ""; }

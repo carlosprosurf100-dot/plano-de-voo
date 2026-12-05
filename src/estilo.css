@@ -146,6 +146,8 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .trilho { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .trilho::-webkit-scrollbar { display: none; }
 .pilula { flex: none; border: 1px solid var(--linha); background: var(--folha); padding: 7px 12px; min-height: 38px; font: 600 .86rem/1 var(--titulo); letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-2); white-space: nowrap; }
+.destino { display: flex; flex-direction: column; gap: 10px; }
+.destino .trilho { flex-wrap: wrap; overflow-x: visible; }
 .pilula[aria-pressed="true"], .pilula[aria-selected="true"] { background: var(--tinta); border-color: var(--tinta); color: var(--papel); }
 
 /* ---------- matriz ---------- */

@@ -119,6 +119,91 @@ async function capturar() {
   brinde({ entrada: "Guardado na caixa de entrada.", tarefa: "Próxima ação criada.", hoje: "Entrou na lista de hoje.", lembrete: it.agenda ? "Lembrete criado e posto na Google Agenda." : "Lembrete criado." }[t], () => Banco.apagarItem(it.id));
 }
 
+/* ---------- rota, subcategoria, milhas e prazo (Ficha e triagem) ---------- */
+const milhasValidas = m => (MILHAS.includes(Number(m)) ? Number(m) : null);
+const estadoDoDestino = p => (folhaAtual ? (p === "e" ? folhaAtual.E : folhaAtual.Tr) : null);
+/* Prazo como esta nos campos: "" sem data, "AAAA-MM-DD" ou "AAAA-MM-DDTHH:MM". undefined = a folha nao tem o campo.
+   Hora sem data nao guarda nada. */
+function lerPrazo(p) {
+  const el = document.querySelector(`#folha #${p}-prazo`);
+  if (!el) return undefined;
+  if (!el.value) return "";
+  const h = valor(`#${p}-prazo-hora`);
+  return h ? el.value + "T" + h : el.value;
+}
+function avisoDoCampo(quando, contexto) { return quando ? avisoDaGrade(quando, contexto || "") : ""; }
+/* Os quatro campos de destino. `est` guarda o que esta escolhido (E na Ficha, Tr na triagem). */
+function camposDeDestino(p, est, { semPrazo } = {}) {
+  return `<div class="destino" id="${p}-destino">${camposDeDestinoMiolo(p, est, semPrazo)}</div>`;
+}
+function camposDeDestinoMiolo(p, est, semPrazo) {
+  const pil = (acao, v, rot, on) => `<button type="button" class="pilula" data-acao="${acao}" data-p="${p}" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
+  const rota = rotaPorId(est.rota);
+  const subs = rota ? rota.subs : [], subAtual = subs.find(s => s.id === est.sub);
+  const prazo = String(est.prazo || "");
+  return `<div class="campo"><span class="rotulo">Rota ${ajuda("rota")}</span><div class="trilho" role="group" aria-label="Rota">${
+      pil("dest-rota", "", "Sem rota", !rota) + rotas().map(r => pil("dest-rota", r.id, r.nome, !!rota && rota.id === r.id)).join("")}</div></div>
+    ${rota ? `<label class="campo"><span class="rotulo">Subcategoria ${ajuda("sub")}</span><select id="${p}-sub"><option value="">—</option>${
+      subs.map(s => `<option value="${esc(s.id)}"${subAtual && subAtual.id === s.id ? " selected" : ""}>${esc(s.nome)}</option>`).join("")}<option value="__nova">+ nova</option></select></label>
+      ${est.novaSub ? `<div class="linha2"><input type="text" id="${p}-sub-nome" placeholder="Nome da subcategoria" aria-label="Nome da nova subcategoria" data-foco><button type="button" class="bt" data-acao="dest-sub-nova" data-p="${p}">Criar</button></div>` : ""}` : ""}
+    <div class="campo"><span class="rotulo">Milhas ${ajuda("milhas")}</span><div class="trilho" role="group" aria-label="Milhas">${
+      MILHAS.map(m => pil("dest-milhas", m, String(m), est.milhas === m)).join("")}</div></div>
+    ${semPrazo ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Prazo ${ajuda("prazo")}</span><input type="date" id="${p}-prazo" value="${esc(prazo.slice(0, 10))}"></label>
+      <label class="campo"><span class="rotulo">Hora (opcional)</span><input type="time" id="${p}-prazo-hora" value="${esc(prazo.slice(11, 16))}"></label></div>`}`;
+}
+/* Redesenha so o bloco: refazer a folha toda apagaria o que ele ja digitou nos outros campos. */
+function redesenharDestino(p) {
+  const est = estadoDoDestino(p), el = document.getElementById(p + "-destino");
+  if (!est || !folhaAtual) return;
+  if (!el || !el.querySelector) return redesenharFolha();
+  const semPrazo = p === "e" && est.lista === "passo";
+  el.innerHTML = camposDeDestinoMiolo(p, est, semPrazo);
+  const foco = el.querySelector("[data-foco]"); if (foco) foco.focus({ preventScroll: true });
+}
+/* O que estava nos campos de prazo passa para o estado antes de redesenhar o bloco. */
+function guardarPrazoDaTela(p, est) { const v = lerPrazo(p); if (v !== undefined) est.prazo = v; }
+function mudouSubDoDestino(el) {
+  const p = el.id[0], est = estadoDoDestino(p); if (!est) return;
+  if (el.value === "__nova") { est.novaSub = true; guardarPrazoDaTela(p, est); botoesMudaram(); return redesenharDestino(p); }
+  est.sub = el.value; est.novaSub = false;
+}
+const ACOES_DESTINO = {
+  "dest-rota"(d) {
+    const est = estadoDoDestino(d.p); if (!est) return;
+    guardarPrazoDaTela(d.p, est);
+    if (est.rota !== d.v) { est.rota = d.v; est.sub = ""; }
+    est.novaSub = false; botoesMudaram(); redesenharDestino(d.p);
+  },
+  "dest-milhas"(d) {
+    const est = estadoDoDestino(d.p); if (!est) return;
+    guardarPrazoDaTela(d.p, est);
+    est.milhas = est.milhas === Number(d.v) ? null : milhasValidas(d.v);
+    redesenharDestino(d.p);
+  },
+  "dest-sub-nova"(d) {
+    const est = estadoDoDestino(d.p), rota = est && rotaPorId(est.rota); if (!rota || toqueRepetido()) return;
+    const nome = valor(`#${d.p}-sub-nome`).trim();
+    if (!nome) return brinde("Escreva o nome da subcategoria.");
+    const subs = rota.subs.slice(), ja = subs.find(s => semAcento(s.nome) === semAcento(nome)), id = ja ? ja.id : novoId();
+    if (!ja) { subs.push({ id, nome }); Banco.cfg({ ["rota." + rota.id]: { nome: rota.nome, peso: rota.peso, ordem: rota.ordem, subs } }); }
+    guardarPrazoDaTela(d.p, est);
+    est.sub = id; est.novaSub = false; botoesMudaram(); redesenharDestino(d.p);
+  },
+};
+/* Na triagem: so o que ele escolheu entra no item; nada escolhido deixa o item como estava. */
+function destinoDaTriagem(it, Tr) {
+  if (Tr.rota && rotaPorId(Tr.rota)) { it.rota = Tr.rota; if (Tr.sub && subDaRota(Tr.rota, Tr.sub)) it.sub = Tr.sub; }
+  if (Tr.milhas) it.milhas = Tr.milhas;
+  if (Tr.prazo) it.prazo = Tr.prazo;
+}
+/* A dica do lembrete: onde a hora cai na grade do dia. */
+function atualizarAvisoDaGrade() {
+  const E = folhaAtual && folhaAtual.E, Tr = folhaAtual && folhaAtual.Tr, p = E ? "e" : Tr ? "t" : "";
+  const el = p && document.getElementById(p + "-grade"); if (!el) return;
+  const txt = avisoDoCampo(valor(`#${p}-quando`), p === "e" ? valor("#e-ctx") : Tr.ctx);
+  el.textContent = txt; el.hidden = !txt;
+}
+
 /* ---------- editar um item ---------- */
 function abrirEdicao(id) {
   const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
@@ -127,8 +212,10 @@ function abrirEdicao(id) {
      pode ter adiado, feito o passo virar tarefa, mudado de escala...) */
   const doPlano = PV.planos.get(it.plano);
   const E = { fotos: (it.fotos || []).slice(), fotosAoAbrir: (it.fotos || []).slice(), lista: it.lista, plano: it.plano || null, escala: doPlano ? escalaValida(doPlano, it.escala) : null,
-    quando: quandoNoCampo(it.quando), dia: it.dia || "", hoje: !!it.hoje, sapo: !!it.sapo, alarme: alarmeInicial(it) };
+    quando: quandoNoCampo(it.quando), dia: it.dia || "", hoje: !!it.hoje, sapo: !!it.sapo, alarme: alarmeInicial(it),
+    rota: it.rota || "", sub: it.sub || "", milhas: milhasValidas(it.milhas), prazo: String(it.prazo || "").slice(0, 16) };
   E.alarmeAoAbrir = E.alarme;
+  Object.assign(E, { rotaAoAbrir: E.rota, subAoAbrir: E.sub, milhasAoAbrir: E.milhas, prazoAoAbrir: E.prazo });
   const passo = it.lista === "passo", guardado = it.lista === "origem";  // escondidos das listas: nada aqui tem data nem toca
   abrirFolha({
     E, id,
@@ -141,11 +228,13 @@ function abrirEdicao(id) {
         <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listasDaFicha(it).map(([k, n]) => `<option value="${esc(k)}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
           <label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
         ${passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
-        <div class="linha2">${passo ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}${chk("e-urg", "Urgente", !!it.urgente)}${chk("e-imp", "Importante", !!it.importante, "matriz")}</div>
+        <div class="linha2">${passo ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
+        ${camposDeDestino("e", E, { semPrazo: passo })}
         <div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
           <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>
         ${passo ? "" : `<label class="campo"><span class="rotulo">Fazer no dia (não toca) ${ajuda("dia")}</span><input type="date" id="e-dia" value="${esc(E.dia)}"></label>
         <label class="campo"><span class="rotulo">Lembrete: dia e hora (toca) ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
+        <p class="sub" id="e-grade"${avisoDoCampo(E.quando, it.contexto) ? "" : " hidden"}>${esc(avisoDoCampo(E.quando, it.contexto))}</p>
         ${caixaTipo("e", E.alarme, !E.quando)}`}
         ${linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
         ${guardado ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
@@ -245,7 +334,6 @@ async function salvarItem(id) {
   const lista = valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
   let aviso = "";
   Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim(), contexto: valor("#e-ctx"),
-    urgente: marcado("#e-urg"), importante: marcado("#e-imp"),
     minutos: Number(valor("#e-min")) || null, quem: valor("#e-quem").trim() });
   const atuais = it.fotos || [], pos = E.fotos.filter(f => !E.fotosAoAbrir.includes(f) && !atuais.includes(f));
   it.fotos = atuais.filter(f => E.fotos.includes(f) || !E.fotosAoAbrir.includes(f)).concat(pos);  // so o que ele pos ou tirou
@@ -257,7 +345,12 @@ async function salvarItem(id) {
     if (dia !== E.dia) it.dia = dia || null;
     if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
     if (E.alarme !== E.alarmeAoAbrir) it.alarme = E.alarme;
+    const prazo = lerPrazo("e");  // so o que ele mexeu; urgente/importante antigos ficam como estao
+    if (prazo !== undefined && prazo !== E.prazoAoAbrir) it.prazo = prazo || null;
   }
+  if (E.rota !== E.rotaAoAbrir) it.rota = E.rota || null;
+  if (E.sub !== E.subAoAbrir) it.sub = E.sub || null;
+  if (E.milhas !== E.milhasAoAbrir) it.milhas = E.milhas;
   if (E.lista !== "origem") {  // o item guardado nao troca de plano: quem manda nele e o plano que nasceu dele
     const plano = valor("#e-plano") || null, escala = valor("#e-escala") || null, p = PV.planos.get(plano);
     if (plano !== E.plano || escala !== E.escala) Object.assign(it, { plano, escala: p ? escalaValida(p, escala) : null });
@@ -280,7 +373,7 @@ async function salvarItem(id) {
 
 /* ---------- triagem da caixa de entrada ---------- */
 function abrirTriagem(idInicial) {
-  const Tr = { feitos: 0, passo: "raiz", ctx: "", atual: idInicial || null };
+  const Tr = { feitos: 0, passo: "raiz", ctx: "", rota: "", sub: "", milhas: null, prazo: "", atual: idInicial || null };
   const proximo = () => { const fila = abertos("entrada").reverse(); return (Tr.atual && fila.find(i => i.id === Tr.atual)) || fila[0] || null; };
   const esc2 = (ico, titulo, sub, acao, extra) => `<button class="escolha" data-acao="tri" data-o="${acao}"${extra || ""}>${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
   abrirFolha({
@@ -296,6 +389,7 @@ function abrirTriagem(idInicial) {
       if (Tr.passo === "aguardando") return topo + `<label class="campo"><span class="rotulo">Esperando de quem?</span><input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa"></label>
         <div class="rodape"><button class="bt" data-acao="tri" data-o="voltar">Voltar</button><button class="bt forte" data-acao="tri" data-o="aguardando-ok">Confirmar</button></div>`;
       if (Tr.passo === "agendar") return topo + `<label class="campo"><span class="rotulo">Dia e hora</span><input type="datetime-local" id="t-quando" data-foco></label>
+        <p class="sub" id="t-grade" hidden></p>
         ${caixaTipo("t", Tr.alarme)}
         ${Cap.mcp ? '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="t-agenda" checked style="width:20px;height:20px"> Pôr na Google Agenda</label>' : ""}
         <div class="rodape"><button class="bt" data-acao="tri" data-o="voltar">Voltar</button><button class="bt forte" data-acao="tri" data-o="agendar-ok">Confirmar</button></div>`;
@@ -307,6 +401,7 @@ function abrirTriagem(idInicial) {
         ${esc2(ICO.agenda, "Tem dia e hora", "Vira compromisso", "agendar")}
         ${esc2(ICO.planos, "É um desejo com vários passos", "Vira plano de voo", "plano")}</div>
         <div class="trilho" role="group" aria-label="Onde dá para fazer"><span class="rotulo" style="align-self:center">Onde:</span>${CONTEXTOS.map(([c, n]) => `<button class="pilula" data-acao="tri-ctx" data-c="${c}" aria-pressed="${Tr.ctx === c}">${n}</button>`).join("")}</div>
+        ${camposDeDestino("t", Tr)}
         <div class="rotulo">Não pede ação</div><div class="linha2"><button class="bt" data-acao="tri" data-o="umdia">Um dia, talvez</button><button class="bt" data-acao="tri" data-o="referencia">Guardar</button></div>
         <div class="rodape" style="justify-content:space-between"><button class="bt perigo" data-acao="tri" data-o="lixo">${ICO.lixo}Jogar fora</button><button class="bt leve" data-acao="tri" data-o="pular">Pular</button></div>`;
     },
@@ -316,26 +411,28 @@ async function triar(o) {
   const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
   const it = PV.itens.get(Tr.atual); if (!it) return redesenharFolha();
   const titulo = valor("#t-titulo").trim(); if (titulo) it.titulo = titulo;
-  const avancar = () => { Tr.feitos++; Tr.passo = "raiz"; Tr.ctx = ""; Tr.atual = null; redesenharFolha(); };
+  const avancar = () => { Tr.feitos++; Tr.passo = "raiz"; Tr.ctx = ""; Tr.rota = Tr.sub = Tr.prazo = ""; Tr.milhas = null; Tr.novaSub = false; Tr.atual = null; redesenharFolha(); };
   if (Tr.ctx) it.contexto = Tr.ctx;
+  const prazoNaTela = lerPrazo("t"); if (prazoNaTela !== undefined) Tr.prazo = prazoNaTela;
   if (o === "voltar") { Tr.passo = "raiz"; return redesenharFolha(); }
   if (o === "pular") { const fila = abertos("entrada").reverse(), k = fila.findIndex(i => i.id === it.id); Tr.atual = (fila[k + 1] || fila[0] || {}).id || null; return redesenharFolha(); }
   if (o === "dois") { Tr.passo = "dois"; iniciarTimer(2, it.titulo, it.id); return redesenharFolha(); }
-  if (o === "feito-ja") { pararTimer(); it.lista = "proximas"; it.feitoEm = agora(); Banco.item(it); return avancar(); }
-  if (o === "nao-deu") { pararTimer(); it.lista = "proximas"; Banco.item(it); return avancar(); }
+  if (o === "feito-ja") { pararTimer(); it.lista = "proximas"; it.feitoEm = agora(); destinoDaTriagem(it, Tr); Banco.item(it); return avancar(); }
+  if (o === "nao-deu") { pararTimer(); it.lista = "proximas"; destinoDaTriagem(it, Tr); Banco.item(it); return avancar(); }
   if (o === "agendar") Tr.alarme = Tr.alarmeAoAbrir = alarmeInicial(it);
   if (o === "aguardando" || o === "agendar") { Tr.passo = o; return redesenharFolha(); }
-  if (o === "aguardando-ok") { it.lista = "aguardando"; it.quem = valor("#t-quem").trim(); Banco.item(it); return avancar(); }
+  if (o === "aguardando-ok") { it.lista = "aguardando"; it.quem = valor("#t-quem").trim(); destinoDaTriagem(it, Tr); Banco.item(it); return avancar(); }
   if (o === "agendar-ok") {
     const q = valor("#t-quando"); if (!q) return brinde("Escolha o dia e a hora.");
     it.lista = "proximas"; it.quando = q;
     if (Tr.alarme !== Tr.alarmeAoAbrir) it.alarme = Tr.alarme;
     if (Cap.mcp && marcado("#t-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
-    Banco.item(it); return avancar();
+    destinoDaTriagem(it, Tr); Banco.item(it); return avancar();
   }
-  if (o === "plano") { Banco.item(it); return virarPlano(it.id); }  // ele so sai da entrada quando o plano decolar
+  if (o === "plano") { destinoDaTriagem(it, Tr); Banco.item(it); return virarPlano(it.id); }  // ele so sai da entrada quando o plano decolar
   if (o === "hoje") { it.lista = "proximas"; it.hoje = diaISO(); }
   else it.lista = o; // proximas, umdia, referencia, lixo
+  if (o !== "lixo") destinoDaTriagem(it, Tr);
   Banco.item(it); avancar();
 }
 

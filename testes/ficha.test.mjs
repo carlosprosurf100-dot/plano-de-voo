@@ -1,0 +1,192 @@
+// Ficha e triagem: rota, subcategoria, milhas e prazo; a dica da grade sob o lembrete (src/folhas.js).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+
+const RAIZ = new URL("../src/", import.meta.url);
+function carregar() {
+  const campos = {};
+  const elemento = () => ({ innerHTML: "", textContent: "", hidden: false, dataset: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {} });
+  const els = {};
+  const documento = { body: elemento(), activeElement: null, createElement: elemento,
+    getElementById: id => els[id] || (els[id] = elemento()),
+    querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [] };
+  const ctx = vm.createContext({ console, Date, setTimeout, clearTimeout, document: documento });
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js"])
+    vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  vm.runInContext(`var __ch = []; var desenhar = () => {}; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t]); };
+    var Nativo = { P: null };
+    var Banco = { item: it => __ch.push(["item", copia(it)]), cfg: p => { __ch.push(["cfg", copia(p)]); PV.cfg = Object.assign({}, PV.cfg, p); } };
+    PV.pronto = true;`, ctx);
+  const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
+  return { r, campos, html: () => els.folha ? els.folha.innerHTML : "", el: id => els[id] };
+}
+const tarefa = (mais = {}) => JSON.stringify(Object.assign({ id: "a", titulo: "Pagar boleto", nota: "", lista: "proximas", quando: null, feitoEm: null, fotos: [], criado: 1 }, mais));
+function ficha(campos, valores = {}) {
+  for (const k of Object.keys(campos)) delete campos[k];
+  for (const [k, v] of Object.entries(Object.assign({ "e-titulo": "Pagar boleto", "e-nota": "", "e-lista": "proximas", "e-ctx": "", "e-min": "", "e-quem": "",
+    "e-quando": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" }, valores))) campos["#" + k] = { value: v, checked: false };
+}
+const gravado = r => r("__ch.filter(c => c[0] === 'item').map(c => c[1])").pop();
+
+test("ficha mostra rota, milhas e prazo e nao mostra urgente/importante", () => {
+  const { r, html } = carregar();
+  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
+  const h = html();
+  for (const t of ["Sem rota", "Trabalho", "Família", "Saúde", "Pessoal"]) assert.ok(h.includes(`>${t}</button>`), t);
+  for (const m of ["100", "250", "500"]) assert.ok(h.includes(`data-acao="dest-milhas" data-p="e" data-v="${m}"`), m);
+  assert.match(h, /type="date" id="e-prazo"/);
+  assert.match(h, /type="time" id="e-prazo-hora"/);
+  assert.doesNotMatch(h, /id="e-urg"|id="e-imp"|> Urgente|> Importante/);
+  assert.doesNotMatch(h, /id="e-sub"/);  // sem rota escolhida, sem subcategoria
+  assert.match(h, /data-ajuda="rota"[\s\S]*data-ajuda="milhas"[\s\S]*data-ajuda="prazo"/);
+});
+
+test("a ficha de um passo nao mostra prazo", () => {
+  const { r, html } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ lista: "passo", plano: "p" })}); abrirEdicao("a");`);
+  assert.doesNotMatch(html(), /id="e-prazo"/);
+  assert.match(html(), /dest-milhas/);
+});
+
+test("subcategoria: aparece com a rota, lista as subs e oferece + nova", () => {
+  const { r, html } = carregar();
+  r(`PV.cfg = { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "s1", nome: "Exames <b>" }] } };
+     PV.itens.set("a", ${tarefa({ rota: "saude", sub: "s1" })}); abrirEdicao("a");`);
+  assert.match(html(), /<select id="e-sub"><option value="">—<\/option><option value="s1" selected>Exames &lt;b&gt;<\/option><option value="__nova">\+ nova<\/option>/);
+});
+
+test("salvar grava so o que mudou: milhas muda, o prazo mudado em outro aparelho fica", async () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ prazo: "2026-12-20" })}); abrirEdicao("a"); folhaAtual.E.milhas = 500;`);
+  r(`PV.itens.get("a").prazo = "2026-12-30"`);  // chegou ao vivo
+  ficha(campos, { "e-prazo": "2026-12-20" });     // o campo ainda mostra o que estava ao abrir
+  await r("salvarItem('a')");
+  const it = gravado(r);
+  assert.equal(it.milhas, 500);
+  assert.equal(it.prazo, "2026-12-30");
+  assert.equal("rota" in it && it.rota !== undefined, false);
+});
+
+test("salvar grava prazo com hora, e apagar a data apaga o prazo; hora sem data nao guarda nada", async () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
+  ficha(campos, { "e-prazo": "2026-12-20", "e-prazo-hora": "09:30" });
+  await r("salvarItem('a')");
+  assert.equal(gravado(r).prazo, "2026-12-20T09:30");
+  r(`abrirEdicao("a");`);
+  ficha(campos, { "e-prazo": "2026-12-20", "e-prazo-hora": "" });
+  await r("salvarItem('a')");
+  assert.equal(gravado(r).prazo, "2026-12-20");
+  r(`abrirEdicao("a");`);
+  ficha(campos, { "e-prazo": "", "e-prazo-hora": "10:00" });
+  await r("salvarItem('a')");
+  assert.equal(gravado(r).prazo, null);
+});
+
+test("escolher rota e milhas pelos botoes grava numero e id; trocar a rota limpa a sub", async () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ rota: "saude", sub: "s1" })}); abrirEdicao("a");`);
+  r(`ACOES_DESTINO["dest-rota"]({ p: "e", v: "trabalho" }); ACOES_DESTINO["dest-milhas"]({ p: "e", v: "100" });`);
+  ficha(campos);
+  await r("salvarItem('a')");
+  const it = gravado(r);
+  assert.deepEqual([it.rota, it.sub, it.milhas], ["trabalho", null, 100]);
+  r(`abrirEdicao("a"); ACOES_DESTINO["dest-milhas"]({ p: "e", v: "100" });`);  // de novo: desmarca
+  ficha(campos);
+  await r("salvarItem('a')");
+  assert.equal(gravado(r).milhas, null);
+});
+
+test("salvar nao apaga os booleanos antigos", async () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ urgente: true, importante: true })}); abrirEdicao("a");`);
+  ficha(campos, { "e-titulo": "Outro nome" });
+  await r("salvarItem('a')");
+  const it = gravado(r);
+  assert.equal(it.titulo, "Outro nome");
+  assert.equal(it.urgente, true);
+  assert.equal(it.importante, true);
+});
+
+test("triagem aplica rota, milhas e prazo; pular e lixo nao aplicam", async () => {
+  const { r, campos } = carregar();
+  const abre = id => { r(`PV.itens.set("${id}", ${tarefa({ id, lista: "entrada" })}); abrirTriagem("${id}"); Object.assign(folhaAtual.Tr, { rota: "saude", milhas: 500, prazo: "2026-12-20" });`); campos["#t-titulo"] = { value: "x" }; };
+  abre("p"); await r(`triar("pular")`);
+  assert.equal(r(`PV.itens.get("p").milhas`), undefined);
+  abre("l"); await r(`triar("lixo")`);
+  assert.deepEqual([r(`PV.itens.get("l").lista`), r(`PV.itens.get("l").milhas`)], ["lixo", undefined]);
+  abre("b"); await r(`triar("proximas")`);
+  const it = gravado(r);
+  assert.deepEqual([it.id, it.lista, it.rota, it.milhas, it.prazo], ["b", "proximas", "saude", 500, "2026-12-20"]);
+  assert.deepEqual(r("(({ rota, sub, milhas, prazo }) => [rota, sub, milhas, prazo])(folhaAtual.Tr)"), ["", "", null, ""]);
+});
+
+test("triagem le o prazo dos campos da tela", async () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ lista: "entrada" })}); abrirTriagem("a");`);
+  campos["#t-titulo"] = { value: "x" }; campos["#t-prazo"] = { value: "2026-12-22" }; campos["#t-prazo-hora"] = { value: "08:00" };
+  await r(`triar("hoje")`);
+  assert.equal(gravado(r).prazo, "2026-12-22T08:00");
+});
+
+test("subcategoria nova vai para o cfg da rota", () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ rota: "saude" })}); abrirEdicao("a");`);
+  r(`ACOES_DESTINO["dest-sub-nova"]({ p: "e" }); __ch.length = 0;`);
+  campos["#e-sub-nome"] = { value: "Exames" };
+  r(`ACOES_DESTINO["dest-sub-nova"]({ p: "e" })`);
+  const [, p] = r(`__ch.find(c => c[0] === "cfg")`);
+  assert.deepEqual(Object.keys(p), ["rota.saude"]);
+  const v = p["rota.saude"];
+  assert.deepEqual([v.nome, v.peso, v.ordem, v.subs.length, v.subs[0].nome], ["Saúde", 2, 3, 1, "Exames"]);
+  assert.ok(v.subs[0].id);
+  assert.equal(r("folhaAtual.E.sub"), v.subs[0].id);
+});
+
+test("subcategoria nova sem nome nao grava e mantem as que ja existem", () => {
+  const { r, campos } = carregar();
+  r(`PV.cfg = { "rota.saude": { nome: "Saúde", peso: 3, ordem: 3, subs: [{ id: "s1", nome: "Dentista" }] } };
+     PV.itens.set("a", ${tarefa({ rota: "saude" })}); abrirEdicao("a"); __ch.length = 0;`);
+  campos["#e-sub-nome"] = { value: "  " };
+  r(`ACOES_DESTINO["dest-sub-nova"]({ p: "e" })`);
+  assert.equal(r(`__ch.some(c => c[0] === "cfg")`), false);
+  campos["#e-sub-nome"] = { value: "Exames" };
+  r(`ACOES_DESTINO["dest-sub-nova"]({ p: "e" })`);
+  const v = r(`__ch.find(c => c[0] === "cfg")`)[1]["rota.saude"];
+  assert.deepEqual([v.peso, v.subs.map(s => s.nome)], [3, ["Dentista", "Exames"]]);
+});
+
+test("escolher '+ nova' mostra o campo de nome dentro da folha, sem janela do navegador", () => {
+  const { r } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ rota: "saude" })}); abrirEdicao("a");`);
+  r(`mudouSubDoDestino({ id: "e-sub", value: "__nova" })`);
+  assert.equal(r("folhaAtual.E.novaSub"), true);
+  assert.match(r(`camposDeDestinoMiolo("e", folhaAtual.E, false)`), /id="e-sub-nome"[\s\S]*data-acao="dest-sub-nova"/);
+  assert.doesNotMatch(readFileSync(new URL("folhas.js", RAIZ), "utf8"), /window\.prompt|\bprompt\(/);
+});
+
+test("aviso da grade aparece sob o lembrete", () => {
+  const { r, html, campos, el } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ quando: "2026-12-10T13:00" })}); abrirEdicao("a");`);
+  assert.match(html(), /id="e-grade">13:00 cai em Escola e almoço: ali só cabe tarefa No carro<\/p>/);
+  ficha(campos, { "e-quando": "2026-12-10T15:00" });
+  r("atualizarAvisoDaGrade()");
+  assert.deepEqual([el("e-grade").textContent, el("e-grade").hidden], ["", true]);
+  ficha(campos, { "e-quando": "2026-12-10T13:00" });
+  r("atualizarAvisoDaGrade()");
+  assert.deepEqual([el("e-grade").textContent, el("e-grade").hidden], ["13:00 cai em Escola e almoço: ali só cabe tarefa No carro", false]);
+});
+
+test("aviso da grade na triagem usa o contexto escolhido", () => {
+  const { r, campos, el } = carregar();
+  r(`PV.itens.set("a", ${tarefa({ lista: "entrada" })}); abrirTriagem("a"); folhaAtual.Tr.ctx = "carro";`);
+  campos["#t-quando"] = { value: "2026-12-10T13:00" };
+  r("atualizarAvisoDaGrade()");
+  assert.equal(el("t-grade").textContent, "");
+  r(`folhaAtual.Tr.ctx = ""`);
+  r("atualizarAvisoDaGrade()");
+  assert.match(el("t-grade").textContent, /^13:00 cai em Escola e almoço/);
+});
