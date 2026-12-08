@@ -938,7 +938,7 @@ function abrirTorre() {
         return topo + vazio("Nenhuma missão", msg);
       }
       const fila = lista.filter(i => i !== it), vistas = fila.slice(0, S.n);
-      const linha = i => `<button class="bt leve" data-acao="torre-fila" data-id="${esc(i.id)}" style="display:block;width:100%;text-align:left;margin-bottom:6px"><span class="titulo">${esc(i.titulo) || "(sem título)"}</span><span class="meta">${etiquetas(i)}${milhasDaFila(i)}</span></button>`;
+      const linha = i => `<button type="button" class="fila-torre" data-acao="torre-fila" data-id="${esc(i.id)}"><span class="titulo">${esc(i.titulo) || "(sem título)"}</span><span class="meta">${etiquetas(i)}${milhasDaFila(i)}</span></button>`;
       const naFila = vistas.length ? `<div class="rotulo">Na fila</div><div class="fichas">${vistas.map(linha).join("")}</div>` +
         (fila.length > vistas.length ? `<button class="bt leve" data-acao="torre-mais">Ver mais</button>` : "") : "";
       return topo + `<div class="rotulo">Sua missão agora</div>${ficha(it, "simples")}
