@@ -2,7 +2,7 @@
 /* Todas as explicacoes do "?" moram aqui, num lugar so. Mudou a regra, muda aqui. */
 const AJUDA = {
   entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem."],
-  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Anotações. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano."],
+  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Anotações. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano. Cada escolha abre só o essencial dela; Mais detalhes abre a ficha completa."],
   hoje: ["Hoje", "As ações que você escolheu fazer hoje e as que têm hoje como dia marcado. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
   sapo: ["Sapo do dia", "A tarefa mais importante ou mais chata do dia. A ideia é fazer primeiro, antes de qualquer outra, porque depois dela o dia fica leve."],
   proximas: ["Próximas ações", "Ações concretas que só dependem de você e podem ser feitas a qualquer momento. Cada uma é um passo físico: ligar, escrever, comprar."],
@@ -47,6 +47,7 @@ const AJUDA = {
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
   despejo: ["Despejo mental", "Escreva ou dite tudo o que está na cabeça, uma coisa por linha. Cada linha vira uma anotação na pasta que você escolher em Onde guardar, ou um item da caixa de entrada, se você quiser decidir depois o que fazer. A foto ou o print vai junto com a primeira linha (sem texto, vira um item chamado Foto)."],
   ondeguardar: ["Onde guardar", "A pasta das anotações: a rota e, se quiser, a subcategoria, as mesmas do Hangar. Sem escolha, ficam em Sem pasta."],
+  maisdetalhes: ["Mais detalhes", "Guarda o que você já escolheu e abre a ficha completa da tarefa, com todos os campos: lista, datas, passos, plano, minutos e o resto. Ao fechar a ficha, a triagem continua no próximo item."],
   cadalinha: ["Cada linha vira", "Anotação guarda sem virar tarefa: não toca e não conta. Item da Caixa de entrada vai para a triagem, para você decidir depois."],
   anotacao: ["Anotação", "Fica guardada na pasta da rota e da subcategoria: não toca, não entra em Hoje e não conta em nada. Virar tarefa leva para Próximas ações, na mesma rota e subcategoria."],
   rota: ["Rota", "A área da vida a que esta tarefa serve, como Trabalho, Família ou Saúde. Cada rota tem um peso, e tarefas de rota mais pesada sobem na fila. Sem rota, a tarefa conta com o peso normal."],

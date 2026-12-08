@@ -113,16 +113,19 @@ test("salvar nao apaga os booleanos antigos", async () => {
   assert.equal(it.importante, true);
 });
 
-test("triagem aplica rota, milhas e prazo; pular e lixo nao aplicam", async () => {
+test("triagem aplica rota, milhas e prazo em Sem pressa; pular e lixo nao aplicam", async () => {
   const { r, campos } = carregar();
-  const abre = id => { r(`PV.itens.set("${id}", ${tarefa({ id, lista: "entrada" })}); abrirTriagem("${id}"); Object.assign(folhaAtual.Tr, { rota: "saude", milhas: 500, prazo: "2026-12-20" });`); campos["#t-titulo"] = { value: "x" }; };
-  abre("p"); r(`PV.itens.set("q", ${tarefa({ id: "q", lista: "entrada", criado: 0 })}); Object.assign(folhaAtual.Tr, { sub: "s", novaSub: true, ctx: "rua" })`);
-  await r(`triar("pular")`);
+  const toca = async o => { r("botoesMudaramEm = 0"); await r(`triar(${JSON.stringify(o)})`); };
+  const abre = id => { r(`PV.itens.set("${id}", ${tarefa({ id, lista: "entrada" })}); abrirTriagem("${id}");`); campos["#t-titulo"] = { value: "x" }; };
+  abre("p"); r(`PV.itens.set("q", ${tarefa({ id: "q", lista: "entrada", criado: 0 })}); Object.assign(folhaAtual.Tr, { rota: "saude", milhas: 500, prazo: "2026-12-20", sub: "s", novaSub: true, ctx: "rua" })`);
+  await toca("pular");
   assert.equal(r(`PV.itens.get("p").milhas`), undefined);
   assert.deepEqual(r("(({ rota, sub, milhas, prazo, novaSub, ctx }) => [rota, sub, milhas, prazo, novaSub, ctx])(folhaAtual.Tr)"), ["", "", null, "", false, ""]);
-  abre("l"); await r(`triar("lixo")`);
+  abre("l"); r(`Object.assign(folhaAtual.Tr, { rota: "saude", milhas: 500 })`); await toca("lixo");
   assert.deepEqual([r(`PV.itens.get("l").lista`), r(`PV.itens.get("l").milhas`)], ["lixo", undefined]);
-  abre("b"); await r(`triar("proximas")`);
+  abre("b"); await toca("proximas");
+  r(`Object.assign(folhaAtual.Tr, { rota: "saude", milhas: 500, prazo: "2026-12-20" })`);
+  await toca("proximas-ok");
   const it = gravado(r);
   assert.deepEqual([it.id, it.lista, it.rota, it.milhas, it.prazo], ["b", "proximas", "saude", 500, "2026-12-20"]);
   assert.deepEqual(r("(({ rota, sub, milhas, prazo }) => [rota, sub, milhas, prazo])(folhaAtual.Tr)"), ["", "", null, ""]);
@@ -131,8 +134,9 @@ test("triagem aplica rota, milhas e prazo; pular e lixo nao aplicam", async () =
 test("triagem le o prazo dos campos da tela", async () => {
   const { r, campos } = carregar();
   r(`PV.itens.set("a", ${tarefa({ lista: "entrada" })}); abrirTriagem("a");`);
+  r("botoesMudaramEm = 0"); await r(`triar("proximas")`);
   campos["#t-titulo"] = { value: "x" }; campos["#t-prazo"] = { value: "2026-12-22" }; campos["#t-prazo-hora"] = { value: "08:00" };
-  await r(`triar("hoje")`);
+  r("botoesMudaramEm = 0"); await r(`triar("proximas-ok")`);
   assert.equal(gravado(r).prazo, "2026-12-22T08:00");
 });
 
@@ -184,10 +188,12 @@ test("aviso da grade aparece sob o lembrete", () => {
   assert.deepEqual([el("e-grade").textContent, el("e-grade").hidden], ["13:00 cai em Escola e almoço: ali só cabe tarefa No carro", false]);
 });
 
-test("aviso da grade na triagem usa o contexto escolhido", () => {
+test("aviso da grade na triagem usa o dia, a hora e o contexto escolhido", async () => {
   const { r, campos, el } = carregar();
-  r(`PV.itens.set("a", ${tarefa({ lista: "entrada" })}); abrirTriagem("a"); folhaAtual.Tr.ctx = "carro";`);
-  campos["#t-quando"] = { value: "2026-12-10T13:00" };
+  r(`PV.itens.set("a", ${tarefa({ lista: "entrada" })}); abrirTriagem("a");`);
+  r("botoesMudaramEm = 0"); await r(`triar("agendar")`);
+  r(`folhaAtual.Tr.ctx = "carro"`);
+  campos["#t-dia"] = { value: "2026-12-10" }; campos["#t-hora"] = { value: "13:00" };
   r("atualizarAvisoDaGrade()");
   assert.equal(el("t-grade").textContent, "");
   r(`folhaAtual.Tr.ctx = ""`);

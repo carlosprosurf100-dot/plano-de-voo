@@ -205,14 +205,15 @@ test("despejo mostra Onde guardar e Cada linha vira, com ?", () => {
   assert.ok(h.includes("Item da Caixa de entrada"));
 });
 
-test("triagem: Anotacao guarda na rota escolhida e sem prazo", () => {
+test("triagem: Anotacao guarda na rota escolhida e sem prazo", async () => {
   const t = ap(carregar({ itens: [{ id: "i", lista: "entrada", plano: null, escala: null, prazo: "2026-12-09", hoje: "2026-12-05" }] }));
   t.r(`abrirTriagem("i")`);
   const h = t.html();
   assert.ok(h.includes(">Anotação<") && !h.includes(">Guardar<"));
   t.preencher({ "t-titulo": "i" });
+  t.semTrava(); await t.r(`triar("referencia")`);
   t.r(`folhaAtual.Tr.rota = "saude"; folhaAtual.Tr.prazo = "2026-12-10"`);
-  t.r(`triar("referencia")`);
+  t.semTrava(); await t.r(`triar("referencia-ok")`);
   const i = t.it("i");
   assert.deepEqual([i.lista, i.rota, i.prazo, i.hoje], ["referencia", "saude", null, null]);
 });

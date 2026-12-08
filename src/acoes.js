@@ -165,6 +165,7 @@ const ACOES = {
   ...ACOES_PLANOS,
   ...ACOES_ASSISTENTE,
   ...ACOES_DESTINO,
+  ...ACOES_TRIAGEM,
   ...ACOES_SUBTAREFAS,
   ...ACOES_AGORA,
   ...ACOES_ARRASTAR,
@@ -302,7 +303,7 @@ document.addEventListener("submit", ev => {
   ev.preventDefault(); const fn = FORMS[f.dataset.form]; if (!fn) return;
   if (fn(f) !== "folha") desenhar();
 });
-document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); guardarLinhaFim(ev.target); if (/^[et]-quando$/.test(ev.target.id)) atualizarAvisoDaGrade(); digitouNoAssistente(); });
+document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); guardarLinhaFim(ev.target); if (/^(e-quando|t-dia|t-hora)$/.test(ev.target.id)) atualizarAvisoDaGrade(); digitouNoAssistente(); });
 document.addEventListener("change", ev => {
   const el = ev.target;
   guardarLinhaFim(el);
