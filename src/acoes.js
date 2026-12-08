@@ -302,9 +302,10 @@ document.addEventListener("submit", ev => {
   ev.preventDefault(); const fn = FORMS[f.dataset.form]; if (!fn) return;
   if (fn(f) !== "folha") desenhar();
 });
-document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); if (/^[et]-quando$/.test(ev.target.id)) atualizarAvisoDaGrade(); digitouNoAssistente(); });
+document.addEventListener("input", ev => { if (ev.target.id === "busca") { T.busca = ev.target.value; desenhar(); } mudouNoAviso(ev.target, "input"); guardarLinhaFim(ev.target); if (/^[et]-quando$/.test(ev.target.id)) atualizarAvisoDaGrade(); digitouNoAssistente(); });
 document.addEventListener("change", ev => {
   const el = ev.target;
+  guardarLinhaFim(el);
   if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
   if (el.id === "e-plano") mostrarEscalas(el.value);
   if (/^[etc]-sub$/.test(el.id)) mudouSubDoDestino(el);

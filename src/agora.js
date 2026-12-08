@@ -113,17 +113,16 @@ const abertasDoBloco = (dia, blocoId) => {
 function abrirFimDeBloco(dia, blocoId) {
   if (!abertasDoBloco(dia, blocoId).itens.length) return brinde("Pista livre.");
   botoesMudaram();
+  abrirLinhaFim(null);
   abrirFolha({
     F: { dia, blocoId },
+    viva: true, reabrir: () => abrirFimDeBloco(dia, blocoId),  // o nome abre a ficha e, ao fechar, volta para esta lista
+    aoFechar: () => abrirLinhaFim(null),
     desenhar: () => {
       const { bloco, itens } = abertasDoBloco(dia, blocoId);
       if (!bloco) return cabecalho("Fim de bloco", "fimdebloco");
       const prox = proximoBloco(agora());
-      const linha = i => `<div class="av-pendente"><span class="corpo"><span class="titulo">${esc(i.titulo)}</span></span>
-        <div class="av-botoes"><button type="button" class="bt forte" data-acao="fim-mover" data-id="${esc(i.id)}" data-para="proximo">${prox ? "Próximo bloco" : "Amanhã cedo"}</button>
-        <button type="button" class="bt" data-acao="fim-quando" data-id="${esc(i.id)}">Escolher dia e hora</button>
-        <button type="button" class="bt" data-acao="fim-mover" data-id="${esc(i.id)}" data-para="qualquer">Qualquer hora</button></div></div>`;
-      return cabecalho("Fim de bloco", "fimdebloco") + `<p class="sub">${esc(bloco.nome)} · ${esc(bloco.inicio)}–${esc(bloco.fim)}</p><div class="fichas">${itens.map(linha).join("")}</div>`;
+      return cabecalho("Fim de bloco", "fimdebloco") + `<p class="sub">${esc(bloco.nome)} · ${esc(bloco.inicio)}–${esc(bloco.fim)}</p><div class="fichas">${itens.map(i => linhaFimDeBloco(i, prox, agora())).join("")}</div>`;
     },
   });
 }
@@ -132,6 +131,21 @@ function seguirNoFim(f, texto) {
   if (abertasDoBloco(f.F.dia, f.F.blocoId).itens.length) { botoesMudaram(); redesenharFolha(); return brinde(texto); }
   fecharFolha();
   brinde("Pista livre.");
+}
+/* Uma tarefa do fim de bloco foi tratada: na folha, segue para a proxima; no aviso da Hoje, redesenha a tela. */
+function depoisDoFim(texto) {
+  abrirLinhaFim(null);
+  const f = fimAberto();
+  if (f) return seguirNoFim(f, texto);
+  botoesMudaram(); desenhar(); brinde(texto);
+}
+const redesenharFim = () => { botoesMudaram(); if (fimAberto()) redesenharFolha(); else desenhar(); };
+/* Dia e hora marcados a mao (fim de bloco e folha Quando): sem hora antes, solta o bloco; a estrela vai para o
+   dia novo; e toca insistente: tarefa sem tipo de aviso ganha "lembrete" (sem isso, avisaria uma vez so). */
+function marcarComHora(it, quando) {
+  const c = estrelaNoDia(it, it.quando ? { quando } : { quando, bloco: null });
+  if (it.alarme === undefined || it.alarme === null) c.alarme = "lembrete";
+  return c;
 }
 /* O que o banner da Hoje mostra: o bloco que acabou. Sem dia/id no botao, vale o que esta pendente agora. */
 function blocoDoBanner(d) {
@@ -165,18 +179,15 @@ const ACOES_AGORA = {
     if (destino) brinde(`${itens.length === 1 ? "1 tarefa passada" : itens.length + " tarefas passadas"} para ${destino}.`);
   },
   "bloco-ver"(d) { if (toqueRepetido()) return; const alvo = blocoDoBanner(d); if (alvo) abrirFimDeBloco(alvo.dia, alvo.id); },
+  /* no aviso da Hoje ou na folha Fim de bloco */
   "fim-mover"(d) {
-    const f = fimAberto(); if (!f || toqueRepetido()) return;
+    if (toqueRepetido()) return;
     const it = acharItem(d.id);
-    const c = it ? mudarDeBloco(it, d.para, agora()) : null;
-    if (c && gravarMudanca(it.id, c)) return seguirNoFim(f, `Adiada para ${nomeDoDestino(c)}.`);
-    botoesMudaram(); redesenharFolha();
+    const c = it && !it.feitoEm ? mudarDeBloco(it, d.para, agora()) : null;  // concluida em outro aparelho: nao mexe
+    if (c && gravarMudanca(it.id, c)) return depoisDoFim(`Adiada para ${nomeDoDestino(c)}.`);
+    redesenharFim();
   },
-  "fim-quando"(d) {
-    const f = fimAberto(); if (!f || toqueRepetido()) return;
-    const { dia, blocoId } = f.F;
-    abrirQuando(d.id, () => abrirFimDeBloco(dia, blocoId));
-  },
+  "fim-dh"(d) { abrirLinhaFim(linhaFimAberta === d.id ? null : d.id); redesenharFim(); },
   "agora-2"(d) {
     if (toqueRepetido()) return;
     const it = acharItem(d.id); if (!it) return;
@@ -223,7 +234,20 @@ const FORMS_AGORA = {
     if (!v) { brinde("Escolha o dia e a hora."); return "folha"; }
     const it = acharItem(f.id);
     if (!it) { fecharFolha(); return "folha"; }
-    adiarDaFolha(estrelaNoDia(it, it.quando ? { quando: v } : { quando: v, bloco: null }));
+    adiarDaFolha(marcarComHora(it, v));
+    return "folha";
+  },
+  /* "Marcar" na linha do fim de bloco: le o proprio formulario (o aviso da Hoje e a folha podem ter a mesma linha aberta) */
+  "fim-marcar"(form) {
+    const it = form && form.dataset ? acharItem(form.dataset.id) : null;
+    if (!it || it.feitoEm) { abrirLinhaFim(null); redesenharFim(); return "folha"; }  // sumiu ou foi concluida em outro aparelho
+    const campo = n => { const el = form.querySelector(`[name="${n}"]`); return el ? String(el.value || "").trim() : ""; };
+    const dia = campo("dia"), hora = campo("hora");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || !/^\d{2}:\d{2}$/.test(hora)) { brinde("Escolha o dia e a hora."); return "folha"; }
+    const quando = dia + "T" + hora;
+    if (msDoQuando(quando) <= agora()) { brinde("Esse horário já passou."); return "folha"; }
+    if (toqueRepetido()) return "folha";
+    if (gravarMudanca(it.id, marcarComHora(it, quando))) depoisDoFim(`Adiada para ${quandoCurto(quando)}.`);
     return "folha";
   },
   "agora-tempo"() { comecarDaAgora(); return "folha"; },

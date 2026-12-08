@@ -100,13 +100,38 @@ function blocoDeHoje(g, comAjuda) {
   const titulo = tituloDoBloco(b) + (g.estado === "agora" ? ' <span class="marca-agora">agora</span>' : "");
   return `<section class="secao ${classe}" data-secao="${b.id}" data-solta="bloco:${b.id}"><header><div class="esq"><h2>${titulo}</h2>${comAjuda ? ajuda("blocohoje") : ""}</div></header>${fichas(g.itens, undefined, true)}</section>`;
 }
-/* O aviso do bloco que acabou com tarefa aberta. Os botoes so aparecem aqui; quem os atende e acoes.js. */
+/* Qual tarefa do fim de bloco esta com "Dia e hora" aberto (uma so, no aviso da Hoje ou na folha) e o que ja foi
+   digitado nela: a tela se redesenha a cada mudanca de dados, ate as que chegam de outro aparelho. */
+let linhaFimAberta = null, linhaFimValores = {};
+function abrirLinhaFim(id) { linhaFimAberta = id; linhaFimValores = {}; }
+/* chamado pelos eventos input/change da pagina */
+function guardarLinhaFim(el) {
+  const form = el && el.closest ? el.closest('form[data-form="fim-marcar"]') : null;
+  if (form && el.name && form.dataset.id === linhaFimAberta) linhaFimValores[el.name] = String(el.value || "");
+}
+/* Uma tarefa que ficou aberta no fim do bloco (aviso da Hoje e folha Fim de bloco): o nome abre a ficha;
+   Proximo bloco, Dia e hora (marcado ali mesmo) e Qualquer hora. Quem atende os botoes e agora.js. */
+function linhaFimDeBloco(i, prox, agoraMs) {
+  const id = esc(i.id), aberta = linhaFimAberta === i.id;
+  const form = aberta ? `<form class="fim-dh" data-form="fim-marcar" data-id="${id}"><div class="fim-dh-campos">
+      <label class="campo"><span class="rotulo">Dia</span><input type="date" name="dia" value="${esc(linhaFimValores.dia || diaDeAgora(agoraMs))}"></label>
+      <label class="campo"><span class="rotulo">Hora</span><input type="time" name="hora" value="${esc(linhaFimValores.hora || "")}"></label>
+      <button type="submit" class="bt forte">Marcar</button></div></form>` : "";
+  return `<div class="av-pendente"><button type="button" class="corpo abre" data-acao="editar" data-id="${id}"><span class="titulo">${esc(i.titulo)}</span></button>
+    <div class="av-botoes"><button type="button" class="bt${aberta ? "" : " forte"}" data-acao="fim-mover" data-id="${id}" data-para="proximo">${prox ? "Próximo bloco" : "Amanhã cedo"}</button>
+    <button type="button" class="bt${aberta ? " forte" : ""}" data-acao="fim-dh" data-id="${id}" aria-expanded="${aberta}">Dia e hora</button>
+    <button type="button" class="bt" data-acao="fim-mover" data-id="${id}" data-para="qualquer">Qualquer hora</button></div>${form}</div>`;
+}
+/* O aviso do bloco que acabou com tarefa aberta: ate 3 tarefas resolvidas ali mesmo; mais que isso, a folha. */
 function faixaFimDeBloco(agoraMs) {
   const f = fimDeBlocoPendente(agoraMs);
   if (!f) return "";
-  const prox = proximoBloco(agoraMs), n = f.itens.length;
-  return `<div class="aviso fim-bloco"><span>${esc(f.bloco.nome)} terminou com ${plural(n, "tarefa aberta", "tarefas abertas")}</span>
-    <span class="botoes-aviso"><button class="bt" data-acao="bloco-passar" data-dia="${diaDeAgora(agoraMs)}" data-id="${f.bloco.id}">Passar para ${prox ? esc(prox.nome) : "amanhã cedo"}</button><button class="bt" data-acao="bloco-ver">Ver uma a uma</button>${ajuda("fimdebloco")}</span></div>`;
+  const prox = proximoBloco(agoraMs), n = f.itens.length, dia = diaDeAgora(agoraMs);
+  const mostrar = ordenarPorPontos(f.itens, agoraMs).slice(0, 3);
+  const passar = n > 1 ? `<button class="bt" data-acao="bloco-passar" data-dia="${dia}" data-id="${f.bloco.id}">Passar as ${n} para ${prox ? esc(prox.nome) : "amanhã cedo"}</button>` : "";
+  const ver = n > mostrar.length ? `<button class="bt" data-acao="bloco-ver" data-dia="${dia}" data-id="${f.bloco.id}">Ver todas as ${n}</button>` : "";
+  return `<div class="aviso fim-bloco"><div class="fim-cab"><span>${esc(f.bloco.nome)} terminou com ${plural(n, "tarefa aberta", "tarefas abertas")}</span>${ajuda("fimdebloco")}</div>
+    <div class="fim-linhas">${mostrar.map(i => linhaFimDeBloco(i, prox, agoraMs)).join("")}</div>${passar || ver ? `<span class="botoes-aviso">${passar}${ver}</span>` : ""}</div>`;
 }
 /* O quanto falta para a hora: neutro com mais de 60 min, ambar ate 60, laranja ate 15, vermelho depois. */
 const UM_MINUTO = 60000;

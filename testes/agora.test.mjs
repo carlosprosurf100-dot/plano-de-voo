@@ -370,7 +370,7 @@ test("fim de bloco: passar todas; uma a uma; fecha quando acaba", () => {
   // uma a uma
   const b = carregar(); tres(b.r);
   b.r(`botoesMudaramEm = 0; ACOES_AGORA["bloco-ver"]({ dia: "2026-12-10", id: "h0900" })`);
-  for (const t of ["Próximo bloco", "Escolher dia e hora", "Qualquer hora"]) assert.ok(b.html().includes(t), t);
+  for (const t of ["Próximo bloco", "Dia e hora", "Qualquer hora"]) assert.ok(b.html().includes(t), t);
   assert.match(b.html(), /data-ajuda="fimdebloco"/);
   assert.equal((b.html().match(/data-acao="fim-mover" data-id="[abc]" data-para="proximo"/g) || []).length, 3);
   ACAO(b.r, "fim-mover", { id: "a", para: "proximo" });
@@ -387,16 +387,21 @@ test("fim de bloco: passar todas; uma a uma; fecha quando acaba", () => {
   c.r(`__agora = new __Data(2026, 11, 10, 17, 30).getTime(); botoesMudaramEm = 0; ACOES_AGORA["bloco-ver"]({ dia: "2026-12-10", id: "h0900" })`);
   assert.ok(c.html().includes("Amanhã cedo"));
   assert.doesNotMatch(c.html(), />Próximo bloco</);
-  // Escolher dia e hora abre o Quando; ao acabar, volta para a lista que sobrou
+  // Dia e hora abre o formulario na propria linha (sem outra folha); o nome abre a ficha e volta para a lista
   const d = carregar(); tres(d.r);
   d.r(`botoesMudaramEm = 0; ACOES_AGORA["bloco-ver"]({ dia: "2026-12-10", id: "h0900" })`);
-  ACAO(d.r, "fim-quando", { id: "a" });
-  assert.match(d.html(), /Escolher dia e hora/);
-  assert.match(d.html(), /data-ajuda="quando"/);
-  ACAO(d.r, "quando-amanha");
-  assert.equal(aberta(d.r), true);
-  assert.match(d.html(), /fim-mover/);
-  assert.equal((d.html().match(/data-para="proximo"/g) || []).length, 2);
+  assert.doesNotMatch(d.html(), /fim-quando/);
+  assert.match(d.html(), /data-acao="editar" data-id="a"/);
+  ACAO(d.r, "fim-dh", { id: "b" });
+  assert.equal((d.html().match(/data-form="fim-marcar" data-id="b"/g) || []).length, 1);
+  assert.match(d.html(), /name="dia" value="2026-12-10"/);
+  ACAO(d.r, "fim-dh", { id: "b" });
+  assert.doesNotMatch(d.html(), /fim-marcar/);
+  d.r(`abrirEdicaoDaqui("a")`);
+  assert.equal(d.r("!!(folhaAtual && folhaAtual.E)"), true);
+  d.r(`fecharFolha()`);
+  assert.equal(d.r("!!(folhaAtual && folhaAtual.F)"), true, "fechar a ficha volta para a lista do fim de bloco");
+  assert.equal((d.html().match(/data-para="proximo"/g) || []).length, 3);
   // texto da tarefa escapado
   const e = carregar();
   e.r(`PV.itens.set("a", ${tarefa({ titulo: "<b>x</b>", bloco: { dia: "2026-12-10", id: "h0900" } })}); abrirFimDeBloco("2026-12-10", "h0900")`);
@@ -424,4 +429,103 @@ test("ligar um timer novo apaga o Terminou? que esperava uma folha", () => {
   assert.equal(r("tempoPendente"), null);
   r("fecharFolha()");
   assert.equal(aberta(r), false);
+});
+
+/* ---------- Fim de bloco resolvido no proprio aviso (anotacao do Carlos, 07/12/2026) ---------- */
+const formFim = (id, dia, hora) => `({ dataset: { id: ${JSON.stringify(id)} }, querySelector: s => (s.includes("dia") ? { value: ${JSON.stringify(dia)} } : { value: ${JSON.stringify(hora)} }) })`;
+const MARCAR = (r, id, dia, hora) => r(`botoesMudaramEm = 0; FORMS_AGORA["fim-marcar"](${formFim(id, dia, hora)})`);
+const noBloco = (mais = {}) => tarefa(Object.assign({ bloco: { dia: "2026-12-10", id: "h0900" } }, mais));
+
+test("fim de bloco no aviso: Dia e hora marca ali mesmo e toca insistente", () => {
+  const a = carregar();
+  a.r(`PV.itens.set("a", ${noBloco({ hoje: "2026-12-10" })}); linhaFimAberta = "a"`);
+  // sem hora, ou com horario que ja passou: nao grava nada
+  assert.equal(MARCAR(a.r, "a", "2026-12-10", ""), "folha");
+  assert.equal(brindes(a.r).pop(), "Escolha o dia e a hora.");
+  MARCAR(a.r, "a", "2026-12-10", "11:00");
+  assert.equal(brindes(a.r).pop(), "Esse horário já passou.");
+  assert.equal(itens(a.r).length, 0);
+  assert.equal(a.r("linhaFimAberta"), "a", "o formulario continua aberto para corrigir");
+  // no aviso da Hoje (sem folha): grava a hora, solta o bloco, leva a estrela, toca insistente e redesenha
+  const antes = a.r("__desenhos");
+  MARCAR(a.r, "a", "2026-12-11", "15:30");
+  const [[it]] = itens(a.r);
+  assert.deepEqual([it.quando, it.bloco, it.hoje, it.alarme], ["2026-12-11T15:30", null, "2026-12-11", "lembrete"]);
+  assert.ok(a.r("__desenhos") > antes);
+  assert.match(brindes(a.r).pop(), /^Adiada para /);
+  assert.equal(a.r("linhaFimAberta"), null);
+  // quem ja tinha tipo de aviso fica com ele
+  const b = carregar();
+  b.r(`PV.itens.set("a", ${noBloco({ quando: "2026-12-10T10:00", alarme: "um" })})`);
+  MARCAR(b.r, "a", "2026-12-10", "18:00");
+  assert.deepEqual(itens(b.r).map(([x]) => [x.quando, x.alarme]), [["2026-12-10T18:00", "um"]]);
+  // a tarefa sumiu (concluida em outro aparelho): nada gravado, nada quebra
+  const c = carregar();
+  c.r(`linhaFimAberta = "zz"`);
+  MARCAR(c.r, "zz", "2026-12-11", "15:30");
+  assert.equal(itens(c.r).length, 0);
+  assert.equal(c.r("linhaFimAberta"), null);
+});
+
+test("fim de bloco na folha: Dia e hora segue para a proxima e fecha com Pista livre", () => {
+  const d = carregar();
+  d.r(`for (const id of ["a", "b"]) { PV.itens.set(id, ${noBloco()}); PV.itens.get(id).id = id; } abrirFimDeBloco("2026-12-10", "h0900")`);
+  ACAO(d.r, "fim-dh", { id: "a" });
+  MARCAR(d.r, "a", "2026-12-11", "15:30");
+  assert.equal(aberta(d.r), true);
+  assert.doesNotMatch(d.html(), /data-id="a"/);
+  assert.doesNotMatch(d.html(), /fim-marcar/, "a linha aberta fecha depois de marcar");
+  ACAO(d.r, "fim-dh", { id: "b" });
+  MARCAR(d.r, "b", "2026-12-11", "16:00");
+  assert.equal(aberta(d.r), false);
+  assert.equal(brindes(d.r).pop(), "Pista livre.");
+});
+
+test("fim de bloco no aviso: Proximo bloco e Qualquer hora funcionam sem a folha", () => {
+  const e = carregar();
+  e.r(`PV.itens.set("a", ${noBloco()})`);
+  const antes = e.r("__desenhos");
+  ACAO(e.r, "fim-mover", { id: "a", para: "qualquer" });
+  assert.equal(itens(e.r).length, 1);
+  assert.equal(itens(e.r)[0][0].bloco, null);
+  assert.ok(e.r("__desenhos") > antes);
+  assert.match(brindes(e.r).pop(), /^Adiada para /);
+  // tarefa que sumiu: so redesenha
+  const n = itens(e.r).length;
+  ACAO(e.r, "fim-mover", { id: "zz", para: "proximo" });
+  assert.equal(itens(e.r).length, n);
+});
+
+test("quando: escolher dia e hora numa tarefa sem tipo de aviso a deixa insistente", () => {
+  const a = carregar();
+  aberto(a.r, { bloco: { dia: "2026-12-10", id: "h1430" } });
+  a.campos["#q-quando"] = { value: "2026-12-12T08:00" };
+  a.r(`botoesMudaramEm = 0; FORMS_AGORA["quando-escolher"]()`);
+  assert.deepEqual(itens(a.r).map(([x]) => [x.quando, x.bloco, x.alarme]), [["2026-12-12T08:00", null, "lembrete"]]);
+});
+
+test("fim de bloco: o que foi digitado no Dia e hora sobrevive ao redesenho; tarefa concluida nao e remarcada", () => {
+  const a = carregar();
+  a.r(`for (const id of ["a", "b"]) { PV.itens.set(id, ${noBloco()}); PV.itens.get(id).id = id; } abrirFimDeBloco("2026-12-10", "h0900")`);
+  ACAO(a.r, "fim-dh", { id: "a" });
+  const campo = (id, name, value) => `guardarLinhaFim({ name: "${name}", value: "${value}", closest: () => ({ dataset: { id: "${id}" } }) })`;
+  a.r(campo("a", "dia", "2026-12-12") + "; " + campo("a", "hora", "08:15") + "; " + campo("b", "hora", "23:59"));
+  a.r("redesenharFolha()");
+  assert.match(a.html(), /name="dia" value="2026-12-12"/);
+  assert.match(a.html(), /name="hora" value="08:15"/);
+  assert.doesNotMatch(a.html(), /23:59/, "so guarda o da linha aberta");
+  ACAO(a.r, "fim-dh", { id: "b" });
+  assert.match(a.html(), /name="dia" value="2026-12-10"/, "outra linha comeca limpa");
+  assert.doesNotMatch(a.html(), /08:15/);
+  // concluida em outro aparelho antes do toque: nem Marcar nem Qualquer hora gravam
+  const b = carregar();
+  b.r(`PV.itens.set("a", ${noBloco({ feitoEm: 5 })})`);
+  MARCAR(b.r, "a", "2026-12-11", "15:30");
+  ACAO(b.r, "fim-mover", { id: "a", para: "qualquer" });
+  assert.equal(itens(b.r).length, 0);
+  // ja tinha hora mas nenhum tipo de aviso (avisava uma vez): passa a insistir, como em toda troca de hora
+  const c = carregar();
+  c.r(`PV.itens.set("a", ${noBloco({ quando: "2026-12-10T10:00" })})`);
+  MARCAR(c.r, "a", "2026-12-10", "18:00");
+  assert.deepEqual(itens(c.r).map(([x]) => [x.quando, x.alarme]), [["2026-12-10T18:00", "lembrete"]]);
 });

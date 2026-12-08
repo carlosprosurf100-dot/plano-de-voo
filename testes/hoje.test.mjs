@@ -221,13 +221,35 @@ test("faixa de fim de bloco", () => {
   const r = carregar([{ id: "t", bloco: { dia: "2026-12-10", id: "h0900" } }]);
   const html = r("telaHoje()");
   assert.ok(html.includes("Rotina e agenda do trabalho terminou com 1 tarefa aberta"));
-  assert.ok(html.includes("Passar para Escola e almoço"));
-  assert.ok(html.includes('data-acao="bloco-passar" data-dia="2026-12-10" data-id="h0900"') && html.includes('data-acao="bloco-ver"'));
+  // a tarefa aparece no aviso (anotacao do Carlos, 07/12/2026): o nome abre a ficha e os tres caminhos ficam ali
+  assert.ok(html.includes('data-acao="editar" data-id="t"'));
+  assert.ok(html.includes('data-acao="fim-mover" data-id="t" data-para="proximo"') && html.includes(">Próximo bloco<"));
+  assert.ok(html.includes('data-acao="fim-dh" data-id="t"') && html.includes('data-acao="fim-mover" data-id="t" data-para="qualquer"'));
+  // com uma so, nada de Passar nem Ver todas; o formulario so abre no Dia e hora
+  assert.ok(!html.includes("bloco-passar") && !html.includes("bloco-ver") && !html.includes('data-form="fim-marcar"'));
   assert.ok(html.includes('<div class="aviso fim-bloco">') && html.indexOf("fim-bloco") > html.indexOf("</header>") && html.indexOf("fim-bloco") < html.indexOf('class="torre"'));
   r('PV.itens.get("t").feitoEm = Date.now()');
   assert.ok(!r("telaHoje()").includes("fim-bloco"));
-  r('PV.itens.set("u", novoItem({ id: "u", titulo: "u", lista: "proximas", criado: 2, bloco: { dia: "2026-12-10", id: "h0900" } })); PV.itens.set("v", novoItem({ id: "v", titulo: "v", lista: "proximas", criado: 3, bloco: { dia: "2026-12-10", id: "h0900" } }))');
-  assert.ok(r("telaHoje()").includes("terminou com 2 tarefas abertas"));
+  const mais = ids => ids.map((id, k) => `PV.itens.set("${id}", novoItem({ id: "${id}", titulo: "${id}", lista: "proximas", criado: ${k + 2}, bloco: { dia: "2026-12-10", id: "h0900" } }));`).join(" ");
+  r(mais(["u", "v"]));
+  const dois = r("telaHoje()");
+  assert.ok(dois.includes("terminou com 2 tarefas abertas"));
+  assert.ok(dois.includes('data-acao="bloco-passar" data-dia="2026-12-10" data-id="h0900"') && dois.includes("Passar as 2 para Escola e almoço"));
+  assert.ok(!dois.includes("bloco-ver"));
+  // mais de tres: mostra tres e Ver todas
+  r(mais(["w", "x"]));
+  const quatro = r("telaHoje()");
+  assert.equal((quatro.match(/data-acao="fim-dh"/g) || []).length, 3);
+  assert.ok(quatro.includes('data-acao="bloco-ver" data-dia="2026-12-10" data-id="h0900"') && quatro.includes("Ver todas as 4"));
+  // Dia e hora aberto: o formulario na propria linha, com o dia de hoje, e so nela
+  r('linhaFimAberta = "u"');
+  const form = r("telaHoje()");
+  assert.ok(form.includes('data-form="fim-marcar" data-id="u"') && form.includes('name="dia" value="2026-12-10"') && form.includes('name="hora"') && form.includes(">Marcar<"));
+  assert.equal((form.match(/data-form="fim-marcar"/g) || []).length, 1);
+  assert.ok(form.includes('data-acao="fim-dh" data-id="u" aria-expanded="true"'));
+  // o nome da tarefa e escapado
+  r('PV.itens.get("u").titulo = "<b>x</b>"');
+  assert.ok(!r("telaHoje()").includes("<b>x</b>"));
 });
 
 test("a marca dos horarios muda quando o relogio cruza o limite de um bloco", () => {
