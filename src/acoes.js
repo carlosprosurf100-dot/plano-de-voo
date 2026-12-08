@@ -310,6 +310,7 @@ document.addEventListener("change", ev => {
   if (el.id === "e-plano") mostrarEscalas(el.value);
   if (/^[etc]-sub$/.test(el.id)) mudouSubDoDestino(el);
   if (el.id === "e-ctx") atualizarAvisoDaGrade();
+  if (el.id === "gr-rot-de" || el.id === "gr-rot-ate") mudouPeriodoDaRotina();
   mudouNoAviso(el, "change");
   digitouNoAssistente();
   if (el.id === "arquivo-foto") { for (const a of el.files) anexar(a); el.value = ""; }

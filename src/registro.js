@@ -210,7 +210,11 @@ function regFrasesRota(l) {
 /* Um local: o cfg["local.<id>"] guarda { nome, ordem }. Renomear e mover mostram o nome de antes e o de depois. */
 function regFrasesLocal(l) {
   const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
-  if (l.acao === "criou") return ["Criou o local " + ((b && b.nome) || "")];
+  if (l.acao === "criou") {
+    const fabrica = LOCAIS_DE_FABRICA.find(x => "local." + x.id === l.alvo);  // o primeiro nome novo de um de fabrica
+    if (fabrica) return [`Mudou o local: ${fabrica.nome} → ${(b && b.nome) || ""}`];
+    return ["Criou o local " + ((b && b.nome) || "")];
+  }
   if (l.acao === "apagou") return ["Apagou o local " + ((a && a.nome) || "")];
   const A = a || {}, B = b || {};
   if (A.nome !== B.nome) return [`Mudou o local: ${A.nome || ""} → ${B.nome || ""}`];

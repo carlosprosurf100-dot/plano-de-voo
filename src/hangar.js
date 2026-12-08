@@ -137,6 +137,8 @@ function lerGrade() {
   const l = campo("#gr-livre"); if (l) G.livre = l.value;
   return G;
 }
+/* De ou Ate mudou: le a folha e redesenha, para o aviso de cruzamento acompanhar sem esperar outro toque. */
+function mudouPeriodoDaRotina() { if (lerGrade()) redesenharFolha(); }
 function abrirGrade() {
   const cru = (PV.cfg || {}).livreSemGrade, atual = cru == null || !Number.isFinite(Number(cru)) ? 2 : Number(cru);
   const dia = new Date(agora()).getDay(), salvas = rotinas(), vale = rotinaDoDia(diaDeAgora(agora()));
@@ -157,7 +159,7 @@ function abrirGrade() {
       const linhas = blocos.map((b, k) => `<div class="bloco-grade">
           <div class="linha2"><label class="campo"><span class="rotulo">Início</span><input type="time" id="gr-i-${k}" value="${esc(b.inicio)}"></label><label class="campo"><span class="rotulo">Fim</span><input type="time" id="gr-f-${k}" value="${esc(b.fim)}"></label></div>
           <div class="linha2"><label class="campo"><span class="rotulo">Nome</span><input type="text" id="gr-n-${k}" value="${esc(b.nome)}"></label><label class="campo"><span class="rotulo">Tipo</span><select id="gr-t-${k}">${TIPOS_DE_BLOCO.map(([v, n]) => `<option value="${v}"${v === b.tipo ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
-          <div class="trilho">${locais().map(([c, n]) => `<button type="button" class="pilula" data-acao="grade-ctx" data-k="${k}" data-c="${esc(c)}" aria-pressed="${(b.contextos || []).includes(c)}">${esc(n)}</button>`).join("")}</div>
+          ${locais().length ? `<div class="trilho">${locais().map(([c, n]) => `<button type="button" class="pilula" data-acao="grade-ctx" data-k="${k}" data-c="${esc(c)}" aria-pressed="${(b.contextos || []).includes(c)}">${esc(n)}</button>`).join("")}</div>` : ""}
           <div class="rodape"><button type="button" class="bt perigo" data-acao="grade-remover" data-k="${k}">Remover</button></div></div>`).join("");
       return topo + `
         <div class="trilho" role="tablist">${DIAS_CURTOS.map((n, d) => `<button type="button" class="pilula" role="tab" data-acao="grade-dia" data-d="${d}" aria-selected="${d === G.dia}">${n}</button>`).join("")}</div>
@@ -216,18 +218,17 @@ const ACOES_GRADE = {
   "locais-abrir"() { if (!toqueRepetido()) abrirLocais(); },
   "locais-remover"(d) {
     const l = locaisCompletos().find(x => x.id === d.id); if (!l || toqueRepetido()) return;
-    const n = tarefasAbertasNoLocal(l.id);
+    const L = lerLocais(), n = tarefasAbertasNoLocal(l.id);
     const quantas = n === 0 ? "Nenhuma tarefa aberta estava nele." : `${n} ${n === 1 ? "tarefa aberta estava nele e passa" : "tarefas abertas estavam nele e passam"} a valer como “Qualquer lugar”.`;
     confirmar(`Remover o local “${l.nome}”? ${quantas}`, "Remover",
-      () => { Banco.cfg({ ["local." + l.id]: null }); botoesMudaram(); abrirLocais(); }, () => abrirLocais());
+      () => { Banco.cfg({ ["local." + l.id]: null }); botoesMudaram(); abrirLocais(L); }, () => abrirLocais(L));
   },
   "locais-novo"() {
     if (toqueRepetido()) return;
     const nome = valor("#hl-novo").trim();
     if (!nome) return brinde("Escreva o nome do local.");
     const mudados = nomesDosLocaisMudados(); if (!mudados) return;
-    const ordem = Math.max(0, ...locaisCompletos().map(l => l.ordem)) + 1;
-    Banco.cfg(Object.assign(mudados, { ["local." + novoId()]: { nome, ordem } }));
+    Banco.cfg(Object.assign(mudados, localNovoParaGravar(nome)));
     botoesMudaram(); abrirLocais();
   },
   "grade-dia"(d) { const G = lerGrade(); if (!G) return; G.dia = Number(d.d); G.copiar = copiaPadrao(G, G.dia); redesenharFolha(); },
@@ -397,27 +398,44 @@ function salvarRotaDoHangar() {
 
 /* ---------- a folha dos locais ---------- */
 const localParaGravar = (l, nome) => ({ nome, ordem: l.ordem });
-function abrirLocais() {
+/* L guarda o que a folha mostrou ao abrir (antes: id -> nome) e o que foi digitado e ainda nao salvo (digitado, novo):
+   Salvar compara com o que estava na tela, nao com o que o banco tem agora (outro aparelho pode ter mexido). */
+function abrirLocais(L) {
+  L = L || { antes: {}, digitado: {}, novo: "" };
+  for (const l of locaisCompletos()) if (!(l.id in L.antes)) L.antes[l.id] = l.nome;
   abrirFolha({
+    L,
     desenhar() {
       const ls = locaisCompletos();
       return cabecalho("Locais", "locais") + `<form data-form="locais-salvar">
-        <div class="campo"><span class="rotulo">Onde dá para fazer</span>${ls.length ? ls.map(l => `<div class="linha2"><input type="text" id="hl-${esc(l.id)}" value="${esc(l.nome)}" aria-label="Nome do local"><button type="button" class="bt perigo" data-acao="locais-remover" data-id="${esc(l.id)}">Remover</button></div>`).join("") : '<p class="sub">Nenhum local. Toda tarefa vale como “Qualquer lugar”.</p>'}
-          <div class="linha2"><input type="text" id="hl-novo" placeholder="Novo local" aria-label="Novo local"><button type="button" class="bt" data-acao="locais-novo">+ Adicionar</button></div></div>
+        <div class="campo"><span class="rotulo">Onde dá para fazer</span>${ls.length ? ls.map(l => `<div class="linha2"><input type="text" id="hl-${esc(l.id)}" value="${esc(l.id in L.digitado ? L.digitado[l.id] : l.nome)}" aria-label="Nome do local"><button type="button" class="bt perigo" data-acao="locais-remover" data-id="${esc(l.id)}">Remover</button></div>`).join("") : '<p class="sub">Nenhum local. Toda tarefa vale como “Qualquer lugar”.</p>'}
+          <div class="linha2"><input type="text" id="hl-novo" placeholder="Novo local" aria-label="Novo local" value="${esc(L.novo)}"><button type="button" class="bt" data-acao="locais-novo">+ Adicionar</button></div></div>
         <div class="rodape"><button class="bt forte" type="submit">Salvar</button></div></form>`;
     },
   });
 }
-/* Os nomes que mudaram na folha, como { "local.<id>": { nome, ordem } }. Sai null se algum nome ficou vazio (ja avisou). */
+/* Passa o digitado para o estado da folha, antes de qualquer redesenho. */
+function lerLocais() {
+  const L = folhaAtual && folhaAtual.L; if (!L) return null;
+  for (const l of locaisCompletos()) { const el = document.querySelector("#folha #hl-" + l.id); if (el) L.digitado[l.id] = el.value; }
+  const n = document.querySelector("#folha #hl-novo"); if (n) L.novo = n.value;
+  return L;
+}
+/* Os nomes que mudaram na folha em relacao ao que ela mostrou ao abrir, como { "local.<id>": { nome, ordem } }.
+   Linha que a folha nunca mostrou nao conta. Sai null se algum nome ficou vazio (ja avisou). */
 function nomesDosLocaisMudados() {
-  const out = {};
+  const L = (folhaAtual && folhaAtual.L) || { antes: {} }, out = {};
   for (const l of locaisCompletos()) {
-    const n = valor("#hl-" + l.id).trim();
+    if (!(l.id in L.antes)) continue;
+    const el = document.querySelector("#folha #hl-" + l.id); if (!el) continue;
+    const n = el.value.trim();
     if (!n) { brinde("Escreva o nome do local."); return null; }
-    if (n !== l.nome) out["local." + l.id] = localParaGravar(l, n);
+    if (n !== L.antes[l.id]) out["local." + l.id] = localParaGravar(l, n);
   }
   return out;
 }
+/* O local novo, depois do ultimo; chave e valor para o mesmo Banco.cfg dos nomes mudados. */
+const localNovoParaGravar = nome => ({ ["local." + novoId()]: { nome, ordem: Math.max(0, ...locaisCompletos().map(l => l.ordem)) + 1 } });
 const tarefasAbertasNoLocal = id => [...PV.itens.values()].filter(i => i.contexto === id && !i.feitoEm && ATIVAS.includes(i.lista)).length;
 
 const ACOES_HANGAR = {
@@ -448,6 +466,8 @@ const FORMS_HANGAR = {
   "locais-salvar"() {
     if (toqueRepetido()) return "folha";
     const mudados = nomesDosLocaisMudados(); if (!mudados) return "folha";
+    const novo = valor("#hl-novo").trim();  // Enter ou "Ir" no teclado salva o formulario inteiro: o que esta no campo nao se perde
+    if (novo) Object.assign(mudados, localNovoParaGravar(novo));
     fecharFolha();
     if (Object.keys(mudados).length) { Banco.cfg(mudados); botoesMudaram(); }
     return "folha";

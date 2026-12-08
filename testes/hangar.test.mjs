@@ -727,3 +727,104 @@ test("rotinas: nomes com HTML aparecem como texto no editor", () => {
   const h = m.html();
   assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"));
 });
+
+/* ---------- correcoes da revisao: locais e grade ---------- */
+const NOMES_FABRICA = { "hl-pc": "No PC", "hl-celular": "No celular", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro" };
+const SEM_LOCAIS = 'PV.cfg = Object.fromEntries(LOCAIS_DE_FABRICA.map(l => ["local." + l.id, null]))';
+
+test("Salvar com texto em Novo local cria o local no mesmo Banco.cfg, junto com os nomes mudados", () => {
+  const m = carregar();
+  m.semTrava(); acao(m, "locais-abrir");
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-pc": "No computador", "hl-novo": "  No sítio " }));
+  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
+  const g = m.r("__cfg");
+  assert.equal(g.length, 1, "uma chamada so");
+  assert.deepEqual(g[0]["local.pc"], { nome: "No computador", ordem: 1 });
+  const novos = Object.entries(g[0]).filter(([k]) => k !== "local.pc");
+  assert.equal(novos.length, 1);
+  assert.match(novos[0][0], /^local\./);
+  assert.deepEqual(novos[0][1], { nome: "No sítio", ordem: 7 });
+});
+
+test("Salvar com Novo local vazio nao cria nada", () => {
+  const m = carregar();
+  m.semTrava(); acao(m, "locais-abrir");
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-novo": "   " }));
+  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
+  assert.deepEqual(m.r("__cfg"), []);
+});
+
+test("frase do registro: primeiro nome novo de um local de fabrica e mudanca, nao criacao", () => {
+  const m = carregar();
+  const f = (alvo, a, b, acao) => m.r(`regFrasesLocal(${JSON.stringify({ alvo, acao, campos: { [alvo]: [a, b] } })})`);
+  assert.deepEqual(f("local.pc", null, { nome: "No computador", ordem: 1 }, "criou"), ["Mudou o local: No PC → No computador"]);
+  assert.deepEqual(f("local.zzz", null, { nome: "No sítio", ordem: 7 }, "criou"), ["Criou o local No sítio"]);
+});
+
+test("salvar a ficha de tarefa com local apagado nao regrava o contexto", async () => {
+  const m = carregar({ itens: [solto("a", { contexto: "rua" })] });
+  m.r('PV.cfg = { "local.rua": null }; abrirEdicao("a")');
+  m.preencher({ "e-titulo": "Item a novo", "e-nota": "", "e-lista": "proximas", "e-ctx": "", "e-min": "", "e-quem": "", "e-quando": "", "e-dia": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" });
+  m.semTrava(); await m.r('salvarItem("a")');
+  assert.equal(m.it("a").titulo, "Item a novo");
+  assert.equal(m.it("a").contexto, "rua", "o id velho fica como estava");
+  // trocar de verdade ainda grava
+  m.r('abrirEdicao("a")');
+  m.preencher({ "e-titulo": "Item a novo", "e-nota": "", "e-lista": "proximas", "e-ctx": "casa", "e-min": "", "e-quem": "", "e-quando": "", "e-dia": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" });
+  m.semTrava(); await m.r('salvarItem("a")');
+  assert.equal(m.it("a").contexto, "casa");
+});
+
+test("Locais com dois aparelhos: Salvar compara com o que a folha mostrou ao abrir", () => {
+  const m = carregar();
+  m.semTrava(); acao(m, "locais-abrir");
+  // outro aparelho renomeia o PC e cria um local
+  m.r('PV.cfg = Object.assign({}, PV.cfg, { "local.pc": { nome: "Outro nome", ordem: 1 }, "local.novo": { nome: "Criado fora", ordem: 9 } })');
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-casa": "Na casa" }));  // sem campo para "novo": a folha nunca o mostrou
+  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
+  assert.deepEqual(m.r("__cfg"), [{ "local.casa": { nome: "Na casa", ordem: 5 } }], "so a linha que ele mexeu; o PC do outro aparelho fica");
+  assert.ok(!m.r("__brindes").includes("Escreva o nome do local."));
+});
+
+test("Remover guarda os nomes digitados e a folha volta com eles, confirmando ou nao", () => {
+  const m = carregar();
+  m.semTrava(); acao(m, "locais-abrir");
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-pc": "Meu computador", "hl-novo": "Rascunho" }));
+  m.semTrava(); acao(m, "locais-remover", { id: "rua" });
+  assert.match(m.html(), /Remover o local/);
+  m.r("confirmarSim()");
+  assert.match(m.html(), /id="hl-pc" value="Meu computador"/);
+  assert.match(m.html(), /id="hl-novo"[^>]*value="Rascunho"/);
+  assert.ok(!m.html().includes('id="hl-rua"'));
+  m.semTrava(); acao(m, "locais-remover", { id: "casa" });
+  m.r("fecharFolha()");  // Cancelar
+  assert.match(m.html(), /id="hl-pc" value="Meu computador"/);
+  assert.ok(m.html().includes('id="hl-casa"'));
+});
+
+test("mudar De ou Ate redesenha o aviso de cruzamento sem perder o digitado", () => {
+  const NATAL = { nome: "Natal", de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) };
+  const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.n": NATAL, "rotina.p": PASCOA });
+  acao(m, "grade-rotina", { r: "p" });
+  assert.ok(!m.html().includes("Cruza com"));
+  m.preencher(camposAtuais(m, { "gr-rot-nome": "Páscoa nova", "gr-rot-de": "2026-12-21", "gr-rot-ate": "2026-12-24" }));
+  m.r('mudouPeriodoDaRotina({ id: "gr-rot-de" })');
+  assert.match(m.html(), /Cruza com “Natal”/);
+  assert.match(m.html(), /id="gr-rot-nome" value="Páscoa nova"/);
+});
+
+test("sem nenhum local, o campo Onde some da ficha, da triagem, das Acoes e dos blocos da grade", () => {
+  const m = carregar({ itens: [solto("a"), solto("t", { lista: "entrada" })] });
+  m.r(SEM_LOCAIS);
+  m.r('abrirEdicao("a")');
+  assert.ok(!m.html().includes('id="e-ctx"'));
+  m.r('abrirTriagem("t")');
+  assert.ok(!m.html().includes("Onde:"));
+  m.r('T.rota = "acoes"; T.sub = "proximas"');
+  assert.ok(!m.r("telaAcoes()").includes("Filtrar por lugar"));
+  m.r("abrirGrade()");
+  assert.ok(!m.html().includes('data-acao="grade-ctx"'));
+  const c = carregar({ itens: [solto("a")] });
+  c.r('abrirEdicao("a")');
+  assert.ok(c.html().includes('id="e-ctx"'), "com locais, continua");
+});
