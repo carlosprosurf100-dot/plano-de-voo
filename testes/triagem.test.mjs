@@ -35,7 +35,7 @@ function carregar() {
   m.abrir = (id = "a", mais) => { m.item(id, mais); r(`abrirTriagem("${id}")`); m.escrever({ "t-titulo": "Pagar boleto " + id }); };
   return m;
 }
-const ESC = ["Faço em 2 minutos", "É comigo, e é para hoje", "É comigo, sem pressa", "Depende de outra pessoa", "Tem dia e hora", "É um desejo com vários passos"];
+const ESC = ["Faço em 2 minutos", "É comigo, e é para hoje", "É comigo, importante, sem data certa", "É comigo, sem pressa", "Depende de outra pessoa", "Tem dia e hora", "É um desejo com vários passos"];
 const botoes = h => ({ voltar: h.includes('data-o="voltar"') && h.includes(">Voltar<"), confirmar: h.includes(">Confirmar<"), mais: h.includes('data-o="mais"') && h.includes(">Mais detalhes<") });
 const gravados = m => m.r("__ch.filter(c => c[0] === 'item').length");
 
@@ -403,4 +403,72 @@ test("enquanto grava (Google Agenda demorando), outro toque nao grava de novo", 
   await m.tri("proximas-ok");
   assert.equal(gravados(m), 1);
   assert.equal(m.r("folhaAtual.Tr.gravando"), false);
+});
+
+/* ---------- importante, sem data certa ---------- */
+test("importante: a escolha aparece com a sub-linha e o passo 2 traz Fazer ate (hoje + 3 dias), Milhas 500 e Onde", async () => {
+  const m = carregar(); m.abrir();
+  assert.ok(m.html().includes("Fazer o quanto antes"));
+  await m.tri("importante");
+  const h = m.html();
+  assert.equal(m.r("folhaAtual.Tr.passo"), "importante");
+  assert.ok(h.includes("Fazer até") && h.includes('id="t-prazo"') && h.includes('value="2026-12-13"') && h.includes('data-ajuda="importante"'));
+  assert.ok(h.includes('data-acao="dest-milhas" data-p="t" data-v="500" aria-pressed="true"') && h.includes('data-acao="tri-ctx"'));
+  assert.ok(!h.includes("dest-rota") && !h.includes("t-prazo-hora"));
+  assert.deepEqual(Object.values(botoes(h)), [true, true, true]);
+});
+
+test("importante: Confirmar grava proximas, 500 milhas, o prazo e o contexto; sem hoje", async () => {
+  const m = carregar(); m.abrir();
+  await m.tri("importante");
+  m.r(`folhaAtual.Tr.ctx = "rua"`);
+  m.escrever({ "t-prazo": "2026-12-13" });
+  await m.tri("importante-ok");
+  const it = m.ver();
+  assert.deepEqual([it.lista, it.milhas, it.prazo, it.contexto, it.hoje], ["proximas", 500, "2026-12-13", "rua", undefined]);
+  assert.equal(m.r("folhaAtual.Tr.passo"), "raiz");
+});
+
+test("importante: a data pode mudar, e as milhas tambem", async () => {
+  const m = carregar(); m.abrir();
+  await m.tri("importante");
+  m.r(`ACOES_DESTINO["dest-milhas"]({ p: "t", v: "250" })`);
+  m.escrever({ "t-prazo": "2026-12-20" });
+  await m.tri("importante-ok");
+  assert.deepEqual([m.ver().milhas, m.ver().prazo], [250, "2026-12-20"]);
+});
+
+test("importante: data vazia nao grava e avisa; desmarcar as milhas ainda grava 500", async () => {
+  const m = carregar(); m.abrir();
+  await m.tri("importante");
+  m.escrever({ "t-prazo": "" });
+  await m.tri("importante-ok");
+  assert.equal(m.ver().lista, "entrada");
+  assert.equal(gravados(m), 0);
+  assert.ok(m.r("__ch.some(c => c[0] === 'brinde' && c[1].includes('data'))"));
+  assert.equal(m.r("folhaAtual.Tr.passo"), "importante");
+  m.r(`ACOES_DESTINO["dest-milhas"]({ p: "t", v: "500" })`);  // desmarca
+  m.escrever({ "t-prazo": "2026-12-14" });
+  await m.tri("importante-ok");
+  assert.deepEqual([m.ver().lista, m.ver().milhas], ["proximas", 500]);
+});
+
+test("importante: Mais detalhes guarda e abre a Ficha; Voltar nao grava", async () => {
+  const m = carregar(); m.abrir("a");
+  await m.tri("importante");
+  m.escrever({ "t-prazo": "2026-12-15" });
+  await m.tri("mais");
+  assert.deepEqual([m.ver().lista, m.ver().prazo, m.ver().milhas], ["proximas", "2026-12-15", 500]);
+  const n = carregar(); n.abrir("b");
+  await n.tri("importante"); await n.tri("voltar");
+  assert.equal(n.ver("b").lista, "entrada"); assert.equal(gravados(n), 0);
+});
+
+test("importante: o prazo de um item nao vaza para o proximo", async () => {
+  const m = carregar(); m.abrir("a"); m.item("b");
+  await m.tri("importante");
+  m.escrever({ "t-prazo": "2026-12-20" });
+  await m.tri("importante-ok");
+  await m.tri("importante");
+  assert.ok(m.html().includes('value="2026-12-13"'));
 });

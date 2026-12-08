@@ -175,6 +175,7 @@ function redesenharDestino(p) {
   if (!el || !el.querySelector) return redesenharFolha();
   const semPrazo = p === "e" && est.lista === "passo";
   el.innerHTML = camposDeDestinoMiolo(p, est, semPrazo, p === "c" || (p === "e" && est.lista === "referencia") || (p === "t" && est.passo === "referencia"));
+  if (p === "t" && est.passo === "importante") { el.innerHTML = camposDoImportante(est); return; }
   const foco = el.querySelector("[data-foco]"); if (foco) foco.focus({ preventScroll: true });
 }
 /* O que estava nos campos de prazo passa para o estado antes de redesenhar o bloco. */
@@ -482,7 +483,15 @@ async function salvarItem(id, forcar = {}) {
 /* ---------- triagem da caixa de entrada ---------- */
 /* Dois passos. Passo 1 ("raiz"): so a escolha. Passo 2 (`Tr.passo` = hoje, proximas, aguardando, agendar, referencia):
    o essencial daquela escolha, com Voltar, Mais detalhes (abre a Ficha) e Confirmar. */
-const PASSOS_DA_TRIAGEM = ["hoje", "proximas", "aguardando", "agendar", "referencia"];
+const PASSOS_DA_TRIAGEM = ["hoje", "importante", "proximas", "aguardando", "agendar", "referencia"];
+const DIAS_DO_IMPORTANTE = 3;  // "importante, sem data certa": o prazo sugerido e hoje + 3 dias, editavel
+/* Os campos do passo "importante": Fazer ate, Milhas (ja em 500) e, fora daqui, o Onde. So o miolo muda ao tocar numa milha. */
+function camposDoImportante(Tr) {
+  const prazo = String(Tr.prazo || "").slice(0, 10);
+  return `<label class="campo"><span class="rotulo">Fazer até ${ajuda("importante")}</span><input type="date" id="t-prazo" value="${esc(prazo)}"></label>
+    <div class="campo"><span class="rotulo">Milhas ${ajuda("milhas")}</span><div class="trilho" role="group" aria-label="Milhas">${
+      MILHAS.map(m => `<button type="button" class="pilula" data-acao="dest-milhas" data-p="t" data-v="${m}" aria-pressed="${Tr.milhas === m}">${m}</button>`).join("")}</div></div>`;
+}
 /* Os blocos de hoje que ainda nao acabaram; vazio quando hoje nao tem grade. */
 function blocosQueFaltam() {
   const bs = blocosDoDia(diaISO()), m = minDeAgora(agora());
@@ -529,6 +538,7 @@ function abrirTriagem(idInicial, feitos = 0) {
           <div class="trilho" role="group" aria-label="Sapo do dia"><button type="button" class="pilula" data-acao="tri-sapo" aria-pressed="${Tr.sapo}">Sapo do dia</button>${ajuda("sapo")}</div>
           ${onde()}${rodape("hoje-ok")}`;
       }
+      if (Tr.passo === "importante") return topo + `<div class="rotulo">Importante, sem data certa</div><div class="destino" id="t-destino">${camposDoImportante(Tr)}</div>${onde()}${rodape("importante-ok")}`;
       if (Tr.passo === "proximas") return topo + `<div class="rotulo">Sem pressa</div>${onde()}${camposDeDestino("t", Tr)}${rodape("proximas-ok")}`;
       if (Tr.passo === "aguardando") return topo + `<label class="campo"><span class="rotulo">Esperando de quem?</span><input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa"></label>${rodape("aguardando-ok")}`;
       if (Tr.passo === "agendar") return topo + `<div class="linha2"><label class="campo"><span class="rotulo">Dia ${ajuda("lembrete")}</span><input type="date" id="t-dia" min="${diaISO()}" data-foco></label>
@@ -542,6 +552,7 @@ function abrirTriagem(idInicial, feitos = 0) {
       return topo + `<div class="rotulo">Isto pede uma ação?</div><div class="escolhas">
         ${esc2(ICO.raio, "Faço em 2 minutos", "Então faça já, sem anotar", "dois")}
         ${esc2(ICO.hoje, "É comigo, e é para hoje", "Vai para a lista de hoje", "hoje")}
+        ${esc2(ICO.estrela, "É comigo, importante, sem data certa", "Fazer o quanto antes", "importante")}
         ${esc2(ICO.acoes, "É comigo, sem pressa", "Vira próxima ação", "proximas")}
         ${esc2(ICO.pessoa, "Depende de outra pessoa", "Fica em Aguardando", "aguardando")}
         ${esc2(ICO.agenda, "Tem dia e hora", "Vira compromisso", "agendar")}
@@ -560,6 +571,11 @@ async function gravarEscolhaDaTriagem(it, Tr, passo, parcial) {
     it.lista = "proximas"; it.hoje = dia;
     if (Tr.bloco && !it.quando && bs && bs.some(b => b.id === Tr.bloco)) it.bloco = { dia, id: Tr.bloco };  // o horario, se houver, manda no bloco
     if (Tr.sapo) { it.sapo = true; for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); } }
+    if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
+  } else if (passo === "importante") {
+    if (!parcial && !Tr.prazo) { brinde("Escolha a data do Fazer até."); return false; }
+    it.lista = "proximas"; it.milhas = Tr.milhas || 500;
+    if (Tr.prazo) it.prazo = Tr.prazo;
     if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
   } else if (passo === "proximas") {
     it.lista = "proximas";
@@ -590,7 +606,7 @@ function gravarComTrava(it, Tr, passo, parcial) {
   p.then(soltar, soltar);  // a mesma promessa: quem espera por ela continua no mesmo passo de antes
   return p;
 }
-const GRAVAM_NA_TRIAGEM = ["umdia", "lixo", "feito-ja", "nao-deu", "hoje-ok", "proximas-ok", "aguardando-ok", "agendar-ok", "referencia-ok", "mais"];
+const GRAVAM_NA_TRIAGEM = ["umdia", "lixo", "feito-ja", "nao-deu", "hoje-ok", "importante-ok", "proximas-ok", "aguardando-ok", "agendar-ok", "referencia-ok", "mais"];
 async function triar(o) {
   const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
   if (Tr.gravando) return;  // esperando a Google Agenda: um segundo Confirmar criaria outro evento
@@ -614,6 +630,7 @@ async function triar(o) {
   if (PASSOS_DA_TRIAGEM.includes(o)) {  // passo 2: so o essencial desta escolha
     zerar(); Tr.passo = o;
     if (o === "agendar") Tr.alarme = Tr.alarmeAoAbrir = alarmeInicial(it);
+    if (o === "importante") { Tr.milhas = 500; Tr.prazo = diaMais(agora(), DIAS_DO_IMPORTANTE); }
     botoesMudaram();
     return redesenharFolha();
   }
