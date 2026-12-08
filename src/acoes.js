@@ -208,12 +208,14 @@ const ACOES = {
   "dia-alternar"(d) { alternarHoje(d.id); redesenharFolha(); },
   "dia-sapo"(d) { alternarSapo(d.id); redesenharFolha(); },
   torre: abrirTorre,
-  "torre-min"(d) { const S = folhaAtual.S; S.min = Number(d.min); S.id = ""; S.n = 5; redesenharFolha(); },
-  "torre-local"(d) { const S = folhaAtual.S; S.ctx = d.c || ""; S.id = ""; S.n = 5; redesenharFolha(); },
-  "torre-fila"(d) { folhaAtual.S.id = d.id; redesenharFolha(); },
+  "torre-min"(d) { const S = folhaAtual.S; S.min = Number(d.min); S.id = ""; S.n = 5; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },
+  "torre-local"(d) { const S = folhaAtual.S; S.ctx = d.c || ""; S.id = ""; S.n = 5; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },
+  "torre-fila"(d) { folhaAtual.S.id = d.id; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },  // a missao nova fica no topo: sem isso, ela some acima da tela
   "torre-mais"() { folhaAtual.S.n += 5; redesenharFolha(); },
   "torre-ir"(d) {
-    const it = item(d.id), lim = folhaAtual.S.min; if (!it) return;
+    const it = item(d.id);
+    if (!it || it.feitoEm || !ATIVAS.includes(it.lista) || !folhaAtual || !folhaAtual.S) return;  // concluida em outro lugar com a torre aberta
+    const lim = folhaAtual.S.min;
     const min = Math.max(1, Math.min(it.minutos || 25, lim || 600));
     porEmHoje(it); Banco.item(it); botoesMudaram(); iniciarTimer(min, it.titulo, it.id); fecharFolha(); navegar("hoje"); brinde(`Missão aceita: ${min} min de foco.`);
   },

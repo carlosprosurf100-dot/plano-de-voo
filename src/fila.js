@@ -54,7 +54,7 @@ function ordenarPorPontos(lista, agoraMs) {
 function venceAgora(i, agoraMs) {
   if (!i || i.feitoEm) return false;
   if (venceHoje(i, agoraMs)) return true;
-  return !!i.quando && String(i.quando).slice(0, 10) <= diaDeAgora(agoraMs) && msDoQuando(i.quando) <= agoraMs;
+  return !!i.quando && String(i.quando).slice(0, 10) === diaDeAgora(agoraMs) && msDoQuando(i.quando) <= agoraMs;  // so o lembrete de hoje (o desenho)
 }
 /* O momento mais antigo que cobra a tarefa: o prazo ou o lembrete, o que vier primeiro. */
 function desdeQuandoVence(i) {

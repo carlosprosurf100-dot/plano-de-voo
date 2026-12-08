@@ -380,6 +380,8 @@ test("venceAgora: prazo de hoje ou atrasado, lembrete de hoje que ja tocou; nunc
   assert.deepEqual([v({ prazo: "2026-12-10" }), v({ prazo: "2026-12-01" }), v({ prazo: "2026-12-11" }), v({})], [true, true, false, false]);
   assert.deepEqual([v({ quando: "2026-12-10T09:00" }), v({ quando: "2026-12-10T15:00" }), v({ quando: "2026-12-11T09:00" })], [true, false, false]);
   assert.equal(v({ prazo: "2026-12-10", feitoEm: 5 }), false);
+  // lembrete de um dia anterior (reuniao que ja passou) nao fura a fila: so o de hoje (revisao de 08/12/2026)
+  assert.equal(v({ quando: "2026-12-08T09:00" }), false);
 });
 
 test("ordenarParaATorre: atrasado antes de hoje, os dois antes do importante sem prazo, e o sapo nao fura", () => {

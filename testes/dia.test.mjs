@@ -269,7 +269,7 @@ test("torre: mensagem de vazio diz o que tirar; sem filtro nao cita local nem te
   r('PV.itens.get("a").minutos = 45');
   r('despachar("torre-min", { min: "15" })');
   r('despachar("torre-local", { c: "carro" })');
-  assert.ok(html().includes("Nada para fazer No carro em 15 min. Tente Qualquer lugar ou mais tempo."));
+  assert.ok(html().includes("Nada para fazer no carro em 15 min. Tente Qualquer lugar ou mais tempo."));
   r('despachar("torre-min", { min: "0" })');
   r('PV.itens.get("a").lista = "feito"');
   r('despachar("torre-local", { c: "" })');

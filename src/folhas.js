@@ -915,6 +915,8 @@ function abrirTempoPendente() {
 }
 
 /* ---------- torre: o que faco agora ---------- */
+/* A folha rola sozinha: depois de trocar o conteudo do topo, volta para cima. */
+const folhaNoTopo = () => { const f = document.getElementById("folha"); if (f) f.scrollTop = 0; };
 function abrirTorre() {
   const S = { min: 0, ctx: "", id: "", n: 5 };
   const TEMPOS = [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hora"], [0, "Sem limite"]];
@@ -934,7 +936,7 @@ function abrirTorre() {
       if (!it) {
         const nomeTempo = (TEMPOS.find(([m]) => m === S.min) || [0, ""])[1], nomeLocal = local ? nomeCtx(local) : "";
         const filtrado = !!(local || S.min), semProximas = !abertos("proximas").length;
-        const msg = `Nada para fazer${nomeLocal ? " " + esc(nomeLocal) : ""}${S.min ? " em " + esc(nomeTempo) : ""}.` + (filtrado ? " Tente Qualquer lugar ou mais tempo." : "") + (semProximas ? " Faça a triagem da caixa de entrada." : "");
+        const msg = `Nada para fazer${nomeLocal ? " " + esc(nomeLocal.charAt(0).toLowerCase() + nomeLocal.slice(1)) : ""}${S.min ? " em " + esc(nomeTempo) : ""}.` + (filtrado ? " Tente Qualquer lugar ou mais tempo." : "") + (semProximas ? " Faça a triagem da caixa de entrada." : "");
         return topo + vazio("Nenhuma missão", msg);
       }
       const fila = lista.filter(i => i !== it), vistas = fila.slice(0, S.n);
