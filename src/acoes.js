@@ -208,12 +208,14 @@ const ACOES = {
   "dia-alternar"(d) { alternarHoje(d.id); redesenharFolha(); },
   "dia-sapo"(d) { alternarSapo(d.id); redesenharFolha(); },
   torre: abrirTorre,
-  "torre-min"(d) { folhaAtual.S.min = Number(d.min); folhaAtual.S.k = 0; redesenharFolha(); },
-  "torre-outra"() { folhaAtual.S.k++; redesenharFolha(); },
+  "torre-min"(d) { const S = folhaAtual.S; S.min = Number(d.min); S.id = ""; S.n = 5; redesenharFolha(); },
+  "torre-local"(d) { const S = folhaAtual.S; S.ctx = d.c || ""; S.id = ""; S.n = 5; redesenharFolha(); },
+  "torre-fila"(d) { folhaAtual.S.id = d.id; redesenharFolha(); },
+  "torre-mais"() { folhaAtual.S.n += 5; redesenharFolha(); },
   "torre-ir"(d) {
     const it = item(d.id), lim = folhaAtual.S.min; if (!it) return;
     const min = Math.max(1, Math.min(it.minutos || 25, lim || 600));
-    porEmHoje(it); Banco.item(it); iniciarTimer(min, it.titulo, it.id); fecharFolha(); navegar("hoje"); brinde(`Missão aceita: ${min} min de foco.`);
+    porEmHoje(it); Banco.item(it); botoesMudaram(); iniciarTimer(min, it.titulo, it.id); fecharFolha(); navegar("hoje"); brinde(`Missão aceita: ${min} min de foco.`);
   },
   revisao: abrirRevisao,
   "revisao-ok"() {

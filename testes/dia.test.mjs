@@ -6,11 +6,16 @@ import vm from "node:vm";
 
 const RAIZ = new URL("../src/", import.meta.url);
 /* a pagina com um relogio de mentira: agora e 10/12/2026, 12:00, e da para avancar */
+/* as acoes da torre, tiradas do acoes.js (o arquivo inteiro mexe em document e em muita coisa que o teste nao carrega) */
+const ACOES_DA_TORRE = (() => {
+  const f = readFileSync(new URL("acoes.js", RAIZ), "utf8"), a = f.indexOf('  "torre-min"'), b = f.indexOf("  revisao: abrirRevisao");
+  return f.slice(a, b);
+})();
 function carregar(itens = []) {
   const elemento = () => ({ innerHTML: "", dataset: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {} });
   const els = {};
-  const documento = { body: elemento(), createElement: elemento, getElementById: id => els[id] || (els[id] = elemento()), querySelector: () => null, querySelectorAll: () => [] };
-  const ctx = vm.createContext({ console, setTimeout, clearTimeout, document: documento });
+  const documento = { body: elemento(), createElement: elemento, getElementById: id => els[id] || (els[id] = elemento()), querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, document: documento, window: { scrollTo() {} }, navigator: {} });
   vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
     Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
@@ -18,7 +23,7 @@ function carregar(itens = []) {
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __gravou = [], __brindes = [], __desfazer = null; var desenhar = () => {}; var preencherFotos = () => {}; var Nativo = { P: null };
     var brinde = (t, f) => { __brindes.push(t); __desfazer = f || null; };
-    var Banco = { item: it => __gravou.push(copia(it)), buscarArquivo: () => Promise.resolve() }; PV.pronto = true;`, ctx);
+    var ACOES = {${ACOES_DA_TORRE}}; var despachar = (nome, dados = {}) => ACOES[nome](dados); var item = id => PV.itens.get(id); var navegar = () => {}; var iniciarTimer = () => {}; var Banco = { item: it => __gravou.push(copia(it)), buscarArquivo: () => Promise.resolve() }; PV.pronto = true;`, ctx);
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
   itens.forEach((i, k) => r(`PV.itens.set(${JSON.stringify(i.id)}, novoItem(${JSON.stringify(Object.assign({ titulo: i.id, lista: "proximas", criado: k + 1 }, i))}))`));
   return { r, html: () => els.folha ? els.folha.innerHTML : "" };
@@ -119,18 +124,18 @@ test("torre usa a fila de decolagem: o G de saude com prazo amanha vem antes do 
   assert.ok(html().includes('data-acao="torre-ir" data-id="exame"'));
 });
 
-test("torre: sapo primeiro, depois a fila (com o que vence hoje na entrada)", () => {
+test("torre: o que vence hoje (ate na entrada) vem antes do sapo; sem prazo vencendo, o sapo abre a fila", () => {
   const { r, html } = carregar([
     { id: "sapo", sapo: true, milhas: 100, criado: 1 },
     { id: "exame", rota: "saude", milhas: 500, criado: 2 },
     { id: "boleto", lista: "entrada", prazo: "2026-12-10", criado: 3 },
   ]);
   r("abrirTorre()");
+  assert.ok(html().includes('data-acao="torre-ir" data-id="boleto"'));
+  r('PV.itens.get("boleto").prazo = "2026-12-20"');
+  r("abrirTorre()");
   assert.ok(html().includes('data-acao="torre-ir" data-id="sapo"'));
   r('PV.itens.get("sapo").sapo = false');
-  r("abrirTorre()");
-  assert.ok(html().includes('data-acao="torre-ir" data-id="boleto"'));
-  r('PV.itens.get("boleto").lista = "entrada"; PV.itens.get("boleto").prazo = "2026-12-20"');
   r("abrirTorre()");
   assert.ok(html().includes('data-acao="torre-ir" data-id="exame"'));
 });
@@ -197,4 +202,76 @@ test("montar o dia conta a entrada que vence hoje em Tarefas de hoje, como a tor
   assert.ok(h.includes("Tarefas de hoje: 1h30 · Livre nos blocos de tarefas: 4h30"), "60 min de a + 30 min do boleto");
   assert.ok(h.includes("Pagar o boleto"), "o boleto aparece para escolher");
   assert.ok(!h.includes("Ideia solta") && !h.includes("Entrada de depois"), "o resto da entrada fica de fora");
+});
+
+/* ---------- Torre: onde voce esta e a fila ---------- */
+const ids = h => [...h.matchAll(/data-acao="torre-ir" data-id="([^"]+)"/g)].map(m => m[1]);
+const fila = h => [...h.matchAll(/data-acao="torre-fila" data-id="([^"]+)"/g)].map(m => m[1]);
+
+test("torre mostra as duas fileiras, a missao e a fila de 5; Ver mais traz mais 5", () => {
+  const itens = Array.from({ length: 12 }, (_, k) => ({ id: "t" + k, milhas: 100, criado: 100 - k }));
+  const { r, html } = carregar(itens);
+  r("abrirTorre()");
+  const h = html();
+  for (const t of ["Onde você está?", "Qualquer lugar", "Quanto tempo você tem?", "Sua missão agora", "Na fila", "Começar com timer"]) assert.ok(h.includes(t), t);
+  assert.ok(h.includes("No carro"));
+  assert.ok(!h.includes("torre-outra") && !h.includes(">Outra<"));
+  assert.equal(ids(h).length, 1);
+  assert.equal(fila(h).length, 5);
+  assert.ok(h.includes(">Ver mais<"));
+  r('despachar("torre-mais")');
+  assert.equal(fila(html()).length, 10);
+  r('despachar("torre-mais")');
+  assert.equal(fila(html()).length, 11);
+  assert.ok(!html().includes("torre-mais"));
+});
+
+test("torre com local: some o de outro local, ficam o do local e o sem local; atrasado vem antes do sapo", () => {
+  const { r, html } = carregar([
+    { id: "pc", contexto: "pc", prazo: "2026-12-01" },
+    { id: "carro", contexto: "carro", milhas: 100 },
+    { id: "livre", milhas: 100 },
+    { id: "sapo", sapo: true, contexto: "carro" },
+    { id: "atrasada", contexto: "carro", prazo: "2026-12-08" },
+  ]);
+  r("abrirTorre()");
+  r('despachar("torre-local", { c: "carro" })');
+  const todos = [...ids(html()), ...fila(html())];
+  assert.deepEqual(todos.slice(0, 2), ["atrasada", "sapo"]);
+  assert.ok(todos.includes("carro") && todos.includes("livre") && !todos.includes("pc"));
+  assert.match(html(), /data-acao="torre-local" data-c="carro" aria-pressed="true"/);
+  r('despachar("torre-local", { c: "" })');
+  assert.ok([...ids(html()), ...fila(html())].includes("pc"));
+});
+
+test("torre: tocar numa da fila a poe como missao e o timer usa essa tarefa; trocar local ou tempo volta a primeira", () => {
+  const { r, html } = carregar([{ id: "a", prazo: "2026-12-10" }, { id: "b", milhas: 100 }, { id: "c", milhas: 100, criado: 9 }]);
+  r("abrirTorre()");
+  assert.deepEqual(ids(html()), ["a"]);
+  r('despachar("torre-fila", { id: "c" })');
+  assert.deepEqual(ids(html()), ["c"]);
+  assert.ok(!fila(html()).includes("c") && fila(html()).includes("a"));
+  r('despachar("torre-ir", { id: "c" })');
+  assert.equal(r('PV.itens.get("c").lista'), "proximas");
+  assert.ok(r("__gravou.length") >= 1);
+  r("abrirTorre()");
+  r('despachar("torre-fila", { id: "b" })');
+  r('despachar("torre-min", { min: "30" })');
+  assert.deepEqual(ids(html()), ["a"]);
+  r('despachar("torre-fila", { id: "b" })');
+  r('despachar("torre-local", { c: "pc" })');
+  assert.deepEqual(ids(html()), ["a"]);
+});
+
+test("torre: mensagem de vazio diz o que tirar; sem filtro nao cita local nem tempo; mantem a triagem", () => {
+  const { r, html } = carregar([{ id: "a", contexto: "pc", milhas: 100 }]);
+  r("abrirTorre()");
+  r('PV.itens.get("a").minutos = 45');
+  r('despachar("torre-min", { min: "15" })');
+  r('despachar("torre-local", { c: "carro" })');
+  assert.ok(html().includes("Nada para fazer No carro em 15 min. Tente Qualquer lugar ou mais tempo."));
+  r('despachar("torre-min", { min: "0" })');
+  r('PV.itens.get("a").lista = "feito"');
+  r('despachar("torre-local", { c: "" })');
+  assert.ok(html().includes("Nada para fazer.") && !html().includes("Nada para fazer No carro") && !html().includes("Tente") && html().includes("triagem"));
 });

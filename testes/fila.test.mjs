@@ -370,3 +370,40 @@ test("arrastar perto da borda rola a folha onde o item esta, e a janela quando n
   r(`mexer({ parentElement: null }, 790)`);  // sem folha: a pagina
   assert.deepEqual(r("__jan"), [8]);
 });
+
+/* ---------- A torre ---------- */
+const nomes = (r, lista, agora = "Date.now()") => r(`ordenarParaATorre([${lista.map(([id, c]) => `novoItem(${JSON.stringify(Object.assign({ id, titulo: id, lista: "proximas", criado: 1 }, c))})`).join(",")}], ${agora}).map(i => i.id)`);
+
+test("venceAgora: prazo de hoje ou atrasado, lembrete de hoje que ja tocou; nunca a feita", () => {
+  const { r } = mundo();
+  const v = c => r(`venceAgora(novoItem(${JSON.stringify(Object.assign({ id: "x", titulo: "x", lista: "proximas" }, c))}), Date.now())`);
+  assert.deepEqual([v({ prazo: "2026-12-10" }), v({ prazo: "2026-12-01" }), v({ prazo: "2026-12-11" }), v({})], [true, true, false, false]);
+  assert.deepEqual([v({ quando: "2026-12-10T09:00" }), v({ quando: "2026-12-10T15:00" }), v({ quando: "2026-12-11T09:00" })], [true, false, false]);
+  assert.equal(v({ prazo: "2026-12-10", feitoEm: 5 }), false);
+});
+
+test("ordenarParaATorre: atrasado antes de hoje, os dois antes do importante sem prazo, e o sapo nao fura", () => {
+  const { r } = mundo();
+  const lista = [
+    ["sapo", { sapo: true, milhas: 500 }],
+    ["importante", { milhas: 500, importante: true }],
+    ["hoje", { prazo: "2026-12-10" }],
+    ["atrasada", { prazo: "2026-12-05" }],
+    ["lembrete", { quando: "2026-12-10T08:00" }],
+  ];
+  assert.deepEqual(nomes(r, lista).slice(0, 3), ["atrasada", "lembrete", "hoje"]);
+  assert.deepEqual(nomes(r, lista).slice(3), ["sapo", "importante"]);
+});
+
+test("ordenarParaATorre: sem nada vencendo, a ordem e a do ordenarPorPontos", () => {
+  const { r, ordem } = mundo();
+  const lista = [["a", { milhas: 100 }], ["b", { milhas: 500 }], ["c", { sapo: true }]];
+  assert.deepEqual(nomes(r, lista), ordem(lista));
+});
+
+test("cabeNoLocal: vazio deixa passar tudo; com local, o dele e o sem local; local apagado vale como sem local", () => {
+  const { r } = mundo({ cfg: { "local.sumiu": null } });
+  const c = (contexto, local) => r(`cabeNoLocal({ contexto: ${JSON.stringify(contexto)} }, ${JSON.stringify(local)})`);
+  assert.deepEqual([c("carro", ""), c("pc", "")], [true, true]);
+  assert.deepEqual([c("carro", "carro"), c("pc", "carro"), c("", "carro"), c(undefined, "carro"), c("sumiu", "carro")], [true, false, true, true, true]);
+});

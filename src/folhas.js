@@ -916,19 +916,33 @@ function abrirTempoPendente() {
 
 /* ---------- torre: o que faco agora ---------- */
 function abrirTorre() {
-  const S = { min: 0, k: 0 };
+  const S = { min: 0, ctx: "", id: "", n: 5 };
+  const TEMPOS = [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hora"], [0, "Sem limite"]];
   const candidatos = () => {
-    const venceNaEntrada = abertos("entrada").filter(i => venceHoje(i, agora()));
-    return ordenarPorPontos([...abertos("proximas"), ...venceNaEntrada].filter(i => !S.min || !i.minutos || i.minutos <= S.min), agora());
+    const venceNaEntrada = abertos("entrada").filter(i => venceHoje(i, agora())), local = ctxVivo(S.ctx);
+    return ordenarParaATorre([...abertos("proximas"), ...venceNaEntrada].filter(i => (!S.min || !i.minutos || i.minutos <= S.min) && cabeNoLocal(i, local)), agora());
   };
+  const milhasDaFila = i => (MILHAS.includes(i.milhas) && i.milhas !== 500 ? `<span class="etq">${i.milhas} milhas</span>` : "");
   abrirFolha({
     S,
     desenhar() {
-      const tempos = `<div class="rotulo">Quanto tempo você tem?</div><div class="trilho">${[[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hora"], [0, "Sem limite"]].map(([m, n]) => `<button class="pilula" data-acao="torre-min" data-min="${m}" aria-pressed="${S.min === m}">${n}</button>`).join("")}</div>`;
-      const lista = candidatos(), it = lista[S.k % Math.max(1, lista.length)];
-      if (!it) return cabecalho("Torre de controle", "torre") + tempos + vazio("Nenhuma missão", "Não há próxima ação que caiba nesse tempo. Faça a triagem da caixa de entrada ou aumente o tempo.");
-      return cabecalho("Torre de controle", "torre") + tempos + `<div class="rotulo">Sua missão agora</div>${ficha(it, "simples")}
-        <div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="torre-outra"${lista.length < 2 ? " disabled" : ""}>Outra</button><button class="bt forte" data-acao="torre-ir" data-id="${it.id}">${ICO.relogio}Começar com timer</button></div>`;
+      const local = ctxVivo(S.ctx);
+      const onde = `<div class="rotulo">Onde você está?</div><div class="trilho"><button class="pilula" data-acao="torre-local" data-c="" aria-pressed="${!local}">Qualquer lugar</button>${locais().map(([c, n]) => `<button class="pilula" data-acao="torre-local" data-c="${esc(c)}" aria-pressed="${local === c}">${esc(n)}</button>`).join("")}</div>`;
+      const tempos = `<div class="rotulo">Quanto tempo você tem?</div><div class="trilho">${TEMPOS.map(([m, n]) => `<button class="pilula" data-acao="torre-min" data-min="${m}" aria-pressed="${S.min === m}">${n}</button>`).join("")}</div>`;
+      const topo = cabecalho("Torre de controle", "torre") + onde + tempos;
+      const lista = candidatos(), it = lista.find(i => i.id === S.id) || lista[0];
+      if (!it) {
+        const nomeTempo = (TEMPOS.find(([m]) => m === S.min) || [0, ""])[1], nomeLocal = local ? nomeCtx(local) : "";
+        const filtrado = !!(local || S.min), semProximas = !abertos("proximas").length;
+        const msg = `Nada para fazer${nomeLocal ? " " + esc(nomeLocal) : ""}${S.min ? " em " + esc(nomeTempo) : ""}.` + (filtrado ? " Tente Qualquer lugar ou mais tempo." : "") + (semProximas ? " Faça a triagem da caixa de entrada." : "");
+        return topo + vazio("Nenhuma missão", msg);
+      }
+      const fila = lista.filter(i => i !== it), vistas = fila.slice(0, S.n);
+      const linha = i => `<button class="bt leve" data-acao="torre-fila" data-id="${esc(i.id)}" style="display:block;width:100%;text-align:left;margin-bottom:6px"><span class="titulo">${esc(i.titulo) || "(sem título)"}</span><span class="meta">${etiquetas(i)}${milhasDaFila(i)}</span></button>`;
+      const naFila = vistas.length ? `<div class="rotulo">Na fila</div><div class="fichas">${vistas.map(linha).join("")}</div>` +
+        (fila.length > vistas.length ? `<button class="bt leve" data-acao="torre-mais">Ver mais</button>` : "") : "";
+      return topo + `<div class="rotulo">Sua missão agora</div>${ficha(it, "simples")}
+        <div class="rodape" style="justify-content:flex-end"><button class="bt forte" data-acao="torre-ir" data-id="${esc(it.id)}">${ICO.relogio}Começar com timer</button></div>` + naFila;
     },
   });
 }

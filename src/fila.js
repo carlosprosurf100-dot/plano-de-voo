@@ -49,6 +49,27 @@ function ordenarPorPontos(lista, agoraMs) {
   return [...lista].sort((a, b) => (!!b.sapo - !!a.sapo) || (pts.get(b) - pts.get(a)) || (a.criado - b.criado));
 }
 
+/* ---------- A torre: o que vence agora vem antes de qualquer outra coisa ---------- */
+/* Vence agora: tarefa aberta com prazo de hoje ou atrasado, ou com lembrete de hoje (ou antes) cuja hora ja passou. */
+function venceAgora(i, agoraMs) {
+  if (!i || i.feitoEm) return false;
+  if (venceHoje(i, agoraMs)) return true;
+  return !!i.quando && String(i.quando).slice(0, 10) <= diaDeAgora(agoraMs) && msDoQuando(i.quando) <= agoraMs;
+}
+/* O momento mais antigo que cobra a tarefa: o prazo ou o lembrete, o que vier primeiro. */
+function desdeQuandoVence(i) {
+  const ms = [diaDoPrazo(i) ? msDoQuando(i.prazo) : -1, i.quando ? msDoQuando(i.quando) : -1].filter(m => m >= 0);
+  return ms.length ? Math.min(...ms) : Infinity;
+}
+/* Primeiro o que vence agora (o mais atrasado antes); depois o resto, na ordem do ordenarPorPontos. */
+function ordenarParaATorre(lista, agoraMs) {
+  const base = ordenarPorPontos(lista, agoraMs), vence = base.filter(i => venceAgora(i, agoraMs));
+  vence.sort((a, b) => desdeQuandoVence(a) - desdeQuandoVence(b));  // sort estavel: empate fica nos pontos
+  return [...vence, ...base.filter(i => !venceAgora(i, agoraMs))];
+}
+/* Com local escolhido, cabem as tarefas dele e as sem local; local apagado vale como sem local. Local vazio deixa passar tudo. */
+const cabeNoLocal = (i, local) => !local || !ctxVivo(i.contexto) || ctxVivo(i.contexto) === local;
+
 /* ---------- A matriz: onde cada tarefa cai, e o que gravar quando ela e solta em outro quadrante ---------- */
 /* Importante: milhas valida manda (so 500 e importante); sem milhas valida, vale o booleano antigo. */
 const ehImportante = i => (MILHAS.includes(i.milhas) ? i.milhas === 500 : !!i.importante);
