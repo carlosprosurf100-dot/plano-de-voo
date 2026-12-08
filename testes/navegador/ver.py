@@ -89,6 +89,7 @@ CENAS = {
     "passo": 'var it = PV.itens.get("ex-4"); it.subtarefas[1].nota = "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar"; it.subtarefas[1].fotos = []; abrirPasso("ex-4", "ex-s2");',
     "torre": 'abrirTorre();',
     "torre-carro": 'abrirTorre(); folhaAtual.S.ctx = "carro"; folhaAtual.S.min = 15; redesenharFolha();',
+    "torre-cheia": 'for (var k = 1; k <= 9; k++) Banco.item(novoItem({ titulo: "Tarefa com um nome comprido o bastante para quebrar em duas ou tres linhas no celular " + k, lista: "proximas", prazo: diaISO(), nota: "x", exemplo: true })); abrirTorre();',
     "historico": 'abrirEdicao("ex-12"); folhaAtual.H = { aberto: true, estado: "ok", linhas: ['
                  '{ id: 5, tabela: "itens", alvo: "ex-12", acao: "mudou", em: new Date(Date.now() - 600000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { prazo: [null, "2026-12-20"] }, origem: "site", agente: null, via: null, lugar: null }, '
                  '{ id: 4, tabela: "itens", alvo: "ex-12", acao: "criou", em: new Date(Date.now() - 7200000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { titulo: [null, "Destino"] }, origem: "app", agente: null, via: null, lugar: null }] }; redesenharFolha();',
@@ -115,6 +116,7 @@ function __conferir(nome) {
     if (/BUTTON/.test(el.tagName) && el.scrollWidth > el.clientWidth + 2) ruins.push("texto cortado: " + quem);
     if (el.tagName === "BUTTON" && r.height < 32 && !el.classList.contains("ajuda")) ruins.push("baixo demais (" + Math.round(r.height) + "px): " + quem);
   }
+  if (folha) for (const el of folha.children) if (el.scrollHeight > el.clientHeight + 2) ruins.push("espremido na folha (" + el.clientHeight + " de " + el.scrollHeight + "px): " + el.tagName.toLowerCase() + "." + String(el.className).split(" ").join("."));
   for (const el of raiz.querySelectorAll('.arvore .etq, .linha-voo .etq, .elo .etq')) if (el.scrollWidth > el.clientWidth + 1) ruins.push('etiqueta cortada: ' + el.textContent);
   return ruins;
 }
@@ -137,6 +139,8 @@ if sys.argv[1] == "conferir":
     total = 0
     for largura in (360, 390, 880):
         for nome, cena in CENAS.items():
+            if len(sys.argv) > 2 and nome not in sys.argv[2].split(","):
+                continue
             alvo = f"c-{nome}.html"
             pagina(alvo, f"let ruins = []; try {{ {cena} }} catch (e) {{ __erros.push('cena: ' + e.message); }} setTimeout(() => parent.postMessage({{ ruins: __conferir('{nome}'), erros: __erros }}, '*'), 300);", "light")
             io.open(f"{AQUI}/m.html", "w", encoding="utf-8").write(
@@ -159,7 +163,7 @@ else:
     W = int(sys.argv[2])
     tema = "dark" if "dark" in sys.argv else "light"
     nomes = sys.argv[-1].split(",")
-    H = 1500
+    H = next((int(a[1:]) for a in sys.argv if re.fullmatch(r"h\d+", a)), 1500)
     imgs = []
     for nome in nomes:
         pagina(f"f-{nome}.html", CENAS[nome], tema)
