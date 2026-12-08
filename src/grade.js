@@ -2,7 +2,8 @@
 /* A grade de slots: o dia tipico em blocos, so como referencia (avisa, nao manda no dia), e o
    congestionamento: os prazos dos proximos 14 dias cabem no tempo livre? So contas, sem tela e sem banco.
    Bloco: { inicio:"HH:MM", fim:"HH:MM", nome, tipo:"rotina"|"agenda"|"tarefas", contextos:[ids] }.
-   cfg["grade.<getDay>"]: ausente = a de fabrica de segunda a sexta; [] ou null = sem grade nesse dia. */
+   cfg["grade.<getDay>"] (a Normal): ausente = a de fabrica de segunda a sexta; [] ou null = sem grade nesse dia.
+   cfg["rotina.<id>"]: uma rotina com periodo, que vale no lugar da Normal dentro dele (veja gradeDoDia). */
 
 const GRADE_DE_FABRICA = [
   { inicio: "07:00", fim: "09:00", nome: "Rotina pessoal", tipo: "rotina", contextos: [] },
@@ -20,12 +21,60 @@ function dataLocal(dataISO) {
 }
 const minDeHora = hhmm => { const [h, m] = String(hhmm).split(":").map(Number); return h * 60 + (m || 0); };
 
-function gradeDoDia(dataISO) {
+/* A Normal: a grade de sempre (cfg["grade.<dia>"] ou a de fabrica). E a unica que os aparelhos antigos conhecem. */
+function gradeNormalDoDia(dataISO) {
   const dow = dataLocal(dataISO).getDay(), cfg = PV.cfg || {}, chave = "grade." + dow;
   if (chave in cfg && (cfg[chave] === null || Array.isArray(cfg[chave]))) {
     return cfg[chave] && cfg[chave].length ? cfg[chave] : null;
   }
   return dow >= 1 && dow <= 5 ? GRADE_DE_FABRICA : null;
+}
+
+/* ---------- Rotinas com periodo ----------
+   cfg["rotina.<id>"] = { nome, de:"AAAA-MM-DD", ate:"AAAA-MM-DD", dias:{ "0":[blocos], …, "6":[blocos] } }; null = apagada.
+   Dentro do periodo vale a rotina, e um dia sem blocos nela e um dia sem grade (nao cai na Normal). Fora de todos, a Normal.
+   Periodos que se cruzam: vale o que comecou por ultimo (maior `de`); no empate, o menor id. */
+const DATA_DA_ROTINA = /^\d{4}-\d{2}-\d{2}$/;
+const periodoValido = r => !!r && DATA_DA_ROTINA.test(String(r.de)) && DATA_DA_ROTINA.test(String(r.ate)) && r.de <= r.ate;
+/* `a` vence `b` no trecho em comum? */
+const rotinaVence = (a, b) => a.de > b.de || (a.de === b.de && String(a.id) < String(b.id));
+const ehObjeto = v => !!v && typeof v === "object" && !Array.isArray(v);
+
+/* As rotinas vivas, em ordem de inicio. Valor estragado (nao objeto, datas fora de AAAA-MM-DD, de > ate, dias que nao
+   e objeto) e ignorado, como se nao existisse. */
+function rotinas() {
+  const cfg = PV.cfg || {}, out = [];
+  for (const chave of Object.keys(cfg)) {
+    if (!chave.startsWith("rotina.")) continue;
+    const v = cfg[chave], id = chave.slice(7);
+    if (!id || !ehObjeto(v) || !periodoValido(v) || !ehObjeto(v.dias)) continue;
+    out.push({ id, nome: typeof v.nome === "string" ? v.nome : "", de: v.de, ate: v.ate, dias: v.dias });
+  }
+  return out.sort((a, b) => (a.de < b.de ? -1 : a.de > b.de ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/* A rotina que vale na data, ou null (vale a Normal). */
+function rotinaDoDia(dataISO) {
+  const dia = String(dataISO).slice(0, 10);
+  let melhor = null;
+  for (const r of rotinas()) if (r.de <= dia && dia <= r.ate && (!melhor || rotinaVence(r, melhor))) melhor = r;
+  return melhor;
+}
+
+/* Os blocos que valem na data: a regra mora so aqui. Tudo o que precisa dos blocos de um dia passa por ela. */
+function gradeDoDia(dataISO) {
+  const r = rotinaDoDia(dataISO);
+  if (!r) return gradeNormalDoDia(dataISO);
+  const lista = r.dias[String(dataLocal(dataISO).getDay())];
+  return Array.isArray(lista) && lista.length ? lista : null;
+}
+
+/* Para o aviso do editor: com quais rotinas de `todas` a `rotina` se cruza e qual delas vale no trecho em comum.
+   Rotina sem periodo valido nao cruza com ninguem. */
+function cruzamentos(rotina, todas) {
+  if (!periodoValido(rotina)) return [];
+  return (todas || []).filter(o => o && o.id !== rotina.id && periodoValido(o) && o.de <= rotina.ate && rotina.de <= o.ate)
+    .map(outra => ({ outra, vence: rotinaVence(outra, rotina) ? outra : rotina }));
 }
 
 function blocoNaHora(quandoISO) {

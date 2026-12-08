@@ -264,3 +264,21 @@ test("a marca dos horarios muda quando o relogio cruza o limite de um bloco", ()
   as(r, 14, 30);
   assert.notEqual(r("marcaDosHorarios()"), depois, "as 14:30 o bloco das 12:00 acaba");
 });
+
+test("Rotina: ‹nome› aparece so quando vale uma rotina com periodo", () => {
+  const r = carregar([{ id: "a", quando: "2026-12-10T13:30" }]);
+  assert.ok(!r("telaHoje()").includes("Rotina:"), "sem rotina: a Normal nao ganha linha");
+  const praia = [{ inicio: "13:00", fim: "15:00", nome: "Praia", tipo: "tarefas", contextos: [] }];
+  r(`PV.cfg = { "rotina.f": { nome: "Férias <b>", de: "2026-12-08", ate: "2026-12-31", dias: { "4": ${JSON.stringify(praia)} } } }`);
+  const html = r("telaHoje()");
+  assert.ok(html.includes('<p class="rotina-hoje">Rotina: Férias &lt;b&gt;</p>'), "a linha, com o nome escapado");
+  assert.ok(html.includes("13:00–15:00 · Praia"), "os blocos sao os da rotina");
+  assert.ok(html.indexOf("Rotina:") > html.indexOf('class="torre"') && html.indexOf("Rotina:") < html.indexOf('data-secao="qualquer"'), "logo acima dos blocos");
+  assert.equal(html.split("Rotina:").length, 2, "uma linha so");
+  r(`PV.cfg = { "rotina.f": { nome: "Férias", de: "2026-12-08", ate: "2026-12-31", dias: { "5": ${JSON.stringify(praia)} } } }`);
+  const semBlocos = r("telaHoje()");
+  assert.ok(semBlocos.includes("Rotina: Férias") && !semBlocos.includes("data-secao") && semBlocos.includes("<h2>Para hoje</h2>"), "dia sem blocos na rotina: sem grade, mas a linha diz qual rotina vale");
+  r(`PV.cfg = { "rotina.f": { nome: "Férias", de: "2026-12-01", ate: "2026-12-09", dias: { "4": ${JSON.stringify(praia)} } } }`);
+  const fora = r("telaHoje()");
+  assert.ok(!fora.includes("Rotina:") && fora.includes("Escola e almoço"), "fora do periodo: a Normal, sem linha");
+});

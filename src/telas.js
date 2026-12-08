@@ -193,7 +193,7 @@ function telaHoje() {
   const semana = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][d.getDay()];
   const nEntrada = abertos("entrada").length, ultima = (PV.cfg.revisao && PV.cfg.revisao.ultima) || 0;
   const congest = congestionamento(agora());
-  const em = secoesDoHoje(agora());
+  const em = secoesDoHoje(agora()), rotina = rotinaDoDia(diaDeAgora(agora()));
   const pedeRevisao = PV.pronto && (PV.itens.size > 0) && (agora() - ultima > 7 * 864e5);
   return `<header class="topo"><div><div class="rotulo mono">${semana} · ${dois(d.getDate())}/${dois(d.getMonth() + 1)}</div><h1>Hoje</h1></div>
       <div class="acoes-topo"><button class="bt" data-acao="dia135">Montar o dia</button><button class="bt ceu" data-acao="torre">${ICO.torre}O que faço agora?</button></div></header>
@@ -212,6 +212,7 @@ function telaHoje() {
     ${blocoAjustesDoCelular()}
     ${blocoTimer()}
     ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
+    ${rotina ? `<p class="rotina-hoje">Rotina: ${esc(rotina.nome)}</p>` : ""}
     ${em ? corpoEmBlocos(em) : `${vence.length ? secao("Vence hoje", "vencehoje", fichas(vence)) : ""}
     ${secao("Para hoje", "hoje", (restante.length ? fichas(restante) : vence.length ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}`}
     ${blocoAgenda()}`;

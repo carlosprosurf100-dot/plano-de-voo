@@ -312,3 +312,103 @@ test("local apagado dentro de um bloco com dois locais: sobra o vivo", () => {
   assert.equal(r('avisoDaGrade("2026-12-10T10:30", "carro")'), "10:30 cai em x: ali só cabe tarefa Em casa", "tarefa de local apagado vale como Qualquer lugar");
   assert.equal(r('avisoDaGrade("2026-12-10T10:30", "casa")'), "");
 });
+
+/* ---------- rotinas com periodo: cfg["rotina.<id>"] = { nome, de, ate, dias: { "0": [blocos], …, "6": [blocos] } } ---------- */
+const blR = (inicio, fim, nome) => ({ inicio, fim, nome, tipo: "tarefas", contextos: [] });
+const semanaR = porDia => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [String(d), porDia[d] || []]));
+const rotinaR = (nome, de, ate, porDia = {}) => ({ nome, de, ate, dias: semanaR(porDia) });
+const nomes = (r, dia) => r(`(gradeDoDia("${dia}") || []).map(b => b.nome)`);
+const FAB = ["Rotina pessoal", "Rotina e agenda do trabalho", "Escola e almoço", "Agenda e tarefas", "Rotina"];
+
+test("rotina: vale dentro do periodo, inclusive nos dois extremos; fora dele vale a Normal", () => {
+  const { r } = mundo({ cfg: { "rotina.f": rotinaR("Férias", "2026-12-10", "2026-12-11", { 4: [blR("08:00", "10:00", "Praia")], 5: [blR("09:00", "11:00", "Passeio")] }) } });
+  assert.deepEqual(nomes(r, "2026-12-10"), ["Praia"], "no primeiro dia");
+  assert.deepEqual(nomes(r, "2026-12-11"), ["Passeio"], "no ultimo dia");
+  assert.deepEqual(nomes(r, "2026-12-09"), FAB, "antes: a Normal");
+  assert.deepEqual(nomes(r, "2026-12-14"), FAB, "depois: a Normal");
+  assert.equal(r('rotinaDoDia("2026-12-10").id'), "f");
+  assert.equal(r('rotinaDoDia("2026-12-11").nome'), "Férias");
+  assert.equal(r('rotinaDoDia("2026-12-09")'), null);
+  assert.equal(r('rotinaDoDia("2026-12-12")'), null);
+  assert.deepEqual(r('(gradeNormalDoDia("2026-12-10") || []).map(b => b.nome)'), FAB, "a Normal continua a mesma por baixo");
+  const g = mundo({ cfg: { "grade.1": [blR("10:00", "11:00", "Segunda normal")], "rotina.f": rotinaR("Férias", "2026-12-10", "2026-12-11", { 1: [blR("08:00", "09:00", "Segunda de férias")] }) } }).r;
+  assert.deepEqual(nomes(g, "2026-12-14"), ["Segunda normal"], "fora do periodo vale a grade.<dia> gravada");
+  assert.deepEqual(g('rotinas().map(x => [x.id, x.nome, x.de, x.ate])'), [["f", "Férias", "2026-12-10", "2026-12-11"]]);
+});
+
+test("rotina: dia sem blocos fica sem grade (horas livres) e nao cai na Normal", () => {
+  const dias = semanaR({ 4: [blR("08:00", "10:00", "Praia")] });
+  delete dias["1"];
+  dias["3"] = "lixo";
+  const { r } = mundo({ cfg: { "rotina.f": { nome: "Férias", de: "2026-12-06", ate: "2026-12-19", dias } } });
+  assert.equal(r('gradeDoDia("2026-12-11")'), null, "lista vazia");
+  assert.equal(r('gradeDoDia("2026-12-14")'), null, "dia ausente");
+  assert.equal(r('gradeDoDia("2026-12-16")'), null, "valor que nao e lista");
+  assert.equal(r('blocosDoDia("2026-12-11")'), null);
+  assert.equal(r('livreNoDia("2026-12-11", Date.now()).geral'), 120, "usa as horas livres de um dia sem grade");
+  assert.equal(mundo({ cfg: { livreSemGrade: 4, "rotina.f": { nome: "Férias", de: "2026-12-06", ate: "2026-12-19", dias } } }).r('livreNoDia("2026-12-11", Date.now()).geral'), 240);
+});
+
+test("dois periodos: vale o que comecou por ultimo; no empate, o de menor id", () => {
+  const { r } = mundo({ cfg: {
+    "rotina.ferias": rotinaR("Férias", "2026-12-01", "2027-01-31", { 4: [blR("08:00", "10:00", "Praia")] }),
+    "rotina.natal": rotinaR("Natal", "2026-12-10", "2026-12-12", { 4: [blR("19:00", "23:00", "Ceia")] }),
+  } });
+  assert.deepEqual(nomes(r, "2026-12-10"), ["Ceia"], "o Natal, dentro das Ferias, vence");
+  assert.deepEqual(nomes(r, "2026-12-17"), ["Praia"], "depois do Natal voltam as Ferias");
+  assert.equal(r('rotinaDoDia("2026-12-12").id'), "natal");
+  assert.equal(r('rotinaDoDia("2026-12-13").id'), "ferias");
+  assert.equal(r('rotinaDoDia("2027-02-01")'), null);
+  assert.deepEqual(r("rotinas().map(x => x.id)"), ["ferias", "natal"], "em ordem de inicio");
+  const e = mundo({ cfg: { "rotina.b": rotinaR("B", "2026-12-10", "2026-12-20", { 4: [blR("08:00", "09:00", "da B")] }), "rotina.a": rotinaR("A", "2026-12-10", "2026-12-12", { 4: [blR("08:00", "09:00", "da A")] }) } }).r;
+  assert.deepEqual(nomes(e, "2026-12-10"), ["da A"], "mesmo inicio: o menor id");
+  assert.deepEqual(e("rotinas().map(x => x.id)"), ["a", "b"]);
+});
+
+test("rotina estragada e ignorada", () => {
+  const ok = rotinaR("Boa", "2026-12-10", "2026-12-10", { 4: [blR("08:00", "09:00", "Boa")] });
+  const { r } = mundo({ cfg: {
+    "rotina.nula": null, "rotina.texto": "férias", "rotina.lista": [1, 2],
+    "rotina.semde": Object.assign({}, ok, { de: "" }), "rotina.databr": Object.assign({}, ok, { de: "10/12/2026" }), "rotina.ateruim": Object.assign({}, ok, { ate: "2026-12" }),
+    "rotina.invertida": Object.assign({}, ok, { de: "2026-12-11", ate: "2026-12-09" }),
+    "rotina.semdias": Object.assign({}, ok, { dias: null }), "rotina.diaslista": Object.assign({}, ok, { dias: [[], [], [], [], []] }), "rotina.diastexto": Object.assign({}, ok, { dias: "x" }),
+    "rotina.ok": ok,
+  } });
+  assert.deepEqual(r("rotinas().map(x => x.id)"), ["ok"]);
+  assert.deepEqual(nomes(r, "2026-12-10"), ["Boa"]);
+  const so = mundo({ cfg: { "rotina.invertida": Object.assign({}, ok, { de: "2026-12-11", ate: "2026-12-09" }), "rotina.semdias": Object.assign({}, ok, { dias: null }) } }).r;
+  assert.deepEqual(nomes(so, "2026-12-10"), FAB, "so estragadas: vale a Normal");
+  assert.equal(so('rotinaDoDia("2026-12-10")'), null);
+});
+
+test("blocosDoDia e os fins de bloco para o aparelho seguem a rotina", () => {
+  const { r } = mundo({ cfg: { "rotina.f": rotinaR("Férias", "2026-12-10", "2026-12-10", { 4: [blR("16:00", "18:00", "Museu"), blR("13:00", "15:00", "Praia")] }) },
+    itens: [["a", { quando: "2026-12-10T13:30" }]] });
+  assert.deepEqual(r('blocosDoDia("2026-12-10").map(b => b.id)'), ["h1300", "h1600"]);
+  assert.equal(r('blocoDoItem(PV.itens.get("a"), "2026-12-10")'), "h1300");
+  const f = r("finsDeBlocoParaOAparelho(Date.now())");
+  assert.deepEqual(f.slice(0, 2).map(x => [x.dia, x.id, x.nome]), [["2026-12-10", "h1300", "Praia"], ["2026-12-10", "h1600", "Museu"]]);
+  assert.deepEqual(f[0].ids, ["a"]);
+  assert.equal(f.length, 2 + 5 + 5 + 5 + 5, "hoje pela rotina; sexta, segunda, terca e quarta pela Normal");
+  assert.equal(r('(() => { blocosDoDia("2026-12-10")[0].nome = "mexi"; return PV.cfg["rotina.f"].dias["4"][1].nome; })()'), "Praia", "a cfg nunca e mexida");
+  const vazia = mundo({ cfg: { "rotina.f": rotinaR("Férias", "2026-12-10", "2026-12-16") } }).r;
+  assert.equal(vazia("finsDeBlocoParaOAparelho(Date.now()).length"), 0, "uma semana inteira sem blocos na rotina: nenhum fim de bloco");
+});
+
+test("cruzamentos: com quem a rotina cruza e quem vence no trecho em comum", () => {
+  const { r } = mundo();
+  const todas = [
+    { id: "ferias", nome: "Férias", de: "2026-12-01", ate: "2027-01-31" },
+    { id: "natal", nome: "Natal", de: "2026-12-20", ate: "2026-12-26" },
+    { id: "carnaval", nome: "Carnaval", de: "2027-02-10", ate: "2027-02-17" },
+    { id: "colada", nome: "Colada", de: "2027-01-31", ate: "2027-02-05" },
+    { id: "nova", nome: "", de: "", ate: "" },
+  ];
+  const c = id => r(`cruzamentos(${JSON.stringify(todas)}.find(x => x.id === "${id}"), ${JSON.stringify(todas)}).map(x => [x.outra.id, x.vence.id])`);
+  assert.deepEqual(c("natal"), [["ferias", "natal"]]);
+  assert.deepEqual(c("ferias"), [["natal", "natal"], ["colada", "colada"]], "encostar no ultimo dia ja cruza");
+  assert.deepEqual(c("carnaval"), []);
+  assert.deepEqual(c("nova"), [], "sem periodo nao cruza com ninguem");
+  const empate = [{ id: "b", nome: "B", de: "2026-12-10", ate: "2026-12-20" }, { id: "a", nome: "A", de: "2026-12-10", ate: "2026-12-12" }];
+  assert.deepEqual(r(`cruzamentos(${JSON.stringify(empate[0])}, ${JSON.stringify(empate)}).map(x => [x.outra.id, x.vence.id])`), [["a", "a"]]);
+});

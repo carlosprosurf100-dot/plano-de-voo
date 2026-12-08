@@ -55,7 +55,7 @@ function telaHangar() {
 /* ---------- a grade de slots ---------- */
 const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const TIPOS_DE_BLOCO = [["rotina", "Rotina"], ["agenda", "Agenda"], ["tarefas", "Tarefas"]];
-/* Uma data qualquer (dos proximos 7 dias) que cai no dia da semana `dow`: e por ela que gradeDoDia acha o dia. */
+/* Uma data qualquer (dos proximos 7 dias) que cai no dia da semana `dow`: e por ela que gradeNormalDoDia acha o dia. */
 function dataDoDiaDaSemana(dow) {
   const h = new Date(agora());
   for (let k = 0; k < 7; k++) { const d = new Date(h.getFullYear(), h.getMonth(), h.getDate() + k); if (d.getDay() === dow) return diaISO(d); }
@@ -64,12 +64,57 @@ function dataDoDiaDaSemana(dow) {
 /* Bloco na forma de gravar, e a lista por hora de inicio: e o que se compara para saber se o dia mudou. */
 const blocoLimpo = b => ({ inicio: b.inicio, fim: b.fim, nome: b.nome, tipo: b.tipo, contextos: (b.contextos || []).slice() });
 const gradeLimpa = lista => lista.map(blocoLimpo).sort((a, b) => minDeHora(a.inicio) - minDeHora(b.inicio));
+/* O que vai para o cfg: a lista limpa, e o bloco sem nome ganha o nome do tipo. */
+const gradeParaGravar = lista => gradeLimpa(lista).map(b => ({ ...b, nome: b.nome || (TIPOS_DE_BLOCO.find(([v]) => v === b.tipo) || [0, "Bloco"])[1] }));
 const copiaPadrao = (G, dia) => new Set([1, 2, 3, 4, 5].filter(d => d !== dia));
 const gradeEmEdicao = () => (folhaAtual && folhaAtual.G) || null;
-/* A grade de hoje vem do cfg ou da fabrica, que e compartilhada: a folha so mexe numa copia. */
-function blocosDaGradeEditada(G, dow) {
-  if (!G.dias[dow]) { G.dias[dow] = copia(gradeDoDia(dataDoDiaDaSemana(dow)) || []); G.antes[dow] = JSON.stringify(gradeLimpa(G.dias[dow])); }
+
+/* A folha edita copias: G.rotina e "normal" ou o id de uma rotina com periodo; G.dias/G.antes sao a Normal, carregada
+   dia a dia (a de fabrica e compartilhada); G.rotinas[id] = { nome, de, ate, dias: {0..6}, nova, antes }, com os 7 dias,
+   porque a rotina grava inteira; G.ordem e a ordem das pilulas; G.apagar, as marcadas para apagar ao salvar. */
+function normalEditada(G, dow) {
+  /* a Normal, nunca a rotina que vale na data: gradeDoDia daria a das ferias para a quinta da semana que vem */
+  if (!G.dias[dow]) { G.dias[dow] = copia(gradeNormalDoDia(dataDoDiaDaSemana(dow)) || []); G.antes[dow] = JSON.stringify(gradeLimpa(G.dias[dow])); }
   return G.dias[dow];
+}
+const rotinaEditada = G => (G.rotina !== "normal" && G.rotinas[G.rotina]) || null;
+/* Os blocos do dia `dow` na rotina escolhida. */
+function blocosDaGradeEditada(G, dow) {
+  const R = rotinaEditada(G);
+  return R ? R.dias[dow] : normalEditada(G, dow);
+}
+/* Os dias da rotina escolhida, onde o Copiar escreve. */
+const diasEditados = G => (rotinaEditada(G) || G).dias;
+/* A rotina com periodo como vai para o cfg["rotina.<id>"]: inteira, os 7 dias. */
+const rotinaParaGravar = R => ({ nome: String(R.nome || "").trim(), de: R.de, ate: R.ate,
+  dias: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [String(d), gradeParaGravar(R.dias[d] || [])])) });
+function rotinaEmEdicao(r) {
+  const dias = {};
+  for (let d = 0; d < 7; d++) { const l = r.dias[String(d)]; dias[d] = Array.isArray(l) ? copia(l.filter(b => b && typeof b === "object")) : []; }
+  const R = { nome: r.nome, de: r.de, ate: r.ate, dias, nova: false, antes: "" };
+  R.antes = JSON.stringify(rotinaParaGravar(R));
+  return R;
+}
+const nomeDaRotinaEditada = R => String(R.nome || "").trim() || "Sem nome";
+const diaEMes = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+function rotuloDaRotina(G, id) {
+  const R = G.rotinas[id];
+  return esc(nomeDaRotinaEditada(R)) + (periodoValido(R) ? " · " + diaEMes(R.de) + "–" + diaEMes(R.ate) : "") + (G.apagar.has(id) ? " (apagar ao salvar)" : "");
+}
+/* A fileira Rotina: Normal, cada rotina com o periodo curto e + Nova rotina. */
+const fileiraDasRotinas = G => `<div class="campo"><span class="rotulo">Rotina ${ajuda("rotinas")}</span><div class="trilho" role="tablist">
+    <button type="button" class="pilula" role="tab" data-acao="grade-rotina" data-r="normal" aria-selected="${G.rotina === "normal"}">Normal</button>${G.ordem.map(id => `<button type="button" class="pilula" role="tab" data-acao="grade-rotina" data-r="${esc(id)}" aria-selected="${G.rotina === id}">${rotuloDaRotina(G, id)}</button>`).join("")}
+    <button type="button" class="pilula" data-acao="grade-rotina-nova">+ Nova rotina</button></div></div>`;
+/* Nome, De e Ate da rotina escolhida, o aviso de cruzamento e Apagar; marcada, so o aviso e Manter. */
+function camposDaRotina(G, R) {
+  if (G.apagar.has(G.rotina)) return `<p class="sub">“${esc(nomeDaRotinaEditada(R))}” será apagada quando você tocar em Salvar.</p>
+    <div class="rodape"><button type="button" class="bt" data-acao="grade-rotina-manter">Manter</button></div>`;
+  const vivas = G.ordem.filter(id => !G.apagar.has(id)).map(id => Object.assign({ id }, G.rotinas[id]));
+  const avisos = cruzamentos(Object.assign({ id: G.rotina }, R), vivas)
+    .map(c => `<p class="sub aviso-rotina">Cruza com “${esc(nomeDaRotinaEditada(c.outra))}”: no trecho em comum vale “${esc(nomeDaRotinaEditada(c.vence))}”.</p>`).join("");
+  return `<label class="campo"><span class="rotulo">Nome</span><input type="text" id="gr-rot-nome" value="${esc(R.nome)}"></label>
+    <div class="linha2"><label class="campo"><span class="rotulo">De</span><input type="date" id="gr-rot-de" value="${esc(R.de)}"></label><label class="campo"><span class="rotulo">Até</span><input type="date" id="gr-rot-ate" value="${esc(R.ate)}"></label></div>
+    ${avisos}<div class="rodape"><button type="button" class="bt perigo" data-acao="grade-rotina-apagar">Apagar rotina</button></div>`;
 }
 /* Passa o que esta escrito nos campos para o estado, antes de qualquer redesenho (que apagaria o digitado). */
 function lerGrade() {
@@ -82,47 +127,83 @@ function lerGrade() {
     if (n) b.nome = n.value.trim();
     if (t && TIPOS_DE_BLOCO.some(([v]) => v === t.value)) b.tipo = t.value;
   });
+  const R = rotinaEditada(G);
+  if (R) {
+    const n = campo("#gr-rot-nome"), de = campo("#gr-rot-de"), ate = campo("#gr-rot-ate");
+    if (n) R.nome = n.value.trim();
+    if (de) R.de = de.value;
+    if (ate) R.ate = ate.value;
+  }
   const l = campo("#gr-livre"); if (l) G.livre = l.value;
   return G;
 }
 function abrirGrade() {
   const cru = (PV.cfg || {}).livreSemGrade, atual = cru == null || !Number.isFinite(Number(cru)) ? 2 : Number(cru);
-  const dia = new Date(agora()).getDay();
-  const G = { dia, dias: {}, antes: {}, copiar: copiaPadrao(null, dia), livre: String(atual), livreAntes: atual };
+  const dia = new Date(agora()).getDay(), salvas = rotinas(), vale = rotinaDoDia(diaDeAgora(agora()));
+  const G = { rotina: vale ? vale.id : "normal", rotinas: {}, ordem: salvas.map(r => r.id), apagar: new Set(),
+    dia, dias: {}, antes: {}, copiar: copiaPadrao(null, dia), livre: String(atual), livreAntes: atual };
+  for (const r of salvas) G.rotinas[r.id] = rotinaEmEdicao(r);
   abrirFolha({
     G,
     desenhar() {
+      const R = rotinaEditada(G);
+      const livre = `<label class="campo"><span class="rotulo">Horas livres num dia sem grade ${ajuda("livregrade")}</span><input type="number" id="gr-livre" min="0" max="24" step="0.5" inputmode="decimal" value="${esc(G.livre)}"></label>
+        <div class="rodape"><button type="button" class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" type="submit">Salvar</button></div></form>`;
+      const topo = cabecalho("Grade de slots", "grade") + `<form data-form="grade-salvar">
+        ${fileiraDasRotinas(G)}
+        ${R ? camposDaRotina(G, R) : ""}`;
+      if (R && G.apagar.has(G.rotina)) return topo + livre;
       const blocos = blocosDaGradeEditada(G, G.dia);
       const linhas = blocos.map((b, k) => `<div class="bloco-grade">
           <div class="linha2"><label class="campo"><span class="rotulo">Início</span><input type="time" id="gr-i-${k}" value="${esc(b.inicio)}"></label><label class="campo"><span class="rotulo">Fim</span><input type="time" id="gr-f-${k}" value="${esc(b.fim)}"></label></div>
           <div class="linha2"><label class="campo"><span class="rotulo">Nome</span><input type="text" id="gr-n-${k}" value="${esc(b.nome)}"></label><label class="campo"><span class="rotulo">Tipo</span><select id="gr-t-${k}">${TIPOS_DE_BLOCO.map(([v, n]) => `<option value="${v}"${v === b.tipo ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
           <div class="trilho">${locais().map(([c, n]) => `<button type="button" class="pilula" data-acao="grade-ctx" data-k="${k}" data-c="${esc(c)}" aria-pressed="${(b.contextos || []).includes(c)}">${esc(n)}</button>`).join("")}</div>
           <div class="rodape"><button type="button" class="bt perigo" data-acao="grade-remover" data-k="${k}">Remover</button></div></div>`).join("");
-      return cabecalho("Grade de slots", "grade") + `<form data-form="grade-salvar">
+      return topo + `
         <div class="trilho" role="tablist">${DIAS_CURTOS.map((n, d) => `<button type="button" class="pilula" role="tab" data-acao="grade-dia" data-d="${d}" aria-selected="${d === G.dia}">${n}</button>`).join("")}</div>
         <div class="campo">${linhas || '<p class="sub">Sem grade neste dia. Os dias sem grade usam as horas livres abaixo.</p>'}
           <button type="button" class="bt" data-acao="grade-bloco">+ Bloco</button></div>
         <div class="campo"><span class="rotulo">Copiar para os outros dias</span><div class="trilho">${DIAS_CURTOS.map((n, d) => d === G.dia ? "" : `<button type="button" class="pilula" data-acao="grade-copia-dia" data-d="${d}" aria-pressed="${G.copiar.has(d)}">${n}</button>`).join("")}</div>
           <div class="rodape"><button type="button" class="bt" data-acao="grade-copiar">Copiar</button></div></div>
-        <label class="campo"><span class="rotulo">Horas livres num dia sem grade ${ajuda("livregrade")}</span><input type="number" id="gr-livre" min="0" max="24" step="0.5" inputmode="decimal" value="${esc(G.livre)}"></label>
-        <div class="rodape"><button type="button" class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" type="submit">Salvar</button></div></form>`;
+        ${livre}`;
     },
   });
 }
-/* Dia por dia, o que muda de fato: [dow, lista] so dos dias cuja grade ficou diferente da que estava. */
+/* Dia por dia da Normal, o que muda de fato: so os dias cuja grade ficou diferente da que estava. */
 const diasMudados = G => Object.keys(G.dias).map(Number).filter(d => JSON.stringify(gradeLimpa(G.dias[d])) !== G.antes[d]);
+/* As rotinas com periodo que o Salvar grava: as novas e as que mudaram, fora as marcadas para apagar. */
+const rotinasMudadas = G => G.ordem.filter(id => !G.apagar.has(id) && (G.rotinas[id].nova || JSON.stringify(rotinaParaGravar(G.rotinas[id])) !== G.rotinas[id].antes));
+/* As regras dos blocos de um dia (lista ja limpa): o texto do erro, ou "". */
+function erroDosBlocos(lista) {
+  if (lista.some(b => !/^\d{2}:\d{2}$/.test(b.inicio) || !/^\d{2}:\d{2}$/.test(b.fim))) return "Preencha o início e o fim de cada bloco.";
+  if (lista.some(b => !(minDeHora(b.inicio) < minDeHora(b.fim)))) return "O bloco precisa terminar depois de começar.";
+  const k = lista.findIndex((b, j) => j && minDeHora(b.inicio) < minDeHora(lista[j - 1].fim));
+  return k > 0 ? `Dois blocos se sobrepõem às ${lista[k].inicio}.` : "";
+}
+const erroDoPeriodo = R => !String(R.nome || "").trim() ? "Escreva o nome da rotina."
+  : !DATA_DA_ROTINA.test(String(R.de)) || !DATA_DA_ROTINA.test(String(R.ate)) ? "Escolha o início e o fim do período."
+  : R.de > R.ate ? "O período precisa terminar depois de começar." : "";
+/* Leva a folha para a rotina e o dia do erro, e avisa. */
+function erroNaGrade(G, rotina, dia, erro) {
+  if (rotina !== G.rotina || dia !== G.dia) { G.rotina = rotina; G.dia = dia; G.copiar = copiaPadrao(G, dia); redesenharFolha(); }
+  brinde(erro);
+  return "folha";
+}
+/* Grava tudo o que mudou, em todas as rotinas, num Banco.cfg so: grade.<dia> so dos dias mudados da Normal, cada
+   rotina nova ou mudada inteira, as marcadas como null, e as horas livres. */
 function salvarGrade() {
   const G = lerGrade(); if (!G || toqueRepetido()) return "folha";
-  const mudados = diasMudados(G);
-  for (const d of mudados) {
-    const lista = gradeLimpa(G.dias[d]);
-    const erro = lista.some(b => !/^\d{2}:\d{2}$/.test(b.inicio) || !/^\d{2}:\d{2}$/.test(b.fim)) ? "Preencha o início e o fim de cada bloco."
-      : lista.some(b => !(minDeHora(b.inicio) < minDeHora(b.fim))) ? "O bloco precisa terminar depois de começar."
-      : (() => { const k = lista.findIndex((b, j) => j && minDeHora(b.inicio) < minDeHora(lista[j - 1].fim)); return k > 0 ? `Dois blocos se sobrepõem às ${lista[k].inicio}.` : ""; })();
-    if (erro) { if (d !== G.dia) { G.dia = d; G.copiar = copiaPadrao(G, d); redesenharFolha(); } brinde(erro); return "folha"; }
+  const mudados = diasMudados(G), rots = rotinasMudadas(G);
+  for (const d of mudados) { const erro = erroDosBlocos(gradeLimpa(G.dias[d])); if (erro) return erroNaGrade(G, "normal", d, erro); }
+  for (const id of rots) {
+    const R = G.rotinas[id], erro = erroDoPeriodo(R);
+    if (erro) return erroNaGrade(G, id, G.dia, erro);
+    for (let d = 0; d < 7; d++) { const e = erroDosBlocos(gradeLimpa(R.dias[d])); if (e) return erroNaGrade(G, id, d, e); }
   }
   const parcial = {};
-  for (const d of mudados) parcial["grade." + d] = gradeLimpa(G.dias[d]).map(b => ({ ...b, nome: b.nome || (TIPOS_DE_BLOCO.find(([v]) => v === b.tipo) || [0, "Bloco"])[1] }));
+  for (const d of mudados) parcial["grade." + d] = gradeParaGravar(G.dias[d]);
+  for (const id of rots) parcial["rotina." + id] = rotinaParaGravar(G.rotinas[id]);
+  for (const id of G.apagar) if (!G.rotinas[id].nova) parcial["rotina." + id] = null;
   const horas = Number(String(G.livre).replace(",", "."));
   if (String(G.livre).trim() === "" || !Number.isFinite(horas) || horas < 0 || horas > 24) { brinde("Use um número de horas entre 0 e 24."); return "folha"; }
   if (horas !== G.livreAntes) parcial.livreSemGrade = horas;
@@ -150,6 +231,36 @@ const ACOES_GRADE = {
     botoesMudaram(); abrirLocais();
   },
   "grade-dia"(d) { const G = lerGrade(); if (!G) return; G.dia = Number(d.d); G.copiar = copiaPadrao(G, G.dia); redesenharFolha(); },
+  /* trocar de rotina fica no mesmo dia da semana */
+  "grade-rotina"(d) {
+    const G = lerGrade(); if (!G || (d.r !== "normal" && !G.rotinas[d.r])) return;
+    G.rotina = d.r; G.copiar = copiaPadrao(G, G.dia); redesenharFolha();
+  },
+  /* + Nova rotina, Apagar rotina e Manter mudam as linhas de lugar: o segundo toque de um toque duplo nao conta */
+  "grade-rotina-nova"() {
+    if (toqueRepetido()) return;
+    const G = lerGrade(); if (!G) return;
+    const id = novoId(), dias = {};
+    for (let d = 0; d < 7; d++) dias[d] = gradeLimpa(normalEditada(G, d));  // copia do que a Normal tem na folha agora
+    G.rotinas[id] = { nome: "", de: "", ate: "", dias, nova: true, antes: "" };
+    G.ordem.push(id); G.rotina = id; G.copiar = copiaPadrao(G, G.dia);
+    redesenharFolha("#gr-rot-nome");
+    botoesMudaram();
+  },
+  "grade-rotina-apagar"() {
+    if (toqueRepetido()) return;
+    const G = lerGrade(); if (!G || !rotinaEditada(G)) return;
+    G.apagar.add(G.rotina);
+    redesenharFolha();
+    botoesMudaram();
+  },
+  "grade-rotina-manter"() {
+    if (toqueRepetido()) return;
+    const G = lerGrade(); if (!G || !rotinaEditada(G)) return;
+    G.apagar.delete(G.rotina);
+    redesenharFolha();
+    botoesMudaram();
+  },
   /* + Bloco e Remover mudam as linhas de lugar: o segundo toque de um toque duplo nao conta */
   "grade-bloco"() {
     if (toqueRepetido()) return;
@@ -178,7 +289,7 @@ const ACOES_GRADE = {
     const para = [...G.copiar].filter(d => d !== G.dia).sort();
     if (!para.length) return brinde("Escolha os dias que vão receber esta grade.");
     const origem = gradeLimpa(blocosDaGradeEditada(G, G.dia));
-    for (const d of para) { blocosDaGradeEditada(G, d); G.dias[d] = copia(origem); }
+    for (const d of para) { blocosDaGradeEditada(G, d); diasEditados(G)[d] = copia(origem); }
     brinde("Copiado para " + para.map(d => DIAS_CURTOS[d]).join(", ") + ". Toque em Salvar para guardar.");
     redesenharFolha();
   },

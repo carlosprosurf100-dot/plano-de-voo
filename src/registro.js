@@ -217,10 +217,20 @@ function regFrasesLocal(l) {
   return ["Mudou o local " + (B.nome || A.nome || "")];
 }
 
+/* Uma rotina com periodo: o cfg["rotina.<id>"] guarda { nome, de, ate, dias }. Mudar qualquer coisa diz o nome de agora. */
+function regFrasesRotina(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  const nome = x => (x && typeof x === "object" && typeof x.nome === "string" ? x.nome : "");
+  if (l.acao === "criou") return ["Criou a rotina " + nome(b)];
+  if (l.acao === "apagou") return ["Apagou a rotina " + nome(a)];
+  return ["Mudou a rotina " + (nome(b) || nome(a))];
+}
+
 function regFrasesConfig(l) {
   const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
   if (k.startsWith("rota.")) return regFrasesRota(l);
   if (k.startsWith("local.")) return regFrasesLocal(l);
+  if (k.startsWith("rotina.")) return regFrasesRotina(l);
   if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];

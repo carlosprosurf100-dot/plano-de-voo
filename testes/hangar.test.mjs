@@ -476,3 +476,254 @@ test("tarefa de local apagado: aparece em Tudo, em nenhum chip; ficha em Qualque
   assert.ok(!sel.includes('value="rua"'));
   assert.equal((sel.match(/selected/g) || []).length, 1);
 });
+
+/* ---------- rotinas com periodo no editor da grade ---------- */
+const blocoR = (inicio, fim, nome, tipo = "tarefas") => ({ inicio, fim, nome, tipo, contextos: [] });
+const semanaR = porDia => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [String(d), porDia[d] || []]));
+const FERIAS = { nome: "Férias", de: "2026-12-08", ate: "2027-01-31", dias: semanaR({ 4: [blocoR("08:00", "10:00", "Praia")] }) };
+const PASCOA = { nome: "Páscoa", de: "2027-03-28", ate: "2027-04-04", dias: semanaR({}) };
+const abrirComRotinas = cfg => { const m = comRelogio(carregar()); m.r(`PV.cfg = ${JSON.stringify(cfg)}; abrirGrade()`); return m; };
+/* os campos como a folha os mostra agora, na rotina escolhida (o que esta no estado G) */
+const camposAtuais = (m, mud = {}) => {
+  const G = m.r("folhaAtual.G"), R = G.rotina === "normal" ? null : G.rotinas[G.rotina];
+  const c = { "gr-livre": String(G.livre) };
+  (R ? R.dias[G.dia] : G.dias[G.dia] || []).forEach((b, k) => Object.assign(c, { ["gr-i-" + k]: b.inicio, ["gr-f-" + k]: b.fim, ["gr-n-" + k]: b.nome, ["gr-t-" + k]: b.tipo }));
+  if (R) Object.assign(c, { "gr-rot-nome": R.nome, "gr-rot-de": R.de, "gr-rot-ate": R.ate });
+  return Object.assign(c, mud);
+};
+const rotinaEscolhida = m => m.r("folhaAtual.G.rotina");
+
+test("rotinas: abre na rotina que vale hoje; a fileira Rotina tem Normal, cada rotina com o periodo curto e + Nova rotina", () => {
+  const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.p": PASCOA });
+  const h = m.html();
+  assert.match(h, /<span class="rotulo">Rotina <button type="button" class="ajuda" data-ajuda="rotinas"/);
+  assert.match(h, /data-acao="grade-rotina" data-r="normal" aria-selected="false">Normal</);
+  assert.match(h, /data-acao="grade-rotina" data-r="f" aria-selected="true">Férias · 08\/12–31\/01</);
+  assert.match(h, /data-acao="grade-rotina" data-r="p" aria-selected="false">Páscoa · 28\/03–04\/04</);
+  assert.match(h, /data-acao="grade-rotina-nova">\+ Nova rotina</);
+  emOrdemNaTela(h, [">Normal<", ">Férias · ", ">Páscoa · ", "+ Nova rotina", 'id="gr-rot-nome"', 'data-d="4" aria-selected="true"']);
+  assert.match(h, /<span class="rotulo">Nome<\/span><input type="text" id="gr-rot-nome" value="Férias">/);
+  assert.match(h, /<span class="rotulo">De<\/span><input type="date" id="gr-rot-de" value="2026-12-08">/);
+  assert.match(h, /<span class="rotulo">Até<\/span><input type="date" id="gr-rot-ate" value="2027-01-31">/);
+  assert.match(h, /data-acao="grade-rotina-apagar">Apagar rotina</);
+  assert.match(h, /id="gr-n-0" value="Praia"/, "os blocos de quinta da rotina");
+  assert.ok(!h.includes('id="gr-n-1"'));
+  const n = abrirComRotinas({ "rotina.p": PASCOA });
+  assert.equal(rotinaEscolhida(n), "normal", "nenhuma rotina vale hoje: abre na Normal");
+  assert.match(n.html(), /data-r="normal" aria-selected="true">Normal</);
+  assert.ok(!n.html().includes('id="gr-rot-nome"') && !n.html().includes("Apagar rotina"), "a Normal nao tem nome, periodo nem Apagar");
+  assert.match(n.html(), /id="gr-n-0" value="Rotina pessoal"/);
+  acao(n, "grade-rotina", { r: "p" });
+  assert.equal(rotinaEscolhida(n), "p");
+  assert.match(n.html(), /Sem grade neste dia/, "dia sem blocos na rotina");
+  assert.ok(n.r("!!AJUDA.rotinas && AJUDA.rotinas[1].length > 40"));
+});
+
+test("rotinas: a Normal do editor nao e a rotina que vale nos proximos dias", () => {
+  const m = abrirComRotinas({ "rotina.f": FERIAS });
+  acao(m, "grade-rotina", { r: "normal" });
+  assert.match(m.html(), /id="gr-n-0" value="Rotina pessoal"/, "a quinta da Normal e a de fabrica, nao a das Ferias");
+  m.preencher(camposAtuais(m));
+  salvarGrade(m);
+  assert.deepEqual(m.r("__cfg"), [], "abrir e salvar sem mexer nao grava nada");
+});
+
+test("rotinas: + Nova rotina nasce como copia da Normal nos 7 dias, com nome e periodo vazios", () => {
+  const m = comRelogio(carregar());
+  m.r(`PV.cfg = { "grade.6": [${JSON.stringify(blocoR("10:00", "12:00", "Feira"))}] }; abrirGrade()`);
+  m.preencher(camposDaGrade({ 0: { n: "Manhã" } }));
+  acao(m, "grade-rotina-nova");
+  const G = m.r("folhaAtual.G"), id = G.rotina;
+  assert.notEqual(id, "normal");
+  const R = G.rotinas[id];
+  assert.deepEqual([R.nome, R.de, R.ate], ["", "", ""]);
+  assert.deepEqual(R.dias[4].map(b => b.nome), ["Manhã", "Rotina e agenda do trabalho", "Escola e almoço", "Agenda e tarefas", "Rotina"], "copia do que esta na tela da Normal");
+  assert.deepEqual(R.dias[6].map(b => b.nome), ["Feira"]);
+  assert.deepEqual([R.dias[0], R.dias[1].length, R.dias[5].length], [[], 5, 5]);
+  const h = m.html();
+  assert.match(h, new RegExp(`data-r="${id}" aria-selected="true">Sem nome<`));
+  assert.match(h, /id="gr-rot-nome" value=""/);
+  assert.match(h, /id="gr-rot-de" value=""/);
+  assert.match(h, /id="gr-rot-ate" value=""/);
+  m.r(`folhaAtual.G.rotinas["${id}"].dias[4][0].nome = "mexi na copia"`);
+  assert.equal(m.r("folhaAtual.G.dias[4][0].nome"), "Manhã", "a copia nao divide blocos com a Normal");
+  assert.deepEqual(m.r("__cfg"), [], "criar nao grava: so o Salvar grava");
+});
+
+test("rotinas: Salvar sem nome ou sem periodo mostra os textos exatos e nao grava", () => {
+  const m = abrirAGrade();
+  acao(m, "grade-rotina-nova");
+  const id = rotinaEscolhida(m);
+  const tenta = (nome, de, ate) => { m.preencher(camposDaGrade({}, "2")); Object.assign(m.campos, { "#gr-rot-nome": { value: nome }, "#gr-rot-de": { value: de }, "#gr-rot-ate": { value: ate } }); salvarGrade(m); return m.r("__brindes[__brindes.length - 1]"); };
+  assert.equal(tenta("  ", "2026-12-20", "2027-01-31"), "Escreva o nome da rotina.");
+  assert.equal(tenta("Férias", "", "2027-01-31"), "Escolha o início e o fim do período.");
+  assert.equal(tenta("Férias", "2026-12-20", ""), "Escolha o início e o fim do período.");
+  assert.equal(tenta("Férias", "2026-12-20", "2026-12-19"), "O período precisa terminar depois de começar.");
+  assert.deepEqual(m.r("__cfg"), []);
+  assert.ok(m.r("folhaAtual"), "a folha continua aberta");
+  tenta("Férias", "2026-12-20", "2026-12-20");
+  const g = m.r("__cfg");
+  assert.equal(g.length, 1, "um dia so de periodo vale");
+  assert.deepEqual(Object.keys(g[0]), ["rotina." + id]);
+  assert.deepEqual([g[0]["rotina." + id].nome, g[0]["rotina." + id].de, g[0]["rotina." + id].ate], ["Férias", "2026-12-20", "2026-12-20"]);
+});
+
+test("rotinas: o erro leva o editor para a rotina e o dia com problema", () => {
+  const m = abrirAGrade();
+  acao(m, "grade-rotina-nova");
+  const id = rotinaEscolhida(m);
+  m.preencher(camposDaGrade());
+  acao(m, "grade-rotina", { r: "normal" });
+  m.preencher(camposDaGrade());
+  salvarGrade(m);
+  assert.equal(m.r("__brindes[__brindes.length - 1]"), "Escreva o nome da rotina.");
+  assert.equal(rotinaEscolhida(m), id, "foi para a rotina sem nome");
+  assert.match(m.html(), new RegExp(`data-r="${id}" aria-selected="true"`));
+  // bloco ruim num dia que nao esta na tela, numa rotina gravada que mudou
+  const f = abrirComRotinas({ "rotina.f": Object.assign({}, FERIAS, { dias: semanaR({ 4: [blocoR("08:00", "10:00", "Praia")], 1: [blocoR("15:00", "14:00", "Ruim")] }) }) });
+  f.preencher(camposAtuais(f, { "gr-rot-nome": "Férias das crianças" }));
+  acao(f, "grade-rotina", { r: "normal" });
+  f.preencher(camposAtuais(f));
+  salvarGrade(f);
+  assert.equal(f.r("__brindes[__brindes.length - 1]"), "O bloco precisa terminar depois de começar.");
+  assert.deepEqual([rotinaEscolhida(f), f.r("folhaAtual.G.dia")], ["f", 1]);
+  assert.match(f.html(), /data-d="1" aria-selected="true"/);
+  assert.deepEqual(f.r("__cfg"), []);
+  // a rotina que nao mudou nao e conferida nem gravada
+  const s = abrirComRotinas({ "rotina.f": Object.assign({}, FERIAS, { dias: semanaR({ 1: [blocoR("15:00", "14:00", "Ruim")] }) }) });
+  acao(s, "grade-rotina", { r: "normal" });
+  s.preencher(camposAtuais(s, { "gr-livre": "3" }));
+  salvarGrade(s);
+  assert.deepEqual(s.r("__cfg"), [{ livreSemGrade: 3 }]);
+});
+
+test("rotinas: Normal e rotina mudadas gravam grade.<dia> so dos dias mudados e a rotina inteira, num Banco.cfg so", () => {
+  const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.p": PASCOA });
+  assert.equal(rotinaEscolhida(m), "f");
+  m.preencher(camposAtuais(m, { "gr-rot-nome": " Férias das crianças ", "gr-n-0": "Praia e sol" }));
+  acao(m, "grade-dia", { d: "6" });
+  acao(m, "grade-bloco");
+  m.preencher(camposAtuais(m, { "gr-n-0": "" }));
+  acao(m, "grade-rotina", { r: "normal" });
+  assert.ok(!m.html().includes('id="gr-rot-nome"'));
+  acao(m, "grade-dia", { d: "4" });
+  m.preencher(camposDaGrade({ 0: { n: "Manhã" } }));
+  salvarGrade(m);
+  const g = m.r("__cfg");
+  assert.equal(g.length, 1, "um Banco.cfg so");
+  assert.deepEqual(Object.keys(g[0]).sort(), ["grade.4", "rotina.f"], "a Pascoa, sem mudanca, nao e gravada");
+  assert.equal(g[0]["grade.4"][0].nome, "Manhã");
+  assert.deepEqual(g[0]["rotina.f"], {
+    nome: "Férias das crianças", de: "2026-12-08", ate: "2027-01-31",
+    dias: semanaR({ 4: [blocoR("08:00", "10:00", "Praia e sol")], 6: [blocoR("09:00", "10:00", "Tarefas")] }),
+  }, "os 7 dias, com o nome padrao no bloco sem nome");
+  assert.equal(m.r("folhaAtual"), null);
+  assert.equal(m.r('gradeDoDia("2026-12-12")[0].nome'), "Tarefas", "o sabado das ferias ja vale");
+  // abrir de novo e salvar sem mexer nao grava nada
+  m.r("abrirGrade()");
+  assert.equal(rotinaEscolhida(m), "f");
+  m.preencher(camposAtuais(m));
+  salvarGrade(m);
+  assert.equal(m.r("__cfg").length, 1);
+});
+
+test("rotinas: Apagar rotina marca, a pilula diz (apagar ao salvar) com Manter; Salvar grava null; Cancelar nao grava", () => {
+  const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.p": PASCOA });
+  acao(m, "grade-rotina-apagar");
+  let h = m.html();
+  assert.match(h, /data-r="f" aria-selected="true">Férias · 08\/12–31\/01 \(apagar ao salvar\)</);
+  assert.match(h, /data-acao="grade-rotina-manter">Manter</);
+  assert.ok(!h.includes("grade-rotina-apagar") && !h.includes('id="gr-n-0"'), "a rotina marcada nao mostra os blocos");
+  assert.deepEqual(m.r("__cfg"), [], "marcar nao grava");
+  acao(m, "grade-rotina-manter");
+  h = m.html();
+  assert.ok(!h.includes("(apagar ao salvar)") && h.includes(">Apagar rotina<") && h.includes('id="gr-n-0" value="Praia"'), "Manter desfaz");
+  acao(m, "grade-rotina-apagar");
+  m.preencher({ "gr-livre": "2" });
+  salvarGrade(m);
+  assert.deepEqual(m.r("__cfg"), [{ "rotina.f": null }]);
+  assert.deepEqual(m.r("rotinas().map(r => r.id)"), ["p"]);
+  // Cancelar: nada
+  const c = abrirComRotinas({ "rotina.f": FERIAS });
+  c.preencher(camposAtuais(c, { "gr-rot-nome": "Outro nome" }));
+  acao(c, "grade-rotina-apagar");
+  c.r("fecharFolha()");
+  assert.deepEqual(c.r("__cfg"), []);
+  // rotina nova marcada: some sem gravar nada e nao pede nome
+  const n = abrirAGrade();
+  acao(n, "grade-rotina-nova");
+  acao(n, "grade-rotina-apagar");
+  n.preencher({ "gr-livre": "2" });
+  salvarGrade(n);
+  assert.deepEqual(n.r("__cfg"), []);
+  assert.equal(n.r("folhaAtual"), null);
+});
+
+test("rotinas: dois toques rapidos em + Nova rotina criam uma so; em Apagar rotina, nao caem no Manter", () => {
+  const m = abrirAGrade();
+  acao(m, "grade-rotina-nova");
+  m.r('ACOES_HANGAR["grade-rotina-nova"]({})');
+  assert.equal(m.r("Object.keys(folhaAtual.G.rotinas).length"), 1);
+  const f = abrirComRotinas({ "rotina.f": FERIAS });
+  acao(f, "grade-rotina-apagar");
+  f.r('ACOES_HANGAR["grade-rotina-manter"]({})');
+  assert.match(f.html(), /\(apagar ao salvar\)/, "o segundo toque nao desfaz");
+  acao(f, "grade-rotina-manter");
+  f.r('ACOES_HANGAR["grade-rotina-apagar"]({})');
+  assert.ok(!f.html().includes("(apagar ao salvar)"));
+});
+
+test("rotinas: o aviso de cruzamento aparece, com quem vale no trecho em comum, e o salvar nao e recusado", () => {
+  const NATAL = { nome: "Natal", de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) };
+  const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.n": NATAL, "rotina.p": PASCOA });
+  assert.equal(rotinaEscolhida(m), "f");
+  assert.match(m.html(), /Cruza com “Natal”: no trecho em comum vale “Natal”\./);
+  m.preencher(camposAtuais(m));
+  acao(m, "grade-rotina", { r: "n" });
+  assert.match(m.html(), /Cruza com “Férias”: no trecho em comum vale “Natal”\./);
+  m.preencher(camposAtuais(m, { "gr-rot-de": "2026-12-01" }));
+  acao(m, "grade-rotina", { r: "f" });
+  assert.match(m.html(), /Cruza com “Natal”: no trecho em comum vale “Férias”\./, "o aviso usa o que esta digitado");
+  m.preencher(camposAtuais(m));
+  acao(m, "grade-rotina", { r: "p" });
+  assert.ok(!m.html().includes("Cruza com"));
+  m.preencher(camposAtuais(m));
+  acao(m, "grade-rotina", { r: "normal" });
+  assert.ok(!m.html().includes("Cruza com"));
+  m.preencher(camposAtuais(m));
+  salvarGrade(m);
+  assert.deepEqual(Object.keys(m.r("__cfg")[0]), ["rotina.n"]);
+  assert.equal(m.r('__cfg[0]["rotina.n"].de'), "2026-12-01");
+});
+
+test("rotinas: as abas, + Bloco, Remover e Copiar agem dentro da rotina escolhida", () => {
+  const m = abrirComRotinas({ "rotina.f": FERIAS });
+  m.preencher(camposAtuais(m));
+  acao(m, "grade-bloco");
+  assert.match(m.html(), /id="gr-i-1" value="10:00"/);
+  m.preencher(camposAtuais(m));
+  acao(m, "grade-copiar");
+  assert.match(m.r("__brindes[__brindes.length - 1]"), /Copiado para Seg, Ter, Qua, Sex/);
+  const G = m.r("folhaAtual.G");
+  for (const d of [1, 2, 3, 4, 5]) assert.deepEqual(G.rotinas.f.dias[d].map(b => b.nome), ["Praia", "Tarefas"], "dia " + d);
+  assert.deepEqual(G.dias, {}, "a Normal nem foi carregada");
+  acao(m, "grade-dia", { d: "1" });
+  m.preencher(camposAtuais(m));
+  acao(m, "grade-remover", { k: "0" });
+  assert.deepEqual(m.r("folhaAtual.G.rotinas.f.dias[1].map(b => b.nome)"), ["Tarefas"]);
+  m.preencher(camposAtuais(m));
+  acao(m, "grade-ctx", { k: "0", c: "casa" });
+  m.preencher(camposAtuais(m));
+  salvarGrade(m);
+  const g = m.r("__cfg");
+  assert.deepEqual(Object.keys(g[0]), ["rotina.f"], "nenhuma grade.<dia> da Normal");
+  assert.deepEqual(g[0]["rotina.f"].dias["1"], [Object.assign(blocoR("10:00", "11:00", "Tarefas"), { contextos: ["casa"] })]);
+  assert.equal(g[0]["rotina.f"].dias["5"].length, 2);
+  assert.deepEqual(g[0]["rotina.f"].dias["6"], []);
+});
+
+test("rotinas: nomes com HTML aparecem como texto no editor", () => {
+  const m = abrirComRotinas({ "rotina.f": Object.assign({}, FERIAS, { nome: RUIM }), "rotina.n": { nome: RUIM, de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) } });
+  const h = m.html();
+  assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"));
+});

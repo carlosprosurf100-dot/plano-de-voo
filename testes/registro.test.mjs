@@ -540,3 +540,15 @@ test("frases dos locais: criou, mudou o nome e apagou", () => {
   assert.deepEqual(cf("local.rua", { nome: "Na rua", ordem: 4 }, null), ["Apagou o local Na rua"]);
   assert.deepEqual(cf("local.rua", { nome: "Na rua", ordem: 4 }, { nome: "Na rua", ordem: 5 }), ["Mudou o local Na rua"]);
 });
+
+test("frases das rotinas: criou, mudou e apagou", () => {
+  const t = novo();
+  const cf = (alvo, antes, depois) => um(t, { tabela: "config", alvo, acao: antes == null ? "criou" : depois == null ? "apagou" : "mudou", campos: { [alvo]: [antes, depois] } });
+  const R = (nome, mais = {}) => Object.assign({ nome, de: "2026-12-08", ate: "2027-01-31", dias: { "4": [] } }, mais);
+  assert.deepEqual(cf("rotina.x", null, R("Férias")), ["Criou a rotina Férias"]);
+  assert.deepEqual(cf("rotina.x", R("Férias"), R("Férias", { ate: "2027-02-10" })), ["Mudou a rotina Férias"]);
+  assert.deepEqual(cf("rotina.x", R("Férias"), R("Férias das crianças")), ["Mudou a rotina Férias das crianças"]);
+  assert.deepEqual(cf("rotina.x", R("Férias"), null), ["Apagou a rotina Férias"]);
+  assert.deepEqual(cf("rotina.x", "lixo", null), ["Apagou a rotina "], "valor estranho nao quebra");
+  assert.deepEqual(cf("rota.x", null, { id: "x", nome: "Casa", peso: 2, subs: [] }), ["Criou a rota Casa"], "rota continua rota");
+});
