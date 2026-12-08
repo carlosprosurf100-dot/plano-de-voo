@@ -362,3 +362,117 @@ test("grade: dois toques rapidos em Remover tiram um bloco so; em + Bloco, criam
   acao(m, "grade-remover", { k: "4" });
   assert.equal(m.r("folhaAtual.G.dias[4].length"), 4, "depois da espera, o toque vale de novo");
 });
+
+/* ---------- locais ---------- */
+const CHAVES = m => m.r("__cfg").flatMap(o => Object.keys(o));
+
+test("hangar: botao Locais ao lado da Grade de slots", () => {
+  const m = carregar();
+  const h = m.r("telaHangar()");
+  assert.match(h, /data-acao="grade-abrir">Grade de slots<\/button>\s*<button class="bt" data-acao="locais-abrir">Locais<\/button>/);
+});
+
+test("folha Locais: lista os vivos com o nome editavel, Remover, Novo local e Salvar", () => {
+  const m = carregar();
+  m.r('PV.cfg = { "local.carro": null, "local.rua": { nome: "Na estrada", ordem: 4 } }');
+  m.semTrava(); acao(m, "locais-abrir");
+  const h = m.html();
+  assert.match(h, /<h2>Locais<\/h2>/);
+  assert.match(h, /id="hl-pc" value="No PC"/);
+  assert.match(h, /id="hl-rua" value="Na estrada"/);
+  assert.ok(!h.includes('id="hl-carro"'));
+  assert.equal((h.match(/data-acao="locais-remover"/g) || []).length, 5);
+  assert.match(h, /placeholder="Novo local"/);
+  assert.match(h, /\+ Adicionar/);
+  assert.match(h, />Remover</);
+  assert.match(h, />Salvar</);
+});
+
+test("folha Locais: Salvar grava so os nomes que mudaram, com a ordem", () => {
+  const m = carregar();
+  m.semTrava(); acao(m, "locais-abrir");
+  m.preencher({ "hl-pc": "No PC", "hl-celular": "No celular", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro" });
+  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
+  assert.deepEqual(m.r("__cfg"), [], "nada mudou, nada grava");
+  m.semTrava(); acao(m, "locais-abrir");
+  m.preencher({ "hl-pc": "No computador", "hl-celular": "No celular", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro" });
+  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
+  assert.deepEqual(m.r("__cfg"), [{ "local.pc": { nome: "No computador", ordem: 1 } }]);
+  assert.equal(m.r('locais()[0][1]'), "No computador");
+  assert.equal(m.r("__gravou.length"), 0, "nenhum item e tocado");
+});
+
+test("folha Locais: nome vazio nao grava nada", () => {
+  const m = carregar();
+  m.semTrava(); acao(m, "locais-abrir");
+  m.preencher({ "hl-pc": "   ", "hl-celular": "Outro", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro" });
+  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
+  assert.deepEqual(m.r("__cfg"), []);
+  assert.ok(m.r("__brindes").includes("Escreva o nome do local."));
+});
+
+test("+ Adicionar: local.<id novo> com a ordem depois do ultimo; vazio nao cria", () => {
+  const m = carregar();
+  m.semTrava(); acao(m, "locais-abrir");
+  m.preencher({ "hl-novo": "  " });
+  m.semTrava(); acao(m, "locais-novo");
+  assert.deepEqual(m.r("__cfg"), []);
+  assert.ok(m.r("__brindes").includes("Escreva o nome do local."));
+  m.preencher({ "hl-pc": "No PC", "hl-celular": "No celular", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro", "hl-novo": "No sítio" });
+  m.semTrava(); acao(m, "locais-novo");
+  const g = m.r("__cfg");
+  assert.equal(g.length, 1);
+  const [chave, obj] = Object.entries(g[0])[0];
+  assert.match(chave, /^local\./);
+  assert.deepEqual(obj, { nome: "No sítio", ordem: 7 });
+  assert.equal(m.r("locais().length"), 7);
+  assert.equal(m.r("locais()[6][1]"), "No sítio");
+});
+
+test("Remover: confirma com o numero de tarefas abertas e grava null; nao mexe em tarefa", () => {
+  const m = carregar({ itens: [solto("a", { contexto: "rua" }), solto("b", { contexto: "rua" }), solto("c", { contexto: "rua", feitoEm: 5 }), solto("d", { contexto: "casa" })] });
+  m.semTrava(); acao(m, "locais-abrir");
+  m.semTrava(); acao(m, "locais-remover", { id: "rua" });
+  assert.match(m.html(), /Remover o local “Na rua”\? 2 tarefas abertas estavam nele e passam a valer como “Qualquer lugar”\./);
+  assert.deepEqual(m.r("__cfg"), []);
+  m.r("confirmarSim()");
+  assert.deepEqual(m.r("__cfg"), [{ "local.rua": null }]);
+  assert.equal(m.r('localVivo("rua")'), false);
+  assert.equal(m.r("__gravou.length"), 0);
+  assert.equal(m.it("a").contexto, "rua", "a tarefa continua com o id velho");
+  // uma tarefa so, e nenhuma
+  m.semTrava(); acao(m, "locais-remover", { id: "casa" });
+  assert.match(m.html(), /1 tarefa aberta estava nele e passa a valer como “Qualquer lugar”\./);
+  m.semTrava(); acao(m, "locais-remover", { id: "pc" });
+  assert.match(m.html(), /Nenhuma tarefa aberta estava nele\./);
+});
+
+test("sem nenhum local, a folha mostra so o campo novo", () => {
+  const m = carregar();
+  m.r('PV.cfg = Object.fromEntries(LOCAIS_DE_FABRICA.map(l => ["local." + l.id, null]))');
+  m.semTrava(); acao(m, "locais-abrir");
+  assert.ok(!m.html().includes("locais-remover"));
+  assert.match(m.html(), /placeholder="Novo local"/);
+});
+
+test("tarefa de local apagado: aparece em Tudo, em nenhum chip; ficha em Qualquer lugar; nome vazio", () => {
+  const m = carregar({ itens: [solto("a", { contexto: "rua" }), solto("b", { contexto: "casa" }), solto("c")] });
+  m.r('PV.cfg = { "local.rua": null }; T.rota = "acoes"; T.sub = "proximas"; T.ctx = ""');
+  const tudo = m.r("telaAcoes()");
+  for (const t of ["Item a", "Item b", "Item c"]) assert.ok(tudo.includes(t), t);
+  assert.ok(!tudo.includes('data-ctx="rua"'), "sem chip do local apagado");
+  assert.equal(m.r('nomeCtx("rua")'), "");
+  assert.ok(!/<span class="etq"><\/span>/.test(tudo), "nada de etiqueta vazia");
+  m.r('T.ctx = "casa"');
+  const casa = m.r("telaAcoes()");
+  assert.ok(casa.includes("Item b") && !casa.includes("Item a") && !casa.includes("Item c"));
+  m.r('T.ctx = "rua"');
+  const velho = m.r("telaAcoes()");
+  for (const t of ["Item a", "Item b", "Item c"]) assert.ok(velho.includes(t), "filtro preso a um local apagado vale como Tudo: " + t);
+  m.r('abrirEdicao("a")');
+  const ficha = m.html();
+  const sel = ficha.match(/<select id="e-ctx">.*?<\/select>/)[0];
+  assert.match(sel, /<option value="" selected>Qualquer lugar<\/option>/);
+  assert.ok(!sel.includes('value="rua"'));
+  assert.equal((sel.match(/selected/g) || []).length, 1);
+});

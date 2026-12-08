@@ -290,3 +290,25 @@ test("blocosDoDia devolve os blocos na ordem do relogio, mesmo com a grade grava
   assert.deepEqual(r('blocosDoDia("2026-12-10").map(b => b.nome)'), ["A", "B", "C"], "9:00 vem antes de 10:00 (nao pela comparacao de texto)");
   assert.deepEqual(r('blocosDoDia("2026-12-10").map(b => b.id)'), ["h0900", "h1000", "h1430"]);
 });
+
+test("local apagado: o bloco que so valia para ele passa a valer para todas as tarefas", () => {
+  const { r } = mundo({ cfg: { "local.carro": null } });
+  assert.equal(r('avisoDaGrade("2026-12-10T13:00", "")'), "", "o bloco do carro ja nao restringe");
+  assert.deepEqual(r('livreNoDia("2026-12-10", Date.now())'), { geral: 270, porContexto: {} }, "os 150 min do bloco entram no livre geral");
+  assert.equal(r('gradeDoDia("2026-12-10")[2].contextos[0]'), "carro", "a grade gravada nao e reescrita");
+});
+
+test("local apagado: congestionamento conta a tarefa no bloco que virou geral", () => {
+  const { r } = mundo({ cfg: { "local.carro": null }, itens: tarefas(2, { minutos: 120, contexto: "carro", prazo: "2026-12-10" }) });
+  /* 4h de tarefas "do carro" (agora Qualquer lugar); hoje livre geral: 120 (14:30-16:30) + 150 (12:00-14:30) = 270 */
+  assert.equal(r("congestionamento(Date.now())"), null);
+});
+
+test("local apagado dentro de um bloco com dois locais: sobra o vivo", () => {
+  const bloco = { inicio: "10:00", fim: "11:00", nome: "x", tipo: "tarefas", contextos: ["carro", "casa"] };
+  const { r } = mundo({ cfg: { "grade.4": [bloco], "local.carro": null } });
+  assert.deepEqual(r('livreNoDia("2026-12-10", Date.now() - 4 * 3600e3)'), { geral: 0, porContexto: { casa: 60 } });
+  assert.equal(r('avisoDaGrade("2026-12-10T10:30", "")'), "10:30 cai em x: ali só cabe tarefa Em casa");
+  assert.equal(r('avisoDaGrade("2026-12-10T10:30", "carro")'), "10:30 cai em x: ali só cabe tarefa Em casa", "tarefa de local apagado vale como Qualquer lugar");
+  assert.equal(r('avisoDaGrade("2026-12-10T10:30", "casa")'), "");
+});

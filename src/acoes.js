@@ -262,7 +262,7 @@ const novoDaLinha = (form, campos) => { const t = form.t.value.trim(); if (!t) r
 const FORMS = {
   hoje: f => novoDaLinha(f, { lista: "proximas", hoje: diaISO() }),
   entrada: f => novoDaLinha(f, { lista: "entrada" }),
-  proximas: f => novoDaLinha(f, { lista: "proximas", contexto: T.ctx }),
+  proximas: f => novoDaLinha(f, { lista: "proximas", contexto: ctxVivo(T.ctx) }),
   aguardando: f => novoDaLinha(f, { lista: "aguardando" }),
   umdia: f => novoDaLinha(f, { lista: "umdia" }),
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },

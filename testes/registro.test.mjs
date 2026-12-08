@@ -531,3 +531,12 @@ test("qualquer linha de um item apagado abre Como era, com o que ele era ao ser 
   await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "4" })`);
   assert.equal(t.r(`__brindes`).pop(), "Este item não está neste aparelho agora.");
 });
+
+test("frases dos locais: criou, mudou o nome e apagou", () => {
+  const t = novo();
+  const cf = (alvo, antes, depois) => um(t, { tabela: "config", alvo, acao: antes == null ? "criou" : depois == null ? "apagou" : "mudou", campos: { [alvo]: [antes, depois] } });
+  assert.deepEqual(cf("local.x", null, { nome: "No sítio", ordem: 7 }), ["Criou o local No sítio"]);
+  assert.deepEqual(cf("local.rua", { nome: "Na rua", ordem: 4 }, { nome: "Na estrada", ordem: 4 }), ["Mudou o local: Na rua → Na estrada"]);
+  assert.deepEqual(cf("local.rua", { nome: "Na rua", ordem: 4 }, null), ["Apagou o local Na rua"]);
+  assert.deepEqual(cf("local.rua", { nome: "Na rua", ordem: 4 }, { nome: "Na rua", ordem: 5 }), ["Mudou o local Na rua"]);
+});

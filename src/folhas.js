@@ -259,7 +259,7 @@ function abrirEdicao(id) {
         <label class="campo"><span class="rotulo">Detalhes</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
         ${blocoLinks(it)}${blocoFotos(E.fotos, "tirar-foto-edicao")}
         <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listasDaFicha(it).map(([k, n]) => `<option value="${esc(k)}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
-          ${anot ? "" : `<label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>`}</div>
+          ${anot ? "" : `<label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value=""${localVivo(it.contexto) ? "" : " selected"}>Qualquer lugar</option>${locais().map(([k, n]) => `<option value="${esc(k)}"${it.contexto === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`}</div>
         ${anot ? `<p class="sub">Anotação: não toca, não entra em Hoje e não conta em nada. ${ajuda("anotacao")}</p>` : passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
         <div class="linha2">${passo || anot ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
         ${passo || guardado || anot ? "" : `<div id="e-bloco">${campoDoBloco(it, E)}</div>`}
@@ -506,7 +506,7 @@ function abrirTriagem(idInicial) {
         ${esc2(ICO.pessoa, "Depende de outra pessoa", "Fica em Aguardando", "aguardando")}
         ${esc2(ICO.agenda, "Tem dia e hora", "Vira compromisso", "agendar")}
         ${esc2(ICO.planos, "É um desejo com vários passos", "Vira plano de voo", "plano")}</div>
-        <div class="trilho" role="group" aria-label="Onde dá para fazer"><span class="rotulo" style="align-self:center">Onde:</span>${CONTEXTOS.map(([c, n]) => `<button class="pilula" data-acao="tri-ctx" data-c="${c}" aria-pressed="${Tr.ctx === c}">${n}</button>`).join("")}</div>
+        <div class="trilho" role="group" aria-label="Onde dá para fazer"><span class="rotulo" style="align-self:center">Onde:</span>${locais().map(([c, n]) => `<button class="pilula" data-acao="tri-ctx" data-c="${esc(c)}" aria-pressed="${ctxVivo(Tr.ctx) === c}">${esc(n)}</button>`).join("")}</div>
         ${camposDeDestino("t", Tr)}
         <div class="rotulo">Não pede ação</div><div class="linha2"><button class="bt" data-acao="tri" data-o="umdia">Um dia, talvez</button><button class="bt" data-acao="tri" data-o="referencia">Anotação</button></div>
         <div class="rodape" style="justify-content:space-between"><button class="bt perigo" data-acao="tri" data-o="lixo">${ICO.lixo}Jogar fora</button><button class="bt leve" data-acao="tri" data-o="pular">Pular</button></div>`;
@@ -519,7 +519,7 @@ async function triar(o) {
   const titulo = valor("#t-titulo").trim(); if (titulo) it.titulo = titulo;
   const zerar = () => { Tr.passo = "raiz"; Tr.ctx = ""; Tr.rota = Tr.sub = Tr.prazo = ""; Tr.milhas = null; Tr.novaSub = false; };  // nada do item de antes vai para o proximo
   const avancar = () => { Tr.feitos++; zerar(); Tr.atual = null; redesenharFolha(); };
-  if (Tr.ctx) it.contexto = Tr.ctx;
+  if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
   const prazoNaTela = lerPrazo("t"); if (prazoNaTela !== undefined) Tr.prazo = prazoNaTela;
   if (o === "voltar") { Tr.passo = "raiz"; return redesenharFolha(); }
   if (o === "pular") { const fila = abertos("entrada").reverse(), k = fila.findIndex(i => i.id === it.id); Tr.atual = (fila[k + 1] || fila[0] || {}).id || null; zerar(); return redesenharFolha(); }

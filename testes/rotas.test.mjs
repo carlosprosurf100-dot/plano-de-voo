@@ -98,3 +98,27 @@ test("rumo antigo casa tambem com o nome de fabrica de uma rota renomeada", () =
   const outra = mundo({ cfg: { "rota.trabalho": { nome: "Empresa", peso: 2, ordem: 1, subs: [] }, "rota.novo": { nome: "Trabalho", peso: 2, ordem: 5, subs: [] } } });
   assert.equal(outra.r(`rotaDoRumo("Trabalho")`), "novo", "o nome de agora vale antes do nome de fabrica");
 });
+
+test("locais de fabrica: os 6 de sempre, em ordem, na forma [id, nome]", () => {
+  const { r } = mundo();
+  assert.deepEqual(r("locais()"), [["pc", "No PC"], ["celular", "No celular"], ["empresa", "Na empresa"], ["rua", "Na rua"], ["casa", "Em casa"], ["carro", "No carro"]]);
+  assert.deepEqual(r("LOCAIS_DE_FABRICA.map(l => l.ordem)"), [1, 2, 3, 4, 5, 6]);
+  assert.equal(r('localVivo("rua")'), true);
+  assert.equal(r('localVivo("nada")'), false);
+  assert.equal(r('localVivo("")'), false);
+});
+
+test("local do cfg: renomeia, cria depois do ultimo e null apaga; lixo nao entra", () => {
+  const { r } = mundo({ cfg: { "local.rua": { nome: "Na estrada", ordem: 4 }, "local.sitio": { nome: "No sítio", ordem: 7 }, "local.carro": null, "local.pc": 5, "local.x": "lixo" } });
+  assert.deepEqual(r("locais()"), [["celular", "No celular"], ["empresa", "Na empresa"], ["rua", "Na estrada"], ["casa", "Em casa"], ["sitio", "No sítio"]]);
+  assert.equal(r('localVivo("carro")'), false);
+  assert.equal(r('localVivo("pc")'), false, "valor que nao e objeto conta como apagado, como nas rotas");
+  assert.equal(r('localVivo("sitio")'), true);
+});
+
+test("contextosVivos tira os locais apagados e deixa o resto", () => {
+  const { r } = mundo({ cfg: { "local.carro": null } });
+  assert.deepEqual(r('contextosVivos(["carro", "casa"])'), ["casa"]);
+  assert.deepEqual(r('contextosVivos(["carro"])'), []);
+  assert.deepEqual(r("contextosVivos(undefined)"), []);
+});

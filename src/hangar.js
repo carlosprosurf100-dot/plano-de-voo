@@ -46,7 +46,8 @@ function blocoDaRota(r) {
   return noDoHangar(chave, r ? esc(r.nome) : "Sem rota", n, secoes || '<p class="sub">Nada aqui ainda.</p>', "nivel1", editar);
 }
 function telaHangar() {
-  return `<div class="rodape"><button class="bt" data-acao="grade-abrir">Grade de slots</button></div>
+  return `<div class="rodape"><button class="bt" data-acao="grade-abrir">Grade de slots</button>
+    <button class="bt" data-acao="locais-abrir">Locais</button></div>
     <form class="linha2 nova-rota" data-form="hangar-nova-rota"><input type="text" name="n" id="hg-nova" placeholder="Nome da nova rota" aria-label="Nome da nova rota"><button class="bt forte" type="submit">+ Nova rota</button></form>
     <div class="hangar">${rotas().map(blocoDaRota).join("")}${blocoDaRota(null)}</div>`;
 }
@@ -95,7 +96,7 @@ function abrirGrade() {
       const linhas = blocos.map((b, k) => `<div class="bloco-grade">
           <div class="linha2"><label class="campo"><span class="rotulo">Início</span><input type="time" id="gr-i-${k}" value="${esc(b.inicio)}"></label><label class="campo"><span class="rotulo">Fim</span><input type="time" id="gr-f-${k}" value="${esc(b.fim)}"></label></div>
           <div class="linha2"><label class="campo"><span class="rotulo">Nome</span><input type="text" id="gr-n-${k}" value="${esc(b.nome)}"></label><label class="campo"><span class="rotulo">Tipo</span><select id="gr-t-${k}">${TIPOS_DE_BLOCO.map(([v, n]) => `<option value="${v}"${v === b.tipo ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
-          <div class="trilho">${CONTEXTOS.map(([c, n]) => `<button type="button" class="pilula" data-acao="grade-ctx" data-k="${k}" data-c="${esc(c)}" aria-pressed="${(b.contextos || []).includes(c)}">${esc(n)}</button>`).join("")}</div>
+          <div class="trilho">${locais().map(([c, n]) => `<button type="button" class="pilula" data-acao="grade-ctx" data-k="${k}" data-c="${esc(c)}" aria-pressed="${(b.contextos || []).includes(c)}">${esc(n)}</button>`).join("")}</div>
           <div class="rodape"><button type="button" class="bt perigo" data-acao="grade-remover" data-k="${k}">Remover</button></div></div>`).join("");
       return cabecalho("Grade de slots", "grade") + `<form data-form="grade-salvar">
         <div class="trilho" role="tablist">${DIAS_CURTOS.map((n, d) => `<button type="button" class="pilula" role="tab" data-acao="grade-dia" data-d="${d}" aria-selected="${d === G.dia}">${n}</button>`).join("")}</div>
@@ -131,6 +132,23 @@ function salvarGrade() {
 }
 const ACOES_GRADE = {
   "grade-abrir"() { if (!toqueRepetido()) abrirGrade(); },
+  "locais-abrir"() { if (!toqueRepetido()) abrirLocais(); },
+  "locais-remover"(d) {
+    const l = locaisCompletos().find(x => x.id === d.id); if (!l || toqueRepetido()) return;
+    const n = tarefasAbertasNoLocal(l.id);
+    const quantas = n === 0 ? "Nenhuma tarefa aberta estava nele." : `${n} ${n === 1 ? "tarefa aberta estava nele e passa" : "tarefas abertas estavam nele e passam"} a valer como “Qualquer lugar”.`;
+    confirmar(`Remover o local “${l.nome}”? ${quantas}`, "Remover",
+      () => { Banco.cfg({ ["local." + l.id]: null }); botoesMudaram(); abrirLocais(); }, () => abrirLocais());
+  },
+  "locais-novo"() {
+    if (toqueRepetido()) return;
+    const nome = valor("#hl-novo").trim();
+    if (!nome) return brinde("Escreva o nome do local.");
+    const mudados = nomesDosLocaisMudados(); if (!mudados) return;
+    const ordem = Math.max(0, ...locaisCompletos().map(l => l.ordem)) + 1;
+    Banco.cfg(Object.assign(mudados, { ["local." + novoId()]: { nome, ordem } }));
+    botoesMudaram(); abrirLocais();
+  },
   "grade-dia"(d) { const G = lerGrade(); if (!G) return; G.dia = Number(d.d); G.copiar = copiaPadrao(G, G.dia); redesenharFolha(); },
   /* + Bloco e Remover mudam as linhas de lugar: o segundo toque de um toque duplo nao conta */
   "grade-bloco"() {
@@ -266,6 +284,31 @@ function salvarRotaDoHangar() {
   return "folha";
 }
 
+/* ---------- a folha dos locais ---------- */
+const localParaGravar = (l, nome) => ({ nome, ordem: l.ordem });
+function abrirLocais() {
+  abrirFolha({
+    desenhar() {
+      const ls = locaisCompletos();
+      return cabecalho("Locais", "locais") + `<form data-form="locais-salvar">
+        <div class="campo"><span class="rotulo">Onde dá para fazer</span>${ls.length ? ls.map(l => `<div class="linha2"><input type="text" id="hl-${esc(l.id)}" value="${esc(l.nome)}" aria-label="Nome do local"><button type="button" class="bt perigo" data-acao="locais-remover" data-id="${esc(l.id)}">Remover</button></div>`).join("") : '<p class="sub">Nenhum local. Toda tarefa vale como “Qualquer lugar”.</p>'}
+          <div class="linha2"><input type="text" id="hl-novo" placeholder="Novo local" aria-label="Novo local"><button type="button" class="bt" data-acao="locais-novo">+ Adicionar</button></div></div>
+        <div class="rodape"><button class="bt forte" type="submit">Salvar</button></div></form>`;
+    },
+  });
+}
+/* Os nomes que mudaram na folha, como { "local.<id>": { nome, ordem } }. Sai null se algum nome ficou vazio (ja avisou). */
+function nomesDosLocaisMudados() {
+  const out = {};
+  for (const l of locaisCompletos()) {
+    const n = valor("#hl-" + l.id).trim();
+    if (!n) { brinde("Escreva o nome do local."); return null; }
+    if (n !== l.nome) out["local." + l.id] = localParaGravar(l, n);
+  }
+  return out;
+}
+const tarefasAbertasNoLocal = id => [...PV.itens.values()].filter(i => i.contexto === id && !i.feitoEm && ATIVAS.includes(i.lista)).length;
+
 const ACOES_HANGAR = {
   ...ACOES_GRADE,
   ...ACOES_CONGESTIONAMENTO,
@@ -291,6 +334,13 @@ const ACOES_HANGAR = {
 };
 const FORMS_HANGAR = {
   "grade-salvar": salvarGrade,
+  "locais-salvar"() {
+    if (toqueRepetido()) return "folha";
+    const mudados = nomesDosLocaisMudados(); if (!mudados) return "folha";
+    fecharFolha();
+    if (Object.keys(mudados).length) { Banco.cfg(mudados); botoesMudaram(); }
+    return "folha";
+  },
   "hangar-rota-salvar": salvarRotaDoHangar,
   "hangar-nova-rota"(f) {
     const nome = f.n.value.trim();

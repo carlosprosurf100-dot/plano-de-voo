@@ -151,7 +151,7 @@ function regFrasesItem(l, atual, agoraMs) {
     else if (k === "importante") out.push("Mudou a importância");
     else if (k === "bloco") out.push(!a && b ? "Pôs num bloco de hoje" : a && !b ? "Tirou do bloco" : "Mudou de bloco");
     else if (k === "sapo") out.push(b ? "Virou o sapo do dia" : "Deixou de ser o sapo");
-    else if (k === "contexto") out.push(`Mudou onde: ${a ? nomeCtx(a) : "Qualquer lugar"} → ${b ? nomeCtx(b) : "Qualquer lugar"}`);
+    else if (k === "contexto") out.push(`Mudou onde: ${(a && nomeCtx(a)) || "Qualquer lugar"} → ${(b && nomeCtx(b)) || "Qualquer lugar"}`);
     else if (k === "minutos") out.push(`Mudou o tempo estimado: ${regOuTraco(a)} → ${regOuTraco(b)} min`);
     else if (k === "quem") out.push(`Mudou de quem espera: ${regOuTraco(a)} → ${regOuTraco(b)}`);
     else if (k === "agenda") out.push("Pôs na Google Agenda");
@@ -207,9 +207,20 @@ function regFrasesRota(l) {
   return out.length ? out : ["Mudou a rota " + nome];
 }
 
+/* Um local: o cfg["local.<id>"] guarda { nome, ordem }. Renomear e mover mostram o nome de antes e o de depois. */
+function regFrasesLocal(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  if (l.acao === "criou") return ["Criou o local " + ((b && b.nome) || "")];
+  if (l.acao === "apagou") return ["Apagou o local " + ((a && a.nome) || "")];
+  const A = a || {}, B = b || {};
+  if (A.nome !== B.nome) return [`Mudou o local: ${A.nome || ""} → ${B.nome || ""}`];
+  return ["Mudou o local " + (B.nome || A.nome || "")];
+}
+
 function regFrasesConfig(l) {
   const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
   if (k.startsWith("rota.")) return regFrasesRota(l);
+  if (k.startsWith("local.")) return regFrasesLocal(l);
   if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];

@@ -38,10 +38,10 @@ function blocoNaHora(quandoISO) {
 function avisoDaGrade(quandoISO, contexto) {
   const b = blocoNaHora(quandoISO);
   if (!b) return "";
-  const hora = String(quandoISO).slice(11, 16), ctxs = b.contextos || [];
+  const hora = String(quandoISO).slice(11, 16), ctxs = contextosVivos(b.contextos);
   if (ctxs.length) {
-    if (ctxs.includes(contexto)) return "";
-    const nomes = ctxs.map(c => (CONTEXTOS.find(x => x[0] === c) || [c, c])[1]);
+    if (ctxs.includes(ctxVivo(contexto))) return "";
+    const nomes = ctxs.map(c => (locais().find(x => x[0] === c) || [c, c])[1]);
     return `${hora} cai em ${b.nome}: ali só cabe tarefa ${nomes.join(" ou ")}`;
   }
   return b.tipo === "rotina" || b.tipo === "agenda" ? `${hora} cai em ${b.nome}` : "";
@@ -62,7 +62,7 @@ function livreNoDia(dataISO, agoraMs) {
     if (b.tipo !== "tarefas") continue;
     const min = Math.max(0, minDeHora(b.fim) - Math.max(minDeHora(b.inicio), desde));
     if (!min) continue;
-    const ctxs = b.contextos || [];
+    const ctxs = contextosVivos(b.contextos);
     if (!ctxs.length) out.geral += min;
     else { const k = ctxs.slice().sort().join("|"); out.porContexto[k] = (out.porContexto[k] || 0) + min; }
   }
