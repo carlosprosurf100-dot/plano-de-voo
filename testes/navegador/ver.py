@@ -78,6 +78,10 @@ CENAS = {
     "locais": 'abrirLocais();',
     "grade-rotina": 'var b = [{ inicio: "08:00", fim: "10:00", nome: "Café com as crianças", tipo: "rotina", contextos: [] }, { inicio: "10:00", fim: "12:00", nome: "Tarefas", tipo: "tarefas", contextos: [] }, { inicio: "14:00", fim: "18:00", nome: "Passeio", tipo: "rotina", contextos: [] }]; var dd = {}; for (var k = 0; k < 7; k++) dd[k] = b; PV.cfg = Object.assign({}, PV.cfg, { "rotina.ferias": { nome: "Férias das crianças", de: diaISO(), ate: diaISO(new Date(agora() + 30 * 864e5)), dias: dd } }); abrirGrade();',
     "hoje-rotina": 'var b = [{ inicio: "08:00", fim: "10:00", nome: "Café com as crianças", tipo: "rotina", contextos: [] }, { inicio: "10:00", fim: "12:00", nome: "Tarefas", tipo: "tarefas", contextos: [] }, { inicio: "14:00", fim: "18:00", nome: "Passeio", tipo: "rotina", contextos: [] }]; var dd = {}; for (var k = 0; k < 7; k++) dd[k] = b; PV.cfg = Object.assign({}, PV.cfg, { "rotina.ferias": { nome: "Férias das crianças", de: diaISO(), ate: diaISO(new Date(agora() + 30 * 864e5)), dias: dd } }); navegar("hoje");',
+    "tri-raiz": 'abrirTriagem();',
+    "tri-hoje": 'abrirTriagem(); botoesMudaramEm = 0; triar("hoje");',
+    "tri-agendar": 'abrirTriagem(); botoesMudaramEm = 0; triar("agendar");',
+    "tri-anotacao": 'abrirTriagem(); botoesMudaramEm = 0; triar("referencia");',
     "historico": 'abrirEdicao("ex-12"); folhaAtual.H = { aberto: true, estado: "ok", linhas: ['
                  '{ id: 5, tabela: "itens", alvo: "ex-12", acao: "mudou", em: new Date(Date.now() - 600000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { prazo: [null, "2026-12-20"] }, origem: "site", agente: null, via: null, lugar: null }, '
                  '{ id: 4, tabela: "itens", alvo: "ex-12", acao: "criou", em: new Date(Date.now() - 7200000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { titulo: [null, "Destino"] }, origem: "app", agente: null, via: null, lugar: null }] }; redesenharFolha();',
