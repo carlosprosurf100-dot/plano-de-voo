@@ -104,7 +104,8 @@ async function criarNaAgenda(it) {
 }
 
 /* ---------- fotos e ditado ---------- */
-function listaDeFotosDaFolha() { return folhaAtual === folhaCaptura ? C.fotos : folhaAtual && folhaAtual.E ? folhaAtual.E.fotos : null; }
+/* Para onde vai uma foto nova: a folha do Passo manda no passo (e nao na tarefa), a Captura e a Ficha na propria lista. */
+function listaDeFotosDaFolha() { return folhaAtual === folhaCaptura ? C.fotos : folhaAtual && folhaAtual.PS ? folhaAtual.PS.fotos : folhaAtual && folhaAtual.E ? folhaAtual.E.fotos : null; }
 function redesenharFotos() {
   const el = $("#f-fotos"), ids = listaDeFotosDaFolha(); if (!el || !ids) return;
   el.outerHTML = blocoFotos(ids, el.dataset.rem);
@@ -326,6 +327,7 @@ document.addEventListener("keydown", ev => {
   }
   if (ev.key === "Escape") { if ($("#balao")) return fecharBalao(); if (folhaAtual) return fecharFolha(); }
   if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && ev.target.id === "c-texto") { ev.preventDefault(); capturar(); }
+  if (ev.key === "Enter" && ev.target.id === "p-texto") { ev.preventDefault(); ACOES_SUBTAREFAS["passo-salvar"](); }
   if (ev.key === "Enter" && ev.target.id === "e-sub-novo") { ev.preventDefault(); ACOES_SUBTAREFAS["sub-add"]({ id: folhaAtual && folhaAtual.id }); }
   if (ev.key === "Enter" && !ev.shiftKey && ev.target.id === "c-texto" && ev.target.tagName === "INPUT" && C.tipo === "lembrete") { ev.preventDefault(); capturar(); }
   if (!folhaAtual && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === "+" || ev.key === "n") && !/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) { ev.preventDefault(); abrirCaptura(); }

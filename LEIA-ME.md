@@ -56,7 +56,7 @@ o banco as recusaria de vez.
 | `src/rotas.js` | Rotas (áreas da vida): de fábrica, trocadas ou apagadas pelo `cfg`; herança pela cadeia "chega"; milhas |
 | `src/fila.js` | Prazo, urgência, `pontosDeDecolagem`, ordem, quadrante da matriz e regras de soltar |
 | `src/grade.js` | Grade semanal de horários livres, tempo livre e congestionamento; id e dono de cada bloco (`noBloco`), mover tarefa de bloco, blocos que terminam |
-| `src/subtarefas.js` | Regras puras dos passos de uma tarefa (`subtarefas` no `dados` do item) |
+| `src/subtarefas.js` | Regras puras dos passos de uma tarefa (`subtarefas` no `dados` do item): marcar, tirar, editar, mudar a ordem, fotos e `nota` de cada passo; a folha do Passo mora em `src/folhas.js` |
 | `src/agora.js` | Folhas Agora, Quando, Fim de bloco e Tempo! |
 | `src/hangar.js` | Hangar (árvore por rota e subcategoria), folhas de rota e subcategoria, editor da grade, folha do congestionamento |
 | `src/arrastar.js` | Arrastar com eventos de ponteiro, para a matriz e o "Mudar ordem" |

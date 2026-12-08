@@ -27,7 +27,7 @@ function corpoDaAgora(it, A) {
       <button type="button" class="bt" data-acao="agora-dividir" data-id="${esc(it.id)}">Dividir</button></div>`;
   if (A.vista === "dividir") return `<div id="e-subs">${campoDeSubtarefas(it, "", true)}</div>${voltar}`;
   const passo = A.sub && subtarefasDe(it).find(s => s.id === A.sub);
-  return `${passo ? `<p class="sub">Passo: ${esc(passo.texto)}</p>` : ""}${camposDeTempo(A)}${voltar}`;
+  return `${passo ? `<p class="sub">Passo: ${esc(passo.texto)}</p>${blocoDetalhesDoPasso(passo)}` : ""}${camposDeTempo(A)}${voltar}`;
 }
 /* As pilulas e o campo de minutos. O campo e um formulario: Enter tambem comeca. */
 function camposDeTempo(A) {
@@ -53,10 +53,11 @@ function comecarDaAgora() {
 function abrirTempo(t) {
   const item = t.item, sub = t.sub || null;
   const it = acharItem(item), titulo = String(t.titulo || (it && it.titulo) || "a tarefa");
+  const doPasso = () => { const vivo = sub && acharItem(item); return vivo ? passoDe(vivo, sub) : null; };  // o passo pode ter sido apagado com o timer correndo
   botoesMudaram();
   abrirFolha({
     item, sub, titulo,
-    desenhar: () => cabecalho("Tempo!", "tempo") + `<p>Terminou ${esc(titulo)}?</p>
+    desenhar: () => cabecalho("Tempo!", "tempo") + `<p>Terminou ${esc(titulo)}?</p>${blocoDetalhesDoPasso(doPasso())}
       <div class="rodape"><button type="button" class="bt" data-acao="tempo-ainda-nao">Ainda não</button><button type="button" class="bt" data-acao="tempo-mais">Mais 5 min</button><button type="button" class="bt forte" data-acao="tempo-feito">Feito</button></div>`,
   });
 }
@@ -211,6 +212,7 @@ const ACOES_AGORA = {
     const { item, sub } = f;
     fecharFolha();
     if (!sub) { alternarConclusao(item, "feita"); return; }
+    if (!passoDe(acharItem(item) || {}, sub)) return brinde("Esse passo não existe mais.");  // apagado com o timer correndo
     const r = mexerNasSubtarefas(item, it => marcarSubtarefa(it, sub, true, agora()));
     if (r && r.concluiu) brinde("Todos os passos feitos — tarefa concluída", () => {
       mexerNasSubtarefas(item, it => marcarSubtarefa(it, sub, false, agora()));

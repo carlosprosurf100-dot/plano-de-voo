@@ -50,7 +50,7 @@ function ligarArrastar() {
       if (arrastava) { ev.preventDefault(); ev.stopPropagation(); }
     }, true);
   }
-  for (const el of document.querySelectorAll("#palco [data-solta] [data-arrasta]")) {
+  for (const el of document.querySelectorAll("#palco [data-solta] [data-arrasta], #folha [data-solta] [data-arrasta]")) {
     el.addEventListener("pointerdown", apertouArrastavel);
     el.addEventListener("touchmove", segurarRolagem, { passive: false });
     el.addEventListener("contextmenu", impedirMenu);
@@ -182,6 +182,7 @@ function limparArrasto() {
 function aoSoltar(zona, id, antesDeId) {
   if (ehQuadrante(zona)) soltarNaMatriz(id, zona);
   else if (zona.startsWith("ordem:")) soltarNaOrdem(zona, id, antesDeId);
+  else if (zona.startsWith("passos:")) soltarPasso(zona, id, antesDeId);
   else if (ehBloco(zona)) soltarNoBloco(id, zona.slice(6));
 }
 

@@ -163,7 +163,7 @@ function regFrasesItem(l, atual, agoraMs) {
       const dest = id => ((PV.planos.get(id) || {}).destino) || "um plano";
       if (!a && b) out.push("Ligou ao plano " + dest(b)); else if (a && !b) out.push("Desligou do plano"); else out.push("Mudou de plano: " + dest(b));
     } else if (k === "escala") out.push("Mudou a escala");
-    else if (k === "subtarefas") out.push("Mudou os passos");
+    else if (k === "subtarefas") out.push(...regFrasesDosPassos(a, b));
     else if (k === "alarme") out.push("Mudou o tipo de aviso");
     else if (k === "urgente") out.push("Mudou a urgência");
     else if (k === "importante") out.push("Mudou a importância");
@@ -179,6 +179,27 @@ function regFrasesItem(l, atual, agoraMs) {
     else outros = true;
   }
   if (outros) out.push("Mudou outros detalhes");
+  return out;
+}
+
+/* Os passos de uma tarefa: o que mudou de texto, de detalhes e de ordem tem frase propria; o resto (passo novo,
+   tirado, feito, foto) fica em "Mudou os passos". */
+function regFrasesDosPassos(a, b) {
+  const A = (Array.isArray(a) ? a : []).filter(s => s && typeof s === "object"), B = (Array.isArray(b) ? b : []).filter(s => s && typeof s === "object");
+  const antes = new Map(A.map(s => [s.id, s])), out = [];
+  let resto = A.length !== B.length;
+  for (const s of B) {
+    const x = antes.get(s.id);
+    if (!x || s.id == null) { resto = true; continue; }
+    if (String(x.texto) !== String(s.texto)) out.push(`Mudou o passo: ${regCorta(x.texto, 60)} → ${regCorta(s.texto, 60)}`);
+    const notaA = String(x.nota || "").trim(), notaB = String(s.nota || "").trim();
+    if (notaA !== notaB) { if (notaB) out.push(`Pôs detalhes no passo ${regCorta(s.texto, 60)}`); else resto = true; }
+    if ((x.feito == null) !== (s.feito == null) || JSON.stringify(x.fotos || []) !== JSON.stringify(s.fotos || [])) resto = true;
+  }
+  if (A.some(s => !B.some(x => x.id === s.id))) resto = true;
+  const idsB = B.map(s => s.id), comunsA = A.map(s => s.id).filter(id => idsB.includes(id)), comunsB = idsB.filter(id => comunsA.includes(id));
+  if (comunsA.some((id, k) => id !== comunsB[k])) out.push("Mudou a ordem dos passos");
+  if (resto || !out.length) out.push("Mudou os passos");
   return out;
 }
 
