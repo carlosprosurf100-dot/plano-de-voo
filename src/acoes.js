@@ -281,7 +281,7 @@ document.addEventListener("click", ev => {
   const alvo = ev.target.closest ? ev.target : ev.target.parentElement; if (!alvo) return;
   const aj = alvo.closest("[data-ajuda]"); if (aj) { ev.preventDefault(); return mostrarBalao(aj); }
   fecharBalao();
-  if (alvo.id === "veu") return fecharFolha();
+  if (alvo.id === "veu") { if (!toqueRepetido()) fecharFolha(); return; }  // o segundo toque de um toque duplo pode cair no fundo, quando a folha encolhe
   const tipo = alvo.closest("[data-tipo]");
   if (tipo) {
     guardarDigitado(); const t = tipo.dataset.tipo;

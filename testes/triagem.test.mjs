@@ -373,3 +373,34 @@ test("os controles novos tem ?", async () => {
   await m.tri("agendar");
   assert.ok(m.html().includes('data-ajuda="lembrete"') || m.html().includes('data-ajuda="dia"'));
 });
+
+/* ---------- revisao geral: item decidido em outro aparelho e Confirmar enquanto grava ---------- */
+test("item decidido em outro aparelho com a folha aberta: nada e gravado e nada vaza para o proximo", async () => {
+  const m = carregar(); m.item("b"); m.abrir("a");
+  await m.tri("hoje");
+  m.r(`folhaAtual.Tr.bloco = "h1430"; folhaAtual.Tr.sapo = true; folhaAtual.Tr.ctx = "pc"`);
+  m.r(`PV.itens.get("a").lista = "lixo"`);  // outro aparelho jogou fora
+  const antes = gravados(m);
+  await m.tri("hoje-ok");
+  assert.equal(gravados(m), antes, "nao grava no item que ja saiu da entrada");
+  assert.equal(m.r("__ch.filter(c => c[0] === 'brinde').pop()[1]"), "Este item já foi decidido em outro aparelho.");
+  assert.deepEqual(m.r("[folhaAtual.Tr.passo, folhaAtual.Tr.bloco, folhaAtual.Tr.sapo, folhaAtual.Tr.ctx]"), ["raiz", "", false, ""]);
+  assert.equal(m.r("folhaAtual.Tr.atual"), "b", "segue para o proximo, no passo 1");
+  // apagado de vez em outro aparelho: o mesmo
+  const n = carregar(); n.abrir("a"); await n.tri("aguardando"); n.r(`PV.itens.delete("a")`);
+  await n.tri("aguardando-ok");
+  assert.equal(gravados(n), 0);
+  assert.equal(n.r("folhaAtual.Tr.passo"), "raiz");
+});
+
+test("enquanto grava (Google Agenda demorando), outro toque nao grava de novo", async () => {
+  const m = carregar(); m.abrir("a");
+  await m.tri("proximas");
+  m.r("folhaAtual.Tr.gravando = true");
+  await m.tri("proximas-ok");
+  assert.equal(gravados(m), 0);
+  m.r("folhaAtual.Tr.gravando = false");
+  await m.tri("proximas-ok");
+  assert.equal(gravados(m), 1);
+  assert.equal(m.r("folhaAtual.Tr.gravando"), false);
+});

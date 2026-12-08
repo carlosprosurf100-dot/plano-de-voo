@@ -574,20 +574,36 @@ async function gravarEscolhaDaTriagem(it, Tr, passo, parcial) {
     if (dia && hora) it.quando = dia + "T" + hora;
     else if (dia) it.dia = dia;  // nunca um `quando` so com o dia: sem hora, e um dia marcado
     if (it.quando && Tr.alarme !== Tr.alarmeAoAbrir) it.alarme = Tr.alarme;
-    if (it.quando && Cap.mcp && marcado("#t-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
+    /* "Mais detalhes" nao cria o evento: a hora e o titulo ainda podem mudar na Ficha; e evento ja criado nao se cria de novo */
+    if (!parcial && it.quando && !it.agenda && Cap.mcp && marcado("#t-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { brinde(mensagemDaAgenda(e)); } }
   } else if (passo === "referencia") {
     destinoDaTriagem(it, Tr);
     paraAnotacao(it);
   } else return false;
   return true;
 }
+/* Enquanto grava (a Google Agenda pode demorar), a triagem ignora novos toques. */
+function gravarComTrava(it, Tr, passo, parcial) {
+  Tr.gravando = true;
+  const soltar = () => { Tr.gravando = false; };
+  const p = gravarEscolhaDaTriagem(it, Tr, passo, parcial);
+  p.then(soltar, soltar);  // a mesma promessa: quem espera por ela continua no mesmo passo de antes
+  return p;
+}
 const GRAVAM_NA_TRIAGEM = ["umdia", "lixo", "feito-ja", "nao-deu", "hoje-ok", "proximas-ok", "aguardando-ok", "agendar-ok", "referencia-ok", "mais"];
 async function triar(o) {
   const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
+  if (Tr.gravando) return;  // esperando a Google Agenda: um segundo Confirmar criaria outro evento
   if (GRAVAM_NA_TRIAGEM.includes(o) && toqueRepetido()) return;  // o segundo toque do mesmo dedo cai no botao que acabou de chegar
-  const it = PV.itens.get(Tr.atual); if (!it) return redesenharFolha();
-  const titulo = valor("#t-titulo").trim(); if (titulo) it.titulo = titulo;
   const zerar = () => { Tr.passo = "raiz"; Tr.ctx = ""; Tr.rota = Tr.sub = Tr.prazo = ""; Tr.milhas = null; Tr.novaSub = false; Tr.bloco = ""; Tr.sapo = false; };  // nada do item de antes vai para o proximo
+  const it = PV.itens.get(Tr.atual);
+  /* sumiu ou ja foi decidido em outro aparelho com a folha aberta: nada do que esta escolhido aqui vale para ele nem para o proximo */
+  if (!it || it.lista !== "entrada") {
+    zerar(); Tr.atual = null; botoesMudaram();
+    if (o !== "voltar" && o !== "pular") brinde("Este item já foi decidido em outro aparelho.");
+    return redesenharFolha();
+  }
+  const titulo = valor("#t-titulo").trim(); if (titulo) it.titulo = titulo;
   const avancar = () => { Tr.feitos++; zerar(); Tr.atual = null; botoesMudaram(); redesenharFolha(); };
   const prazoNaTela = lerPrazo("t"); if (prazoNaTela !== undefined) Tr.prazo = prazoNaTela;
   if (o === "voltar") { zerar(); botoesMudaram(); return redesenharFolha(); }
@@ -602,12 +618,12 @@ async function triar(o) {
     return redesenharFolha();
   }
   if (o.endsWith("-ok") && PASSOS_DA_TRIAGEM.includes(o.slice(0, -3))) {
-    if (!(await gravarEscolhaDaTriagem(it, Tr, o.slice(0, -3), false))) return;
+    if (!(await gravarComTrava(it, Tr, o.slice(0, -3), false))) return;
     Banco.item(it); return avancar();
   }
   if (o === "mais") {  // grava o que ja foi escolhido, abre a Ficha e, ao fechar, a triagem volta no proximo item
     const feitos = Tr.feitos + 1;
-    if (!(await gravarEscolhaDaTriagem(it, Tr, Tr.passo, true))) return;
+    if (!(await gravarComTrava(it, Tr, Tr.passo, true))) return;
     Banco.item(it);
     botoesMudaram();
     abrirEdicao(it.id);
