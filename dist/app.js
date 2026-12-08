@@ -1220,6 +1220,23 @@ function regPasta(campos, atual) {
   return null;
 }
 
+/* O campo `ia` (agente de IA): uma frase por mudanca de fase, ver agente-ia.js. */
+function regFrasesIA(a, b) {
+  if (!b) return ["Deixou de ser tarefa de agente de IA"];
+  const nome = b.agente || "de IA";
+  if (!a) return b.estado === "com" ? ["Marcou para um agente de IA", "Mandou para o agente " + nome] : ["Marcou para um agente de IA"];
+  if (b.aprovadoEm && b.aprovadoEm !== a.aprovadoEm) return ["Aprovou o trabalho do agente"];
+  const nA = Array.isArray(a.ajustes) ? a.ajustes.length : 0, nB = Array.isArray(b.ajustes) ? b.ajustes.length : 0;
+  if (nB > nA) return ["Pediu ajustes ao agente"];
+  if (a.estado !== b.estado) {
+    if (b.estado === "com") return ["Mandou para o agente " + nome];
+    if (b.estado === "revisar") return ["O agente terminou: para revisar"];
+    return ["Mudou o agente de IA"];
+  }
+  if ((a.agente || "") !== (b.agente || "")) return ["Mudou o agente de IA"];
+  if ((a.pedido || "") !== (b.pedido || "") || (a.link || "") !== (b.link || "")) return ["Mudou o pedido ao agente"];
+  return [];
+}
 function regFrasesItem(l, atual, agoraMs) {
   const c = l.campos || {}, out = [];
   if (l.acao === "criou") {
@@ -1239,6 +1256,7 @@ function regFrasesItem(l, atual, agoraMs) {
       else if (a === "referencia" && b === "proximas") out.push("Virou tarefa em Próximas ações");
       else if (b === "lixo") out.push("Foi para o lixo");  // antes do "passo": apagar um plano manda os passos ao lixo
       else if (a === "lixo") out.push("Saiu do lixo para " + regListaNome(b));
+      else if (c.ia && (a === "proximas" || a === "aguardando") && (b === "proximas" || b === "aguardando")) continue;  // a frase do agente ja diz
       else if (b === "feito") out.push("Foi para Concluídos");
       else if (a === "passo") out.push("Virou tarefa");
       else out.push("Foi para " + regListaNome(b));
@@ -1246,7 +1264,7 @@ function regFrasesItem(l, atual, agoraMs) {
     else if (k === "nota") out.push("Mudou os detalhes");
     else if (k === "feitoEm") {
       const lista = c.lista && c.lista[1], antes = c.lista && c.lista[0];
-      if (a == null && b != null) { if (lista !== "feito") out.push("Concluiu"); }
+      if (a == null && b != null) { if (lista !== "feito" && !(c.ia && c.ia[1] && c.ia[1].aprovadoEm)) out.push("Concluiu"); }
       else if (a != null && b == null) { if (antes !== "feito") out.push("Reabriu"); }
       else outros = true;
     } else if (REG_LIMPEZA_ANOTACAO.includes(k) && c.lista && c.lista[1] === "referencia") continue;
@@ -1282,6 +1300,8 @@ function regFrasesItem(l, atual, agoraMs) {
     else if (k === "sapo") out.push(b ? "Virou o sapo do dia" : "Deixou de ser o sapo");
     else if (k === "contexto") out.push(`Mudou onde: ${(a && nomeCtx(a)) || "Qualquer lugar"} → ${(b && nomeCtx(b)) || "Qualquer lugar"}`);
     else if (k === "minutos") out.push(`Mudou o tempo estimado: ${regOuTraco(a)} → ${regOuTraco(b)} min`);
+    else if (k === "ia") out.push(...regFrasesIA(a, b));
+    else if (k === "quem" && c.ia) continue;
     else if (k === "quem") out.push(`Mudou de quem espera: ${regOuTraco(a)} → ${regOuTraco(b)}`);
     else if (k === "agenda") out.push("Pôs na Google Agenda");
     else if (k === "ordem") out.push("Mudou de posição");
@@ -1481,6 +1501,13 @@ const AJUDA = {
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
   despejo: ["Despejo mental", "Escreva ou dite tudo o que está na cabeça, uma coisa por linha. Cada linha vira uma anotação na pasta que você escolher em Onde guardar, ou um item da caixa de entrada, se você quiser decidir depois o que fazer. A foto ou o print vai junto com a primeira linha (sem texto, vira um item chamado Foto)."],
   ondeguardar: ["Onde guardar", "A pasta das anotações: a rota e, se quiser, a subcategoria, as mesmas do Hangar. Sem escolha, ficam em Sem pasta."],
+  importante: ["Importante, sem data certa", "Para a tarefa que é sua e importa, mas ninguém marcou um dia. Ela entra como próxima ação com 500 milhas e um prazo curto, de hoje + 3 dias, que você pode mudar. Daí em diante vale o prazo como em qualquer tarefa: sobe na torre, entra em Faça já quando faltam 2 dias e cai no Hoje no dia."],
+  ia: ["Agente de IA", "Para a tarefa que um agente de IA (Claude, ChatGPT…) pode fazer. O app não manda nada sozinho: você copia o pedido, manda ao agente que quiser e acompanha aqui. Para mandar, Com o agente e Para revisar são as três fases; ao aprovar, a tarefa é concluída. O prazo, o lembrete e a estrela valem como em qualquer tarefa."],
+  iajamandei: ["Já mandei", "Marque se você já mandou o pedido ao agente. A tarefa vai direto para Com o agente, e você precisa dizer qual agente recebeu. Sem marcar, ela fica em Para mandar, esperando você copiar o pedido e enviar."],
+  iamandei: ["Mandei", "Confirma que você mandou o pedido ao agente. Diga qual agente recebeu e, se quiser, cole o link da conversa. A tarefa passa para Com o agente e fica lá até você tocar em Ficou pronto."],
+  iaajustes: ["Pedir ajustes", "Escreva o que o agente precisa mudar no trabalho. A tarefa volta para Com o agente, e o texto fica guardado: use Copiar ajustes para mandar a ele."],
+  iacopiar: ["Copiar", "O app não conseguiu copiar sozinho. O texto está selecionado nesta folha: copie daqui e cole na conversa com o agente."],
+  comia: ["Com IA", "As tarefas que você entregou a um agente de IA, em três grupos. Para mandar: copie o pedido e toque em Mandei. Com o agente: espera o trabalho; toque em Ficou pronto quando ele terminar. Para revisar: Aprovar conclui a tarefa; Pedir ajustes devolve ao agente com o que mudar. Concluir pelo check comum também tira a tarefa daqui."],
   maisdetalhes: ["Mais detalhes", "Guarda o que você já escolheu e abre a ficha completa da tarefa, com todos os campos: lista, datas, passos, plano, minutos e o resto. Ao fechar a ficha, a triagem continua no próximo item."],
   cadalinha: ["Cada linha vira", "Anotação guarda sem virar tarefa: não toca e não conta. Item da Caixa de entrada vai para a triagem, para você decidir depois."],
   anotacao: ["Anotação", "Fica guardada na pasta da rota e da subcategoria: não toca, não entra em Hoje e não conta em nada. Virar tarefa leva para Próximas ações, na mesma rota e subcategoria."],
@@ -1547,6 +1574,234 @@ const ICO = {
   aviao: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12c0 .8-.9 1.4-2 1.4h-5.2L9.6 21H7.4l2.4-7.6H5.6L4 15.6H2.4L3.3 12l-.9-3.6H4l1.6 2.2h4.2L7.4 3h2.2l5.2 7.6H20c1.1 0 2 .6 2 1.4z"/></svg>',
 };
 const ajuda = chave => `<button type="button" class="ajuda" data-ajuda="${chave}" title="${esc(AJUDA[chave] ? AJUDA[chave][1] : "")}" aria-label="O que é isto?">?</button>`;
+
+"use strict";
+/* Tarefas para um agente de IA, acompanhadas na mao. O item ganha o campo
+   ia = { estado: "mandar" | "com" | "revisar", agente, link, pedido, ajustes: [{ em, texto }], desde: ms, aprovadoEm?: ms }.
+   Nao ha lista nova: "mandar" e "revisar" ficam em `proximas`; "com" fica em `aguardando`, com `quem` = o agente.
+   Concluir (o check comum) tira a tarefa da aba Com IA: a aba so lista o que nao tem `feitoEm`.
+   As regras abaixo mexem no item recebido (como o resto do app) e quem chama le o item de novo (acharItem) antes. */
+
+const IA_ESTADOS = ["mandar", "com", "revisar"];
+const IA_LISTA = { mandar: "proximas", com: "aguardando", revisar: "proximas" };
+const IA_ROTULO = { mandar: "Para mandar", com: "Com o agente", revisar: "Para revisar" };
+
+const iaDe = it => (it && it.ia && typeof it.ia === "object" && IA_ESTADOS.includes(it.ia.estado) ? it.ia : null);
+/* So as tarefas abertas e de lista comum: concluida, no lixo ou guardada num plano sai da aba. */
+const iaAberta = it => !!iaDe(it) && !it.feitoEm && (it.lista === "proximas" || it.lista === "aguardando");
+const iaLinkSeguro = u => (typeof u === "string" && /^https?:\/\/\S+$/i.test(u.trim()) ? u.trim() : "");
+
+/* O pedido que ja vem escrito: o titulo e, abaixo, a nota. */
+const iaPedidoPadrao = it => String((it && it.titulo) || "").trim() + (it && it.nota && String(it.nota).trim() ? "\n\n" + String(it.nota).trim() : "");
+
+function iaIrPara(it, estado, agoraMs) {
+  const ia = Object.assign({}, it.ia, { estado, desde: agoraMs });
+  delete ia.aprovadoEm;
+  it.ia = ia;
+  it.lista = IA_LISTA[estado];
+  if (estado === "com") it.quem = ia.agente || it.quem || "";
+  else if (it.quem && it.quem === ia.agente) it.quem = "";  // o agente nao e mais quem a gente espera
+  return it;
+}
+/* Marca a tarefa para um agente. `mandado`: ja foi mandada (vai direto para Com o agente). */
+function iaMarcar(it, { agente = "", pedido = "", link = "", mandado = false } = {}, agoraMs = agora()) {
+  it.ia = { estado: "mandar", agente: String(agente).trim(), link: String(link).trim(), pedido: String(pedido).trim() || iaPedidoPadrao(it), ajustes: [], desde: agoraMs };
+  return iaIrPara(it, mandado && it.ia.agente ? "com" : "mandar", agoraMs);
+}
+function iaMandei(it, agente, link, agoraMs = agora()) {
+  const ia = iaDe(it); if (!ia || ia.estado !== "mandar") return false;
+  const nome = String(agente == null ? ia.agente : agente).trim(); if (!nome) return false;
+  it.ia = Object.assign({}, ia, { agente: nome, link: String(link == null ? ia.link || "" : link).trim() });
+  iaIrPara(it, "com", agoraMs);
+  return true;
+}
+function iaPronto(it, agoraMs = agora()) {
+  const ia = iaDe(it); if (!ia || ia.estado !== "com") return false;
+  iaIrPara(it, "revisar", agoraMs);
+  return true;
+}
+function iaAprovar(it, agoraMs = agora()) {
+  const ia = iaDe(it); if (!ia || ia.estado !== "revisar") return false;
+  it.ia = Object.assign({}, ia, { aprovadoEm: agoraMs });
+  it.feitoEm = agoraMs;
+  return true;
+}
+/* Texto vazio nao grava. Os ajustes se acumulam, do mais velho ao mais novo, sobre o que o item tem agora.
+   Se outro aparelho ja pediu um ajuste (a tarefa ja voltou para Com o agente), o novo entra depois dele: nenhum se perde. */
+function iaPedirAjustes(it, texto, agoraMs = agora()) {
+  const ia = iaDe(it), t = String(texto == null ? "" : texto).trim();
+  if (!ia || it.feitoEm || (ia.estado !== "revisar" && ia.estado !== "com") || !t) return false;
+  it.ia = Object.assign({}, ia, { ajustes: (Array.isArray(ia.ajustes) ? ia.ajustes : []).concat([{ em: agoraMs, texto: t }]) });
+  iaIrPara(it, "com", agoraMs);
+  return true;
+}
+/* "Nao e mais com IA": tira o campo e a tarefa volta a ser proxima acao, mesmo vinda de Aguardando. */
+function iaTirar(it) {
+  const ia = iaDe(it);
+  if (it.quem && ia && it.quem === ia.agente) it.quem = "";
+  it.ia = null;
+  if (it.lista === "aguardando") it.lista = "proximas";
+  return it;
+}
+const iaUltimoAjuste = it => { const a = (iaDe(it) || {}).ajustes; return Array.isArray(a) && a.length ? a[a.length - 1].texto : ""; };
+function iaDiasCom(it, agoraMs = agora()) {
+  const n = Math.max(0, Math.floor((agoraMs - ((iaDe(it) || {}).desde || agoraMs)) / 864e5));
+  return n === 0 ? "desde hoje" : n === 1 ? "há 1 dia" : `há ${n} dias`;
+}
+/* As tres filas da aba Com IA. */
+function iaGrupos(agoraMs = agora()) {
+  const todas = [...PV.itens.values()].filter(iaAberta);
+  const por = e => todas.filter(i => i.ia.estado === e);
+  return { mandar: ordenarPorPontos(por("mandar"), agoraMs), com: por("com").sort((a, b) => (a.ia.desde || 0) - (b.ia.desde || 0)), revisar: ordenarPorPontos(por("revisar"), agoraMs) };
+}
+/* Os agentes ja usados, do mais recente ao mais antigo, para os atalhos. */
+function iaAgentesUsados(limite = 6) {
+  const vistos = new Map();
+  for (const i of [...PV.itens.values(), ...PV.arquivo]) { const a = i.ia && typeof i.ia.agente === "string" ? i.ia.agente.trim() : ""; if (a) vistos.set(a, Math.max(vistos.get(a) || 0, i.mudado || 0)); }
+  return [...vistos].sort((x, y) => y[1] - x[1]).slice(0, limite).map(x => x[0]);
+}
+/* Etiqueta da ficha, em qualquer lista, enquanto a tarefa esta aberta. */
+function iaEtiqueta(i) {
+  const ia = iaDe(i); if (!ia || i.feitoEm) return "";
+  const txt = ia.estado === "mandar" ? "IA · mandar" : ia.estado === "revisar" ? "IA · revisar" : "IA · com " + (ia.agente || "o agente");
+  return `<span class="etq ceu">${esc(txt)}</span>`;
+}
+
+/* ---------- a aba Com IA ---------- */
+function iaBotoes(i) {
+  const ia = iaDe(i), id = esc(i.id), b = (acao, rot, forte) => `<button class="bt${forte ? " forte" : ""}" data-acao="${acao}" data-id="${id}">${rot}</button>`;
+  const link = iaLinkSeguro(ia.link);
+  if (ia.estado === "mandar") return b("ia-copiar", "Copiar pedido") + b("ia-mandei", "Mandei", true);
+  if (ia.estado === "com") return (link ? `<a class="bt" href="${esc(link)}" target="_blank" rel="noopener">Abrir conversa</a>` : "") + (iaUltimoAjuste(i) ? `<button class="bt" data-acao="ia-copiar" data-id="${id}" data-o="ajustes">Copiar ajustes</button>` : "") + b("ia-pronto", "Ficou pronto", true);
+  return b("ia-ajustes", "Pedir ajustes") + b("ia-aprovar", "Aprovar", true);
+}
+function iaCartao(i) {
+  const ia = iaDe(i);
+  return `<div class="ia-item">${ficha(i)}<div class="av-botoes ia-botoes">${ia.estado === "com" ? `<span class="sub">${esc(ia.agente || "agente")} · ${iaDiasCom(i)}</span>` : ""}${iaBotoes(i)}</div></div>`;
+}
+function telaComIA() {
+  const g = iaGrupos(agora());
+  const corpo = IA_ESTADOS.filter(e => g[e].length).map(e => `<div class="rotulo" style="margin-top:8px">${IA_ROTULO[e]} · ${g[e].length}</div>${g[e].map(iaCartao).join("")}`).join("");
+  return secao("Com IA", "comia", corpo || vazio("Nenhuma tarefa com agente", "Na triagem, escolha “Um agente de IA pode fazer”; ou, na ficha de uma tarefa, a seção Agente de IA."));
+}
+
+/* ---------- a seção da Ficha ---------- */
+function iaSecaoDaFicha(it) {
+  if (it.lista !== "proximas" && it.lista !== "aguardando") return "";
+  const ia = iaDe(it);
+  if (!ia) return `<details class="ia-ficha"><summary>Agente de IA ${ajuda("ia")}</summary><p class="sub">Uma tarefa que um agente de IA pode fazer: você manda o pedido e acompanha aqui.</p>
+    <button type="button" class="bt ceu" data-acao="ia-marcar" data-id="${esc(it.id)}">Marcar para um agente de IA</button></details>`;
+  const link = iaLinkSeguro(ia.link), ajustes = (Array.isArray(ia.ajustes) ? ia.ajustes : []);
+  return `<details class="ia-ficha"><summary>Agente de IA ${ajuda("ia")}</summary>
+    <p class="sub">Estado: <b>${IA_ROTULO[ia.estado]}</b>${ia.estado === "com" ? " · " + esc(iaDiasCom(it)) : ""}</p>
+    <label class="campo"><span class="rotulo">Agente</span><input type="text" id="e-ia-agente" value="${esc(ia.agente || "")}"></label>
+    <label class="campo"><span class="rotulo">Link da conversa</span><input type="text" id="e-ia-link" inputmode="url" value="${esc(ia.link || "")}"></label>
+    ${link ? `<p class="sub"><a href="${esc(link)}" target="_blank" rel="noopener">Abrir conversa</a></p>` : ia.link ? '<p class="sub">Este link não é http nem https; fica só como texto.</p>' : ""}
+    <label class="campo"><span class="rotulo">O pedido</span><textarea id="e-ia-pedido" rows="4">${esc(ia.pedido || "")}</textarea></label>
+    ${ajustes.length ? `<div class="campo"><span class="rotulo">Ajustes já pedidos</span><ol>${ajustes.map(a => `<li>${esc(a.texto)}</li>`).join("")}</ol></div>` : ""}
+    <button type="button" class="bt" data-acao="ia-tirar" data-id="${esc(it.id)}">Não é mais com IA</button></details>`;
+}
+/* O que ele editou na seção, so o que mudou desde que a Ficha abriu, sobre o `ia` que o item tem agora. */
+function iaGravarDaFicha(it, aoAbrir) {
+  if (!aoAbrir || !iaDe(it) || !document.querySelector("#folha #e-ia-agente")) return;
+  const novo = { agente: valor("#e-ia-agente").trim(), link: valor("#e-ia-link").trim(), pedido: valor("#e-ia-pedido").trim() };
+  const mudou = Object.keys(novo).filter(k => novo[k] !== aoAbrir[k]);
+  if (!mudou.length) return;
+  const ia = Object.assign({}, it.ia);
+  for (const k of mudou) ia[k] = novo[k];
+  if (!ia.pedido) ia.pedido = iaPedidoPadrao(it);
+  it.ia = ia;
+  if (mudou.includes("agente") && ia.estado === "com") it.quem = ia.agente;
+}
+
+/* ---------- copiar ---------- */
+/* Sem permissao de copiar (ou sem o recurso), o texto aparece selecionado numa folha. Nunca quebra. */
+function iaMostrarParaCopiar(texto) {
+  abrirFolha({ desenhar: () => cabecalho("Copiar", "iacopiar") + `<p class="sub">Não consegui copiar sozinho. O texto está selecionado: copie daqui.</p><textarea id="ia-copia" rows="8" readonly>${esc(texto)}</textarea>
+    <div class="rodape"><button class="bt forte" data-acao="fechar-folha">Fechar</button></div>` });
+  botoesMudaram();
+  try { const t = document.getElementById("ia-copia"); if (t) { t.focus({ preventScroll: true }); t.select(); } } catch (e) { /* sem selecao: o texto continua na folha */ }
+}
+function iaCopiar(texto) {
+  const falhou = () => iaMostrarParaCopiar(texto), deu = () => brinde("Copiado.");
+  try {
+    const p = typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText(texto);
+    if (!p) { falhou(); return Promise.resolve(false); }
+    return Promise.resolve(p).then(() => { deu(); return true; }, () => { falhou(); return false; });
+  } catch (e) { falhou(); return Promise.resolve(false); }
+}
+
+/* ---------- as ações ---------- */
+function iaVivo(d, estado, tambem) {  // o item de agora, e so se ainda estiver onde o botao dizia
+  const it = acharItem(d.id), ia = iaDe(it);
+  if (!it || !ia || !iaAberta(it) || (ia.estado !== estado && ia.estado !== tambem)) { brinde("Esta tarefa mudou em outro aparelho."); desenhar(); return null; }
+  return it;
+}
+function iaFolhaDePergunta(d, tipo) {
+  const it = iaVivo(d, tipo === "mandei" ? "mandar" : "revisar"); if (!it) return;
+  botoesMudaram();
+  abrirFolha({
+    IA: { id: it.id, tipo },
+    desenhar() {
+      const v = acharItem(it.id), ia = iaDe(v) || {};
+      return tipo === "mandei"
+        ? cabecalho("Mandei", "iamandei") + `<p class="sub">${esc(it.titulo)}</p>${ia.agente ? "" : '<label class="campo"><span class="rotulo">Agente</span><input type="text" id="ia-agente" data-foco placeholder="Claude, ChatGPT…"></label>'}
+          <label class="campo"><span class="rotulo">Link da conversa (opcional)</span><input type="text" id="ia-link" inputmode="url" value="${esc(ia.link || "")}"></label>
+          <div class="rodape"><button class="bt forte" data-acao="ia-mandei-ok">Confirmar</button></div>`
+        : cabecalho("Pedir ajustes", "iaajustes") + `<p class="sub">${esc(it.titulo)}</p><label class="campo"><span class="rotulo">O que mudar?</span><textarea id="ia-texto" rows="5" data-foco></textarea></label>
+          <div class="rodape"><button class="bt forte" data-acao="ia-ajustes-ok">Confirmar</button></div>`;
+    },
+  });
+}
+const ACOES_IA = {
+  "ia-copiar"(d) {
+    const it = acharItem(d.id), ia = iaDe(it); if (!ia) return;
+    const texto = d.o === "ajustes" ? iaUltimoAjuste(it) : ia.pedido || iaPedidoPadrao(it);
+    return iaCopiar(texto);
+  },
+  "ia-mandei"(d) { if (toqueRepetido()) return; iaFolhaDePergunta(d, "mandei"); },
+  "ia-mandei-ok"() {
+    const f = folhaAtual && folhaAtual.IA; if (!f || toqueRepetido()) return;
+    const it = iaVivo({ id: f.id }, "mandar"); if (!it) return fecharFolha();
+    const agente = temCampo("#ia-agente") ? valor("#ia-agente") : it.ia.agente;
+    if (!String(agente).trim()) return brinde("Diga qual agente recebeu o pedido.");
+    iaMandei(it, agente, valor("#ia-link"), agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Agora ele está com o agente.");
+  },
+  "ia-pronto"(d) {
+    if (toqueRepetido()) return;
+    const it = iaVivo(d, "com"); if (!it) return;
+    iaPronto(it, agora()); Banco.item(it); botoesMudaram(); desenhar(); brinde("Para revisar.");
+  },
+  "ia-aprovar"(d) {
+    if (toqueRepetido()) return;
+    const it = iaVivo(d, "revisar"); if (!it) return;
+    iaAprovar(it, agora()); Banco.item(it); botoesMudaram(); desenhar();
+    brinde("Aprovado. Tarefa concluída.", () => { const x = acharItem(d.id); if (x && x.ia) { x.feitoEm = null; x.ia = Object.assign({}, x.ia); delete x.ia.aprovadoEm; Banco.item(x); } });
+  },
+  "ia-ajustes"(d) { if (toqueRepetido()) return; iaFolhaDePergunta(d, "ajustes"); },
+  "ia-ajustes-ok"() {
+    const f = folhaAtual && folhaAtual.IA; if (!f || toqueRepetido()) return;
+    const texto = valor("#ia-texto").trim();
+    if (!texto) return brinde("Escreva o que mudar.");
+    const it = iaVivo({ id: f.id }, "revisar", "com"); if (!it) return fecharFolha();
+    iaPedirAjustes(it, texto, agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Ajuste pedido. Use Copiar ajustes para mandar ao agente.");
+  },
+  /* na Ficha: primeiro salva o que ele escreveu, como as outras acoes da Ficha */
+  async "ia-marcar"(d) {
+    if (toqueRepetido()) return;
+    botoesMudaram();
+    if (!(await salvarItem(d.id))) return;
+    const it = acharItem(d.id); if (!it || iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
+    iaMarcar(it, {}, agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Marcada para um agente de IA.");
+  },
+  async "ia-tirar"(d) {
+    if (toqueRepetido()) return;
+    botoesMudaram();
+    if (!(await salvarItem(d.id))) return;
+    const it = acharItem(d.id); if (!it || !iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
+    iaTirar(it); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Voltou a ser uma próxima ação.");
+  },
+};
 
 "use strict";
 /* O mapa do plano de voo: uma rota curva da pista de HOJE ate o destino, com as
@@ -1794,7 +2049,8 @@ function etiquetas(i) {
   }
   if (i.milhas === 500 && !i.feitoEm) e.push('<span class="etq">500 milhas</span>');
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
-  if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
+  if (i.quem && !(iaDe(i) && i.ia.estado === "com" && !i.feitoEm)) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
+  const ia = iaEtiqueta(i); if (ia) e.push(ia);
   if (nomeCtx(i.contexto)) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
   if (i.minutos) e.push(`<span class="etq">${Number(i.minutos)} min</span>`);
   const passos = contagemDeSubtarefas(i); if (passos) e.push(`<span class="etq">${esc(passos)}</span>`);
@@ -1995,7 +2251,7 @@ function telaEntrada() {
 
 /* ---------- Acoes ---------- */
 function telaAcoes() {
-  const subs = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
+  const subs = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["comia", "Com IA"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
   let corpo = "";
   if (T.sub === "proximas") {
     const filtro = ctxVivo(T.ctx), todas = abertos("proximas"), lista = filtro ? todas.filter(i => i.contexto === filtro) : todas;
@@ -2006,6 +2262,8 @@ function telaAcoes() {
   } else if (T.sub === "aguardando") {
     const lista = abertos("aguardando");
     corpo = secao("Aguardando", "aguardando", (lista.length ? fichas(lista) : vazio("Ninguém te deve nada", "O que você delegar ou pedir aparece aqui.")) + rapido("aguardando", "Estou esperando… (de quem?)"));
+  } else if (T.sub === "comia") {
+    corpo = telaComIA();
   } else if (T.sub === "agendadas") {
     const lista = agendados();
     corpo = secao("Com data", "agendadas", lista.length ? fichas(lista) : vazio("Sem compromissos", "Crie um lembrete pelo + para ele aparecer aqui."));
@@ -3284,6 +3542,7 @@ function redesenharDestino(p) {
   if (!el || !el.querySelector) return redesenharFolha();
   const semPrazo = p === "e" && est.lista === "passo";
   el.innerHTML = camposDeDestinoMiolo(p, est, semPrazo, p === "c" || (p === "e" && est.lista === "referencia") || (p === "t" && est.passo === "referencia"));
+  if (p === "t" && est.passo === "importante") { el.innerHTML = camposDoImportante(est); return; }
   const foco = el.querySelector("[data-foco]"); if (foco) foco.focus({ preventScroll: true });
 }
 /* O que estava nos campos de prazo passa para o estado antes de redesenhar o bloco. */
@@ -3303,7 +3562,8 @@ const ACOES_DESTINO = {
   "dest-milhas"(d) {
     const est = estadoDoDestino(d.p); if (!est) return;
     guardarPrazoDaTela(d.p, est);
-    est.milhas = est.milhas === Number(d.v) ? null : milhasValidas(d.v);
+    const fixa = d.p === "t" && est.passo === "importante";  // la a milha e sempre uma: tocar de novo a mantem
+    est.milhas = est.milhas === Number(d.v) && !fixa ? null : milhasValidas(d.v);
     redesenharDestino(d.p);
   },
   /* Escolher um bloco poe a estrela (a caixa "Fazer hoje"); E.hoje continua sendo o que havia ao abrir. */
@@ -3358,6 +3618,7 @@ function abrirEdicao(id) {
     rota: it.rota || "", sub: it.sub || "", milhas: milhasValidas(it.milhas), prazo: String(it.prazo || "").slice(0, 16) };
   E.alarmeAoAbrir = E.alarme;
   E.bloco = E.blocoAoAbrir = it.bloco && it.bloco.dia === diaISO() ? it.bloco.id : "";  // o bloco de hoje; "" = Qualquer hora
+  E.iaAoAbrir = iaDe(it) ? { agente: it.ia.agente || "", link: it.ia.link || "", pedido: it.ia.pedido || "" } : null;
   Object.assign(E, { rotaAoAbrir: E.rota, subAoAbrir: E.sub, milhasAoAbrir: E.milhas, prazoAoAbrir: E.prazo });
   const passo = it.lista === "passo", guardado = it.lista === "origem", anot = it.lista === "referencia";  // escondidos das listas: nada aqui tem data nem toca
   abrirFolha({
@@ -3385,6 +3646,7 @@ function abrirEdicao(id) {
         ${anot ? "" : linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
         ${guardado || anot ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala">${opcoesDeEscala(PV.planos.get(it.plano), it.escala)}</select></label></div>`}
+        ${passo || guardado || anot ? "" : iaSecaoDaFicha(it)}
         <div class="av-botoes">${passo && !it.feitoEm ? `<button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${anot ? `<button class="bt ceu" data-acao="anot-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${
           planoQueNasceuDe(it.id) ? `<button class="bt" data-acao="ficha-abrir-plano" data-id="${esc(it.id)}" data-plano="${esc(planoQueNasceuDe(it.id).id)}">${ICO.planos}Abrir o plano de voo</button>`
           : anot ? "" : podeVirarPlano(it) ? `<button class="bt" data-acao="ficha-virar-plano" data-id="${esc(it.id)}">${ICO.planos}${rascunhoDoItem(it.id) ? "Continuar o plano de voo" : "Virar plano de voo"}</button>` : ""}</div>
@@ -3548,6 +3810,7 @@ async function salvarItem(id, forcar = {}) {
   if (temCampo("#e-ctx") && valor("#e-ctx") !== ctxVivo(it.contexto)) it.contexto = valor("#e-ctx");  // local apagado: o id velho fica, nao vira ""  // so o que estava na tela: a Ficha da anotacao nao tem estes
   if (temCampo("#e-min")) it.minutos = Number(valor("#e-min")) || null;
   if (temCampo("#e-quem")) it.quem = valor("#e-quem").trim();
+  iaGravarDaFicha(it, E.iaAoAbrir);
   const atuais = it.fotos || [], pos = E.fotos.filter(f => !E.fotosAoAbrir.includes(f) && !atuais.includes(f));
   it.fotos = atuais.filter(f => E.fotos.includes(f) || !E.fotosAoAbrir.includes(f)).concat(pos);  // so o que ele pos ou tirou
   if (lista !== E.lista) it.lista = lista;
@@ -3591,7 +3854,15 @@ async function salvarItem(id, forcar = {}) {
 /* ---------- triagem da caixa de entrada ---------- */
 /* Dois passos. Passo 1 ("raiz"): so a escolha. Passo 2 (`Tr.passo` = hoje, proximas, aguardando, agendar, referencia):
    o essencial daquela escolha, com Voltar, Mais detalhes (abre a Ficha) e Confirmar. */
-const PASSOS_DA_TRIAGEM = ["hoje", "proximas", "aguardando", "agendar", "referencia"];
+const PASSOS_DA_TRIAGEM = ["hoje", "importante", "proximas", "aguardando", "ia", "agendar", "referencia"];
+const DIAS_DO_IMPORTANTE = 3;  // "importante, sem data certa": o prazo sugerido e hoje + 3 dias, editavel
+/* Os campos do passo "importante": Fazer ate, Milhas (ja em 500) e, fora daqui, o Onde. So o miolo muda ao tocar numa milha. */
+function camposDoImportante(Tr) {
+  const prazo = String(Tr.prazo || "").slice(0, 10);
+  return `<label class="campo"><span class="rotulo">Fazer até ${ajuda("importante")}</span><input type="date" id="t-prazo" value="${esc(prazo)}"></label>
+    <div class="campo"><span class="rotulo">Milhas ${ajuda("milhas")}</span><div class="trilho" role="group" aria-label="Milhas">${
+      MILHAS.map(m => `<button type="button" class="pilula" data-acao="dest-milhas" data-p="t" data-v="${m}" aria-pressed="${Tr.milhas === m}">${m}</button>`).join("")}</div></div>`;
+}
 /* Os blocos de hoje que ainda nao acabaram; vazio quando hoje nao tem grade. */
 function blocosQueFaltam() {
   const bs = blocosDoDia(diaISO()), m = minDeAgora(agora());
@@ -3603,6 +3874,10 @@ const ACOES_TRIAGEM = {
     const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
     Tr.bloco = d.v || "";
     if (bt && bt.parentElement) for (const b of bt.parentElement.querySelectorAll("[data-v]")) b.setAttribute("aria-pressed", String(b.dataset.v === Tr.bloco));
+  },
+  /* um atalho de agente ja usado: poe o nome no campo sem redesenhar (o pedido que ele escreveu fica) */
+  "tri-agente"(d) {
+    const el = document.querySelector("#folha #t-agente"); if (el) el.value = d.v || "";
   },
   "tri-sapo"(d, bt) {
     const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
@@ -3638,7 +3913,18 @@ function abrirTriagem(idInicial, feitos = 0) {
           <div class="trilho" role="group" aria-label="Sapo do dia"><button type="button" class="pilula" data-acao="tri-sapo" aria-pressed="${Tr.sapo}">Sapo do dia</button>${ajuda("sapo")}</div>
           ${onde()}${rodape("hoje-ok")}`;
       }
+      if (Tr.passo === "importante") return topo + `<div class="rotulo">Importante, sem data certa</div><div class="destino" id="t-destino">${camposDoImportante(Tr)}</div>${onde()}${rodape("importante-ok")}`;
       if (Tr.passo === "proximas") return topo + `<div class="rotulo">Sem pressa</div>${onde()}${camposDeDestino("t", Tr)}${rodape("proximas-ok")}`;
+      if (Tr.passo === "ia") {
+        const usados = iaAgentesUsados();
+        return topo + `<div class="rotulo">Agente de IA ${ajuda("ia")}</div>
+          <label class="campo"><span class="rotulo">Agente</span><input type="text" id="t-agente" data-foco placeholder="Claude, ChatGPT…"></label>
+          ${usados.length ? `<div class="trilho" role="group" aria-label="Agentes já usados">${usados.map(a => `<button type="button" class="pilula" data-acao="tri-agente" data-v="${esc(a)}">${esc(a)}</button>`).join("")}</div>` : ""}
+          <label class="campo"><span class="rotulo">O pedido</span><textarea id="t-pedido" rows="5">${esc(iaPedidoPadrao(it))}</textarea></label>
+          <label class="campo"><span class="rotulo">Prazo (opcional) ${ajuda("prazo")}</span><input type="date" id="t-prazo" value="${esc(String(Tr.prazo || "").slice(0, 10))}"></label>
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="t-mandei" style="width:20px;height:20px"> Já mandei ${ajuda("iajamandei")}</label>
+          ${rodape("ia-ok")}`;
+      }
       if (Tr.passo === "aguardando") return topo + `<label class="campo"><span class="rotulo">Esperando de quem?</span><input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa"></label>${rodape("aguardando-ok")}`;
       if (Tr.passo === "agendar") return topo + `<div class="linha2"><label class="campo"><span class="rotulo">Dia ${ajuda("lembrete")}</span><input type="date" id="t-dia" min="${diaISO()}" data-foco></label>
         <label class="campo"><span class="rotulo">Hora</span><input type="time" id="t-hora"></label></div>
@@ -3651,8 +3937,10 @@ function abrirTriagem(idInicial, feitos = 0) {
       return topo + `<div class="rotulo">Isto pede uma ação?</div><div class="escolhas">
         ${esc2(ICO.raio, "Faço em 2 minutos", "Então faça já, sem anotar", "dois")}
         ${esc2(ICO.hoje, "É comigo, e é para hoje", "Vai para a lista de hoje", "hoje")}
+        ${esc2(ICO.estrela, "É comigo, importante, sem data certa", "Fazer o quanto antes", "importante")}
         ${esc2(ICO.acoes, "É comigo, sem pressa", "Vira próxima ação", "proximas")}
         ${esc2(ICO.pessoa, "Depende de outra pessoa", "Fica em Aguardando", "aguardando")}
+        ${esc2(ICO.nuvem, "Um agente de IA pode fazer", "Você manda e acompanha", "ia")}
         ${esc2(ICO.agenda, "Tem dia e hora", "Vira compromisso", "agendar")}
         ${esc2(ICO.planos, "É um desejo com vários passos", "Vira plano de voo", "plano")}</div>
         <div class="rotulo">Não pede ação</div><div class="linha2"><button class="bt" data-acao="tri" data-o="umdia">Um dia, talvez</button><button class="bt" data-acao="tri" data-o="referencia">Anotação</button></div>
@@ -3670,10 +3958,21 @@ async function gravarEscolhaDaTriagem(it, Tr, passo, parcial) {
     if (Tr.bloco && !it.quando && bs && bs.some(b => b.id === Tr.bloco)) it.bloco = { dia, id: Tr.bloco };  // o horario, se houver, manda no bloco
     if (Tr.sapo) { it.sapo = true; for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); } }
     if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
+  } else if (passo === "importante") {
+    if (!parcial && !Tr.prazo) { brinde("Escolha a data do Fazer até."); return false; }
+    it.lista = "proximas"; it.milhas = Tr.milhas || 500;
+    if (Tr.prazo) it.prazo = Tr.prazo;
+    if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
   } else if (passo === "proximas") {
     it.lista = "proximas";
     if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
     destinoDaTriagem(it, Tr);
+  } else if (passo === "ia") {
+    const agente = valor("#t-agente").trim(), mandado = marcado("#t-mandei");
+    if (!parcial && mandado && !agente) { brinde("Diga qual agente recebeu o pedido."); return false; }
+    const pedido = valor("#t-pedido");
+    iaMarcar(it, { agente, pedido: pedido.trim() === String(Tr.pedidoPadrao || "").trim() ? "" : pedido, mandado }, agora());  // intacto, acompanha o titulo editado
+    if (Tr.prazo) it.prazo = Tr.prazo;
   } else if (passo === "aguardando") {
     it.lista = "aguardando"; it.quem = valor("#t-quem").trim();
   } else if (passo === "agendar") {
@@ -3699,7 +3998,7 @@ function gravarComTrava(it, Tr, passo, parcial) {
   p.then(soltar, soltar);  // a mesma promessa: quem espera por ela continua no mesmo passo de antes
   return p;
 }
-const GRAVAM_NA_TRIAGEM = ["umdia", "lixo", "feito-ja", "nao-deu", "hoje-ok", "proximas-ok", "aguardando-ok", "agendar-ok", "referencia-ok", "mais"];
+const GRAVAM_NA_TRIAGEM = ["umdia", "lixo", "feito-ja", "nao-deu", "hoje-ok", "importante-ok", "proximas-ok", "aguardando-ok", "ia-ok", "agendar-ok", "referencia-ok", "mais"];
 async function triar(o) {
   const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
   if (Tr.gravando) return;  // esperando a Google Agenda: um segundo Confirmar criaria outro evento
@@ -3712,6 +4011,7 @@ async function triar(o) {
     if (o !== "voltar" && o !== "pular") brinde("Este item já foi decidido em outro aparelho.");
     return redesenharFolha();
   }
+  Tr.pedidoPadrao = iaPedidoPadrao(it);  // o que o pedido da tela trazia, do titulo de antes da edicao
   const titulo = valor("#t-titulo").trim(); if (titulo) it.titulo = titulo;
   const avancar = () => { Tr.feitos++; zerar(); Tr.atual = null; botoesMudaram(); redesenharFolha(); };
   const prazoNaTela = lerPrazo("t"); if (prazoNaTela !== undefined) Tr.prazo = prazoNaTela;
@@ -3723,6 +4023,7 @@ async function triar(o) {
   if (PASSOS_DA_TRIAGEM.includes(o)) {  // passo 2: so o essencial desta escolha
     zerar(); Tr.passo = o;
     if (o === "agendar") Tr.alarme = Tr.alarmeAoAbrir = alarmeInicial(it);
+    if (o === "importante") { Tr.milhas = 500; Tr.prazo = diaMais(agora(), DIAS_DO_IMPORTANTE); }
     botoesMudaram();
     return redesenharFolha();
   }
@@ -3852,7 +4153,7 @@ function abrirRevisao() {
       return cabecalho("Revisão semanal", "revisao") + `<div class="escolhas">
         ${passo(1, "Esvaziar a caixa de entrada", plural(abertos("entrada").length, "item esperando", "itens esperando"), ir("", "", "Triar", "triar"))}
         ${passo(2, "Repassar as próximas ações", `${plural(abertos("proximas").length, "ação", "ações")}: alguma já foi feita ou perdeu o sentido?`, ir("acoes", "proximas", "Ver"))}
-        ${passo(3, "Cobrar o que está aguardando", plural(abertos("aguardando").length, "pendência com outra pessoa", "pendências com outras pessoas"), ir("acoes", "aguardando", "Ver"))}
+        ${passo(3, "Cobrar o que está aguardando", plural(abertos("aguardando").length, "pendência com outra pessoa", "pendências com outras pessoas") + (iaGrupos(agora()).revisar.length ? ` · ${plural(iaGrupos(agora()).revisar.length, "trabalho de agente para revisar", "trabalhos de agente para revisar")}` : ""), ir("acoes", "aguardando", "Ver"))}
         ${passo(4, "Olhar cada plano em voo", semAcao ? `${plural(semAcao, "plano está", "planos estão")} sem andamento: avião parado no ar` : "Todos os planos têm uma tarefa ou outro plano a caminho", ir("planos", "", "Ver"))}
         ${passo(5, "Decidir os passos parados", parados ? `${plural(parados, "passo parado: ficou", "passos parados: ficaram")} para depois, numa escala já concluída ou sem escala` : "Nenhum passo parado", ir("", "", "Ver", "passos-parados"))}
         ${passo(6, "Passear pelo Um dia", `${plural(abertos("umdia").length, "ideia guardada", "ideias guardadas")}: alguma amadureceu?`, ir("acoes", "umdia", "Ver"))}
@@ -7025,6 +7326,7 @@ const ACOES = {
   ...ACOES_ASSISTENTE,
   ...ACOES_DESTINO,
   ...ACOES_TRIAGEM,
+  ...ACOES_IA,
   ...ACOES_SUBTAREFAS,
   ...ACOES_AGORA,
   ...ACOES_ARRASTAR,
