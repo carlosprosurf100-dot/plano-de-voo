@@ -87,6 +87,8 @@ CENAS = {
     "tri-importante": 'abrirTriagem(); botoesMudaramEm = 0; triar("importante");',
     "ficha-passos-det": 'var it = PV.itens.get("ex-4"); it.subtarefas[1].nota = "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar"; it.subtarefas[1].fotos = []; abrirEdicao("ex-4");',
     "passo": 'var it = PV.itens.get("ex-4"); it.subtarefas[1].nota = "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar"; it.subtarefas[1].fotos = []; abrirPasso("ex-4", "ex-s2");',
+    "torre": 'abrirTorre();',
+    "torre-carro": 'abrirTorre(); folhaAtual.S.ctx = "carro"; folhaAtual.S.min = 15; redesenharFolha();',
     "historico": 'abrirEdicao("ex-12"); folhaAtual.H = { aberto: true, estado: "ok", linhas: ['
                  '{ id: 5, tabela: "itens", alvo: "ex-12", acao: "mudou", em: new Date(Date.now() - 600000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { prazo: [null, "2026-12-20"] }, origem: "site", agente: null, via: null, lugar: null }, '
                  '{ id: 4, tabela: "itens", alvo: "ex-12", acao: "criou", em: new Date(Date.now() - 7200000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { titulo: [null, "Destino"] }, origem: "app", agente: null, via: null, lugar: null }] }; redesenharFolha();',

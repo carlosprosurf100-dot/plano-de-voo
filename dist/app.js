@@ -681,6 +681,27 @@ function ordenarPorPontos(lista, agoraMs) {
   return [...lista].sort((a, b) => (!!b.sapo - !!a.sapo) || (pts.get(b) - pts.get(a)) || (a.criado - b.criado));
 }
 
+/* ---------- A torre: o que vence agora vem antes de qualquer outra coisa ---------- */
+/* Vence agora: tarefa aberta com prazo de hoje ou atrasado, ou com lembrete de hoje (ou antes) cuja hora ja passou. */
+function venceAgora(i, agoraMs) {
+  if (!i || i.feitoEm) return false;
+  if (venceHoje(i, agoraMs)) return true;
+  return !!i.quando && String(i.quando).slice(0, 10) === diaDeAgora(agoraMs) && msDoQuando(i.quando) <= agoraMs;  // so o lembrete de hoje (o desenho)
+}
+/* O momento mais antigo que cobra a tarefa: o prazo ou o lembrete, o que vier primeiro. */
+function desdeQuandoVence(i) {
+  const ms = [diaDoPrazo(i) ? msDoQuando(i.prazo) : -1, i.quando ? msDoQuando(i.quando) : -1].filter(m => m >= 0);
+  return ms.length ? Math.min(...ms) : Infinity;
+}
+/* Primeiro o que vence agora (o mais atrasado antes); depois o resto, na ordem do ordenarPorPontos. */
+function ordenarParaATorre(lista, agoraMs) {
+  const base = ordenarPorPontos(lista, agoraMs), vence = base.filter(i => venceAgora(i, agoraMs));
+  vence.sort((a, b) => desdeQuandoVence(a) - desdeQuandoVence(b));  // sort estavel: empate fica nos pontos
+  return [...vence, ...base.filter(i => !venceAgora(i, agoraMs))];
+}
+/* Com local escolhido, cabem as tarefas dele e as sem local; local apagado vale como sem local. Local vazio deixa passar tudo. */
+const cabeNoLocal = (i, local) => !local || !ctxVivo(i.contexto) || ctxVivo(i.contexto) === local;
+
 /* ---------- A matriz: onde cada tarefa cai, e o que gravar quando ela e solta em outro quadrante ---------- */
 /* Importante: milhas valida manda (so 500 e importante); sem milhas valida, vale o booleano antigo. */
 const ehImportante = i => (MILHAS.includes(i.milhas) ? i.milhas === 500 : !!i.importante);
@@ -1607,7 +1628,7 @@ const AJUDA = {
   quando: ["Adiar para quando", "Amanhã leva a tarefa para o dia seguinte, na mesma hora se ela toca. Escolher dia e hora deixa você marcar o momento exato e adiar. Próximo bloco aparece quando a tarefa está num bloco de hoje e a leva para o bloco seguinte ao dela (ou para amanhã cedo, se não houver). Adiar silencia o aviso que estava tocando."],
   agora: ["Faço agora", "Três jeitos de começar já. Em 2 min liga um timer curto, a regra do GTD: o que leva isso, faça na hora. Definir tempo deixa você escolher os minutos (de 1 a 600; a pílula marcada é o tempo estimado da tarefa). Dividir mostra os passos da tarefa, e Fazer este liga o timer só daquele passo."],
   tempo: ["Terminou?", "O timer chegou a zero. Feito conclui a tarefa, ou só o passo, se o timer era de um passo. Mais 5 min liga outro timer para a mesma coisa. Ainda não fecha esta folha e deixa tudo como está."],
-  torre: ["Torre, o que faço agora?", "Você diz quanto tempo tem e a torre monta a fila de decolagem: primeiro o sapo, depois o que rende mais milhas pelo peso da rota, o prazo chegando e o que é de hoje."],
+  torre: ["Torre, o que faço agora?", "Diga onde você está e quanto tempo tem. Com um local escolhido, aparecem as tarefas daquele local e as que não prendem a lugar nenhum; as de outro local ficam de fora. Em Qualquer lugar entra tudo. A fila vem assim: primeiro o que vence agora (prazo de hoje ou atrasado, lembrete que já tocou), do mais atrasado para o menos; depois o sapo, o que rende mais milhas pelo peso da rota e o que é de hoje. Toque numa tarefa de Na fila para pô-la como missão; Ver mais mostra mais 5."],
   congestionamento: ["Congestionamento", "Soma o tempo das tarefas com prazo nos próximos 14 dias e compara com o tempo livre da sua grade. Quando o prazo não cabe, esta faixa aparece. Ela some sozinha quando a conta volta a fechar: conclua, adie ou mude o prazo de algo."],
   grade: ["Grade de slots", "O seu dia típico em blocos: rotina, agenda e tarefas, um dia da semana por vez. Só avisa, nunca trava: mostra no Montar o dia quanto cabe, avisa ao escolher a hora de um lembrete e conta o tempo livre do congestionamento. Só os blocos de tarefas contam como tempo livre; um bloco com contextos só vale para tarefas desses contextos."],
   rotinas: ["Rotinas", "Guarde outra grade para uma época diferente, como as férias das crianças. Cada rotina tem um período, de um dia até outro, e o app troca sozinho: dentro do período vale a rotina, fora de todos os períodos vale a Normal. Um dia sem blocos na rotina fica sem grade e usa as horas livres. Se dois períodos se cruzam, vale o que começou por último, como um Natal dentro das férias. Nada é gravado antes de você tocar em Salvar."],
@@ -4366,20 +4387,36 @@ function abrirTempoPendente() {
 }
 
 /* ---------- torre: o que faco agora ---------- */
+/* A folha rola sozinha: depois de trocar o conteudo do topo, volta para cima. */
+const folhaNoTopo = () => { const f = document.getElementById("folha"); if (f) f.scrollTop = 0; };
 function abrirTorre() {
-  const S = { min: 0, k: 0 };
+  const S = { min: 0, ctx: "", id: "", n: 5 };
+  const TEMPOS = [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hora"], [0, "Sem limite"]];
   const candidatos = () => {
-    const venceNaEntrada = abertos("entrada").filter(i => venceHoje(i, agora()));
-    return ordenarPorPontos([...abertos("proximas"), ...venceNaEntrada].filter(i => !S.min || !i.minutos || i.minutos <= S.min), agora());
+    const venceNaEntrada = abertos("entrada").filter(i => venceHoje(i, agora())), local = ctxVivo(S.ctx);
+    return ordenarParaATorre([...abertos("proximas"), ...venceNaEntrada].filter(i => (!S.min || !i.minutos || i.minutos <= S.min) && cabeNoLocal(i, local)), agora());
   };
+  const milhasDaFila = i => (MILHAS.includes(i.milhas) && i.milhas !== 500 ? `<span class="etq">${i.milhas} milhas</span>` : "");
   abrirFolha({
     S,
     desenhar() {
-      const tempos = `<div class="rotulo">Quanto tempo você tem?</div><div class="trilho">${[[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hora"], [0, "Sem limite"]].map(([m, n]) => `<button class="pilula" data-acao="torre-min" data-min="${m}" aria-pressed="${S.min === m}">${n}</button>`).join("")}</div>`;
-      const lista = candidatos(), it = lista[S.k % Math.max(1, lista.length)];
-      if (!it) return cabecalho("Torre de controle", "torre") + tempos + vazio("Nenhuma missão", "Não há próxima ação que caiba nesse tempo. Faça a triagem da caixa de entrada ou aumente o tempo.");
-      return cabecalho("Torre de controle", "torre") + tempos + `<div class="rotulo">Sua missão agora</div>${ficha(it, "simples")}
-        <div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="torre-outra"${lista.length < 2 ? " disabled" : ""}>Outra</button><button class="bt forte" data-acao="torre-ir" data-id="${it.id}">${ICO.relogio}Começar com timer</button></div>`;
+      const local = ctxVivo(S.ctx);
+      const onde = `<div class="rotulo">Onde você está?</div><div class="trilho"><button class="pilula" data-acao="torre-local" data-c="" aria-pressed="${!local}">Qualquer lugar</button>${locais().map(([c, n]) => `<button class="pilula" data-acao="torre-local" data-c="${esc(c)}" aria-pressed="${local === c}">${esc(n)}</button>`).join("")}</div>`;
+      const tempos = `<div class="rotulo">Quanto tempo você tem?</div><div class="trilho">${TEMPOS.map(([m, n]) => `<button class="pilula" data-acao="torre-min" data-min="${m}" aria-pressed="${S.min === m}">${n}</button>`).join("")}</div>`;
+      const topo = cabecalho("Torre de controle", "torre") + onde + tempos;
+      const lista = candidatos(), it = lista.find(i => i.id === S.id) || lista[0];
+      if (!it) {
+        const nomeTempo = (TEMPOS.find(([m]) => m === S.min) || [0, ""])[1], nomeLocal = local ? nomeCtx(local) : "";
+        const filtrado = !!(local || S.min), semProximas = !abertos("proximas").length;
+        const msg = `Nada para fazer${nomeLocal ? " " + esc(nomeLocal.charAt(0).toLowerCase() + nomeLocal.slice(1)) : ""}${S.min ? " em " + esc(nomeTempo) : ""}.` + (filtrado ? " Tente Qualquer lugar ou mais tempo." : "") + (semProximas ? " Faça a triagem da caixa de entrada." : "");
+        return topo + vazio("Nenhuma missão", msg);
+      }
+      const fila = lista.filter(i => i !== it), vistas = fila.slice(0, S.n);
+      const linha = i => `<button type="button" class="fila-torre" data-acao="torre-fila" data-id="${esc(i.id)}"><span class="titulo">${esc(i.titulo) || "(sem título)"}</span><span class="meta">${etiquetas(i)}${milhasDaFila(i)}</span></button>`;
+      const naFila = vistas.length ? `<div class="rotulo">Na fila</div><div class="fichas">${vistas.map(linha).join("")}</div>` +
+        (fila.length > vistas.length ? `<button class="bt leve" data-acao="torre-mais">Ver mais</button>` : "") : "";
+      return topo + `<div class="rotulo">Sua missão agora</div>${ficha(it, "simples")}
+        <div class="rodape" style="justify-content:flex-end"><button class="bt forte" data-acao="torre-ir" data-id="${esc(it.id)}">${ICO.relogio}Começar com timer</button></div>` + naFila;
     },
   });
 }
@@ -7667,12 +7704,16 @@ const ACOES = {
   "dia-alternar"(d) { alternarHoje(d.id); redesenharFolha(); },
   "dia-sapo"(d) { alternarSapo(d.id); redesenharFolha(); },
   torre: abrirTorre,
-  "torre-min"(d) { folhaAtual.S.min = Number(d.min); folhaAtual.S.k = 0; redesenharFolha(); },
-  "torre-outra"() { folhaAtual.S.k++; redesenharFolha(); },
+  "torre-min"(d) { const S = folhaAtual.S; S.min = Number(d.min); S.id = ""; S.n = 5; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },
+  "torre-local"(d) { const S = folhaAtual.S; S.ctx = d.c || ""; S.id = ""; S.n = 5; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },
+  "torre-fila"(d) { folhaAtual.S.id = d.id; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },  // a missao nova fica no topo: sem isso, ela some acima da tela
+  "torre-mais"() { folhaAtual.S.n += 5; redesenharFolha(); },
   "torre-ir"(d) {
-    const it = item(d.id), lim = folhaAtual.S.min; if (!it) return;
+    const it = item(d.id);
+    if (!it || it.feitoEm || !ATIVAS.includes(it.lista) || !folhaAtual || !folhaAtual.S) return;  // concluida em outro lugar com a torre aberta
+    const lim = folhaAtual.S.min;
     const min = Math.max(1, Math.min(it.minutos || 25, lim || 600));
-    porEmHoje(it); Banco.item(it); iniciarTimer(min, it.titulo, it.id); fecharFolha(); navegar("hoje"); brinde(`Missão aceita: ${min} min de foco.`);
+    porEmHoje(it); Banco.item(it); botoesMudaram(); iniciarTimer(min, it.titulo, it.id); fecharFolha(); navegar("hoje"); brinde(`Missão aceita: ${min} min de foco.`);
   },
   revisao: abrirRevisao,
   "revisao-ok"() {
