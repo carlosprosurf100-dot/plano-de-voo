@@ -272,9 +272,11 @@ test("fotos do passo: entram no passo mesmo com a folha fechada, e nunca na tare
 test("tirar a foto do passo grava na hora", () => {
   const { r } = carregar();
   r(`PV.itens.set("a", ${tarefa([S("s1", { fotos: ["f1", "f2"] })])}); abrirPasso("a", "s1");`);
+  livre(r);
   r(`ACOES_SUBTAREFAS["tirar-foto-passo"]({ k: "0" })`);
   assert.deepEqual(ultimo(r).subtarefas[0].fotos, ["f2"]);
   assert.deepEqual(r("folhaAtual.PS.fotos"), ["f2"]);
+  livre(r);
   r(`ACOES_SUBTAREFAS["tirar-foto-passo"]({ k: "0" })`);
   assert.equal("fotos" in ultimo(r).subtarefas[0], false);
 });
@@ -319,9 +321,124 @@ test("Dividir mostra as etiquetas; o passo do cronometro mostra detalhes e fotos
   const n = gravados(r).length;
   livre(r); r(`ACOES_AGORA["tempo-feito"]()`);
   assert.equal(gravados(r).length, n);
-  assert.equal(brindes(r).pop(), "Esse passo não existe mais.");
+  assert.equal(brindes(r).pop(), "Este passo não existe mais.");
 });
 test("os controles novos tem ?", () => {
   const { r } = carregar();
   for (const k of ["passo", "ordempassos"]) assert.ok(r(`AJUDA.${k}[1].length`) > 30, k);
+});
+
+/* ---------- correcoes da revisao ---------- */
+test("tirar a foto do passo: o segundo toque, logo depois, nao tira a outra", () => {
+  const { r } = carregar();
+  r(`PV.itens.set("a", ${tarefa([S("s1", { fotos: ["f1", "f2"] })])}); abrirPasso("a", "s1");`);
+  livre(r);
+  r(`ACOES_SUBTAREFAS["tirar-foto-passo"]({ k: "0" })`);
+  r(`ACOES_SUBTAREFAS["tirar-foto-passo"]({ k: "0" })`);  // o duplo toque: as fotos ja andaram
+  assert.deepEqual(ultimo(r).subtarefas[0].fotos, ["f2"]);
+  assert.deepEqual(r("folhaAtual.PS.fotos"), ["f2"]);
+});
+test("voltar para a Ficha trava o toque seguinte; Salvar e Feito sem mudanca tambem", () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${tarefa([S("s1")])}); abrirPasso("a", "s1", () => voltarParaFicha("a", null, ""));`);
+  campos["#p-texto"] = { value: "s1" }; campos["#p-nota"] = { value: "" };
+  livre(r);
+  r(`ACOES_SUBTAREFAS["passo-salvar"]()`);  // nada mudou: a Ficha reabre
+  assert.equal(r("folhaAtual.E !== undefined"), true);
+  assert.equal(r("toqueRepetido()"), true);
+  r(`PV.itens.set("b", ${tarefa([S("s1")], { id: "b" })}); abrirPasso("b", "s1");`);
+  campos["#p-texto"] = { value: "s1" }; campos["#p-nota"] = { value: "" };
+  livre(r);
+  r(`ACOES_SUBTAREFAS["passo-feito"]({ feito: "" })`);  // ja estava nao feito: nada muda
+  assert.equal(r("toqueRepetido()"), true);
+});
+test("passo apagado por outro aparelho: Salvar e Feito fecham e avisam, sem gravar", () => {
+  for (const acao of [`passo-salvar"]()`, `passo-feito"]({ feito: "1" })`]) {
+    const { r, campos } = carregar();
+    r(`PV.itens.set("a", ${tarefa([S("s1"), S("s2")])}); abrirPasso("a", "s1");`);
+    campos["#p-texto"] = { value: "digitei" }; campos["#p-nota"] = { value: "e mais" };
+    r(`PV.itens.get("a").subtarefas = [{ id: "s2", texto: "s2", feito: null }]`);
+    const n = gravados(r).length;
+    livre(r);
+    r(`ACOES_SUBTAREFAS["${acao}`);
+    assert.equal(gravados(r).length, n, acao);
+    assert.equal(brindes(r).pop(), "Este passo não existe mais.", acao);
+    assert.equal(r("folhaAtual"), null, acao);
+  }
+});
+test("Apagar passo: o que ele digitou e nao salvou tambem pede confirmacao", () => {
+  const { r, campos, html } = carregar();
+  r(`PV.itens.set("a", ${tarefa([S("s1")])}); abrirPasso("a", "s1");`);
+  campos["#p-texto"] = { value: "s1" }; campos["#p-nota"] = { value: "algo importante" };
+  const n = gravados(r).length;
+  livre(r);
+  r(`ACOES_SUBTAREFAS["passo-apagar"]()`);
+  assert.equal(gravados(r).length, n);
+  assert.match(html(), /Apagar este passo\?/);
+});
+test("timer que acabou com a Ficha aberta: tocar no passo nao perde o Tempo!", async () => {
+  const { r, campos, html } = carregar();
+  r(`PV.itens.set("a", ${tarefa([S("s1", { texto: "ligar" })])}); abrirEdicao("a");
+     tempoPendente = { item: "a", sub: null, titulo: "Pagar boleto" };`);
+  ficha(campos);
+  livre(r);
+  await r(`ACOES_SUBTAREFAS["passo-abrir"]({ id: "a", sub: "s1" })`);
+  assert.equal(r("folhaAtual.PS !== undefined"), true, "o Passo esta na frente");
+  assert.notEqual(r("tempoPendente"), null, "o Terminou? continua esperando");
+  r("fecharFolha()");  // o Passo fecha e a Ficha volta
+  assert.equal(r("folhaAtual.E !== undefined"), true);
+  r("fecharFolha()");  // a Ficha fecha: agora o Tempo! aparece
+  assert.match(html(), /Terminou Pagar boleto\?/);
+  assert.equal(r("tempoPendente"), null);
+});
+test("foto do passo que chega com a folha fechada atualiza a etiqueta na Ficha", async () => {
+  const { r, ctx, el } = carregar();
+  r(`PV.itens.set("a", ${tarefa([S("s1")])}); var __sobe = []; Cap.fotos = { upload: a => new Promise(res => __sobe.push(() => res({ id: "nova-" + a }))) };
+     abrirEdicao("a"); abrirPasso("a", "s1", () => voltarParaFicha("a", null, ""));`);
+  const p = vm.runInContext(`enviarFoto(folhaAtual.PS.fotos, "um")`, ctx);
+  r("fecharFolha()");  // a Ficha voltou, o envio ainda corre
+  assert.equal(r("folhaAtual.E !== undefined"), true);
+  r("__sobe[0]()"); await p;
+  assert.match(el("e-subs").innerHTML, /<span class="etq">1 foto<\/span>/);
+});
+test("Salvar a Ficha com o evento na Agenda nao apaga o que chegou no passo durante a espera", async () => {
+  const { r, campos } = carregar();
+  r(`PV.itens.set("a", ${tarefa([S("s1")])}); abrirEdicao("a"); Cap.mcp = {};
+     var criarNaAgenda = async it => { PV.itens.set("a", Object.assign({}, PV.itens.get("a"), { subtarefas: [{ id: "s1", texto: "s1", feito: null, fotos: ["chegou"] }] })); return "ev"; };`);
+  ficha(campos, { "e-quando": "2026-12-20T09:00" });
+  campos["#e-agenda"] = { value: "", checked: true };
+  livre(r);
+  assert.equal(await r(`salvarItem("a")`), true);
+  assert.deepEqual(r(`PV.itens.get("a").subtarefas[0].fotos`), ["chegou"]);
+});
+test("Ver passo: o botao do timer so aparece com detalhes; a folha e so de leitura", () => {
+  const { r, html } = carregar();
+  const timer = sub => `PV.cfg = Object.assign({}, PV.cfg, { timer: { fim: Date.now() + 60000, item: "a", sub: ${JSON.stringify(sub)}, titulo: "x" } })`;
+  r(`PV.itens.set("a", ${tarefa([S("s1", { texto: "ligar", nota: "ver https://x.com/a", fotos: ["f1"] }), S("s2")])})`);
+  r(timer("s1")); assert.match(r("blocoTimer()"), /data-acao="timer-passo"[^>]*>Ver passo</);
+  r(timer("s2")); assert.doesNotMatch(r("blocoTimer()"), /timer-passo/);
+  r(timer(null)); assert.doesNotMatch(r("blocoTimer()"), /timer-passo/);
+  r(timer("zz")); assert.doesNotMatch(r("blocoTimer()"), /timer-passo/);
+  r(timer("s1"));
+  livre(r);
+  r(`ACOES_AGORA["timer-passo"]()`);
+  const h = html();
+  assert.match(h, /ligar/);
+  assert.match(h, /href="https:\/\/x\.com\/a"/);
+  assert.match(h, /data-foto="f1"/);
+  assert.match(h, /data-acao="ver-foto"/);
+  assert.match(h, /data-ajuda="verpasso"/);
+  assert.match(h, />Fechar</);
+  assert.doesNotMatch(h, /<input|<textarea|passo-salvar/);
+  // o passo some com o timer correndo
+  r("fecharFolha()");
+  r(`PV.itens.get("a").subtarefas = []`);
+  livre(r);
+  r(`ACOES_AGORA["timer-passo"]()`);
+  assert.equal(brindes(r).pop(), "Este passo não existe mais.");
+  assert.equal(r("folhaAtual"), null);
+});
+test("o ? do Ver passo existe", () => {
+  const { r } = carregar();
+  assert.ok(r("AJUDA.verpasso[1].length") > 30);
 });

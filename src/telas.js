@@ -173,8 +173,9 @@ function blocoAgenda() {
 function blocoTimer() {
   const t = PV.cfg.timer;
   if (!t || !t.fim) return "";
+  const it = t.item && t.sub ? acharItem(t.item) : null, p = it && passoDe(it, t.sub), temPasso = !!p && passoTemDetalhes(p);  // so quando ha o que ver
   return `<div class="cronometro" id="cronometro"><div><div class="rotulo">Foco${t.titulo ? " · " + esc(String(t.titulo).slice(0, 40)) : ""}</div><div class="t" id="cronometro-t">--:--</div></div>
-    <div style="display:flex;gap:6px"><button class="bt" data-acao="timer-parar">Parar</button></div></div>`;
+    <div style="display:flex;gap:6px">${temPasso ? '<button class="bt" data-acao="timer-passo">Ver passo</button>' : ""}<button class="bt" data-acao="timer-parar">Parar</button></div></div>`;
 }
 function corpoEmBlocos(em) {
   const dia = diaISO(), nomeDe = i => { const g = em.blocos.find(x => noBloco(i, dia, x.bloco)); return g ? `<span class="etq">${esc(g.bloco.nome)}</span>` : ""; };

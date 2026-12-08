@@ -207,12 +207,16 @@ const ACOES_AGORA = {
     const f = agoraAberta(); if (!f) return;
     f.A.min = String(d.v); redesenharFolha();
   },
+  "timer-passo"() {  // a barra do timer: ver o passo (nota, links, fotos) enquanto faz
+    const t = PV.cfg.timer; if (!t || !t.item || !t.sub || toqueRepetido()) return;
+    abrirVerPasso(t.item, t.sub);
+  },
   "tempo-feito"() {
     const f = tempoAberto(); if (!f || toqueRepetido()) return;
     const { item, sub } = f;
     fecharFolha();
     if (!sub) { alternarConclusao(item, "feita"); return; }
-    if (!passoDe(acharItem(item) || {}, sub)) return brinde("Esse passo não existe mais.");  // apagado com o timer correndo
+    if (!passoDe(acharItem(item) || {}, sub)) return brinde("Este passo não existe mais.");  // apagado com o timer correndo
     const r = mexerNasSubtarefas(item, it => marcarSubtarefa(it, sub, true, agora()));
     if (r && r.concluiu) brinde("Todos os passos feitos — tarefa concluída", () => {
       mexerNasSubtarefas(item, it => marcarSubtarefa(it, sub, false, agora()));

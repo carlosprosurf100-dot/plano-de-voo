@@ -351,6 +351,20 @@ function blocoDetalhesDoPasso(p) {
   const nota = detalhesDoPasso(p).trim(), fotos = fotosDoPasso(p);
   return `<div class="passo-detalhes">${nota ? `<p class="passo-nota">${esc(nota)}</p>` : ""}${blocoLinksDoPasso(p)}${fotos.length ? blocoFotos(fotos, "nada") : ""}</div>`;
 }
+/* So para ler (o timer correndo): o texto do passo, os detalhes com links e as fotos. Nada se grava aqui. */
+function abrirVerPasso(itemId, subId) {
+  const it = acharItem(itemId), p = it && passoDe(it, subId);
+  if (!p) return brinde("Este passo não existe mais.");
+  botoesMudaram();
+  abrirFolha({
+    VP: { item: itemId, sub: subId },
+    desenhar() {
+      const vivo = acharItem(itemId), q = vivo && passoDe(vivo, subId);
+      return cabecalho("Passo", "verpasso") + (q ? `<p><b>${esc(q.texto)}</b></p>${blocoDetalhesDoPasso(q)}` : `<p class="sub">Este passo não está mais aqui.</p>`)
+        + `<div class="rodape"><button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button></div>`;
+    },
+  });
+}
 /* `voltar` roda quando a folha fecha (a Ficha volta). */
 function abrirPasso(itemId, subId, voltar) {
   const it = acharItem(itemId), p = it && passoDe(it, subId);
@@ -389,10 +403,12 @@ function fotoQueChegouNoPasso(ids, alvo, fotoId) {
   novo.subtarefas = fotosDaSubtarefa(it, alvo.sub, fotosDoPasso(p).concat(fotoId));
   Banco.item(novo);
   ids.splice(0, ids.length, ...fotosDoPasso(passoDe(novo, alvo.sub)));
+  redesenharSubtarefas(alvo.item);  // a etiqueta "1 foto" da Ficha, se ela estiver aberta
   return `Foto anexada ao passo “${p.texto}”.`;
 }
 /* Volta para a Ficha depois do Passo, com o que ele digitava no "+ passo" e a folha que abriu a Ficha. */
 function voltarParaFicha(id, abriu, rascunho) {
+  botoesMudaram();  // o segundo toque de um duplo toque cairia na Ficha que acabou de reabrir
   abrirEdicao(id);
   if (!folhaAtual || !folhaAtual.E) return;
   if (abriu) folhaAtual.aoFechar = abriu;
@@ -457,7 +473,9 @@ const ACOES_SUBTAREFAS = {
     const rascunho = valor("#e-sub-novo"), abriu = f.aoFechar || null;
     botoesMudaram();
     f.aoFechar = null;  // salvar fecha a Ficha; quem a abriu so volta quando o Passo fechar
-    if (!(await salvarItem(d.id))) { f.aoFechar = abriu; return; }
+    const pendente = tempoPendente; tempoPendente = null;  // o Tempo! que salvar abriria ficaria por baixo do Passo
+    if (!(await salvarItem(d.id))) { f.aoFechar = abriu; tempoPendente = tempoPendente || pendente; return; }
+    tempoPendente = pendente || tempoPendente;  // espera de novo: abre quando as folhas fecharem
     const it = acharItem(d.id);
     if (!it || !passoDe(it, d.sub)) { voltarParaFicha(d.id, abriu, rascunho); brinde("Este passo não existe mais."); return; }
     abrirPasso(d.id, d.sub, () => voltarParaFicha(d.id, abriu, rascunho));
@@ -465,14 +483,19 @@ const ACOES_SUBTAREFAS = {
   "passo-salvar"() {
     const f = passoAberto(), lido = f && lerPasso(); if (!f || !lido || toqueRepetido()) return;
     if (!lido.texto) return brinde("O passo precisa de um texto.");
+    const sumiu = !passoDe(acharItem(f.PS.item) || {}, f.PS.sub);  // outro aparelho apagou o passo
+    botoesMudaram();
     mexerNasSubtarefas(f.PS.item, it => { const p = passoDe(it, f.PS.sub); return p && passoMudou(p, lido) ? { subtarefas: editarSubtarefa(it, f.PS.sub, lido) } : null; });
     fecharFolha();
+    if (sumiu) brinde("Este passo não existe mais.");
   },
   /* Feito/Desfazer: grava o que ele escreveu junto, e a regra de hoje (o ultimo passo conclui a tarefa, com Desfazer) */
   "passo-feito"(d) {
     const f = passoAberto(), lido = f && lerPasso(); if (!f || !lido || toqueRepetido()) return;
     if (!lido.texto) return brinde("O passo precisa de um texto.");
     const { item, sub } = f.PS, feito = !!d.feito;
+    const sumiu = !passoDe(acharItem(item) || {}, sub);
+    botoesMudaram();
     const r = mexerNasSubtarefas(item, it => {
       const p = passoDe(it, sub); if (!p) return null;
       const base = Object.assign({}, it, { subtarefas: editarSubtarefa(it, sub, lido) });
@@ -480,6 +503,7 @@ const ACOES_SUBTAREFAS = {
       return marcarSubtarefa(base, sub, feito, agora());
     });
     fecharFolha();
+    if (sumiu) return brinde("Este passo não existe mais.");
     if (r && r.concluiu) brinde("Todos os passos feitos — tarefa concluída", () => {
       mexerNasSubtarefas(item, it => marcarSubtarefa(it, sub, false, agora()));
     });
@@ -488,8 +512,9 @@ const ACOES_SUBTAREFAS = {
   "passo-apagar"() {
     const f = passoAberto(); if (!f || toqueRepetido()) return;
     const { item, sub } = f.PS, it = acharItem(item), p = it && passoDe(it, sub);
-    if (p && !f.PS.confirmar && (passoTemDetalhes(p) || temFoto(f.PS.fotos))) {
-      const lido = lerPasso(); if (lido) { f.PS.texto = lido.texto || f.PS.texto; f.PS.nota = lido.nota; }
+    const lido = lerPasso();
+    if (p && !f.PS.confirmar && (passoTemDetalhes(p) || temFoto(f.PS.fotos) || (lido && lido.nota))) {  // conta tambem o que ele digitou e nao salvou
+      if (lido) { f.PS.texto = lido.texto || f.PS.texto; f.PS.nota = lido.nota; }
       f.PS.confirmar = true; botoesMudaram(); return redesenharFolha();
     }
     mexerNasSubtarefas(item, i => (passoDe(i, sub) ? { subtarefas: tirarSubtarefa(i, sub) } : null));
@@ -501,8 +526,9 @@ const ACOES_SUBTAREFAS = {
   },
   /* tirar uma foto do passo: grava na hora, no passo vivo */
   "tirar-foto-passo"(d) {
-    const f = passoAberto(); if (!f) return;
+    const f = passoAberto(); if (!f || toqueRepetido()) return;  // o duplo toque tiraria a foto que andou para o lugar
     const id = f.PS.fotos[Number(d.k)]; if (!id) return;
+    botoesMudaram();
     mexerNasSubtarefas(f.PS.item, it => { const p = passoDe(it, f.PS.sub); return p ? { subtarefas: fotosDaSubtarefa(it, f.PS.sub, fotosDoPasso(p).filter(x => x !== id)) } : null; });
     const vivo = acharItem(f.PS.item), p = vivo && passoDe(vivo, f.PS.sub);
     f.PS.fotos.splice(0, f.PS.fotos.length, ...(p ? fotosDoPasso(p) : f.PS.fotos.filter(x => x !== id)));
@@ -648,6 +674,8 @@ async function salvarItem(id, forcar = {}) {
   if (it.sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
   if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { aviso = mensagemDaAgenda(e); } }
   if (it.lista === "referencia") paraAnotacao(it);  // virou anotacao (ou ja era): nada de data, plano ou lembrete
+  const vivo = acharItem(id);  // durante a espera da rede, um passo pode ter ganho foto: os passos nunca saem desta copia velha
+  if (vivo && vivo !== it) { if (vivo.subtarefas) it.subtarefas = vivo.subtarefas; else delete it.subtarefas; }
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
   itemDasFotos.set(E.fotos, it.id);
   fecharFolha();

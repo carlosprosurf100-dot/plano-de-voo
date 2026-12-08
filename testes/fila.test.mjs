@@ -353,3 +353,20 @@ test("soltar sem horario muda de bloco; com horario recusa e nao grava", () => {
   assert.deepEqual(r("__brindes"), ["Tem horário marcado. Mude o horário na ficha"]);
   assert.equal(it("t").quando, "2026-12-10T15:00");
 });
+
+test("arrastar perto da borda rola a folha onde o item esta, e a janela quando nao ha folha", () => {
+  const { r } = pagina();
+  r(`var __rafs = [], __jan = []; var requestAnimationFrame = f => { __rafs.push(f); return 1; };
+     var window = { innerHeight: 800, scrollBy: (x, y) => __jan.push(y) };
+     document.elementFromPoint = () => null;
+     var painel = { scrollTop: 0, scrollHeight: 2000, clientHeight: 500, parentElement: null, getBoundingClientRect: () => ({ top: 100, bottom: 600 }) };
+     var getComputedStyle = e => ({ overflowY: e === painel ? "auto" : "visible" });
+     var mexer = (el, y) => { __rafs.length = 0; gesto = { ativo: true, x: 5, x0: 5, y0: 5, y, rolagem: 0, el, copia: { style: {} }, origem: "passos:a" }; rolarNaBorda(); __rafs.shift()(); };`);
+  r(`mexer({ parentElement: painel }, 590)`);  // perto do fim da folha, bem longe do fim da janela
+  assert.equal(r("painel.scrollTop"), 8);
+  assert.deepEqual(r("__jan"), []);
+  r(`mexer({ parentElement: painel }, 110)`);
+  assert.equal(r("painel.scrollTop"), 0);
+  r(`mexer({ parentElement: null }, 790)`);  // sem folha: a pagina
+  assert.deepEqual(r("__jan"), [8]);
+});

@@ -135,14 +135,23 @@ function itemAntesDe(zona, y, arrastado) {
   return null;
 }
 /* Perto da borda de cima ou de baixo, a pagina rola um pouco a cada quadro enquanto o ponteiro estiver la. */
+/* O pai mais proximo que rola (a folha, por exemplo); null = a janela. */
+function rolavelDe(el) {
+  for (let p = el && el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
+}
 function rolarNaBorda() {
   if (gesto.rolagem) return;
-  const sentido = gesto.y < BORDA_PX ? -1 : gesto.y > window.innerHeight - BORDA_PX ? 1 : 0;
+  const painel = rolavelDe(gesto.el), area = painel ? painel.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+  const sentido = gesto.y < area.top + BORDA_PX ? -1 : gesto.y > area.bottom - BORDA_PX ? 1 : 0;
   if (!sentido) return;
   gesto.rolagem = requestAnimationFrame(() => {
     if (!gesto || !gesto.ativo) return;
     gesto.rolagem = 0;
-    window.scrollBy(0, sentido * 8);
+    if (painel) painel.scrollTop += sentido * 8; else window.scrollBy(0, sentido * 8);
     moverArrasto();
   });
 }
