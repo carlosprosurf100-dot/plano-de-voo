@@ -13,7 +13,6 @@ const PV = { itens: new Map(), planos: new Map(), cfg: {}, arquivo: [], pronto: 
   precisaEntrar: false, email: "", pendentes: 0,
   tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0 };  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
 const ATIVAS = ["entrada", "proximas", "aguardando", "umdia", "referencia"];
-const CONTEXTOS = [["pc", "No PC"], ["celular", "No celular"], ["empresa", "Na empresa"], ["rua", "Na rua"], ["casa", "Em casa"], ["carro", "No carro"]];
 
 const agora = () => Date.now();
 const novoId = () => agora().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -549,6 +548,36 @@ const ROTAS_DE_FABRICA = [
 ];
 const MILHAS = [100, 250, 500];
 
+/* Locais ("Onde da para fazer"): os de fabrica, e o cfg["local.<id>"] = { nome, ordem } troca, cria ou, com null, apaga.
+   Remover nunca mexe em tarefa nem em bloco da grade: o id velho continua gravado e so deixa de valer (localVivo). */
+const LOCAIS_DE_FABRICA = [
+  { id: "pc", nome: "No PC", ordem: 1 },
+  { id: "celular", nome: "No celular", ordem: 2 },
+  { id: "empresa", nome: "Na empresa", ordem: 3 },
+  { id: "rua", nome: "Na rua", ordem: 4 },
+  { id: "casa", nome: "Em casa", ordem: 5 },
+  { id: "carro", nome: "No carro", ordem: 6 },
+];
+/* Os locais vivos, em ordem, como { id, nome, ordem }. Valor null ou que nao e objeto no cfg apaga, como nas rotas. */
+function locaisCompletos() {
+  const cfg = PV.cfg || {}, mapa = new Map(LOCAIS_DE_FABRICA.map(l => [l.id, Object.assign({}, l)]));
+  for (const chave of Object.keys(cfg)) {
+    if (!chave.startsWith("local.")) continue;
+    const id = chave.slice(6), v = cfg[chave];
+    if (!id || !v || typeof v !== "object" || Array.isArray(v)) { mapa.delete(id); continue; }
+    const base = mapa.get(id) || { id, nome: id, ordem: 99 };
+    mapa.set(id, { id, nome: typeof v.nome === "string" && v.nome.trim() ? v.nome : base.nome, ordem: Number.isFinite(v.ordem) ? v.ordem : base.ordem });
+  }
+  return [...mapa.values()].sort((a, b) => (a.ordem - b.ordem) || String(a.nome).localeCompare(String(b.nome)));
+}
+/* [id, nome] de cada local vivo: a mesma forma do antigo CONTEXTOS fixo. */
+const locais = () => locaisCompletos().map(l => [l.id, l.nome]);
+const localVivo = id => !!id && locaisCompletos().some(l => l.id === id);
+/* O que sobra de uma lista de ids de locais depois de tirar os apagados. Bloco da grade com lista vazia vale para todas as tarefas. */
+const contextosVivos = lista => (Array.isArray(lista) ? lista : []).filter(localVivo);
+/* O local de uma tarefa ou de um filtro; um local apagado vale como "Qualquer lugar" (""). Nunca reescreve a tarefa. */
+const ctxVivo = id => (localVivo(id) ? id : "");
+
 /* As rotas vivas, em ordem. Valor null (apagada) ou que nao e objeto no cfg nao entra. */
 function rotas() {
   const cfg = PV.cfg || {}, mapa = new Map(ROTAS_DE_FABRICA.map(r => [r.id, Object.assign({}, r, { subs: [] })]));
@@ -690,7 +719,8 @@ function mudancaAoSoltar(i, para, agoraMs) {
 /* A grade de slots: o dia tipico em blocos, so como referencia (avisa, nao manda no dia), e o
    congestionamento: os prazos dos proximos 14 dias cabem no tempo livre? So contas, sem tela e sem banco.
    Bloco: { inicio:"HH:MM", fim:"HH:MM", nome, tipo:"rotina"|"agenda"|"tarefas", contextos:[ids] }.
-   cfg["grade.<getDay>"]: ausente = a de fabrica de segunda a sexta; [] ou null = sem grade nesse dia. */
+   cfg["grade.<getDay>"] (a Normal): ausente = a de fabrica de segunda a sexta; [] ou null = sem grade nesse dia.
+   cfg["rotina.<id>"]: uma rotina com periodo, que vale no lugar da Normal dentro dele (veja gradeDoDia). */
 
 const GRADE_DE_FABRICA = [
   { inicio: "07:00", fim: "09:00", nome: "Rotina pessoal", tipo: "rotina", contextos: [] },
@@ -708,12 +738,60 @@ function dataLocal(dataISO) {
 }
 const minDeHora = hhmm => { const [h, m] = String(hhmm).split(":").map(Number); return h * 60 + (m || 0); };
 
-function gradeDoDia(dataISO) {
+/* A Normal: a grade de sempre (cfg["grade.<dia>"] ou a de fabrica). E a unica que os aparelhos antigos conhecem. */
+function gradeNormalDoDia(dataISO) {
   const dow = dataLocal(dataISO).getDay(), cfg = PV.cfg || {}, chave = "grade." + dow;
   if (chave in cfg && (cfg[chave] === null || Array.isArray(cfg[chave]))) {
     return cfg[chave] && cfg[chave].length ? cfg[chave] : null;
   }
   return dow >= 1 && dow <= 5 ? GRADE_DE_FABRICA : null;
+}
+
+/* ---------- Rotinas com periodo ----------
+   cfg["rotina.<id>"] = { nome, de:"AAAA-MM-DD", ate:"AAAA-MM-DD", dias:{ "0":[blocos], …, "6":[blocos] } }; null = apagada.
+   Dentro do periodo vale a rotina, e um dia sem blocos nela e um dia sem grade (nao cai na Normal). Fora de todos, a Normal.
+   Periodos que se cruzam: vale o que comecou por ultimo (maior `de`); no empate, o menor id. */
+const DATA_DA_ROTINA = /^\d{4}-\d{2}-\d{2}$/;
+const periodoValido = r => !!r && DATA_DA_ROTINA.test(String(r.de)) && DATA_DA_ROTINA.test(String(r.ate)) && r.de <= r.ate;
+/* `a` vence `b` no trecho em comum? */
+const rotinaVence = (a, b) => a.de > b.de || (a.de === b.de && String(a.id) < String(b.id));
+const ehObjeto = v => !!v && typeof v === "object" && !Array.isArray(v);
+
+/* As rotinas vivas, em ordem de inicio. Valor estragado (nao objeto, datas fora de AAAA-MM-DD, de > ate, dias que nao
+   e objeto) e ignorado, como se nao existisse. */
+function rotinas() {
+  const cfg = PV.cfg || {}, out = [];
+  for (const chave of Object.keys(cfg)) {
+    if (!chave.startsWith("rotina.")) continue;
+    const v = cfg[chave], id = chave.slice(7);
+    if (!id || !ehObjeto(v) || !periodoValido(v) || !ehObjeto(v.dias)) continue;
+    out.push({ id, nome: typeof v.nome === "string" ? v.nome : "", de: v.de, ate: v.ate, dias: v.dias });
+  }
+  return out.sort((a, b) => (a.de < b.de ? -1 : a.de > b.de ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/* A rotina que vale na data, ou null (vale a Normal). */
+function rotinaDoDia(dataISO) {
+  const dia = String(dataISO).slice(0, 10);
+  let melhor = null;
+  for (const r of rotinas()) if (r.de <= dia && dia <= r.ate && (!melhor || rotinaVence(r, melhor))) melhor = r;
+  return melhor;
+}
+
+/* Os blocos que valem na data: a regra mora so aqui. Tudo o que precisa dos blocos de um dia passa por ela. */
+function gradeDoDia(dataISO) {
+  const r = rotinaDoDia(dataISO);
+  if (!r) return gradeNormalDoDia(dataISO);
+  const lista = r.dias[String(dataLocal(dataISO).getDay())];
+  return Array.isArray(lista) && lista.length ? lista : null;
+}
+
+/* Para o aviso do editor: com quais rotinas de `todas` a `rotina` se cruza e qual delas vale no trecho em comum.
+   Rotina sem periodo valido nao cruza com ninguem. */
+function cruzamentos(rotina, todas) {
+  if (!periodoValido(rotina)) return [];
+  return (todas || []).filter(o => o && o.id !== rotina.id && periodoValido(o) && o.de <= rotina.ate && rotina.de <= o.ate)
+    .map(outra => ({ outra, vence: rotinaVence(outra, rotina) ? outra : rotina }));
 }
 
 function blocoNaHora(quandoISO) {
@@ -726,10 +804,10 @@ function blocoNaHora(quandoISO) {
 function avisoDaGrade(quandoISO, contexto) {
   const b = blocoNaHora(quandoISO);
   if (!b) return "";
-  const hora = String(quandoISO).slice(11, 16), ctxs = b.contextos || [];
+  const hora = String(quandoISO).slice(11, 16), ctxs = contextosVivos(b.contextos);
   if (ctxs.length) {
-    if (ctxs.includes(contexto)) return "";
-    const nomes = ctxs.map(c => (CONTEXTOS.find(x => x[0] === c) || [c, c])[1]);
+    if (ctxs.includes(ctxVivo(contexto))) return "";
+    const nomes = ctxs.map(c => (locais().find(x => x[0] === c) || [c, c])[1]);
     return `${hora} cai em ${b.nome}: ali só cabe tarefa ${nomes.join(" ou ")}`;
   }
   return b.tipo === "rotina" || b.tipo === "agenda" ? `${hora} cai em ${b.nome}` : "";
@@ -750,7 +828,7 @@ function livreNoDia(dataISO, agoraMs) {
     if (b.tipo !== "tarefas") continue;
     const min = Math.max(0, minDeHora(b.fim) - Math.max(minDeHora(b.inicio), desde));
     if (!min) continue;
-    const ctxs = b.contextos || [];
+    const ctxs = contextosVivos(b.contextos);
     if (!ctxs.length) out.geral += min;
     else { const k = ctxs.slice().sort().join("|"); out.porContexto[k] = (out.porContexto[k] || 0) + min; }
   }
@@ -1202,7 +1280,7 @@ function regFrasesItem(l, atual, agoraMs) {
     else if (k === "importante") out.push("Mudou a importância");
     else if (k === "bloco") out.push(!a && b ? "Pôs num bloco de hoje" : a && !b ? "Tirou do bloco" : "Mudou de bloco");
     else if (k === "sapo") out.push(b ? "Virou o sapo do dia" : "Deixou de ser o sapo");
-    else if (k === "contexto") out.push(`Mudou onde: ${a ? nomeCtx(a) : "Qualquer lugar"} → ${b ? nomeCtx(b) : "Qualquer lugar"}`);
+    else if (k === "contexto") out.push(`Mudou onde: ${(a && nomeCtx(a)) || "Qualquer lugar"} → ${(b && nomeCtx(b)) || "Qualquer lugar"}`);
     else if (k === "minutos") out.push(`Mudou o tempo estimado: ${regOuTraco(a)} → ${regOuTraco(b)} min`);
     else if (k === "quem") out.push(`Mudou de quem espera: ${regOuTraco(a)} → ${regOuTraco(b)}`);
     else if (k === "agenda") out.push("Pôs na Google Agenda");
@@ -1258,9 +1336,30 @@ function regFrasesRota(l) {
   return out.length ? out : ["Mudou a rota " + nome];
 }
 
+/* Um local: o cfg["local.<id>"] guarda { nome, ordem }. Renomear e mover mostram o nome de antes e o de depois. */
+function regFrasesLocal(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  if (l.acao === "criou") return ["Criou o local " + ((b && b.nome) || "")];
+  if (l.acao === "apagou") return ["Apagou o local " + ((a && a.nome) || "")];
+  const A = a || {}, B = b || {};
+  if (A.nome !== B.nome) return [`Mudou o local: ${A.nome || ""} → ${B.nome || ""}`];
+  return ["Mudou o local " + (B.nome || A.nome || "")];
+}
+
+/* Uma rotina com periodo: o cfg["rotina.<id>"] guarda { nome, de, ate, dias }. Mudar qualquer coisa diz o nome de agora. */
+function regFrasesRotina(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  const nome = x => (x && typeof x === "object" && typeof x.nome === "string" ? x.nome : "");
+  if (l.acao === "criou") return ["Criou a rotina " + nome(b)];
+  if (l.acao === "apagou") return ["Apagou a rotina " + nome(a)];
+  return ["Mudou a rotina " + (nome(b) || nome(a))];
+}
+
 function regFrasesConfig(l) {
   const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
   if (k.startsWith("rota.")) return regFrasesRota(l);
+  if (k.startsWith("local.")) return regFrasesLocal(l);
+  if (k.startsWith("rotina.")) return regFrasesRotina(l);
   if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];
@@ -1364,6 +1463,7 @@ const AJUDA = {
   equilibrio: ["Equilíbrio das rotas", "Soma as milhas das tarefas que você concluiu nos últimos 7 dias, rota por rota. Mostra onde você andou e qual rota ficou parada. Também conta os destinos finais sem nenhum voo andando."],
   milhasvoadas: ["Milhas voadas", "A soma das milhas das tarefas já feitas neste plano e nos voos que chegam nele. Quanto mais milhas voadas, mais perto do destino."],
   hangar: ["Hangar", "Mostra tudo o que está aberto, rota por rota: os destinos finais com os voos que chegam neles, os voos sem destino final e as tarefas soltas por subcategoria. Toque no título para recolher e em Editar para mudar a rota."],
+  locais: ["Locais", "Os lugares onde dá para fazer uma tarefa (No PC, Na rua…). Aqui você muda o nome, cria um local novo ou remove. Remover nunca mexe nas tarefas: as que estavam naquele local passam a valer como “Qualquer lugar”, e um bloco da grade que só valia para ele passa a valer para todas as tarefas."],
   rotahangar: ["Rota", "Uma área da vida. Aqui você muda o nome, o peso e as subcategorias, ou apaga a rota. Apagar nunca mexe nas tarefas: elas passam a aparecer em Sem rota."],
   peso: ["Peso da rota", "Quanto esta rota puxa a fila: Baixo, Normal ou Alto. Tarefas de rota mais pesada sobem na torre, na matriz e em Hoje."],
   agenda: ["Google Agenda", "Mostra os compromissos de hoje direto da sua agenda. Você autoriza uma vez. Nada é alterado na agenda sem você clicar."],
@@ -1395,6 +1495,7 @@ const AJUDA = {
   torre: ["Torre, o que faço agora?", "Você diz quanto tempo tem e a torre monta a fila de decolagem: primeiro o sapo, depois o que rende mais milhas pelo peso da rota, o prazo chegando e o que é de hoje."],
   congestionamento: ["Congestionamento", "Soma o tempo das tarefas com prazo nos próximos 14 dias e compara com o tempo livre da sua grade. Quando o prazo não cabe, esta faixa aparece. Ela some sozinha quando a conta volta a fechar: conclua, adie ou mude o prazo de algo."],
   grade: ["Grade de slots", "O seu dia típico em blocos: rotina, agenda e tarefas, um dia da semana por vez. Só avisa, nunca trava: mostra no Montar o dia quanto cabe, avisa ao escolher a hora de um lembrete e conta o tempo livre do congestionamento. Só os blocos de tarefas contam como tempo livre; um bloco com contextos só vale para tarefas desses contextos."],
+  rotinas: ["Rotinas", "Guarde outra grade para uma época diferente, como as férias das crianças. Cada rotina tem um período, de um dia até outro, e o app troca sozinho: dentro do período vale a rotina, fora de todos os períodos vale a Normal. Um dia sem blocos na rotina fica sem grade e usa as horas livres. Se dois períodos se cruzam, vale o que começou por último, como um Natal dentro das férias. Nada é gravado antes de você tocar em Salvar."],
   livregrade: ["Horas livres num dia sem grade", "Quanto tempo livre contar num dia que não tem grade (por padrão, sábado e domingo). Entra na conta do congestionamento. De fábrica, 2 horas."],
   dia135: ["Montar o dia 1-3-5", "Um jeito de não lotar o dia: escolha 1 coisa grande, 3 médias e 5 pequenas. Passou disso, é promessa que não cabe."],
   revisao: ["Revisão semanal", "Uma vez por semana você esvazia a caixa de entrada, repassa as listas e olha os planos. É o que mantém o sistema confiável."],
@@ -1664,7 +1765,7 @@ function miniRota(p) {
 const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "", anotFechado: new Set() };
 const Agenda = { estado: "desligada", eventos: [], erro: "" };
 
-const nomeCtx = c => (CONTEXTOS.find(x => x[0] === c) || ["", ""])[1];
+const nomeCtx = c => (locais().find(x => x[0] === c) || ["", ""])[1];
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
 function etiquetas(i) {
@@ -1689,7 +1790,7 @@ function etiquetas(i) {
   if (i.milhas === 500 && !i.feitoEm) e.push('<span class="etq">500 milhas</span>');
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
   if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
-  if (i.contexto) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
+  if (nomeCtx(i.contexto)) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
   if (i.minutos) e.push(`<span class="etq">${Number(i.minutos)} min</span>`);
   const passos = contagemDeSubtarefas(i); if (passos) e.push(`<span class="etq">${esc(passos)}</span>`);
   const p = i.plano && PV.planos.get(i.plano);
@@ -1852,7 +1953,7 @@ function telaHoje() {
   const semana = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][d.getDay()];
   const nEntrada = abertos("entrada").length, ultima = (PV.cfg.revisao && PV.cfg.revisao.ultima) || 0;
   const congest = congestionamento(agora());
-  const em = secoesDoHoje(agora());
+  const em = secoesDoHoje(agora()), rotina = rotinaDoDia(diaDeAgora(agora()));
   const pedeRevisao = PV.pronto && (PV.itens.size > 0) && (agora() - ultima > 7 * 864e5);
   return `<header class="topo"><div><div class="rotulo mono">${semana} · ${dois(d.getDate())}/${dois(d.getMonth() + 1)}</div><h1>Hoje</h1></div>
       <div class="acoes-topo"><button class="bt" data-acao="dia135">Montar o dia</button><button class="bt ceu" data-acao="torre">${ICO.torre}O que faço agora?</button></div></header>
@@ -1871,6 +1972,7 @@ function telaHoje() {
     ${blocoAjustesDoCelular()}
     ${blocoTimer()}
     ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
+    ${rotina ? `<p class="rotina-hoje">Rotina: ${esc(rotina.nome)}</p>` : ""}
     ${em ? corpoEmBlocos(em) : `${vence.length ? secao("Vence hoje", "vencehoje", fichas(vence)) : ""}
     ${secao("Para hoje", "hoje", (restante.length ? fichas(restante) : vence.length ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}`}
     ${blocoAgenda()}`;
@@ -1891,10 +1993,10 @@ function telaAcoes() {
   const subs = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
   let corpo = "";
   if (T.sub === "proximas") {
-    const todas = abertos("proximas"), lista = T.ctx ? todas.filter(i => i.contexto === T.ctx) : todas;
-    const chips = `<div class="trilho" role="group" aria-label="Filtrar por lugar"><button class="pilula" data-ctx="" aria-pressed="${!T.ctx}">Tudo</button>${CONTEXTOS.map(([c, n]) => `<button class="pilula" data-ctx="${c}" aria-pressed="${T.ctx === c}">${n}</button>`).join("")}${ajuda("contexto")}</div>`;
+    const filtro = ctxVivo(T.ctx), todas = abertos("proximas"), lista = filtro ? todas.filter(i => i.contexto === filtro) : todas;
+    const chips = `<div class="trilho" role="group" aria-label="Filtrar por lugar"><button class="pilula" data-ctx="" aria-pressed="${!filtro}">Tudo</button>${locais().map(([c, n]) => `<button class="pilula" data-ctx="${esc(c)}" aria-pressed="${filtro === c}">${esc(n)}</button>`).join("")}${ajuda("contexto")}</div>`;
     const feitasHoje = itensDe("proximas").filter(i => i.feitoEm);
-    corpo = secao("Próximas ações", "proximas", chips + (lista.length ? fichas(lista) : vazio("Nada por aqui", T.ctx ? "Nenhuma ação para este lugar." : "Faça a triagem da caixa de entrada ou crie uma ação pelo +.")) +
+    corpo = secao("Próximas ações", "proximas", chips + (lista.length ? fichas(lista) : vazio("Nada por aqui", filtro ? "Nenhuma ação para este lugar." : "Faça a triagem da caixa de entrada ou crie uma ação pelo +.")) +
       rapido("proximas", "Nova próxima ação…") + (feitasHoje.length ? `<div class="rotulo" style="margin-top:8px">Concluídas hoje</div>${fichas(feitasHoje)}` : ""));
   } else if (T.sub === "aguardando") {
     const lista = abertos("aguardando");
@@ -2563,7 +2665,8 @@ function blocoDaRota(r) {
   return noDoHangar(chave, r ? esc(r.nome) : "Sem rota", n, secoes || '<p class="sub">Nada aqui ainda.</p>', "nivel1", editar);
 }
 function telaHangar() {
-  return `<div class="rodape"><button class="bt" data-acao="grade-abrir">Grade de slots</button></div>
+  return `<div class="rodape"><button class="bt" data-acao="grade-abrir">Grade de slots</button>
+    <button class="bt" data-acao="locais-abrir">Locais</button></div>
     <form class="linha2 nova-rota" data-form="hangar-nova-rota"><input type="text" name="n" id="hg-nova" placeholder="Nome da nova rota" aria-label="Nome da nova rota"><button class="bt forte" type="submit">+ Nova rota</button></form>
     <div class="hangar">${rotas().map(blocoDaRota).join("")}${blocoDaRota(null)}</div>`;
 }
@@ -2571,7 +2674,7 @@ function telaHangar() {
 /* ---------- a grade de slots ---------- */
 const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const TIPOS_DE_BLOCO = [["rotina", "Rotina"], ["agenda", "Agenda"], ["tarefas", "Tarefas"]];
-/* Uma data qualquer (dos proximos 7 dias) que cai no dia da semana `dow`: e por ela que gradeDoDia acha o dia. */
+/* Uma data qualquer (dos proximos 7 dias) que cai no dia da semana `dow`: e por ela que gradeNormalDoDia acha o dia. */
 function dataDoDiaDaSemana(dow) {
   const h = new Date(agora());
   for (let k = 0; k < 7; k++) { const d = new Date(h.getFullYear(), h.getMonth(), h.getDate() + k); if (d.getDay() === dow) return diaISO(d); }
@@ -2580,12 +2683,57 @@ function dataDoDiaDaSemana(dow) {
 /* Bloco na forma de gravar, e a lista por hora de inicio: e o que se compara para saber se o dia mudou. */
 const blocoLimpo = b => ({ inicio: b.inicio, fim: b.fim, nome: b.nome, tipo: b.tipo, contextos: (b.contextos || []).slice() });
 const gradeLimpa = lista => lista.map(blocoLimpo).sort((a, b) => minDeHora(a.inicio) - minDeHora(b.inicio));
+/* O que vai para o cfg: a lista limpa, e o bloco sem nome ganha o nome do tipo. */
+const gradeParaGravar = lista => gradeLimpa(lista).map(b => ({ ...b, nome: b.nome || (TIPOS_DE_BLOCO.find(([v]) => v === b.tipo) || [0, "Bloco"])[1] }));
 const copiaPadrao = (G, dia) => new Set([1, 2, 3, 4, 5].filter(d => d !== dia));
 const gradeEmEdicao = () => (folhaAtual && folhaAtual.G) || null;
-/* A grade de hoje vem do cfg ou da fabrica, que e compartilhada: a folha so mexe numa copia. */
-function blocosDaGradeEditada(G, dow) {
-  if (!G.dias[dow]) { G.dias[dow] = copia(gradeDoDia(dataDoDiaDaSemana(dow)) || []); G.antes[dow] = JSON.stringify(gradeLimpa(G.dias[dow])); }
+
+/* A folha edita copias: G.rotina e "normal" ou o id de uma rotina com periodo; G.dias/G.antes sao a Normal, carregada
+   dia a dia (a de fabrica e compartilhada); G.rotinas[id] = { nome, de, ate, dias: {0..6}, nova, antes }, com os 7 dias,
+   porque a rotina grava inteira; G.ordem e a ordem das pilulas; G.apagar, as marcadas para apagar ao salvar. */
+function normalEditada(G, dow) {
+  /* a Normal, nunca a rotina que vale na data: gradeDoDia daria a das ferias para a quinta da semana que vem */
+  if (!G.dias[dow]) { G.dias[dow] = copia(gradeNormalDoDia(dataDoDiaDaSemana(dow)) || []); G.antes[dow] = JSON.stringify(gradeLimpa(G.dias[dow])); }
   return G.dias[dow];
+}
+const rotinaEditada = G => (G.rotina !== "normal" && G.rotinas[G.rotina]) || null;
+/* Os blocos do dia `dow` na rotina escolhida. */
+function blocosDaGradeEditada(G, dow) {
+  const R = rotinaEditada(G);
+  return R ? R.dias[dow] : normalEditada(G, dow);
+}
+/* Os dias da rotina escolhida, onde o Copiar escreve. */
+const diasEditados = G => (rotinaEditada(G) || G).dias;
+/* A rotina com periodo como vai para o cfg["rotina.<id>"]: inteira, os 7 dias. */
+const rotinaParaGravar = R => ({ nome: String(R.nome || "").trim(), de: R.de, ate: R.ate,
+  dias: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [String(d), gradeParaGravar(R.dias[d] || [])])) });
+function rotinaEmEdicao(r) {
+  const dias = {};
+  for (let d = 0; d < 7; d++) { const l = r.dias[String(d)]; dias[d] = Array.isArray(l) ? copia(l.filter(b => b && typeof b === "object")) : []; }
+  const R = { nome: r.nome, de: r.de, ate: r.ate, dias, nova: false, antes: "" };
+  R.antes = JSON.stringify(rotinaParaGravar(R));
+  return R;
+}
+const nomeDaRotinaEditada = R => String(R.nome || "").trim() || "Sem nome";
+const diaEMes = iso => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+function rotuloDaRotina(G, id) {
+  const R = G.rotinas[id];
+  return esc(nomeDaRotinaEditada(R)) + (periodoValido(R) ? " · " + diaEMes(R.de) + "–" + diaEMes(R.ate) : "") + (G.apagar.has(id) ? " (apagar ao salvar)" : "");
+}
+/* A fileira Rotina: Normal, cada rotina com o periodo curto e + Nova rotina. */
+const fileiraDasRotinas = G => `<div class="campo"><span class="rotulo">Rotina ${ajuda("rotinas")}</span><div class="trilho" role="tablist">
+    <button type="button" class="pilula" role="tab" data-acao="grade-rotina" data-r="normal" aria-selected="${G.rotina === "normal"}">Normal</button>${G.ordem.map(id => `<button type="button" class="pilula" role="tab" data-acao="grade-rotina" data-r="${esc(id)}" aria-selected="${G.rotina === id}">${rotuloDaRotina(G, id)}</button>`).join("")}
+    <button type="button" class="pilula" data-acao="grade-rotina-nova">+ Nova rotina</button></div></div>`;
+/* Nome, De e Ate da rotina escolhida, o aviso de cruzamento e Apagar; marcada, so o aviso e Manter. */
+function camposDaRotina(G, R) {
+  if (G.apagar.has(G.rotina)) return `<p class="sub">“${esc(nomeDaRotinaEditada(R))}” será apagada quando você tocar em Salvar.</p>
+    <div class="rodape"><button type="button" class="bt" data-acao="grade-rotina-manter">Manter</button></div>`;
+  const vivas = G.ordem.filter(id => !G.apagar.has(id)).map(id => Object.assign({ id }, G.rotinas[id]));
+  const avisos = cruzamentos(Object.assign({ id: G.rotina }, R), vivas)
+    .map(c => `<p class="sub aviso-rotina">Cruza com “${esc(nomeDaRotinaEditada(c.outra))}”: no trecho em comum vale “${esc(nomeDaRotinaEditada(c.vence))}”.</p>`).join("");
+  return `<label class="campo"><span class="rotulo">Nome</span><input type="text" id="gr-rot-nome" value="${esc(R.nome)}"></label>
+    <div class="linha2"><label class="campo"><span class="rotulo">De</span><input type="date" id="gr-rot-de" value="${esc(R.de)}"></label><label class="campo"><span class="rotulo">Até</span><input type="date" id="gr-rot-ate" value="${esc(R.ate)}"></label></div>
+    ${avisos}<div class="rodape"><button type="button" class="bt perigo" data-acao="grade-rotina-apagar">Apagar rotina</button></div>`;
 }
 /* Passa o que esta escrito nos campos para o estado, antes de qualquer redesenho (que apagaria o digitado). */
 function lerGrade() {
@@ -2598,47 +2746,83 @@ function lerGrade() {
     if (n) b.nome = n.value.trim();
     if (t && TIPOS_DE_BLOCO.some(([v]) => v === t.value)) b.tipo = t.value;
   });
+  const R = rotinaEditada(G);
+  if (R) {
+    const n = campo("#gr-rot-nome"), de = campo("#gr-rot-de"), ate = campo("#gr-rot-ate");
+    if (n) R.nome = n.value.trim();
+    if (de) R.de = de.value;
+    if (ate) R.ate = ate.value;
+  }
   const l = campo("#gr-livre"); if (l) G.livre = l.value;
   return G;
 }
 function abrirGrade() {
   const cru = (PV.cfg || {}).livreSemGrade, atual = cru == null || !Number.isFinite(Number(cru)) ? 2 : Number(cru);
-  const dia = new Date(agora()).getDay();
-  const G = { dia, dias: {}, antes: {}, copiar: copiaPadrao(null, dia), livre: String(atual), livreAntes: atual };
+  const dia = new Date(agora()).getDay(), salvas = rotinas(), vale = rotinaDoDia(diaDeAgora(agora()));
+  const G = { rotina: vale ? vale.id : "normal", rotinas: {}, ordem: salvas.map(r => r.id), apagar: new Set(),
+    dia, dias: {}, antes: {}, copiar: copiaPadrao(null, dia), livre: String(atual), livreAntes: atual };
+  for (const r of salvas) G.rotinas[r.id] = rotinaEmEdicao(r);
   abrirFolha({
     G,
     desenhar() {
+      const R = rotinaEditada(G);
+      const livre = `<label class="campo"><span class="rotulo">Horas livres num dia sem grade ${ajuda("livregrade")}</span><input type="number" id="gr-livre" min="0" max="24" step="0.5" inputmode="decimal" value="${esc(G.livre)}"></label>
+        <div class="rodape"><button type="button" class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" type="submit">Salvar</button></div></form>`;
+      const topo = cabecalho("Grade de slots", "grade") + `<form data-form="grade-salvar">
+        ${fileiraDasRotinas(G)}
+        ${R ? camposDaRotina(G, R) : ""}`;
+      if (R && G.apagar.has(G.rotina)) return topo + livre;
       const blocos = blocosDaGradeEditada(G, G.dia);
       const linhas = blocos.map((b, k) => `<div class="bloco-grade">
           <div class="linha2"><label class="campo"><span class="rotulo">Início</span><input type="time" id="gr-i-${k}" value="${esc(b.inicio)}"></label><label class="campo"><span class="rotulo">Fim</span><input type="time" id="gr-f-${k}" value="${esc(b.fim)}"></label></div>
           <div class="linha2"><label class="campo"><span class="rotulo">Nome</span><input type="text" id="gr-n-${k}" value="${esc(b.nome)}"></label><label class="campo"><span class="rotulo">Tipo</span><select id="gr-t-${k}">${TIPOS_DE_BLOCO.map(([v, n]) => `<option value="${v}"${v === b.tipo ? " selected" : ""}>${n}</option>`).join("")}</select></label></div>
-          <div class="trilho">${CONTEXTOS.map(([c, n]) => `<button type="button" class="pilula" data-acao="grade-ctx" data-k="${k}" data-c="${esc(c)}" aria-pressed="${(b.contextos || []).includes(c)}">${esc(n)}</button>`).join("")}</div>
+          <div class="trilho">${locais().map(([c, n]) => `<button type="button" class="pilula" data-acao="grade-ctx" data-k="${k}" data-c="${esc(c)}" aria-pressed="${(b.contextos || []).includes(c)}">${esc(n)}</button>`).join("")}</div>
           <div class="rodape"><button type="button" class="bt perigo" data-acao="grade-remover" data-k="${k}">Remover</button></div></div>`).join("");
-      return cabecalho("Grade de slots", "grade") + `<form data-form="grade-salvar">
+      return topo + `
         <div class="trilho" role="tablist">${DIAS_CURTOS.map((n, d) => `<button type="button" class="pilula" role="tab" data-acao="grade-dia" data-d="${d}" aria-selected="${d === G.dia}">${n}</button>`).join("")}</div>
         <div class="campo">${linhas || '<p class="sub">Sem grade neste dia. Os dias sem grade usam as horas livres abaixo.</p>'}
           <button type="button" class="bt" data-acao="grade-bloco">+ Bloco</button></div>
         <div class="campo"><span class="rotulo">Copiar para os outros dias</span><div class="trilho">${DIAS_CURTOS.map((n, d) => d === G.dia ? "" : `<button type="button" class="pilula" data-acao="grade-copia-dia" data-d="${d}" aria-pressed="${G.copiar.has(d)}">${n}</button>`).join("")}</div>
           <div class="rodape"><button type="button" class="bt" data-acao="grade-copiar">Copiar</button></div></div>
-        <label class="campo"><span class="rotulo">Horas livres num dia sem grade ${ajuda("livregrade")}</span><input type="number" id="gr-livre" min="0" max="24" step="0.5" inputmode="decimal" value="${esc(G.livre)}"></label>
-        <div class="rodape"><button type="button" class="bt" data-acao="fechar-folha">Cancelar</button><button class="bt forte" type="submit">Salvar</button></div></form>`;
+        ${livre}`;
     },
   });
 }
-/* Dia por dia, o que muda de fato: [dow, lista] so dos dias cuja grade ficou diferente da que estava. */
+/* Dia por dia da Normal, o que muda de fato: so os dias cuja grade ficou diferente da que estava. */
 const diasMudados = G => Object.keys(G.dias).map(Number).filter(d => JSON.stringify(gradeLimpa(G.dias[d])) !== G.antes[d]);
+/* As rotinas com periodo que o Salvar grava: as novas e as que mudaram, fora as marcadas para apagar. */
+const rotinasMudadas = G => G.ordem.filter(id => !G.apagar.has(id) && (G.rotinas[id].nova || JSON.stringify(rotinaParaGravar(G.rotinas[id])) !== G.rotinas[id].antes));
+/* As regras dos blocos de um dia (lista ja limpa): o texto do erro, ou "". */
+function erroDosBlocos(lista) {
+  if (lista.some(b => !/^\d{2}:\d{2}$/.test(b.inicio) || !/^\d{2}:\d{2}$/.test(b.fim))) return "Preencha o início e o fim de cada bloco.";
+  if (lista.some(b => !(minDeHora(b.inicio) < minDeHora(b.fim)))) return "O bloco precisa terminar depois de começar.";
+  const k = lista.findIndex((b, j) => j && minDeHora(b.inicio) < minDeHora(lista[j - 1].fim));
+  return k > 0 ? `Dois blocos se sobrepõem às ${lista[k].inicio}.` : "";
+}
+const erroDoPeriodo = R => !String(R.nome || "").trim() ? "Escreva o nome da rotina."
+  : !DATA_DA_ROTINA.test(String(R.de)) || !DATA_DA_ROTINA.test(String(R.ate)) ? "Escolha o início e o fim do período."
+  : R.de > R.ate ? "O período precisa terminar depois de começar." : "";
+/* Leva a folha para a rotina e o dia do erro, e avisa. */
+function erroNaGrade(G, rotina, dia, erro) {
+  if (rotina !== G.rotina || dia !== G.dia) { G.rotina = rotina; G.dia = dia; G.copiar = copiaPadrao(G, dia); redesenharFolha(); }
+  brinde(erro);
+  return "folha";
+}
+/* Grava tudo o que mudou, em todas as rotinas, num Banco.cfg so: grade.<dia> so dos dias mudados da Normal, cada
+   rotina nova ou mudada inteira, as marcadas como null, e as horas livres. */
 function salvarGrade() {
   const G = lerGrade(); if (!G || toqueRepetido()) return "folha";
-  const mudados = diasMudados(G);
-  for (const d of mudados) {
-    const lista = gradeLimpa(G.dias[d]);
-    const erro = lista.some(b => !/^\d{2}:\d{2}$/.test(b.inicio) || !/^\d{2}:\d{2}$/.test(b.fim)) ? "Preencha o início e o fim de cada bloco."
-      : lista.some(b => !(minDeHora(b.inicio) < minDeHora(b.fim))) ? "O bloco precisa terminar depois de começar."
-      : (() => { const k = lista.findIndex((b, j) => j && minDeHora(b.inicio) < minDeHora(lista[j - 1].fim)); return k > 0 ? `Dois blocos se sobrepõem às ${lista[k].inicio}.` : ""; })();
-    if (erro) { if (d !== G.dia) { G.dia = d; G.copiar = copiaPadrao(G, d); redesenharFolha(); } brinde(erro); return "folha"; }
+  const mudados = diasMudados(G), rots = rotinasMudadas(G);
+  for (const d of mudados) { const erro = erroDosBlocos(gradeLimpa(G.dias[d])); if (erro) return erroNaGrade(G, "normal", d, erro); }
+  for (const id of rots) {
+    const R = G.rotinas[id], erro = erroDoPeriodo(R);
+    if (erro) return erroNaGrade(G, id, G.dia, erro);
+    for (let d = 0; d < 7; d++) { const e = erroDosBlocos(gradeLimpa(R.dias[d])); if (e) return erroNaGrade(G, id, d, e); }
   }
   const parcial = {};
-  for (const d of mudados) parcial["grade." + d] = gradeLimpa(G.dias[d]).map(b => ({ ...b, nome: b.nome || (TIPOS_DE_BLOCO.find(([v]) => v === b.tipo) || [0, "Bloco"])[1] }));
+  for (const d of mudados) parcial["grade." + d] = gradeParaGravar(G.dias[d]);
+  for (const id of rots) parcial["rotina." + id] = rotinaParaGravar(G.rotinas[id]);
+  for (const id of G.apagar) if (!G.rotinas[id].nova) parcial["rotina." + id] = null;
   const horas = Number(String(G.livre).replace(",", "."));
   if (String(G.livre).trim() === "" || !Number.isFinite(horas) || horas < 0 || horas > 24) { brinde("Use um número de horas entre 0 e 24."); return "folha"; }
   if (horas !== G.livreAntes) parcial.livreSemGrade = horas;
@@ -2648,7 +2832,54 @@ function salvarGrade() {
 }
 const ACOES_GRADE = {
   "grade-abrir"() { if (!toqueRepetido()) abrirGrade(); },
+  "locais-abrir"() { if (!toqueRepetido()) abrirLocais(); },
+  "locais-remover"(d) {
+    const l = locaisCompletos().find(x => x.id === d.id); if (!l || toqueRepetido()) return;
+    const n = tarefasAbertasNoLocal(l.id);
+    const quantas = n === 0 ? "Nenhuma tarefa aberta estava nele." : `${n} ${n === 1 ? "tarefa aberta estava nele e passa" : "tarefas abertas estavam nele e passam"} a valer como “Qualquer lugar”.`;
+    confirmar(`Remover o local “${l.nome}”? ${quantas}`, "Remover",
+      () => { Banco.cfg({ ["local." + l.id]: null }); botoesMudaram(); abrirLocais(); }, () => abrirLocais());
+  },
+  "locais-novo"() {
+    if (toqueRepetido()) return;
+    const nome = valor("#hl-novo").trim();
+    if (!nome) return brinde("Escreva o nome do local.");
+    const mudados = nomesDosLocaisMudados(); if (!mudados) return;
+    const ordem = Math.max(0, ...locaisCompletos().map(l => l.ordem)) + 1;
+    Banco.cfg(Object.assign(mudados, { ["local." + novoId()]: { nome, ordem } }));
+    botoesMudaram(); abrirLocais();
+  },
   "grade-dia"(d) { const G = lerGrade(); if (!G) return; G.dia = Number(d.d); G.copiar = copiaPadrao(G, G.dia); redesenharFolha(); },
+  /* trocar de rotina fica no mesmo dia da semana */
+  "grade-rotina"(d) {
+    const G = lerGrade(); if (!G || (d.r !== "normal" && !G.rotinas[d.r])) return;
+    G.rotina = d.r; G.copiar = copiaPadrao(G, G.dia); redesenharFolha();
+  },
+  /* + Nova rotina, Apagar rotina e Manter mudam as linhas de lugar: o segundo toque de um toque duplo nao conta */
+  "grade-rotina-nova"() {
+    if (toqueRepetido()) return;
+    const G = lerGrade(); if (!G) return;
+    const id = novoId(), dias = {};
+    for (let d = 0; d < 7; d++) dias[d] = gradeLimpa(normalEditada(G, d));  // copia do que a Normal tem na folha agora
+    G.rotinas[id] = { nome: "", de: "", ate: "", dias, nova: true, antes: "" };
+    G.ordem.push(id); G.rotina = id; G.copiar = copiaPadrao(G, G.dia);
+    redesenharFolha("#gr-rot-nome");
+    botoesMudaram();
+  },
+  "grade-rotina-apagar"() {
+    if (toqueRepetido()) return;
+    const G = lerGrade(); if (!G || !rotinaEditada(G)) return;
+    G.apagar.add(G.rotina);
+    redesenharFolha();
+    botoesMudaram();
+  },
+  "grade-rotina-manter"() {
+    if (toqueRepetido()) return;
+    const G = lerGrade(); if (!G || !rotinaEditada(G)) return;
+    G.apagar.delete(G.rotina);
+    redesenharFolha();
+    botoesMudaram();
+  },
   /* + Bloco e Remover mudam as linhas de lugar: o segundo toque de um toque duplo nao conta */
   "grade-bloco"() {
     if (toqueRepetido()) return;
@@ -2677,7 +2908,7 @@ const ACOES_GRADE = {
     const para = [...G.copiar].filter(d => d !== G.dia).sort();
     if (!para.length) return brinde("Escolha os dias que vão receber esta grade.");
     const origem = gradeLimpa(blocosDaGradeEditada(G, G.dia));
-    for (const d of para) { blocosDaGradeEditada(G, d); G.dias[d] = copia(origem); }
+    for (const d of para) { blocosDaGradeEditada(G, d); diasEditados(G)[d] = copia(origem); }
     brinde("Copiado para " + para.map(d => DIAS_CURTOS[d]).join(", ") + ". Toque em Salvar para guardar.");
     redesenharFolha();
   },
@@ -2783,6 +3014,31 @@ function salvarRotaDoHangar() {
   return "folha";
 }
 
+/* ---------- a folha dos locais ---------- */
+const localParaGravar = (l, nome) => ({ nome, ordem: l.ordem });
+function abrirLocais() {
+  abrirFolha({
+    desenhar() {
+      const ls = locaisCompletos();
+      return cabecalho("Locais", "locais") + `<form data-form="locais-salvar">
+        <div class="campo"><span class="rotulo">Onde dá para fazer</span>${ls.length ? ls.map(l => `<div class="linha2"><input type="text" id="hl-${esc(l.id)}" value="${esc(l.nome)}" aria-label="Nome do local"><button type="button" class="bt perigo" data-acao="locais-remover" data-id="${esc(l.id)}">Remover</button></div>`).join("") : '<p class="sub">Nenhum local. Toda tarefa vale como “Qualquer lugar”.</p>'}
+          <div class="linha2"><input type="text" id="hl-novo" placeholder="Novo local" aria-label="Novo local"><button type="button" class="bt" data-acao="locais-novo">+ Adicionar</button></div></div>
+        <div class="rodape"><button class="bt forte" type="submit">Salvar</button></div></form>`;
+    },
+  });
+}
+/* Os nomes que mudaram na folha, como { "local.<id>": { nome, ordem } }. Sai null se algum nome ficou vazio (ja avisou). */
+function nomesDosLocaisMudados() {
+  const out = {};
+  for (const l of locaisCompletos()) {
+    const n = valor("#hl-" + l.id).trim();
+    if (!n) { brinde("Escreva o nome do local."); return null; }
+    if (n !== l.nome) out["local." + l.id] = localParaGravar(l, n);
+  }
+  return out;
+}
+const tarefasAbertasNoLocal = id => [...PV.itens.values()].filter(i => i.contexto === id && !i.feitoEm && ATIVAS.includes(i.lista)).length;
+
 const ACOES_HANGAR = {
   ...ACOES_GRADE,
   ...ACOES_CONGESTIONAMENTO,
@@ -2808,6 +3064,13 @@ const ACOES_HANGAR = {
 };
 const FORMS_HANGAR = {
   "grade-salvar": salvarGrade,
+  "locais-salvar"() {
+    if (toqueRepetido()) return "folha";
+    const mudados = nomesDosLocaisMudados(); if (!mudados) return "folha";
+    fecharFolha();
+    if (Object.keys(mudados).length) { Banco.cfg(mudados); botoesMudaram(); }
+    return "folha";
+  },
   "hangar-rota-salvar": salvarRotaDoHangar,
   "hangar-nova-rota"(f) {
     const nome = f.n.value.trim();
@@ -3080,7 +3343,7 @@ function abrirEdicao(id) {
         <label class="campo"><span class="rotulo">Detalhes</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
         ${blocoLinks(it)}${blocoFotos(E.fotos, "tirar-foto-edicao")}
         <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listasDaFicha(it).map(([k, n]) => `<option value="${esc(k)}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
-          ${anot ? "" : `<label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value="">Qualquer lugar</option>${CONTEXTOS.map(([k, n]) => `<option value="${k}"${it.contexto === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>`}</div>
+          ${anot ? "" : `<label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value=""${localVivo(it.contexto) ? "" : " selected"}>Qualquer lugar</option>${locais().map(([k, n]) => `<option value="${esc(k)}"${it.contexto === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`}</div>
         ${anot ? `<p class="sub">Anotação: não toca, não entra em Hoje e não conta em nada. ${ajuda("anotacao")}</p>` : passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
         <div class="linha2">${passo || anot ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
         ${passo || guardado || anot ? "" : `<div id="e-bloco">${campoDoBloco(it, E)}</div>`}
@@ -3327,7 +3590,7 @@ function abrirTriagem(idInicial) {
         ${esc2(ICO.pessoa, "Depende de outra pessoa", "Fica em Aguardando", "aguardando")}
         ${esc2(ICO.agenda, "Tem dia e hora", "Vira compromisso", "agendar")}
         ${esc2(ICO.planos, "É um desejo com vários passos", "Vira plano de voo", "plano")}</div>
-        <div class="trilho" role="group" aria-label="Onde dá para fazer"><span class="rotulo" style="align-self:center">Onde:</span>${CONTEXTOS.map(([c, n]) => `<button class="pilula" data-acao="tri-ctx" data-c="${c}" aria-pressed="${Tr.ctx === c}">${n}</button>`).join("")}</div>
+        <div class="trilho" role="group" aria-label="Onde dá para fazer"><span class="rotulo" style="align-self:center">Onde:</span>${locais().map(([c, n]) => `<button class="pilula" data-acao="tri-ctx" data-c="${esc(c)}" aria-pressed="${ctxVivo(Tr.ctx) === c}">${esc(n)}</button>`).join("")}</div>
         ${camposDeDestino("t", Tr)}
         <div class="rotulo">Não pede ação</div><div class="linha2"><button class="bt" data-acao="tri" data-o="umdia">Um dia, talvez</button><button class="bt" data-acao="tri" data-o="referencia">Anotação</button></div>
         <div class="rodape" style="justify-content:space-between"><button class="bt perigo" data-acao="tri" data-o="lixo">${ICO.lixo}Jogar fora</button><button class="bt leve" data-acao="tri" data-o="pular">Pular</button></div>`;
@@ -3340,7 +3603,7 @@ async function triar(o) {
   const titulo = valor("#t-titulo").trim(); if (titulo) it.titulo = titulo;
   const zerar = () => { Tr.passo = "raiz"; Tr.ctx = ""; Tr.rota = Tr.sub = Tr.prazo = ""; Tr.milhas = null; Tr.novaSub = false; };  // nada do item de antes vai para o proximo
   const avancar = () => { Tr.feitos++; zerar(); Tr.atual = null; redesenharFolha(); };
-  if (Tr.ctx) it.contexto = Tr.ctx;
+  if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
   const prazoNaTela = lerPrazo("t"); if (prazoNaTela !== undefined) Tr.prazo = prazoNaTela;
   if (o === "voltar") { Tr.passo = "raiz"; return redesenharFolha(); }
   if (o === "pular") { const fila = abertos("entrada").reverse(), k = fila.findIndex(i => i.id === it.id); Tr.atual = (fila[k + 1] || fila[0] || {}).id || null; zerar(); return redesenharFolha(); }
@@ -6741,7 +7004,7 @@ const novoDaLinha = (form, campos) => { const t = form.t.value.trim(); if (!t) r
 const FORMS = {
   hoje: f => novoDaLinha(f, { lista: "proximas", hoje: diaISO() }),
   entrada: f => novoDaLinha(f, { lista: "entrada" }),
-  proximas: f => novoDaLinha(f, { lista: "proximas", contexto: T.ctx }),
+  proximas: f => novoDaLinha(f, { lista: "proximas", contexto: ctxVivo(T.ctx) }),
   aguardando: f => novoDaLinha(f, { lista: "aguardando" }),
   umdia: f => novoDaLinha(f, { lista: "umdia" }),
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },
