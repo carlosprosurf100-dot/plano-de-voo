@@ -250,6 +250,7 @@ function abrirEdicao(id) {
     rota: it.rota || "", sub: it.sub || "", milhas: milhasValidas(it.milhas), prazo: String(it.prazo || "").slice(0, 16) };
   E.alarmeAoAbrir = E.alarme;
   E.bloco = E.blocoAoAbrir = it.bloco && it.bloco.dia === diaISO() ? it.bloco.id : "";  // o bloco de hoje; "" = Qualquer hora
+  E.iaAoAbrir = iaDe(it) ? { agente: it.ia.agente || "", link: it.ia.link || "", pedido: it.ia.pedido || "" } : null;
   Object.assign(E, { rotaAoAbrir: E.rota, subAoAbrir: E.sub, milhasAoAbrir: E.milhas, prazoAoAbrir: E.prazo });
   const passo = it.lista === "passo", guardado = it.lista === "origem", anot = it.lista === "referencia";  // escondidos das listas: nada aqui tem data nem toca
   abrirFolha({
@@ -277,6 +278,7 @@ function abrirEdicao(id) {
         ${anot ? "" : linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
         ${guardado || anot ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala">${opcoesDeEscala(PV.planos.get(it.plano), it.escala)}</select></label></div>`}
+        ${passo || guardado || anot ? "" : iaSecaoDaFicha(it)}
         <div class="av-botoes">${passo && !it.feitoEm ? `<button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${anot ? `<button class="bt ceu" data-acao="anot-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${
           planoQueNasceuDe(it.id) ? `<button class="bt" data-acao="ficha-abrir-plano" data-id="${esc(it.id)}" data-plano="${esc(planoQueNasceuDe(it.id).id)}">${ICO.planos}Abrir o plano de voo</button>`
           : anot ? "" : podeVirarPlano(it) ? `<button class="bt" data-acao="ficha-virar-plano" data-id="${esc(it.id)}">${ICO.planos}${rascunhoDoItem(it.id) ? "Continuar o plano de voo" : "Virar plano de voo"}</button>` : ""}</div>
@@ -440,6 +442,7 @@ async function salvarItem(id, forcar = {}) {
   if (temCampo("#e-ctx") && valor("#e-ctx") !== ctxVivo(it.contexto)) it.contexto = valor("#e-ctx");  // local apagado: o id velho fica, nao vira ""  // so o que estava na tela: a Ficha da anotacao nao tem estes
   if (temCampo("#e-min")) it.minutos = Number(valor("#e-min")) || null;
   if (temCampo("#e-quem")) it.quem = valor("#e-quem").trim();
+  iaGravarDaFicha(it, E.iaAoAbrir);
   const atuais = it.fotos || [], pos = E.fotos.filter(f => !E.fotosAoAbrir.includes(f) && !atuais.includes(f));
   it.fotos = atuais.filter(f => E.fotos.includes(f) || !E.fotosAoAbrir.includes(f)).concat(pos);  // so o que ele pos ou tirou
   if (lista !== E.lista) it.lista = lista;
@@ -483,7 +486,7 @@ async function salvarItem(id, forcar = {}) {
 /* ---------- triagem da caixa de entrada ---------- */
 /* Dois passos. Passo 1 ("raiz"): so a escolha. Passo 2 (`Tr.passo` = hoje, proximas, aguardando, agendar, referencia):
    o essencial daquela escolha, com Voltar, Mais detalhes (abre a Ficha) e Confirmar. */
-const PASSOS_DA_TRIAGEM = ["hoje", "importante", "proximas", "aguardando", "agendar", "referencia"];
+const PASSOS_DA_TRIAGEM = ["hoje", "importante", "proximas", "aguardando", "ia", "agendar", "referencia"];
 const DIAS_DO_IMPORTANTE = 3;  // "importante, sem data certa": o prazo sugerido e hoje + 3 dias, editavel
 /* Os campos do passo "importante": Fazer ate, Milhas (ja em 500) e, fora daqui, o Onde. So o miolo muda ao tocar numa milha. */
 function camposDoImportante(Tr) {
@@ -503,6 +506,10 @@ const ACOES_TRIAGEM = {
     const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
     Tr.bloco = d.v || "";
     if (bt && bt.parentElement) for (const b of bt.parentElement.querySelectorAll("[data-v]")) b.setAttribute("aria-pressed", String(b.dataset.v === Tr.bloco));
+  },
+  /* um atalho de agente ja usado: poe o nome no campo sem redesenhar (o pedido que ele escreveu fica) */
+  "tri-agente"(d) {
+    const el = document.querySelector("#folha #t-agente"); if (el) el.value = d.v || "";
   },
   "tri-sapo"(d, bt) {
     const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
@@ -540,6 +547,16 @@ function abrirTriagem(idInicial, feitos = 0) {
       }
       if (Tr.passo === "importante") return topo + `<div class="rotulo">Importante, sem data certa</div><div class="destino" id="t-destino">${camposDoImportante(Tr)}</div>${onde()}${rodape("importante-ok")}`;
       if (Tr.passo === "proximas") return topo + `<div class="rotulo">Sem pressa</div>${onde()}${camposDeDestino("t", Tr)}${rodape("proximas-ok")}`;
+      if (Tr.passo === "ia") {
+        const usados = iaAgentesUsados();
+        return topo + `<div class="rotulo">Agente de IA ${ajuda("ia")}</div>
+          <label class="campo"><span class="rotulo">Agente</span><input type="text" id="t-agente" data-foco placeholder="Claude, ChatGPT…"></label>
+          ${usados.length ? `<div class="trilho" role="group" aria-label="Agentes já usados">${usados.map(a => `<button type="button" class="pilula" data-acao="tri-agente" data-v="${esc(a)}">${esc(a)}</button>`).join("")}</div>` : ""}
+          <label class="campo"><span class="rotulo">O pedido</span><textarea id="t-pedido" rows="5">${esc(iaPedidoPadrao(it))}</textarea></label>
+          <label class="campo"><span class="rotulo">Prazo (opcional) ${ajuda("prazo")}</span><input type="date" id="t-prazo" value="${esc(String(Tr.prazo || "").slice(0, 10))}"></label>
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="t-mandei" style="width:20px;height:20px"> Já mandei</label>
+          ${rodape("ia-ok")}`;
+      }
       if (Tr.passo === "aguardando") return topo + `<label class="campo"><span class="rotulo">Esperando de quem?</span><input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa"></label>${rodape("aguardando-ok")}`;
       if (Tr.passo === "agendar") return topo + `<div class="linha2"><label class="campo"><span class="rotulo">Dia ${ajuda("lembrete")}</span><input type="date" id="t-dia" min="${diaISO()}" data-foco></label>
         <label class="campo"><span class="rotulo">Hora</span><input type="time" id="t-hora"></label></div>
@@ -555,6 +572,7 @@ function abrirTriagem(idInicial, feitos = 0) {
         ${esc2(ICO.estrela, "É comigo, importante, sem data certa", "Fazer o quanto antes", "importante")}
         ${esc2(ICO.acoes, "É comigo, sem pressa", "Vira próxima ação", "proximas")}
         ${esc2(ICO.pessoa, "Depende de outra pessoa", "Fica em Aguardando", "aguardando")}
+        ${esc2(ICO.nuvem, "Um agente de IA pode fazer", "Você manda e acompanha", "ia")}
         ${esc2(ICO.agenda, "Tem dia e hora", "Vira compromisso", "agendar")}
         ${esc2(ICO.planos, "É um desejo com vários passos", "Vira plano de voo", "plano")}</div>
         <div class="rotulo">Não pede ação</div><div class="linha2"><button class="bt" data-acao="tri" data-o="umdia">Um dia, talvez</button><button class="bt" data-acao="tri" data-o="referencia">Anotação</button></div>
@@ -581,6 +599,11 @@ async function gravarEscolhaDaTriagem(it, Tr, passo, parcial) {
     it.lista = "proximas";
     if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
     destinoDaTriagem(it, Tr);
+  } else if (passo === "ia") {
+    const agente = valor("#t-agente").trim(), mandado = marcado("#t-mandei");
+    if (!parcial && mandado && !agente) { brinde("Diga qual agente recebeu o pedido."); return false; }
+    iaMarcar(it, { agente, pedido: valor("#t-pedido"), mandado }, agora());
+    if (Tr.prazo) it.prazo = Tr.prazo;
   } else if (passo === "aguardando") {
     it.lista = "aguardando"; it.quem = valor("#t-quem").trim();
   } else if (passo === "agendar") {
@@ -606,7 +629,7 @@ function gravarComTrava(it, Tr, passo, parcial) {
   p.then(soltar, soltar);  // a mesma promessa: quem espera por ela continua no mesmo passo de antes
   return p;
 }
-const GRAVAM_NA_TRIAGEM = ["umdia", "lixo", "feito-ja", "nao-deu", "hoje-ok", "importante-ok", "proximas-ok", "aguardando-ok", "agendar-ok", "referencia-ok", "mais"];
+const GRAVAM_NA_TRIAGEM = ["umdia", "lixo", "feito-ja", "nao-deu", "hoje-ok", "importante-ok", "proximas-ok", "aguardando-ok", "ia-ok", "agendar-ok", "referencia-ok", "mais"];
 async function triar(o) {
   const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
   if (Tr.gravando) return;  // esperando a Google Agenda: um segundo Confirmar criaria outro evento
@@ -760,7 +783,7 @@ function abrirRevisao() {
       return cabecalho("Revisão semanal", "revisao") + `<div class="escolhas">
         ${passo(1, "Esvaziar a caixa de entrada", plural(abertos("entrada").length, "item esperando", "itens esperando"), ir("", "", "Triar", "triar"))}
         ${passo(2, "Repassar as próximas ações", `${plural(abertos("proximas").length, "ação", "ações")}: alguma já foi feita ou perdeu o sentido?`, ir("acoes", "proximas", "Ver"))}
-        ${passo(3, "Cobrar o que está aguardando", plural(abertos("aguardando").length, "pendência com outra pessoa", "pendências com outras pessoas"), ir("acoes", "aguardando", "Ver"))}
+        ${passo(3, "Cobrar o que está aguardando", plural(abertos("aguardando").length, "pendência com outra pessoa", "pendências com outras pessoas") + (iaGrupos(agora()).revisar.length ? ` · ${plural(iaGrupos(agora()).revisar.length, "trabalho de agente para revisar", "trabalhos de agente para revisar")}` : ""), ir("acoes", "aguardando", "Ver"))}
         ${passo(4, "Olhar cada plano em voo", semAcao ? `${plural(semAcao, "plano está", "planos estão")} sem andamento: avião parado no ar` : "Todos os planos têm uma tarefa ou outro plano a caminho", ir("planos", "", "Ver"))}
         ${passo(5, "Decidir os passos parados", parados ? `${plural(parados, "passo parado: ficou", "passos parados: ficaram")} para depois, numa escala já concluída ou sem escala` : "Nenhum passo parado", ir("", "", "Ver", "passos-parados"))}
         ${passo(6, "Passear pelo Um dia", `${plural(abertos("umdia").length, "ideia guardada", "ideias guardadas")}: alguma amadureceu?`, ir("acoes", "umdia", "Ver"))}

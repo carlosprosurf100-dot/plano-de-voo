@@ -19,7 +19,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 SRC, DIST = RAIZ / "src", RAIZ / "dist"
-ORDEM = ["config.js", "dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "anotacoes.js", "registro.js", "ajuda.js", "voo.js", "telas.js", "telas-planos.js", "hangar.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js", "agora.js", "programa.js", "nativo.js", "lugar.js", "nuvem.js", "entrar.js", "visor.js", "arrastar.js", "acoes.js"]
+ORDEM = ["config.js", "dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "anotacoes.js", "registro.js", "ajuda.js", "agente-ia.js", "voo.js", "telas.js", "telas-planos.js", "hangar.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js", "agora.js", "programa.js", "nativo.js", "lugar.js", "nuvem.js", "entrar.js", "visor.js", "arrastar.js", "acoes.js"]
 
 # os tipos de aviso de fabrica: um arquivo so, usado pela pagina, pelo app Android e pelo Ditado
 TIPOS = (SRC / "tipos-padrao.json").read_text(encoding="utf-8")

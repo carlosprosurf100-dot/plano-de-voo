@@ -61,6 +61,7 @@ o banco as recusaria de vez.
 | `src/hangar.js` | Hangar (árvore por rota e subcategoria), folhas de rota e subcategoria, editor da grade, folha do congestionamento |
 | `src/arrastar.js` | Arrastar com eventos de ponteiro, para a matriz e o "Mudar ordem" |
 | `src/telas.js`, `src/folhas.js` | Telas e painéis (o "+", ficha, triagem, revisão…) |
+| `src/agente-ia.js` | Tarefas para agente de IA (campo `ia` no item, sem lista nova): regras, aba Com IA, seção da ficha, copiar pedido |
 | `src/anotacoes.js` | Regras das anotações (`paraAnotacao`), árvore do Arquivo por pasta e `ACOES_ANOTACOES` |
 | `src/registro.js` | Regras puras do registro: rótulos de origem e frases de cada mudança |
 | `src/telas-registro.js` | Tela Registro do Arquivo, bloco Histórico da ficha e o "Como era" |

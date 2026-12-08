@@ -17,7 +17,7 @@ function carregar() {
   vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
     Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "anotacoes.js", "registro.js", "ajuda.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js"])
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "anotacoes.js", "registro.js", "ajuda.js", "agente-ia.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __ch = []; var desenhar = () => {}; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t]); };
     var Nativo = { P: null };
@@ -35,7 +35,7 @@ function carregar() {
   m.abrir = (id = "a", mais) => { m.item(id, mais); r(`abrirTriagem("${id}")`); m.escrever({ "t-titulo": "Pagar boleto " + id }); };
   return m;
 }
-const ESC = ["Faço em 2 minutos", "É comigo, e é para hoje", "É comigo, importante, sem data certa", "É comigo, sem pressa", "Depende de outra pessoa", "Tem dia e hora", "É um desejo com vários passos"];
+const ESC = ["Faço em 2 minutos", "É comigo, e é para hoje", "É comigo, importante, sem data certa", "É comigo, sem pressa", "Depende de outra pessoa", "Um agente de IA pode fazer", "Tem dia e hora", "É um desejo com vários passos"];
 const botoes = h => ({ voltar: h.includes('data-o="voltar"') && h.includes(">Voltar<"), confirmar: h.includes(">Confirmar<"), mais: h.includes('data-o="mais"') && h.includes(">Mais detalhes<") });
 const gravados = m => m.r("__ch.filter(c => c[0] === 'item').length");
 
@@ -471,4 +471,49 @@ test("importante: o prazo de um item nao vaza para o proximo", async () => {
   await m.tri("importante-ok");
   await m.tri("importante");
   assert.ok(m.html().includes('value="2026-12-13"'));
+});
+
+/* ---------- um agente de IA pode fazer ---------- */
+test("agente de IA: a escolha tem a sub-linha e o passo 2 traz Agente, O pedido, Prazo e Ja mandei", async () => {
+  const m = carregar(); m.abrir("a", { nota: "com detalhes" });
+  assert.ok(m.html().includes("Você manda e acompanha"));
+  m.r(`PV.itens.set("z", { id: "z", titulo: "x", lista: "proximas", ia: { estado: "com", agente: "Claude" }, mudado: 5 })`);
+  await m.tri("ia");
+  const h = m.html();
+  assert.equal(m.r("folhaAtual.Tr.passo"), "ia");
+  for (const t of ['id="t-agente"', 'id="t-pedido"', 'id="t-prazo"', 'id="t-mandei"', "Já mandei", "Pagar boleto a" + String.fromCharCode(10, 10) + "com detalhes", 'data-acao="tri-agente" data-v="Claude"', 'data-ajuda="ia"']) assert.ok(h.includes(t), t);
+  assert.deepEqual(Object.values(botoes(h)), [true, true, true]);
+});
+
+test("agente de IA: Confirmar sem Ja mandei vai para Para mandar, com o prazo e o pedido escrito", async () => {
+  const m = carregar(); m.abrir();
+  await m.tri("ia");
+  m.escrever({ "t-agente": "Claude", "t-pedido": "Faça o resumo", "t-prazo": "2026-12-20", "t-mandei": false });
+  await m.tri("ia-ok");
+  const it = m.ver();
+  assert.deepEqual([it.lista, it.prazo, it.ia.estado, it.ia.agente, it.ia.pedido, it.ia.ajustes], ["proximas", "2026-12-20", "mandar", "Claude", "Faça o resumo", []]);
+  assert.equal(m.r("folhaAtual.Tr.passo"), "raiz");
+});
+
+test("agente de IA: Ja mandei vai direto para Com o agente, com quem = agente; sem agente nao grava", async () => {
+  const m = carregar(); m.abrir();
+  await m.tri("ia");
+  m.escrever({ "t-agente": "", "t-pedido": "x", "t-prazo": "", "t-mandei": true });
+  await m.tri("ia-ok");
+  assert.equal(m.ver().lista, "entrada"); assert.equal(gravados(m), 0);
+  assert.ok(m.r("__ch.some(c => c[0] === 'brinde' && c[1].includes('agente'))"));
+  m.escrever({ "t-agente": "ChatGPT", "t-pedido": "", "t-prazo": "", "t-mandei": true });
+  await m.tri("ia-ok");
+  const it = m.ver();
+  assert.deepEqual([it.lista, it.quem, it.ia.estado, it.ia.pedido, it.prazo], ["aguardando", "ChatGPT", "com", "Pagar boleto", undefined]);
+});
+
+test("agente de IA: Voltar nao grava; Mais detalhes guarda e abre a Ficha", async () => {
+  const n = carregar(); n.abrir("b");
+  await n.tri("ia"); await n.tri("voltar");
+  assert.equal(n.ver("b").lista, "entrada"); assert.equal(gravados(n), 0);
+  const m = carregar(); m.abrir();
+  await m.tri("ia"); m.escrever({ "t-agente": "Claude", "t-pedido": "p", "t-mandei": false });
+  await m.tri("mais");
+  assert.deepEqual([m.ver().lista, m.ver().ia.estado], ["proximas", "mandar"]);
 });

@@ -91,6 +91,21 @@ function regPasta(campos, atual) {
   return null;
 }
 
+/* O campo `ia` (agente de IA): uma frase por mudanca de fase, ver agente-ia.js. */
+function regFrasesIA(a, b) {
+  if (!b) return ["Deixou de ser tarefa de agente de IA"];
+  const nome = b.agente || "de IA";
+  if (!a) return b.estado === "com" ? ["Marcou para um agente de IA", "Mandou para o agente " + nome] : ["Marcou para um agente de IA"];
+  if (b.aprovadoEm && b.aprovadoEm !== a.aprovadoEm) return ["Aprovou o trabalho do agente"];
+  const nA = Array.isArray(a.ajustes) ? a.ajustes.length : 0, nB = Array.isArray(b.ajustes) ? b.ajustes.length : 0;
+  if (nB > nA) return ["Pediu ajustes ao agente"];
+  if (a.estado !== b.estado) {
+    if (b.estado === "com") return ["Mandou para o agente " + nome];
+    if (b.estado === "revisar") return ["O agente terminou: para revisar"];
+    return ["Mudou o agente de IA"];
+  }
+  return ["Mudou o agente de IA"];
+}
 function regFrasesItem(l, atual, agoraMs) {
   const c = l.campos || {}, out = [];
   if (l.acao === "criou") {
@@ -110,6 +125,7 @@ function regFrasesItem(l, atual, agoraMs) {
       else if (a === "referencia" && b === "proximas") out.push("Virou tarefa em Próximas ações");
       else if (b === "lixo") out.push("Foi para o lixo");  // antes do "passo": apagar um plano manda os passos ao lixo
       else if (a === "lixo") out.push("Saiu do lixo para " + regListaNome(b));
+      else if (c.ia && (a === "proximas" || a === "aguardando") && (b === "proximas" || b === "aguardando")) continue;  // a frase do agente ja diz
       else if (b === "feito") out.push("Foi para Concluídos");
       else if (a === "passo") out.push("Virou tarefa");
       else out.push("Foi para " + regListaNome(b));
@@ -117,7 +133,7 @@ function regFrasesItem(l, atual, agoraMs) {
     else if (k === "nota") out.push("Mudou os detalhes");
     else if (k === "feitoEm") {
       const lista = c.lista && c.lista[1], antes = c.lista && c.lista[0];
-      if (a == null && b != null) { if (lista !== "feito") out.push("Concluiu"); }
+      if (a == null && b != null) { if (lista !== "feito" && !(c.ia && c.ia[1] && c.ia[1].aprovadoEm)) out.push("Concluiu"); }
       else if (a != null && b == null) { if (antes !== "feito") out.push("Reabriu"); }
       else outros = true;
     } else if (REG_LIMPEZA_ANOTACAO.includes(k) && c.lista && c.lista[1] === "referencia") continue;
@@ -153,6 +169,8 @@ function regFrasesItem(l, atual, agoraMs) {
     else if (k === "sapo") out.push(b ? "Virou o sapo do dia" : "Deixou de ser o sapo");
     else if (k === "contexto") out.push(`Mudou onde: ${(a && nomeCtx(a)) || "Qualquer lugar"} → ${(b && nomeCtx(b)) || "Qualquer lugar"}`);
     else if (k === "minutos") out.push(`Mudou o tempo estimado: ${regOuTraco(a)} → ${regOuTraco(b)} min`);
+    else if (k === "ia") out.push(...regFrasesIA(a, b));
+    else if (k === "quem" && c.ia) continue;
     else if (k === "quem") out.push(`Mudou de quem espera: ${regOuTraco(a)} → ${regOuTraco(b)}`);
     else if (k === "agenda") out.push("Pôs na Google Agenda");
     else if (k === "ordem") out.push("Mudou de posição");

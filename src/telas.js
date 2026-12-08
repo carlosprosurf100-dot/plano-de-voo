@@ -29,7 +29,8 @@ function etiquetas(i) {
   }
   if (i.milhas === 500 && !i.feitoEm) e.push('<span class="etq">500 milhas</span>');
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
-  if (i.quem) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
+  if (i.quem && !(iaDe(i) && i.ia.estado === "com" && !i.feitoEm)) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
+  const ia = iaEtiqueta(i); if (ia) e.push(ia);
   if (nomeCtx(i.contexto)) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
   if (i.minutos) e.push(`<span class="etq">${Number(i.minutos)} min</span>`);
   const passos = contagemDeSubtarefas(i); if (passos) e.push(`<span class="etq">${esc(passos)}</span>`);
@@ -230,7 +231,7 @@ function telaEntrada() {
 
 /* ---------- Acoes ---------- */
 function telaAcoes() {
-  const subs = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
+  const subs = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["comia", "Com IA"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
   let corpo = "";
   if (T.sub === "proximas") {
     const filtro = ctxVivo(T.ctx), todas = abertos("proximas"), lista = filtro ? todas.filter(i => i.contexto === filtro) : todas;
@@ -241,6 +242,8 @@ function telaAcoes() {
   } else if (T.sub === "aguardando") {
     const lista = abertos("aguardando");
     corpo = secao("Aguardando", "aguardando", (lista.length ? fichas(lista) : vazio("Ninguém te deve nada", "O que você delegar ou pedir aparece aqui.")) + rapido("aguardando", "Estou esperando… (de quem?)"));
+  } else if (T.sub === "comia") {
+    corpo = telaComIA();
   } else if (T.sub === "agendadas") {
     const lista = agendados();
     corpo = secao("Com data", "agendadas", lista.length ? fichas(lista) : vazio("Sem compromissos", "Crie um lembrete pelo + para ele aparecer aqui."));
