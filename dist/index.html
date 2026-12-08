@@ -256,6 +256,7 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; }
   display: flex; flex-direction: column; gap: 14px; animation: sobe .22s ease-out; }
 @keyframes sobe { from { transform: translateY(24px); opacity: .4; } }
 @media (min-width: 700px) { #veu { align-items: center; } #folha { border: 1px solid var(--linha); border-top: 3px solid var(--magenta); } }
+#folha > * { flex-shrink: 0; }  /* a folha rola: nenhum bloco dentro dela pode ser espremido quando o conteudo passa da altura */
 #folha > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 #folha .linha2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 #folha label.campo { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
