@@ -104,7 +104,9 @@ function regFrasesIA(a, b) {
     if (b.estado === "revisar") return ["O agente terminou: para revisar"];
     return ["Mudou o agente de IA"];
   }
-  return ["Mudou o agente de IA"];
+  if ((a.agente || "") !== (b.agente || "")) return ["Mudou o agente de IA"];
+  if ((a.pedido || "") !== (b.pedido || "") || (a.link || "") !== (b.link || "")) return ["Mudou o pedido ao agente"];
+  return [];
 }
 function regFrasesItem(l, atual, agoraMs) {
   const c = l.campos || {}, out = [];

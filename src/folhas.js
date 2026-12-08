@@ -195,7 +195,8 @@ const ACOES_DESTINO = {
   "dest-milhas"(d) {
     const est = estadoDoDestino(d.p); if (!est) return;
     guardarPrazoDaTela(d.p, est);
-    est.milhas = est.milhas === Number(d.v) ? null : milhasValidas(d.v);
+    const fixa = d.p === "t" && est.passo === "importante";  // la a milha e sempre uma: tocar de novo a mantem
+    est.milhas = est.milhas === Number(d.v) && !fixa ? null : milhasValidas(d.v);
     redesenharDestino(d.p);
   },
   /* Escolher um bloco poe a estrela (a caixa "Fazer hoje"); E.hoje continua sendo o que havia ao abrir. */
@@ -554,7 +555,7 @@ function abrirTriagem(idInicial, feitos = 0) {
           ${usados.length ? `<div class="trilho" role="group" aria-label="Agentes já usados">${usados.map(a => `<button type="button" class="pilula" data-acao="tri-agente" data-v="${esc(a)}">${esc(a)}</button>`).join("")}</div>` : ""}
           <label class="campo"><span class="rotulo">O pedido</span><textarea id="t-pedido" rows="5">${esc(iaPedidoPadrao(it))}</textarea></label>
           <label class="campo"><span class="rotulo">Prazo (opcional) ${ajuda("prazo")}</span><input type="date" id="t-prazo" value="${esc(String(Tr.prazo || "").slice(0, 10))}"></label>
-          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="t-mandei" style="width:20px;height:20px"> Já mandei</label>
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="t-mandei" style="width:20px;height:20px"> Já mandei ${ajuda("iajamandei")}</label>
           ${rodape("ia-ok")}`;
       }
       if (Tr.passo === "aguardando") return topo + `<label class="campo"><span class="rotulo">Esperando de quem?</span><input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa"></label>${rodape("aguardando-ok")}`;
@@ -602,7 +603,8 @@ async function gravarEscolhaDaTriagem(it, Tr, passo, parcial) {
   } else if (passo === "ia") {
     const agente = valor("#t-agente").trim(), mandado = marcado("#t-mandei");
     if (!parcial && mandado && !agente) { brinde("Diga qual agente recebeu o pedido."); return false; }
-    iaMarcar(it, { agente, pedido: valor("#t-pedido"), mandado }, agora());
+    const pedido = valor("#t-pedido");
+    iaMarcar(it, { agente, pedido: pedido.trim() === String(Tr.pedidoPadrao || "").trim() ? "" : pedido, mandado }, agora());  // intacto, acompanha o titulo editado
     if (Tr.prazo) it.prazo = Tr.prazo;
   } else if (passo === "aguardando") {
     it.lista = "aguardando"; it.quem = valor("#t-quem").trim();
@@ -642,6 +644,7 @@ async function triar(o) {
     if (o !== "voltar" && o !== "pular") brinde("Este item já foi decidido em outro aparelho.");
     return redesenharFolha();
   }
+  Tr.pedidoPadrao = iaPedidoPadrao(it);  // o que o pedido da tela trazia, do titulo de antes da edicao
   const titulo = valor("#t-titulo").trim(); if (titulo) it.titulo = titulo;
   const avancar = () => { Tr.feitos++; zerar(); Tr.atual = null; botoesMudaram(); redesenharFolha(); };
   const prazoNaTela = lerPrazo("t"); if (prazoNaTela !== undefined) Tr.prazo = prazoNaTela;

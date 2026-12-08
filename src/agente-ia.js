@@ -115,7 +115,7 @@ function iaSecaoDaFicha(it) {
   if (!ia) return `<details class="ia-ficha"><summary>Agente de IA ${ajuda("ia")}</summary><p class="sub">Uma tarefa que um agente de IA pode fazer: você manda o pedido e acompanha aqui.</p>
     <button type="button" class="bt ceu" data-acao="ia-marcar" data-id="${esc(it.id)}">Marcar para um agente de IA</button></details>`;
   const link = iaLinkSeguro(ia.link), ajustes = (Array.isArray(ia.ajustes) ? ia.ajustes : []);
-  return `<details class="ia-ficha" open><summary>Agente de IA ${ajuda("ia")}</summary>
+  return `<details class="ia-ficha"><summary>Agente de IA ${ajuda("ia")}</summary>
     <p class="sub">Estado: <b>${IA_ROTULO[ia.estado]}</b>${ia.estado === "com" ? " · " + esc(iaDiasCom(it)) : ""}</p>
     <label class="campo"><span class="rotulo">Agente</span><input type="text" id="e-ia-agente" value="${esc(ia.agente || "")}"></label>
     <label class="campo"><span class="rotulo">Link da conversa</span><input type="text" id="e-ia-link" inputmode="url" value="${esc(ia.link || "")}"></label>
@@ -140,7 +140,7 @@ function iaGravarDaFicha(it, aoAbrir) {
 /* ---------- copiar ---------- */
 /* Sem permissao de copiar (ou sem o recurso), o texto aparece selecionado numa folha. Nunca quebra. */
 function iaMostrarParaCopiar(texto) {
-  abrirFolha({ desenhar: () => cabecalho("Copiar") + `<p class="sub">Não consegui copiar sozinho. O texto está selecionado: copie daqui.</p><textarea id="ia-copia" rows="8" readonly>${esc(texto)}</textarea>
+  abrirFolha({ desenhar: () => cabecalho("Copiar", "iacopiar") + `<p class="sub">Não consegui copiar sozinho. O texto está selecionado: copie daqui.</p><textarea id="ia-copia" rows="8" readonly>${esc(texto)}</textarea>
     <div class="rodape"><button class="bt forte" data-acao="fechar-folha">Fechar</button></div>` });
   botoesMudaram();
   try { const t = document.getElementById("ia-copia"); if (t) { t.focus({ preventScroll: true }); t.select(); } } catch (e) { /* sem selecao: o texto continua na folha */ }
@@ -157,7 +157,7 @@ function iaCopiar(texto) {
 /* ---------- as ações ---------- */
 function iaVivo(d, estado, tambem) {  // o item de agora, e so se ainda estiver onde o botao dizia
   const it = acharItem(d.id), ia = iaDe(it);
-  if (!it || !ia || it.feitoEm || (ia.estado !== estado && ia.estado !== tambem)) { brinde("Esta tarefa mudou em outro aparelho."); desenhar(); return null; }
+  if (!it || !ia || !iaAberta(it) || (ia.estado !== estado && ia.estado !== tambem)) { brinde("Esta tarefa mudou em outro aparelho."); desenhar(); return null; }
   return it;
 }
 function iaFolhaDePergunta(d, tipo) {
@@ -168,10 +168,10 @@ function iaFolhaDePergunta(d, tipo) {
     desenhar() {
       const v = acharItem(it.id), ia = iaDe(v) || {};
       return tipo === "mandei"
-        ? cabecalho("Mandei") + `<p class="sub">${esc(it.titulo)}</p>${ia.agente ? "" : '<label class="campo"><span class="rotulo">Agente</span><input type="text" id="ia-agente" data-foco placeholder="Claude, ChatGPT…"></label>'}
+        ? cabecalho("Mandei", "iamandei") + `<p class="sub">${esc(it.titulo)}</p>${ia.agente ? "" : '<label class="campo"><span class="rotulo">Agente</span><input type="text" id="ia-agente" data-foco placeholder="Claude, ChatGPT…"></label>'}
           <label class="campo"><span class="rotulo">Link da conversa (opcional)</span><input type="text" id="ia-link" inputmode="url" value="${esc(ia.link || "")}"></label>
           <div class="rodape"><button class="bt forte" data-acao="ia-mandei-ok">Confirmar</button></div>`
-        : cabecalho("Pedir ajustes") + `<p class="sub">${esc(it.titulo)}</p><label class="campo"><span class="rotulo">O que mudar?</span><textarea id="ia-texto" rows="5" data-foco></textarea></label>
+        : cabecalho("Pedir ajustes", "iaajustes") + `<p class="sub">${esc(it.titulo)}</p><label class="campo"><span class="rotulo">O que mudar?</span><textarea id="ia-texto" rows="5" data-foco></textarea></label>
           <div class="rodape"><button class="bt forte" data-acao="ia-ajustes-ok">Confirmar</button></div>`;
     },
   });
@@ -188,7 +188,7 @@ const ACOES_IA = {
     const it = iaVivo({ id: f.id }, "mandar"); if (!it) return fecharFolha();
     const agente = temCampo("#ia-agente") ? valor("#ia-agente") : it.ia.agente;
     if (!String(agente).trim()) return brinde("Diga qual agente recebeu o pedido.");
-    iaMandei(it, agente, valor("#ia-link"), agora()); Banco.item(it); fecharFolha(); brinde("Agora ele está com o agente.");
+    iaMandei(it, agente, valor("#ia-link"), agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Agora ele está com o agente.");
   },
   "ia-pronto"(d) {
     if (toqueRepetido()) return;
@@ -207,16 +207,21 @@ const ACOES_IA = {
     const texto = valor("#ia-texto").trim();
     if (!texto) return brinde("Escreva o que mudar.");
     const it = iaVivo({ id: f.id }, "revisar", "com"); if (!it) return fecharFolha();
-    iaPedirAjustes(it, texto, agora()); Banco.item(it); fecharFolha(); brinde("Ajuste pedido. Use Copiar ajustes para mandar ao agente.");
+    iaPedirAjustes(it, texto, agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Ajuste pedido. Use Copiar ajustes para mandar ao agente.");
   },
-  "ia-marcar"(d) {
+  /* na Ficha: primeiro salva o que ele escreveu, como as outras acoes da Ficha */
+  async "ia-marcar"(d) {
     if (toqueRepetido()) return;
-    const it = acharItem(d.id); if (!it || iaDe(it)) return;
+    botoesMudaram();
+    if (!(await salvarItem(d.id))) return;
+    const it = acharItem(d.id); if (!it || iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
     iaMarcar(it, {}, agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Marcada para um agente de IA.");
   },
-  "ia-tirar"(d) {
+  async "ia-tirar"(d) {
     if (toqueRepetido()) return;
-    const it = acharItem(d.id); if (!it || !iaDe(it)) return;
+    botoesMudaram();
+    if (!(await salvarItem(d.id))) return;
+    const it = acharItem(d.id); if (!it || !iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
     iaTirar(it); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Voltou a ser uma próxima ação.");
   },
 };

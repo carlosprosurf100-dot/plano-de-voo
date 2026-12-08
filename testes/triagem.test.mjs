@@ -517,3 +517,23 @@ test("agente de IA: Voltar nao grava; Mais detalhes guarda e abre a Ficha", asyn
   await m.tri("mais");
   assert.deepEqual([m.ver().lista, m.ver().ia.estado], ["proximas", "mandar"]);
 });
+
+test("importante: tocar de novo na milha escolhida nao a desliga, e o que grava e o que a tela mostra", async () => {
+  const m = carregar(); m.abrir();
+  await m.tri("importante");
+  m.r(`ACOES_DESTINO["dest-milhas"]({ p: "t", v: "500" })`);
+  assert.equal(m.r("folhaAtual.Tr.milhas"), 500);
+});
+test("agente de IA: o pedido que ficou igual ao padrao acompanha o titulo editado", async () => {
+  const m = carregar(); m.abrir("a", { nota: "detalhe" });
+  m.escrever({ "t-titulo": "Pagar boleto a" });
+  await m.tri("ia");
+  m.escrever({ "t-titulo": "Titulo novo", "t-agente": "Claude", "t-pedido": "Pagar boleto a\n\ndetalhe", "t-mandei": false });
+  await m.tri("ia-ok");
+  assert.equal(m.ver().ia.pedido, "Titulo novo\n\ndetalhe");
+  const n = carregar(); n.abrir("a", { nota: "detalhe" });
+  await n.tri("ia");
+  n.escrever({ "t-titulo": "Titulo novo", "t-agente": "Claude", "t-pedido": "Meu pedido", "t-mandei": false });
+  await n.tri("ia-ok");
+  assert.equal(n.ver().ia.pedido, "Meu pedido");
+});

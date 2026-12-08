@@ -113,20 +113,22 @@ test("etiquetas: IA mandar, IA com agente, IA revisar, em qualquer lista; conclu
 });
 
 /* ---------- ficha ---------- */
-test("ficha: tarefa sem IA oferece marcar; marcar poe o pedido padrao e fecha", () => {
+test("ficha: tarefa sem IA oferece marcar; marcar poe o pedido padrao e fecha", async () => {
   const m = com([{ id: "a", titulo: "Resumir a ata" }]);
   m.r(`abrirEdicao("a")`);
   assert.ok(m.html().includes("Marcar para um agente de IA") && m.html().includes('data-ajuda="ia"'));
-  toque(m, "ia-marcar", { id: "a" });
+  m.preencher({ "e-titulo": "Resumir a ata", "e-nota": "", "e-lista": "proximas", "e-ctx": "", "e-min": "", "e-quem": "", "e-quando": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" });
+  await toque(m, "ia-marcar", { id: "a" });
   assert.deepEqual([m.it("a").ia.estado, m.it("a").ia.pedido], ["mandar", "Resumir a ata"]);
 });
 
-test("ficha: a secao Agente de IA mostra agente, link, pedido, ajustes e estado, e Nao e mais com IA", () => {
+test("ficha: a secao Agente de IA mostra agente, link, pedido, ajustes e estado, e Nao e mais com IA", async () => {
   const m = com([{ id: "a", lista: "aguardando", quem: "Claude", ia: IA("com", { link: "https://c.test/1", ajustes: [{ em: 1, texto: "mais curto" }] }) }]);
   m.r(`abrirEdicao("a")`);
   const h = m.html();
   for (const t of ["Agente de IA", "Com o agente", 'id="e-ia-agente"', 'id="e-ia-link"', "Faça isto", "mais curto", "Não é mais com IA", 'href="https://c.test/1"']) assert.ok(h.includes(t), t);
-  toque(m, "ia-tirar", { id: "a" });
+  m.preencher({ "e-titulo": "Tarefa a", "e-nota": "", "e-lista": "aguardando", "e-ctx": "", "e-min": "", "e-quem": "Claude", "e-quando": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "", "e-ia-agente": "Claude", "e-ia-link": "https://c.test/1", "e-ia-pedido": "Faça isto" });
+  await toque(m, "ia-tirar", { id: "a" });
   assert.deepEqual([m.it("a").ia == null, m.it("a").lista, m.it("a").quem], [true, "proximas", ""]);
 });
 
@@ -243,4 +245,56 @@ test("revisao semanal: conta os trabalhos de agente para revisar junto do Aguard
 test("todo controle novo tem o seu ?", () => {
   const m = com([{ id: "a", ia: IA("mandar") }]);
   for (const k of ["ia", "comia", "importante"]) assert.ok(m.r(`AJUDA.${k}[1].length > 40`), k);
+});
+
+/* ---------- correcoes da revisao final ---------- */
+const CAMPOS = (m, mais = {}) => m.preencher({ "e-titulo": "Tarefa a", "e-nota": "", "e-lista": "proximas", "e-ctx": "", "e-min": "", "e-quem": "", "e-quando": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "", ...mais });
+test("ficha: Marcar para um agente salva antes o que foi digitado", async () => {
+  const m = com([{ id: "a", titulo: "Resumir" }]);
+  m.r(`abrirEdicao("a")`);
+  CAMPOS(m, { "e-titulo": "Resumir a ata inteira", "e-nota": "urgente" });
+  await toque(m, "ia-marcar", { id: "a" });
+  const it = m.it("a");
+  assert.deepEqual([it.titulo, it.nota, it.ia && it.ia.estado], ["Resumir a ata inteira", "urgente", "mandar"]);
+});
+test("ficha: Nao e mais com IA salva antes o que foi digitado", async () => {
+  const m = com([{ id: "a", lista: "aguardando", quem: "Claude", ia: IA("com") }]);
+  m.r(`abrirEdicao("a")`);
+  CAMPOS(m, { "e-titulo": "Outro titulo", "e-lista": "aguardando", "e-quem": "Claude", "e-ia-agente": "Claude", "e-ia-link": "", "e-ia-pedido": "Faça isto" });
+  await toque(m, "ia-tirar", { id: "a" });
+  const it = m.it("a");
+  assert.deepEqual([it.titulo, it.ia == null, it.lista], ["Outro titulo", true, "proximas"]);
+});
+test("ficha: a secao Agente de IA abre recolhida", () => {
+  const m = com([{ id: "a", lista: "aguardando", ia: IA("com") }]);
+  m.r(`abrirEdicao("a")`);
+  assert.ok(m.html().includes('<details class="ia-ficha">') && !m.html().includes('class="ia-ficha" open'));
+});
+test("confirmar nao puxa de volta a tarefa que foi para Um dia em outro aparelho", () => {
+  const m = com([{ id: "a", ia: IA("mandar") }]);
+  m.r(`abrirFolha({ IA: { id: "a", tipo: "mandei" }, desenhar: () => "" })`);
+  m.r(`PV.itens.get("a").lista = "umdia"`);
+  m.preencher({ "ia-agente": "Claude", "ia-link": "" });
+  toque(m, "ia-mandei-ok", {});
+  assert.deepEqual([m.it("a").lista, m.it("a").ia.estado], ["umdia", "mandar"]);
+});
+test("as folhas Mandei, Pedir ajustes e Copiar tem o seu ?", () => {
+  const m = com([{ id: "a", ia: IA("mandar") }]);
+  m.r(`iaFolhaDePergunta({ id: "a" }, "mandei")`);
+  assert.ok(m.html().includes('data-ajuda="iamandei"'));
+  const n = com([{ id: "a", ia: IA("revisar") }]);
+  n.r(`iaFolhaDePergunta({ id: "a" }, "ajustes")`);
+  assert.ok(n.html().includes('data-ajuda="iaajustes"'));
+  m.r(`iaMostrarParaCopiar("x")`);
+  assert.ok(m.html().includes('data-ajuda="iacopiar"'));
+  for (const k of ["iamandei", "iaajustes", "iacopiar", "iajamandei"]) assert.ok(m.r(`AJUDA.${k}[1].length > 40`), k);
+});
+test("registro: a frase de IA diz so o que mudou", () => {
+  const m = com([]);
+  const f = campos => m.r(`frasesDaLinha(${J({ tabela: "itens", acao: "mudou", campos })}, { agoraMs: Date.now() })`);
+  const c = IA("com");
+  assert.deepEqual(f({ ia: [c, { ...c, agente: "Gemini" }] }), ["Mudou o agente de IA"]);
+  assert.deepEqual(f({ ia: [c, { ...c, pedido: "outro" }] }), ["Mudou o pedido ao agente"]);
+  assert.deepEqual(f({ ia: [c, { ...c, link: "https://x.test" }] }), ["Mudou o pedido ao agente"]);
+  assert.deepEqual(f({ ia: [IA("revisar", { aprovadoEm: 9 }), IA("revisar")], feitoEm: [9, null] }), ["Reabriu"]);  // so a frase de reabrir, nada do agente
 });
