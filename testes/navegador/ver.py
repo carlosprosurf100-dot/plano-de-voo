@@ -85,6 +85,8 @@ CENAS = {
     "com-ia": 'for (const [t, e, ag] of [["Montar a planilha do IPVA", "mandar", ""], ["Resumo das reuniões da semana", "com", "Claude"], ["Texto do anúncio de verão", "revisar", "ChatGPT"]]) { var it = novoItem({ titulo: t, lista: "proximas", exemplo: true }); iaMarcar(it, { agente: ag, pedido: t, link: ag ? "https://claude.ai/chat/exemplo" : "", mandado: e !== "mandar" }); if (e === "revisar") iaPronto(it); Banco.item(it); } navegar("acoes", "comia");',
     "tri-ia": 'abrirTriagem(); botoesMudaramEm = 0; triar("ia");',
     "tri-importante": 'abrirTriagem(); botoesMudaramEm = 0; triar("importante");',
+    "ficha-passos-det": 'var it = PV.itens.get("ex-4"); it.subtarefas[1].nota = "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar"; it.subtarefas[1].fotos = []; abrirEdicao("ex-4");',
+    "passo": 'var it = PV.itens.get("ex-4"); it.subtarefas[1].nota = "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar"; it.subtarefas[1].fotos = []; abrirPasso("ex-4", "ex-s2");',
     "historico": 'abrirEdicao("ex-12"); folhaAtual.H = { aberto: true, estado: "ok", linhas: ['
                  '{ id: 5, tabela: "itens", alvo: "ex-12", acao: "mudou", em: new Date(Date.now() - 600000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { prazo: [null, "2026-12-20"] }, origem: "site", agente: null, via: null, lugar: null }, '
                  '{ id: 4, tabela: "itens", alvo: "ex-12", acao: "criou", em: new Date(Date.now() - 7200000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { titulo: [null, "Destino"] }, origem: "app", agente: null, via: null, lugar: null }] }; redesenharFolha();',

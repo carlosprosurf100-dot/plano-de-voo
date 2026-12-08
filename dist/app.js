@@ -1043,6 +1043,65 @@ function contagemDeSubtarefas(it) {
   return l.length ? l.filter(s => s.feito != null).length + "/" + l.length : "";
 }
 
+/* ---- detalhes, ordem e fotos de cada passo: nota (texto livre) e fotos (ids) sao opcionais ---- */
+const fotosDoPasso = s => (s && Array.isArray(s.fotos) ? s.fotos : []);
+const detalhesDoPasso = s => (s && typeof s.nota === "string" ? s.nota : "");
+/* O que a lista mostra em etiquetas pequenas: "nota" e "N foto(s)". */
+function rotulosDoPasso(s) {
+  const n = fotosDoPasso(s).length, r = [];
+  if (detalhesDoPasso(s).trim()) r.push("nota");
+  if (n) r.push(n === 1 ? "1 foto" : n + " fotos");
+  return r;
+}
+const passoTemDetalhes = s => rotulosDoPasso(s).length > 0;
+
+/* Muda o texto e/ou os detalhes de um passo. Texto vazio e ignorado (o passo nunca fica sem texto); detalhes
+   vazios tiram o campo. Devolve a lista nova de passos, como tirarSubtarefa. */
+function editarSubtarefa(it, subId, campos) {
+  const c = campos || {};
+  return subtarefasDe(it).map(s => {
+    const novo = copia(s);
+    if (s.id !== subId) return novo;
+    if ("texto" in c) { const t = String(c.texto == null ? "" : c.texto).trim(); if (t) novo.texto = t; }
+    if ("nota" in c) { const n = String(c.nota == null ? "" : c.nota).trim(); if (n) novo.nota = n; else delete novo.nota; }
+    return novo;
+  });
+}
+/* Poe o passo da posicao k na posicao j (fora do intervalo, vai para a ponta). Nunca perde nem repete passo. */
+function colocarPasso(lista, k, j) {
+  if (k < 0 || !isFinite(j)) return lista;
+  const alvo = Math.max(0, Math.min(lista.length - 1, Math.trunc(j)));
+  if (alvo === k) return lista;
+  const [s] = lista.splice(k, 1);
+  lista.splice(alvo, 0, s);
+  return lista;
+}
+/* Setas: delta -1 sobe, 1 desce. */
+function moverSubtarefa(it, subId, delta) {
+  const l = subtarefasDe(it).map(copia), k = l.findIndex(s => s.id === subId);
+  return colocarPasso(l, k, k + (Number(delta) || 0));
+}
+/* Arrastar: `indice` e a posicao do passo na lista nova (0 = primeiro). */
+function moverSubtarefaPara(it, subId, indice) {
+  const l = subtarefasDe(it).map(copia);
+  return colocarPasso(l, l.findIndex(s => s.id === subId), Number(indice));
+}
+/* Troca as fotos de um passo (lista de ids, sem repetir); lista vazia tira o campo. */
+function fotosDaSubtarefa(it, subId, fotos) {
+  const ids = [...new Set((Array.isArray(fotos) ? fotos : []).filter(f => typeof f === "string" && f))];
+  return subtarefasDe(it).map(s => {
+    const novo = copia(s);
+    if (s.id !== subId) return novo;
+    if (ids.length) novo.fotos = ids; else delete novo.fotos;
+    return novo;
+  });
+}
+/* Links http e https de um texto, sem repetir e sem a pontuacao do fim (so estes viram link clicavel). */
+function linksDoTexto(texto) {
+  const achados = String(texto == null ? "" : texto).match(/https?:\/\/[^\s<>"]+/gi) || [];
+  return [...new Set(achados.map(u => u.replace(u.includes("(") ? /[.,;:!?'…]+$/ : /[.,;:!?'…)\]]+$/, "")))].filter(u => /^https?:\/\/[^/?#]/i.test(u)).slice(0, 8);
+}
+
 "use strict";
 /* Anotacoes: item da lista "referencia" (o id interno continua; so o nome na tela muda).
    Aqui so as regras: virar anotacao, a pasta de cada uma e a arvore de pastas. Sem tela e sem banco.
@@ -1292,7 +1351,7 @@ function regFrasesItem(l, atual, agoraMs) {
       const dest = id => ((PV.planos.get(id) || {}).destino) || "um plano";
       if (!a && b) out.push("Ligou ao plano " + dest(b)); else if (a && !b) out.push("Desligou do plano"); else out.push("Mudou de plano: " + dest(b));
     } else if (k === "escala") out.push("Mudou a escala");
-    else if (k === "subtarefas") out.push("Mudou os passos");
+    else if (k === "subtarefas") out.push(...regFrasesDosPassos(a, b));
     else if (k === "alarme") out.push("Mudou o tipo de aviso");
     else if (k === "urgente") out.push("Mudou a urgência");
     else if (k === "importante") out.push("Mudou a importância");
@@ -1308,6 +1367,27 @@ function regFrasesItem(l, atual, agoraMs) {
     else outros = true;
   }
   if (outros) out.push("Mudou outros detalhes");
+  return out;
+}
+
+/* Os passos de uma tarefa: o que mudou de texto, de detalhes e de ordem tem frase propria; o resto (passo novo,
+   tirado, feito, foto) fica em "Mudou os passos". */
+function regFrasesDosPassos(a, b) {
+  const A = (Array.isArray(a) ? a : []).filter(s => s && typeof s === "object"), B = (Array.isArray(b) ? b : []).filter(s => s && typeof s === "object");
+  const antes = new Map(A.map(s => [s.id, s])), out = [];
+  let resto = A.length !== B.length;
+  for (const s of B) {
+    const x = antes.get(s.id);
+    if (!x || s.id == null) { resto = true; continue; }
+    if (String(x.texto) !== String(s.texto)) out.push(`Mudou o passo: ${regCorta(x.texto, 60)} → ${regCorta(s.texto, 60)}`);
+    const notaA = String(x.nota || "").trim(), notaB = String(s.nota || "").trim();
+    if (notaA !== notaB) { if (notaB) out.push(`Pôs detalhes no passo ${regCorta(s.texto, 60)}`); else resto = true; }
+    if ((x.feito == null) !== (s.feito == null) || JSON.stringify(x.fotos || []) !== JSON.stringify(s.fotos || [])) resto = true;
+  }
+  if (A.some(s => !B.some(x => x.id === s.id))) resto = true;
+  const idsB = B.map(s => s.id), comunsA = A.map(s => s.id).filter(id => idsB.includes(id)), comunsB = idsB.filter(id => comunsA.includes(id));
+  if (comunsA.some((id, k) => id !== comunsB[k])) out.push("Mudou a ordem dos passos");
+  if (resto || !out.length) out.push("Mudou os passos");
   return out;
 }
 
@@ -1519,7 +1599,10 @@ const AJUDA = {
   qualquerhora: ["Qualquer hora", "As tarefas de hoje sem horário e sem bloco, mais as de dias anteriores que ficaram atrasadas. Aqui também fica o campo para anotar algo novo para hoje."],
   blocohoje: ["Blocos do dia", "Cada bloco da sua grade vira um grupo, na ordem do relógio. A tarefa com horário entra no bloco em que o horário cai; a sem horário entra no bloco que você escolheu na ficha. O bloco em andamento leva a marca agora; os que já passaram ficam esmaecidos mas mostram o que sobrou."],
   bloco: ["Bloco de hoje", "Em qual bloco do seu dia você pretende fazer esta tarefa. Escolher um bloco já põe a tarefa em Hoje; Qualquer hora tira do bloco. Tarefa com horário marcado fica no bloco em que o horário cai, e para mudar é preciso mudar o horário."],
-  subtarefas: ["Passos da tarefa", "Quebre a tarefa em pedaços pequenos e marque cada um ao terminar. Os passos valem na hora, sem precisar salvar a ficha. Ao marcar o último, a tarefa é concluída (dá para desfazer), e na lista ela mostra quantos já foram, como 2/5."],
+  passo: ["Passo", "Guarde aqui o que o passo precisa: o texto dele, detalhes (texto livre; os links http e https viram botões) e fotos, que entram na hora. Salvar grava o texto e os detalhes e volta para a ficha. Feito marca o passo (marcar o último conclui a tarefa, com Desfazer). Apagar passo pede confirmação quando ele tem detalhes ou fotos. Quando você fizer este passo com o cronômetro, os detalhes e as fotos aparecem na folha dele."],
+  verpasso: ["Ver passo", "Mostra o que o passo guarda: o texto, os detalhes (os links viram botões) e as fotos, para você ler enquanto faz. É só para ler: nada muda aqui. Para editar o passo, abra a tarefa."],
+  ordempassos: ["Mudar ordem dos passos", "Liga as setas ↑ ↓ ao lado de cada passo e o arrastar (no celular, segure o passo um instante e arraste). Cada mudança vale na hora. Pronto desliga."],
+  subtarefas: ["Passos da tarefa", "Quebre a tarefa em pedaços pequenos e marque cada um ao terminar. Toque no texto de um passo para editar, escrever detalhes, pôr links e fotos; a etiqueta “nota” ou “2 fotos” avisa quando ele guarda algo. Os passos valem na hora, sem precisar salvar a ficha. Ao marcar o último, a tarefa é concluída (dá para desfazer), e na lista ela mostra quantos já foram, como 2/5."],
   fimdebloco: ["Fim de bloco", "Avisa quando um bloco da grade terminou e ficou tarefa aberta nele. Toque no nome para abrir a tarefa. Para cada uma: Próximo bloco (ou Amanhã cedo, se hoje não há mais), Dia e hora (marque ali mesmo e ela toca nesse horário, insistindo até você responder) ou Qualquer hora. Com mais de uma, Passar leva todas de uma vez; com mais de três, Ver todas abre a lista inteira."],
   quando: ["Adiar para quando", "Amanhã leva a tarefa para o dia seguinte, na mesma hora se ela toca. Escolher dia e hora deixa você marcar o momento exato e adiar. Próximo bloco aparece quando a tarefa está num bloco de hoje e a leva para o bloco seguinte ao dela (ou para amanhã cedo, se não houver). Adiar silencia o aviso que estava tocando."],
   agora: ["Faço agora", "Três jeitos de começar já. Em 2 min liga um timer curto, a regra do GTD: o que leva isso, faça na hora. Definir tempo deixa você escolher os minutos (de 1 a 600; a pílula marcada é o tempo estimado da tarefa). Dividir mostra os passos da tarefa, e Fazer este liga o timer só daquele passo."],
@@ -2193,8 +2276,9 @@ function blocoAgenda() {
 function blocoTimer() {
   const t = PV.cfg.timer;
   if (!t || !t.fim) return "";
+  const it = t.item && t.sub ? acharItem(t.item) : null, p = it && passoDe(it, t.sub), temPasso = !!p && passoTemDetalhes(p);  // so quando ha o que ver
   return `<div class="cronometro" id="cronometro"><div><div class="rotulo">Foco${t.titulo ? " · " + esc(String(t.titulo).slice(0, 40)) : ""}</div><div class="t" id="cronometro-t">--:--</div></div>
-    <div style="display:flex;gap:6px"><button class="bt" data-acao="timer-parar">Parar</button></div></div>`;
+    <div style="display:flex;gap:6px">${temPasso ? '<button class="bt" data-acao="timer-passo">Ver passo</button>' : ""}<button class="bt" data-acao="timer-parar">Parar</button></div></div>`;
 }
 function corpoEmBlocos(em) {
   const dia = diaISO(), nomeDe = i => { const g = em.blocos.find(x => noBloco(i, dia, x.bloco)); return g ? `<span class="etq">${esc(g.bloco.nome)}</span>` : ""; };
@@ -3385,6 +3469,7 @@ function redesenharFolha(focarEm) {
   if (!el || !folhaAtual) return;
   el.innerHTML = folhaAtual.desenhar();
   preencherFotos(el);
+  if (folhaAtual.E && folhaAtual.E.ordenandoPassos && typeof ligarArrastar === "function") ligarArrastar();
   const alvo = focarEm ? el.querySelector(focarEm) : el.querySelector("[data-foco]");
   if (alvo) { alvo.focus({ preventScroll: true }); if (alvo.value && alvo.setSelectionRange) { try { alvo.setSelectionRange(alvo.value.length, alvo.value.length); } catch (e) { /* tipo sem selecao */ } } }
 }
@@ -3410,12 +3495,16 @@ const botoesDeMidia = () => `${Cap.ditado ? `<button type="button" class="mic" i
 /* O envio pode demorar minutos, entao nada espera por ele. Cada folha tem a propria lista de fotos
    (C.fotos ou E.fotos). Se ela foi salva antes de o envio acabar, a foto entra direto no item salvo. */
 const fotosEmEnvio = new WeakMap(), itemDasFotos = new WeakMap();
+/* A lista de fotos da folha do Passo aponta para o passo dela: a foto entra la mesmo se a folha fechou antes de o envio acabar. */
+const passoDasFotos = new WeakMap();
 const temFoto = ids => ids.length > 0 || (fotosEmEnvio.get(ids) || 0) > 0;
 /* Devolve o que dizer a ele. Se o envio falhar, o erro vai para quem chamou. */
 async function enviarFoto(ids, arquivo) {
   fotosEmEnvio.set(ids, (fotosEmEnvio.get(ids) || 0) + 1);
   try {
     const { id } = await Cap.fotos.upload(arquivo);
+    const alvoPasso = passoDasFotos.get(ids);
+    if (alvoPasso) return fotoQueChegouNoPasso(ids, alvoPasso, id);
     if (!itemDasFotos.has(ids)) { ids.push(id); return "Foto anexada."; }
     const it = acharItem(itemDasFotos.get(ids));
     if (!it) return "A foto subiu, mas o item dela não está mais aqui.";
@@ -3635,7 +3724,7 @@ function abrirEdicao(id) {
         ${anot ? `<p class="sub">Anotação: não toca, não entra em Hoje e não conta em nada. ${ajuda("anotacao")}</p>` : passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
         <div class="linha2">${passo || anot ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
         ${passo || guardado || anot ? "" : `<div id="e-bloco">${campoDoBloco(it, E)}</div>`}
-        ${passo || guardado || anot ? "" : `<div id="e-subs">${campoDeSubtarefas(it)}</div>`}
+        ${passo || guardado || anot ? "" : `<div id="e-subs">${campoDeSubtarefas(it, "", false, !!E.ordenandoPassos)}</div>`}
         ${camposDeDestino("e", E, { semPrazo: passo, soPasta: anot })}
         ${anot ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Minutos ${ajuda("minutos")}</span><input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${it.minutos || ""}"></label>
           <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>`}
@@ -3656,34 +3745,138 @@ function abrirEdicao(id) {
     },
   });
 }
-/* Os passos da tarefa na Ficha. Valem na hora (nao esperam o Salvar): salvarItem nunca escreve `subtarefas`. */
-function campoDeSubtarefas(it, rascunho = "", comFazer = false) {
-  const linhas = subtarefasDe(it).map(s => `<div class="passo-linha"><button type="button" class="pilula" data-acao="sub-marcar" data-id="${esc(it.id)}" data-sub="${esc(s.id)}" data-feito="${s.feito != null ? "" : "1"}" aria-pressed="${s.feito != null}" aria-label="${s.feito != null ? "Desmarcar" : "Marcar como feito"}">${s.feito != null ? "✓" : "○"}</button>
-    <span${s.feito != null ? ' style="text-decoration:line-through;opacity:.6"' : ""}>${esc(s.texto)}</span>
- ${comFazer && s.feito == null ? `<button type="button" class="bt" data-acao="agora-passo" data-id="${esc(it.id)}" data-sub="${esc(s.id)}">Fazer este</button>` : ""}
-    <button type="button" class="mic" data-acao="sub-tirar" data-id="${esc(it.id)}" data-sub="${esc(s.id)}" aria-label="Tirar este passo">×</button></div>`).join("");
+/* Os passos da tarefa na Ficha. Valem na hora (nao esperam o Salvar): salvarItem nunca escreve `subtarefas`.
+   comFazer: a lista do Dividir (Agora), com "Fazer este" e sem editar. ordenando: setas e arrastar no lugar do "x". */
+function campoDeSubtarefas(it, rascunho = "", comFazer = false, ordenando = false) {
+  const subs = subtarefasDe(it), id = esc(it.id), ordem = ordenando && !comFazer && subs.length >= 2;
+  const etq = p => rotulosDoPasso(p).map(r => `<span class="etq">${esc(r)}</span>`).join("");
+  const seta = (p, dir, rotulo, ico, ponta) => `<button type="button" class="bt leve" data-acao="sub-mover" data-id="${id}" data-sub="${esc(p.id)}" data-dir="${dir}" aria-label="${rotulo} “${esc(p.texto)}”" title="${rotulo}"${ponta ? " disabled" : ""}>${ico}</button>`;
+  const linhas = subs.map((p, k) => {
+    const feito = p.feito != null, riscado = feito ? ' style="text-decoration:line-through;opacity:.6"' : "";
+    const corpo = comFazer ? `<span class="passo-corpo"><span${riscado}>${esc(p.texto)}</span>${etq(p)}</span>`
+      : `<button type="button" class="passo-texto" data-acao="passo-abrir" data-id="${id}" data-sub="${esc(p.id)}" aria-label="Abrir o passo “${esc(p.texto)}”"><span${riscado}>${esc(p.texto)}</span>${etq(p)}</button>`;
+    return `<div class="passo-linha"${ordem ? ` data-arrasta="${esc(p.id)}"` : ""}><button type="button" class="pilula" data-acao="sub-marcar" data-id="${id}" data-sub="${esc(p.id)}" data-feito="${feito ? "" : "1"}" aria-pressed="${feito}" aria-label="${feito ? "Desmarcar" : "Marcar como feito"}">${feito ? "✓" : "○"}</button>
+    ${corpo}
+ ${comFazer && !feito ? `<button type="button" class="bt" data-acao="agora-passo" data-id="${id}" data-sub="${esc(p.id)}">Fazer este</button>` : ""}
+    ${ordem ? `<span class="setas">${seta(p, -1, "Subir", "↑", k === 0)}${seta(p, 1, "Descer", "↓", k === subs.length - 1)}</span>`
+      : `<button type="button" class="mic" data-acao="sub-tirar" data-id="${id}" data-sub="${esc(p.id)}" aria-label="Tirar este passo">×</button>`}</div>`;
+  }).join("");
   const conta = contagemDeSubtarefas(it);
-  return `<div class="campo"><span class="rotulo">Passos${conta ? " " + conta : ""} ${ajuda("subtarefas")}</span>${linhas}
-    <div class="linha2"><input type="text" id="e-sub-novo" placeholder="Um passo desta tarefa" aria-label="Novo passo" value="${esc(rascunho)}"><button type="button" class="bt" data-acao="sub-add" data-id="${esc(it.id)}">+ passo</button></div></div>`;
+  const botaoOrdem = !comFazer && subs.length >= 2 ? `<span class="passos-ordem"><button type="button" class="bt leve" data-acao="passos-ordem" data-id="${id}" aria-pressed="${!!ordenando}">${ordenando ? "Pronto" : "Mudar ordem"}</button>${ajuda("ordempassos")}</span>` : "";
+  return `<div class="campo"><span class="rotulo">Passos${conta ? " " + conta : ""} ${ajuda("subtarefas")}</span>${botaoOrdem}${ordem ? `<div class="passos-lista" data-solta="passos:${id}">${linhas}</div>` : linhas}
+    <div class="linha2"><input type="text" id="e-sub-novo" placeholder="Um passo desta tarefa" aria-label="Novo passo" value="${esc(rascunho)}"><button type="button" class="bt" data-acao="sub-add" data-id="${id}">+ passo</button></div></div>`;
 }
 /* Redesenha so o bloco dos passos: o titulo e a nota que ele esta digitando ficam como estao. */
 function redesenharSubtarefas(id) {
   if (!folhaAtual || folhaAtual.id !== id) return;
   const el = document.getElementById("e-subs"), it = acharItem(id);
   if (!el || !it) return;
-  el.innerHTML = campoDeSubtarefas(it, valor("#e-sub-novo"), !!folhaAtual.fazerPasso);
+  el.innerHTML = campoDeSubtarefas(it, valor("#e-sub-novo"), !!folhaAtual.fazerPasso, !!(folhaAtual.E && folhaAtual.E.ordenandoPassos));
+  if (typeof ligarArrastar === "function") ligarArrastar();  // as linhas novas, no "Mudar ordem"
 }
 /* Le o item vivo, aplica a regra pura, grava uma copia nova e redesenha os passos. `fn(it)` devolve
-   { subtarefas, feitoEm? } como as funcoes de subtarefas.js. */
+   { subtarefas, feitoEm? } como as funcoes de subtarefas.js, ou null quando nada muda (nao grava). */
 function mexerNasSubtarefas(id, fn) {
   const vivo = acharItem(id); if (!vivo) return null;
-  const r = fn(vivo), novo = copia(vivo);
+  const r = fn(vivo);
+  if (!r) { redesenharSubtarefas(id); return null; }
+  const novo = copia(vivo);
   novo.subtarefas = r.subtarefas;
   if ("feitoEm" in r) novo.feitoEm = r.feitoEm;
   Banco.item(novo);
   redesenharSubtarefas(id);
   botoesMudaram();
   return r;
+}
+/* ---------- a folha do Passo: texto, detalhes (com links), fotos ---------- */
+const passoAberto = () => (folhaAtual && folhaAtual.PS ? folhaAtual : null);
+const passoDe = (it, subId) => subtarefasDe(it).find(p => p.id === subId) || null;
+function blocoLinksDoPasso(p) {
+  const links = linksDoTexto(detalhesDoPasso(p));
+  if (!links.length) return "";
+  return `<div class="links">${links.map(u => `<a class="bt" href="${esc(u)}" target="_blank" rel="noopener">Abrir ${esc(u.replace(/^https?:\/\//i, "").split(/[/?#]/)[0].replace(/^www\./, "").slice(0, 40))}</a>`).join("")}</div>`;
+}
+/* O que o passo guarda, para ler enquanto faz (cronometro). Vazio quando nao guarda nada. */
+function blocoDetalhesDoPasso(p) {
+  if (!p || !passoTemDetalhes(p)) return "";
+  const nota = detalhesDoPasso(p).trim(), fotos = fotosDoPasso(p);
+  return `<div class="passo-detalhes">${nota ? `<p class="passo-nota">${esc(nota)}</p>` : ""}${blocoLinksDoPasso(p)}${fotos.length ? blocoFotos(fotos, "nada") : ""}</div>`;
+}
+/* So para ler (o timer correndo): o texto do passo, os detalhes com links e as fotos. Nada se grava aqui. */
+function abrirVerPasso(itemId, subId) {
+  const it = acharItem(itemId), p = it && passoDe(it, subId);
+  if (!p) return brinde("Este passo não existe mais.");
+  botoesMudaram();
+  abrirFolha({
+    VP: { item: itemId, sub: subId },
+    desenhar() {
+      const vivo = acharItem(itemId), q = vivo && passoDe(vivo, subId);
+      return cabecalho("Passo", "verpasso") + (q ? `<p><b>${esc(q.texto)}</b></p>${blocoDetalhesDoPasso(q)}` : `<p class="sub">Este passo não está mais aqui.</p>`)
+        + `<div class="rodape"><button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button></div>`;
+    },
+  });
+}
+/* `voltar` roda quando a folha fecha (a Ficha volta). */
+function abrirPasso(itemId, subId, voltar) {
+  const it = acharItem(itemId), p = it && passoDe(it, subId);
+  if (!p) { if (voltar) voltar(); return brinde("Este passo não existe mais."); }
+  const PS = { item: itemId, sub: subId, fotos: fotosDoPasso(p).slice(), texto: p.texto, nota: detalhesDoPasso(p), confirmar: false };
+  passoDasFotos.set(PS.fotos, { item: itemId, sub: subId });
+  botoesMudaram();
+  abrirFolha({
+    PS, aoFechar: voltar || null,
+    desenhar() {
+      const vivo = acharItem(itemId), q = vivo && passoDe(vivo, subId);
+      if (!q) return cabecalho("Passo", "passo") + `<p class="sub">Este passo não está mais aqui.</p><div class="rodape"><button class="bt forte" data-acao="fechar-folha">Fechar</button></div>`;
+      const feito = q.feito != null;
+      if (PS.confirmar) return cabecalho("Passo", "passo") + `<p><b>${esc(PS.texto)}</b></p><p class="sub">Apagar este passo? Os detalhes e as fotos dele vão junto.</p>
+        <div class="rodape"><button type="button" class="bt" data-acao="passo-apagar-nao">Cancelar</button><button type="button" class="bt perigo" data-acao="passo-apagar">Apagar passo</button></div>`;
+      return cabecalho("Passo", "passo") + `
+        <label class="campo"><span class="rotulo">Texto do passo</span><input type="text" id="p-texto" value="${esc(PS.texto)}"></label>
+        <label class="campo"><span class="rotulo">Detalhes</span><textarea id="p-nota" placeholder="Detalhes, links, o que precisar na hora de fazer…">${esc(PS.nota)}</textarea></label>
+        ${blocoLinksDoPasso(q)}
+        <div class="campo"><span class="rotulo">Fotos</span>${blocoFotos(PS.fotos, "tirar-foto-passo")}</div>
+        <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto" title="Anexar foto ou print">${ICO.foto}</button>` : ""}<button type="button" class="bt perigo" data-acao="passo-apagar">${ICO.lixo}Apagar passo</button></span>
+          <span style="display:flex;gap:6px"><button type="button" class="bt" data-acao="passo-feito" data-feito="${feito ? "" : "1"}">${feito ? "Desfazer" : "Feito"}</button><button type="button" class="bt forte" data-acao="passo-salvar">Salvar</button></span></div>`;
+    },
+  });
+}
+/* O que ele escreveu na folha do Passo (ou null se os campos nao estao na tela). */
+function lerPasso() {
+  if (!temCampo("#p-texto")) return null;
+  return { texto: valor("#p-texto").trim(), nota: valor("#p-nota").trim() };
+}
+/* A foto terminou de subir: entra no passo vivo (a folha pode ja ter fechado) e a lista da folha acompanha. */
+function fotoQueChegouNoPasso(ids, alvo, fotoId) {
+  const it = acharItem(alvo.item), p = it && passoDe(it, alvo.sub);
+  if (!p) return "A foto subiu, mas o passo dela não está mais aqui.";
+  const novo = copia(it);
+  novo.subtarefas = fotosDaSubtarefa(it, alvo.sub, fotosDoPasso(p).concat(fotoId));
+  Banco.item(novo);
+  ids.splice(0, ids.length, ...fotosDoPasso(passoDe(novo, alvo.sub)));
+  redesenharSubtarefas(alvo.item);  // a etiqueta "1 foto" da Ficha, se ela estiver aberta
+  return `Foto anexada ao passo “${p.texto}”.`;
+}
+/* Volta para a Ficha depois do Passo, com o que ele digitava no "+ passo" e a folha que abriu a Ficha. */
+function voltarParaFicha(id, abriu, rascunho) {
+  botoesMudaram();  // o segundo toque de um duplo toque cairia na Ficha que acabou de reabrir
+  abrirEdicao(id);
+  if (!folhaAtual || !folhaAtual.E) return;
+  if (abriu) folhaAtual.aoFechar = abriu;
+  const c = rascunho && document.querySelector("#folha #e-sub-novo"); if (c) c.value = rascunho;
+}
+/* Mudou algo na folha em relacao ao passo vivo? */
+const passoMudou = (p, lido) => p.texto !== lido.texto || detalhesDoPasso(p).trim() !== lido.nota;
+/* Soltou um passo arrastado (arrastar.js): antesDeId = o passo logo abaixo de onde caiu, ou null para o fim. */
+function soltarPasso(zona, subId, antesDeId) {
+  const itemId = zona.slice("passos:".length);
+  if (toqueRepetido()) return;
+  mexerNasSubtarefas(itemId, it => {
+    const resto = subtarefasDe(it).filter(p => p.id !== subId), j = antesDeId == null ? resto.length : resto.findIndex(p => p.id === antesDeId);
+    if (!passoDe(it, subId) || j < 0) return null;
+    const nova = moverSubtarefaPara(it, subId, j);
+    return nova.map(p => p.id).join() === subtarefasDe(it).map(p => p.id).join() ? null : { subtarefas: nova };
+  });
 }
 const ACOES_SUBTAREFAS = {
   "sub-add"(d) {
@@ -3702,7 +3895,95 @@ const ACOES_SUBTAREFAS = {
   },
   "sub-tirar"(d) {
     if (toqueRepetido()) return;
+    const vivo = acharItem(d.id), p = vivo && passoDe(vivo, d.sub), k = vivo ? subtarefasDe(vivo).findIndex(x => x.id === d.sub) : -1;
     mexerNasSubtarefas(d.id, it => ({ subtarefas: tirarSubtarefa(it, d.sub) }));
+    if (p && passoTemDetalhes(p)) brinde("Passo tirado, com os detalhes dele.", () => {  // devolve no mesmo lugar, se ainda nao voltou
+      mexerNasSubtarefas(d.id, it => {
+        if (passoDe(it, p.id)) return null;
+        const l = subtarefasDe(it).map(copia); l.splice(Math.min(k, l.length), 0, copia(p));
+        return { subtarefas: l };
+      });
+    });
+  },
+  "sub-mover"(d) {
+    if (toqueRepetido()) return;
+    mexerNasSubtarefas(d.id, it => {
+      const nova = moverSubtarefa(it, d.sub, Number(d.dir));
+      return nova.map(p => p.id).join() === subtarefasDe(it).map(p => p.id).join() ? null : { subtarefas: nova };
+    });
+  },
+  "passos-ordem"(d) {
+    const f = folhaAtual; if (!f || !f.E || f.id !== d.id) return;
+    f.E.ordenandoPassos = !f.E.ordenandoPassos;
+    botoesMudaram();
+    redesenharSubtarefas(d.id);
+  },
+  /* Tocar no passo: primeiro salva o que ele escreveu na Ficha (como o "Virar plano"), depois abre o Passo. Ao fechar o Passo, a Ficha volta. */
+  async "passo-abrir"(d) {
+    const f = folhaAtual; if (!f || !f.E || f.id !== d.id || toqueRepetido()) return;
+    const rascunho = valor("#e-sub-novo"), abriu = f.aoFechar || null;
+    botoesMudaram();
+    f.aoFechar = null;  // salvar fecha a Ficha; quem a abriu so volta quando o Passo fechar
+    const pendente = tempoPendente; tempoPendente = null;  // o Tempo! que salvar abriria ficaria por baixo do Passo
+    if (!(await salvarItem(d.id))) { f.aoFechar = abriu; tempoPendente = tempoPendente || pendente; return; }
+    tempoPendente = pendente || tempoPendente;  // espera de novo: abre quando as folhas fecharem
+    const it = acharItem(d.id);
+    if (!it || !passoDe(it, d.sub)) { voltarParaFicha(d.id, abriu, rascunho); brinde("Este passo não existe mais."); return; }
+    abrirPasso(d.id, d.sub, () => voltarParaFicha(d.id, abriu, rascunho));
+  },
+  "passo-salvar"() {
+    const f = passoAberto(), lido = f && lerPasso(); if (!f || !lido || toqueRepetido()) return;
+    if (!lido.texto) return brinde("O passo precisa de um texto.");
+    const sumiu = !passoDe(acharItem(f.PS.item) || {}, f.PS.sub);  // outro aparelho apagou o passo
+    botoesMudaram();
+    mexerNasSubtarefas(f.PS.item, it => { const p = passoDe(it, f.PS.sub); return p && passoMudou(p, lido) ? { subtarefas: editarSubtarefa(it, f.PS.sub, lido) } : null; });
+    fecharFolha();
+    if (sumiu) brinde("Este passo não existe mais.");
+  },
+  /* Feito/Desfazer: grava o que ele escreveu junto, e a regra de hoje (o ultimo passo conclui a tarefa, com Desfazer) */
+  "passo-feito"(d) {
+    const f = passoAberto(), lido = f && lerPasso(); if (!f || !lido || toqueRepetido()) return;
+    if (!lido.texto) return brinde("O passo precisa de um texto.");
+    const { item, sub } = f.PS, feito = !!d.feito;
+    const sumiu = !passoDe(acharItem(item) || {}, sub);
+    botoesMudaram();
+    const r = mexerNasSubtarefas(item, it => {
+      const p = passoDe(it, sub); if (!p) return null;
+      const base = Object.assign({}, it, { subtarefas: editarSubtarefa(it, sub, lido) });
+      if ((p.feito != null) === feito) return passoMudou(p, lido) ? { subtarefas: base.subtarefas } : null;
+      return marcarSubtarefa(base, sub, feito, agora());
+    });
+    fecharFolha();
+    if (sumiu) return brinde("Este passo não existe mais.");
+    if (r && r.concluiu) brinde("Todos os passos feitos — tarefa concluída", () => {
+      mexerNasSubtarefas(item, it => marcarSubtarefa(it, sub, false, agora()));
+    });
+  },
+  /* Apagar: com detalhes ou fotos, pede confirmacao na propria folha (o que ele digitou fica guardado) */
+  "passo-apagar"() {
+    const f = passoAberto(); if (!f || toqueRepetido()) return;
+    const { item, sub } = f.PS, it = acharItem(item), p = it && passoDe(it, sub);
+    const lido = lerPasso();
+    if (p && !f.PS.confirmar && (passoTemDetalhes(p) || temFoto(f.PS.fotos) || (lido && lido.nota))) {  // conta tambem o que ele digitou e nao salvou
+      if (lido) { f.PS.texto = lido.texto || f.PS.texto; f.PS.nota = lido.nota; }
+      f.PS.confirmar = true; botoesMudaram(); return redesenharFolha();
+    }
+    mexerNasSubtarefas(item, i => (passoDe(i, sub) ? { subtarefas: tirarSubtarefa(i, sub) } : null));
+    fecharFolha();
+  },
+  "passo-apagar-nao"() {
+    const f = passoAberto(); if (!f) return;
+    f.PS.confirmar = false; botoesMudaram(); redesenharFolha();
+  },
+  /* tirar uma foto do passo: grava na hora, no passo vivo */
+  "tirar-foto-passo"(d) {
+    const f = passoAberto(); if (!f || toqueRepetido()) return;  // o duplo toque tiraria a foto que andou para o lugar
+    const id = f.PS.fotos[Number(d.k)]; if (!id) return;
+    botoesMudaram();
+    mexerNasSubtarefas(f.PS.item, it => { const p = passoDe(it, f.PS.sub); return p ? { subtarefas: fotosDaSubtarefa(it, f.PS.sub, fotosDoPasso(p).filter(x => x !== id)) } : null; });
+    const vivo = acharItem(f.PS.item), p = vivo && passoDe(vivo, f.PS.sub);
+    f.PS.fotos.splice(0, f.PS.fotos.length, ...(p ? fotosDoPasso(p) : f.PS.fotos.filter(x => x !== id)));
+    if (typeof redesenharFotos === "function") redesenharFotos();
   },
 };
 /* O bloco do dia na Ficha: com horario hoje, so diz em que bloco o horario cai; sem horario, as pilulas escolhem. */
@@ -3844,6 +4125,8 @@ async function salvarItem(id, forcar = {}) {
   if (it.sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
   if (it.quando && !it.agenda && Cap.mcp && marcado("#e-agenda")) { try { it.agenda = await criarNaAgenda(it); } catch (e) { aviso = mensagemDaAgenda(e); } }
   if (it.lista === "referencia") paraAnotacao(it);  // virou anotacao (ou ja era): nada de data, plano ou lembrete
+  const vivo = acharItem(id);  // durante a espera da rede, um passo pode ter ganho foto: os passos nunca saem desta copia velha
+  if (vivo && vivo !== it) { if (vivo.subtarefas) it.subtarefas = vivo.subtarefas; else delete it.subtarefas; }
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
   itemDasFotos.set(E.fotos, it.id);
   fecharFolha();
@@ -5208,7 +5491,7 @@ function corpoDaAgora(it, A) {
       <button type="button" class="bt" data-acao="agora-dividir" data-id="${esc(it.id)}">Dividir</button></div>`;
   if (A.vista === "dividir") return `<div id="e-subs">${campoDeSubtarefas(it, "", true)}</div>${voltar}`;
   const passo = A.sub && subtarefasDe(it).find(s => s.id === A.sub);
-  return `${passo ? `<p class="sub">Passo: ${esc(passo.texto)}</p>` : ""}${camposDeTempo(A)}${voltar}`;
+  return `${passo ? `<p class="sub">Passo: ${esc(passo.texto)}</p>${blocoDetalhesDoPasso(passo)}` : ""}${camposDeTempo(A)}${voltar}`;
 }
 /* As pilulas e o campo de minutos. O campo e um formulario: Enter tambem comeca. */
 function camposDeTempo(A) {
@@ -5234,10 +5517,11 @@ function comecarDaAgora() {
 function abrirTempo(t) {
   const item = t.item, sub = t.sub || null;
   const it = acharItem(item), titulo = String(t.titulo || (it && it.titulo) || "a tarefa");
+  const doPasso = () => { const vivo = sub && acharItem(item); return vivo ? passoDe(vivo, sub) : null; };  // o passo pode ter sido apagado com o timer correndo
   botoesMudaram();
   abrirFolha({
     item, sub, titulo,
-    desenhar: () => cabecalho("Tempo!", "tempo") + `<p>Terminou ${esc(titulo)}?</p>
+    desenhar: () => cabecalho("Tempo!", "tempo") + `<p>Terminou ${esc(titulo)}?</p>${blocoDetalhesDoPasso(doPasso())}
       <div class="rodape"><button type="button" class="bt" data-acao="tempo-ainda-nao">Ainda não</button><button type="button" class="bt" data-acao="tempo-mais">Mais 5 min</button><button type="button" class="bt forte" data-acao="tempo-feito">Feito</button></div>`,
   });
 }
@@ -5387,11 +5671,16 @@ const ACOES_AGORA = {
     const f = agoraAberta(); if (!f) return;
     f.A.min = String(d.v); redesenharFolha();
   },
+  "timer-passo"() {  // a barra do timer: ver o passo (nota, links, fotos) enquanto faz
+    const t = PV.cfg.timer; if (!t || !t.item || !t.sub || toqueRepetido()) return;
+    abrirVerPasso(t.item, t.sub);
+  },
   "tempo-feito"() {
     const f = tempoAberto(); if (!f || toqueRepetido()) return;
     const { item, sub } = f;
     fecharFolha();
     if (!sub) { alternarConclusao(item, "feita"); return; }
+    if (!passoDe(acharItem(item) || {}, sub)) return brinde("Este passo não existe mais.");  // apagado com o timer correndo
     const r = mexerNasSubtarefas(item, it => marcarSubtarefa(it, sub, true, agora()));
     if (r && r.concluiu) brinde("Todos os passos feitos — tarefa concluída", () => {
       mexerNasSubtarefas(item, it => marcarSubtarefa(it, sub, false, agora()));
@@ -6939,7 +7228,7 @@ function ligarArrastar() {
       if (arrastava) { ev.preventDefault(); ev.stopPropagation(); }
     }, true);
   }
-  for (const el of document.querySelectorAll("#palco [data-solta] [data-arrasta]")) {
+  for (const el of document.querySelectorAll("#palco [data-solta] [data-arrasta], #folha [data-solta] [data-arrasta]")) {
     el.addEventListener("pointerdown", apertouArrastavel);
     el.addEventListener("touchmove", segurarRolagem, { passive: false });
     el.addEventListener("contextmenu", impedirMenu);
@@ -7024,14 +7313,23 @@ function itemAntesDe(zona, y, arrastado) {
   return null;
 }
 /* Perto da borda de cima ou de baixo, a pagina rola um pouco a cada quadro enquanto o ponteiro estiver la. */
+/* O pai mais proximo que rola (a folha, por exemplo); null = a janela. */
+function rolavelDe(el) {
+  for (let p = el && el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
+}
 function rolarNaBorda() {
   if (gesto.rolagem) return;
-  const sentido = gesto.y < BORDA_PX ? -1 : gesto.y > window.innerHeight - BORDA_PX ? 1 : 0;
+  const painel = rolavelDe(gesto.el), area = painel ? painel.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+  const sentido = gesto.y < area.top + BORDA_PX ? -1 : gesto.y > area.bottom - BORDA_PX ? 1 : 0;
   if (!sentido) return;
   gesto.rolagem = requestAnimationFrame(() => {
     if (!gesto || !gesto.ativo) return;
     gesto.rolagem = 0;
-    window.scrollBy(0, sentido * 8);
+    if (painel) painel.scrollTop += sentido * 8; else window.scrollBy(0, sentido * 8);
     moverArrasto();
   });
 }
@@ -7071,6 +7369,7 @@ function limparArrasto() {
 function aoSoltar(zona, id, antesDeId) {
   if (ehQuadrante(zona)) soltarNaMatriz(id, zona);
   else if (zona.startsWith("ordem:")) soltarNaOrdem(zona, id, antesDeId);
+  else if (zona.startsWith("passos:")) soltarPasso(zona, id, antesDeId);
   else if (ehBloco(zona)) soltarNoBloco(id, zona.slice(6));
 }
 
@@ -7264,7 +7563,8 @@ async function criarNaAgenda(it) {
 }
 
 /* ---------- fotos e ditado ---------- */
-function listaDeFotosDaFolha() { return folhaAtual === folhaCaptura ? C.fotos : folhaAtual && folhaAtual.E ? folhaAtual.E.fotos : null; }
+/* Para onde vai uma foto nova: a folha do Passo manda no passo (e nao na tarefa), a Captura e a Ficha na propria lista. */
+function listaDeFotosDaFolha() { return folhaAtual === folhaCaptura ? C.fotos : folhaAtual && folhaAtual.PS ? folhaAtual.PS.fotos : folhaAtual && folhaAtual.E ? folhaAtual.E.fotos : null; }
 function redesenharFotos() {
   const el = $("#f-fotos"), ids = listaDeFotosDaFolha(); if (!el || !ids) return;
   el.outerHTML = blocoFotos(ids, el.dataset.rem);
@@ -7486,6 +7786,7 @@ document.addEventListener("keydown", ev => {
   }
   if (ev.key === "Escape") { if ($("#balao")) return fecharBalao(); if (folhaAtual) return fecharFolha(); }
   if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && ev.target.id === "c-texto") { ev.preventDefault(); capturar(); }
+  if (ev.key === "Enter" && ev.target.id === "p-texto") { ev.preventDefault(); ACOES_SUBTAREFAS["passo-salvar"](); }
   if (ev.key === "Enter" && ev.target.id === "e-sub-novo") { ev.preventDefault(); ACOES_SUBTAREFAS["sub-add"]({ id: folhaAtual && folhaAtual.id }); }
   if (ev.key === "Enter" && !ev.shiftKey && ev.target.id === "c-texto" && ev.target.tagName === "INPUT" && C.tipo === "lembrete") { ev.preventDefault(); capturar(); }
   if (!folhaAtual && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (ev.key === "+" || ev.key === "n") && !/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) { ev.preventDefault(); abrirCaptura(); }
