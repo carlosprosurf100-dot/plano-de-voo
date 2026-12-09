@@ -739,7 +739,7 @@ async function salvarItem(id, forcar = {}) {
     const bFut = !!E.bloco && E.blocoEm > base, bFutura = bFut && !quando;  // com horario, o horario manda: nada de dia nem estrela do bloco
     let dia = dia0;
     if (quando && E.diaDoBloco && dia === E.diaDoBloco) dia = E.dia;  // o dia que o bloco pos no campo nao vale sem o bloco
-    if (hoje !== E.hoje) it.hoje = hoje ? base : null;
+    if (hoje !== E.hoje) it.hoje = hoje ? diaISO() : null;  // "Fazer hoje" vale o dia de salvar; so o bloco escolhido guarda o dia em que a ficha abriu
     if (dia !== E.dia) it.dia = dia || null;
     /* um hoje futuro (posto por um bloco de outro dia) e a face escondida do "Fazer no dia": acompanha o campo, ou some */
     const blocoMudou = E.bloco !== E.blocoAoAbrir || E.blocoEm !== E.blocoEmAoAbrir;
@@ -747,7 +747,7 @@ async function salvarItem(id, forcar = {}) {
       it.hoje = dia && dia > base ? dia : null;
       if (it.bloco && it.bloco.dia !== (it.hoje || it.dia)) it.bloco = null;
     }
-    if (it.sapo && !it.hoje) it.hoje = base;
+    if (it.sapo && !it.hoje) it.hoje = diaISO();
     if (bFut) {  // bloco de outro dia: manda sobre a estrela e o dia (como o "Amanhã cedo")
       if (bFutura && blocoMudou) Object.assign(it, { bloco: { dia: E.blocoEm, id: E.bloco }, hoje: E.blocoEm, dia: E.blocoEm });
     } else {
