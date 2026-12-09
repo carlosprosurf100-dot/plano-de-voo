@@ -27,6 +27,7 @@ function etiquetas(i) {
     } else if (dia === diaISO()) e.push('<span class="etq mag">vence hoje</span>');
     else e.push(`<span class="etq">prazo ${esc(dataCurta(dia))}</span>`);
   }
+  const rep = etiquetaDaSerie(i); if (rep) e.push(rep);  // a acao que se repete: "↻ todo dia 10"
   if (i.milhas === 500 && !i.feitoEm) e.push('<span class="etq">500 milhas</span>');
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
   if (i.quem && !(iaDe(i) && i.ia.estado === "com" && !i.feitoEm)) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);

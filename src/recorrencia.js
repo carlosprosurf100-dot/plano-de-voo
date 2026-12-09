@@ -178,3 +178,68 @@ function textoDaRegra(regra) {
   if (r.tipo === "mes") return "↻ todo dia " + r.diaDoMes;
   return "↻ " + r.dias.map(d => DIAS_DA_REPETICAO[d].toLowerCase()).join(" · ");
 }
+
+/* ---------- criar e mudar a regra (a Ficha chama antes de gravar a tarefa) ---------- */
+/* A data da primeira ocorrencia de uma tarefa que passa a se repetir, e a ancora das distancias das datas.
+   Vale a primeira data da tarefa (lembrete, dia, prazo) que cai na regra: com lembrete 2 dias antes e prazo no
+   dia 10, "Todo mês, dia 10" pega o prazo. Sem nenhuma, a ancora de sempre, e a ocorrencia fica na primeira data
+   da regra a partir dela (nunca duas no mesmo mes por causa da ancora). */
+function inicioDaSerie(regra, it, hojeISO = diaISO()) {
+  const q = it.quando ? String(it.quando).slice(0, 10) : "", p = it.prazo ? String(it.prazo).slice(0, 10) : "";
+  const casa = [q, it.dia, p].find(d => ehDataISO(d) && caiNaRegra(regra, d));
+  if (casa) return { ancora: casa, data: casa };
+  const ancora = ancoraDe(it, hojeISO);
+  return { ancora, data: proximasDatas(regra, somarDias(ancora, -1), null, 1)[0] || ancora };
+}
+/* Copia de `it` para `alvo` os campos do modelo que mudaram ("lugares" = contexto e contextos). */
+function copiarDoItem(alvo, it, campos) {
+  for (const c of campos) {
+    if (c === "lugares") porLugares(alvo, lugaresDe(it));
+    else alvo[c] = it[c] == null ? null : copia(it[c]);
+  }
+  return alvo;
+}
+/* Manda para o lixo as ocorrencias abertas da serie com data depois de D (menos `exceto`). Devolve [item, lista de antes]. */
+function lixoDepoisDe(serieId, D, exceto) {
+  const sairam = [];
+  for (const o of ocorrenciasAbertas(serieId)) {
+    if (o.id === exceto || !(o.serie.data > D)) continue;
+    sairam.push([o, o.lista]);
+    o.lista = "lixo"; Banco.item(o);
+  }
+  return sairam;
+}
+/* Uma tarefa comum passa a se repetir: ela vira a primeira ocorrencia (mantem o id) e o modelo e as datas saem dela. */
+function criarSerieDoItem(it, regra) {
+  const id = novoId(), { ancora, data } = inicioDaSerie(regra, it);
+  Banco.cfg({ ["serie." + id]: { regra, modelo: modeloDe(it), datas: datasDoModelo(it, ancora), inicio: data, ate: null, geradaAte: data } });
+  it.serie = { id, data };
+  return () => gerarOcorrencias(agora());
+}
+/* Numa ocorrencia, Não ou outra regra valem desta em diante: a serie velha acaba nesta (o dia planejado, nunca o
+   adiado), as abertas depois dela vao para o lixo e, com outra regra, nasce uma serie nova com esta como a primeira,
+   com o modelo e as datas da velha (mais o que ele mudou agora na Ficha). Com Não, esta vira tarefa comum. */
+function mudarRegraDaOcorrencia(it, velha, regra, conteudo) {
+  const sid = it.serie.id, D0 = it.serie.data, mudou = {};
+  mudou["serie." + sid] = Object.assign(copia(velha), { ate: velha.ate && velha.ate < D0 ? velha.ate : D0 });
+  lixoDepoisDe(sid, D0, it.id);
+  if (!regra) { delete it.serie; Banco.cfg(mudou); return null; }
+  const id = novoId(), data = proximasDatas(regra, somarDias(D0, -1), null, 1)[0] || D0;
+  mudou["serie." + id] = { regra, modelo: copiarDoItem(copia(velha.modelo || {}), it, conteudo), datas: copia(velha.datas || {}), inicio: data, ate: null, geradaAte: data };
+  it.serie = { id, data };
+  Banco.cfg(mudou);
+  return () => gerarOcorrencias(agora());
+}
+/* "Esta e as próximas": o modelo da serie e as ocorrencias abertas depois desta recebem os mesmos campos. */
+function aplicarNasProximas(it, campos) {
+  const sid = it.serie && it.serie.id, s = serieDe(sid);
+  if (!s) return;
+  Banco.cfg({ ["serie." + sid]: Object.assign(copia(s), { modelo: copiarDoItem(copia(s.modelo || {}), it, campos) }) });
+  for (const o of ocorrenciasAbertas(sid)) if (o.id !== it.id && o.serie.data > it.serie.data) Banco.item(copiarDoItem(copia(o), it, campos));
+}
+/* A etiqueta da ocorrencia aberta: o texto da regra da serie dela. */
+function etiquetaDaSerie(i) {
+  if (!i || !i.serie || i.feitoEm) return "";
+  const s = serieDoItem(i), t = s ? textoDaRegra(s.regra) : "";
+  return t ? `<span class="etq">${esc(t)}</span>` : "";
+}

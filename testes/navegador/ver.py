@@ -41,6 +41,8 @@ CENAS = {
     "ficha-passo": 'abrirEdicao("ex-9");',
     "ficha-tarefa": 'abrirEdicao("ex-8");',
     "ficha-bloco-amanha": 'abrirEdicao("ex-8"); escolherDiaDoBloco("amanha"); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });',
+    "ficha-repetir": 'var it = PV.itens.get("ex-12"); Banco.cfg({ "serie.exrep": { regra: { tipo: "mes", diaDoMes: 10 }, modelo: { titulo: it.titulo, lista: "proximas" }, datas: { lembrete: null, prazo: { dias: 0, hora: "" }, dia: null }, inicio: diaISO(), ate: null, geradaAte: diaISO() } }); it.serie = { id: "exrep", data: diaISO() }; Banco.item(it); abrirEdicao("ex-12"); document.querySelector("#folha #e-titulo").value = "Exemplo: pagar o boleto da luz"; salvarItem("ex-12"); document.getElementById("e-repetir").scrollIntoView();',
+    "ficha-repetir-semana": 'abrirEdicao("ex-8"); ACOES_RECORRENCIA["ficha-repetir"]({ v: "semana" }); ACOES_RECORRENCIA["ficha-repetir-dia"]({ v: "1" }); ACOES_RECORRENCIA["ficha-repetir-dia"]({ v: "3" }); document.getElementById("e-repetir").scrollIntoView();',
     "virar": 'abrirVirarTarefa("ex-9"); document.querySelector("#vt-hora").value = "09:00"; acertarCampoTipo();',
     "a1": 'abrirAssistente({ destino: "Abrir uma loja física", deItem: "ex-1" });',
     "a2": ASSIST + 'W.p.rasc.passo = 2; W.aberta = "w1"; redesenharFolha("#nenhum");',

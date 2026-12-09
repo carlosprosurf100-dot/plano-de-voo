@@ -15,7 +15,7 @@ function carregar() {
     querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [] };
   const ctx = vm.createContext({ console, Date, setTimeout, clearTimeout, document: documento });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "registro.js", "ajuda.js", "agente-ia.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js", "agora.js"])
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "recorrencia.js", "registro.js", "ajuda.js", "agente-ia.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js", "agora.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __ch = []; var desenhar = () => {}; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t]); __desfazer = f; }; var __desfazer = null;
     var Nativo = { P: null };
@@ -312,7 +312,7 @@ test("Testar e Parar so aparecem no app do celular", () => {
 
 test("todos os '?' dos avisos tem explicacao", () => {
   const { r } = carregar();
-  for (const k of ["tipoaviso", "naoconfirmada", "jeitos", "repetir"]) assert.equal(r(`Array.isArray(AJUDA["${k}"]) && AJUDA["${k}"][1].length > 20`), true, k);
+  for (const k of ["tipoaviso", "naoconfirmada", "jeitos", "repetiraviso", "repetir"]) assert.equal(r(`Array.isArray(AJUDA["${k}"]) && AJUDA["${k}"][1].length > 20`), true, k);
   assert.match(r("AJUDA.naoconfirmada[1]"), /Escolher horário abre a folha Quando/, "o botao novo da linha de adiar tambem tem explicacao");
 });
 

@@ -175,6 +175,7 @@ const ACOES = {
   ...ACOES_HANGAR,
   ...ACOES_ANOTACOES,
   ...ACOES_REGISTRO,
+  ...ACOES_RECORRENCIA,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } atualizarFolhaViva(); } },
   capturar,

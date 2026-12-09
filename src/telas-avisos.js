@@ -158,7 +158,7 @@ function abrirEditorDeTipo({ id, plano, aoSalvar, voltar, so }) {
         <button type="button" class="bt" data-acao="av-detalhes" aria-expanded="${Av.aberto}">${Av.aberto ? "Fechar o aviso por aviso" : "Ajustar aviso por aviso"}</button>
         ${Av.aberto ? `<div class="av-linhas"><div class="av-linha av-cab"><span></span><span>Espera (min)</span><span>Jeito</span><span>Bipes</span><span></span></div>${p.passos.map(passo).join("")}
           <button type="button" class="bt" data-acao="av-mais"${p.passos.length >= LIMITES.avisos ? " disabled" : ""}>Adicionar aviso</button></div>` : ""}
-        <div class="rotulo">Se ninguém responder ${ajuda("repetir")}</div>
+        <div class="rotulo">Se ninguém responder ${ajuda("repetiraviso")}</div>
         <div class="linha2">${faixa("repetir", "rep-vezes", "Repetir", 0, LIMITES.vezes, p.repetir.vezes, "×")}
           ${faixa("repetir", "rep-espera", "Depois de esperar", 1, Math.max(60, p.repetir.espera), p.repetir.espera, " min")}</div>
         ${erro ? `<div class="aviso" role="alert"><span>${esc(erro)}</span></div>` : ""}

@@ -285,6 +285,12 @@ function abrirEdicao(id) {
   E.hojeNaTela = E.hoje; E.diaNaTela = E.dia;  // o que a tela mostra; sobrevive a redesenhar a folha
   E.iaAoAbrir = iaDe(it) ? { agente: it.ia.agente || "", link: it.ia.link || "", pedido: it.ia.pedido || "" } : null;
   Object.assign(E, { rotaAoAbrir: E.rota, subAoAbrir: E.sub, milhasAoAbrir: E.milhas, prazoAoAbrir: E.prazo });
+  /* Repetir (recorrencia.js): so em tarefa de Proximas ou Aguardando; numa ocorrencia, mostra a regra da serie.
+     O conteudo como estava ao abrir: mudar algum destes numa ocorrencia pergunta "Só esta" ou "Esta e as próximas". */
+  const serieAberta = serieDoItem(it);
+  E.rep = ["proximas", "aguardando"].includes(it.lista) ? repDaRegra(serieAberta && serieAberta.regra) : null;  // null = a ficha nao tem o campo
+  E.repAoAbrir = E.rep && copia(E.rep);
+  Object.assign(E, { tituloAoAbrir: it.titulo, notaAoAbrir: String(it.nota || "").trim(), minutosAoAbrir: it.minutos || null, quemAoAbrir: String(it.quem || "").trim() });
   const passo = it.lista === "passo", guardado = it.lista === "origem", anot = it.lista === "referencia";  // escondidos das listas: nada aqui tem data nem toca
   abrirFolha({
     E, id,
@@ -308,6 +314,7 @@ function abrirEdicao(id) {
         <label class="campo"><span class="rotulo">Lembrete: dia e hora (toca) ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
         <p class="sub" id="e-grade"${avisoDoCampo(E.quando, E.ctxs) ? "" : " hidden"}>${esc(avisoDoCampo(E.quando, E.ctxs))}</p>
         ${caixaTipo("e", E.alarme, !E.quando)}`}
+        ${E.rep ? `<div id="e-repetir">${campoRepetir(E)}</div>` : ""}
         ${anot ? "" : linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
         ${guardado || anot ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala">${opcoesDeEscala(PV.planos.get(it.plano), it.escala)}</select></label></div>`}
@@ -315,6 +322,7 @@ function abrirEdicao(id) {
         <div class="av-botoes">${passo && !it.feitoEm ? `<button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${anot ? `<button class="bt ceu" data-acao="anot-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${
           planoQueNasceuDe(it.id) ? `<button class="bt" data-acao="ficha-abrir-plano" data-id="${esc(it.id)}" data-plano="${esc(planoQueNasceuDe(it.id).id)}">${ICO.planos}Abrir o plano de voo</button>`
           : anot ? "" : podeVirarPlano(it) ? `<button class="bt" data-acao="ficha-virar-plano" data-id="${esc(it.id)}">${ICO.planos}${rascunhoDoItem(it.id) ? "Continuar o plano de voo" : "Virar plano de voo"}</button>` : ""}</div>
+        <div id="e-serie-pergunta" class="serie-pergunta" hidden></div>
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto">${ICO.foto}</button>` : ""}<button class="bt perigo" data-acao="item-lixo" data-id="${it.id}">${ICO.lixo}${it.lista === "lixo" ? "Apagar de vez" : "Lixo"}</button></span>
           <span style="display:flex;gap:6px">${guardado || anot ? "" : `<button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button>`}<button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>
         <div id="e-hist">${blocoHistorico(it, this && this.H)}</div>`;
@@ -717,11 +725,19 @@ function guardarConcluidas() {
 }
 /* Ha este campo na folha aberta? */
 const temCampo = sel => !!document.querySelector("#folha " + sel);
-/* Devolve true se salvou (e fechou a Ficha). `forcar.lista` vale no lugar do campo Lista. */
+/* Devolve true se salvou (e fechou a Ficha). `forcar.lista` vale no lugar do campo Lista. `forcar.serie`: a resposta
+   a "Mudar só esta ou esta e as próximas?" ("esta" ou "proximas"); sem ela, a ocorrencia que mudou de conteudo pergunta
+   e nada se grava (devolve false). */
 async function salvarItem(id, forcar = {}) {
   const it = acharItem(id);
   if (!it || !folhaAtual || !folhaAtual.E) return false;
   const E = folhaAtual.E, antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
+  /* a repeticao e lida antes de mexer no item: uma recusa ou a pergunta nao deixam nada pela metade */
+  const rep = lerRepetir(E);
+  if (rep && rep.erro) { brinde(rep.erro); return false; }
+  const serie = serieDoItem(it), repMudou = !!rep && !mesmaRegra(rep.regra, regraDoRep(E.repAoAbrir));
+  const conteudo = serie ? conteudoMudadoNaFicha(it, E) : [];
+  if (serie && !repMudou && conteudo.length && !forcar.serie) { perguntarSerie(id); return false; }
   const lista = forcar.lista || valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia0 = valor("#e-dia");
   let aviso = "";
   Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim() });
@@ -779,12 +795,105 @@ async function salvarItem(id, forcar = {}) {
   if (it.lista === "referencia") paraAnotacao(it);  // virou anotacao (ou ja era): nada de data, plano ou lembrete
   const vivo = acharItem(id);  // durante a espera da rede, um passo pode ter ganho foto: os passos nunca saem desta copia velha
   if (vivo && vivo !== it) { if (vivo.subtarefas) it.subtarefas = vivo.subtarefas; else delete it.subtarefas; }
+  const depois = repeticaoAoSalvar(it, { rep, repMudou, serie, conteudo, resposta: forcar.serie });
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
+  if (depois) depois();
   itemDasFotos.set(E.fotos, it.id);
   fecharFolha();
   if (aviso) brinde(aviso);
   return true;
 }
+
+/* ---------- Repetir: o campo da Ficha e a pergunta ao mudar uma ocorrencia (as regras moram em recorrencia.js) ---------- */
+/* O que o campo mostra: { tipo: "" | "dia" | "semana" | "mes", dias, diaDoMes }. */
+function repDaRegra(regra) {
+  const r = regraValida(regra);
+  return { tipo: r ? r.tipo : "", dias: r && r.dias ? r.dias.slice() : [], diaDoMes: (r && r.diaDoMes) || null };
+}
+const regraDoRep = R => (R && R.tipo ? regraValida({ tipo: R.tipo, dias: R.dias, diaDoMes: R.diaDoMes }) : null);
+function campoRepetir(E) {
+  const R = E.rep, pil = (acao, v, rot, on) => `<button type="button" class="pilula" data-acao="${acao}" data-v="${v}" aria-pressed="${on}">${rot}</button>`;
+  return `<div class="campo"><span class="rotulo">Repetir ${ajuda("repetir")}</span>
+    <div class="trilho" role="group" aria-label="Repetir">${[["", "Não"], ["dia", "Todo dia"], ["semana", "Toda semana"], ["mes", "Todo mês"]].map(([v, n]) => pil("ficha-repetir", v, n, R.tipo === v)).join("")}</div>
+    ${R.tipo === "semana" ? `<div class="trilho" role="group" aria-label="Dias da semana">${DIAS_DA_REPETICAO.map((n, d) => pil("ficha-repetir-dia", d, n, R.dias.includes(d))).join("")}</div>` : ""}
+    ${R.tipo === "mes" ? `<label class="no-dia"><span>No dia</span><input type="number" id="e-rep-dia" min="1" max="31" inputmode="numeric" value="${esc(R.diaDoMes || "")}" aria-label="Dia do mês"></label>` : ""}</div>`;
+}
+/* Redesenha so o campo: refazer a folha toda apagaria o que ele ja digitou nos outros. */
+function redesenharRepetir() {
+  const E = folhaAtual && folhaAtual.E, el = document.getElementById("e-repetir");
+  if (!E || !E.rep) return;
+  if (!el || !el.querySelector) return redesenharFolha();
+  el.innerHTML = campoRepetir(E);
+}
+/* O dia do mes digitado passa para o estado antes de redesenhar ou salvar. */
+function guardarDiaDoMes(E) { if (temCampo("#e-rep-dia")) E.rep.diaDoMes = Number(valor("#e-rep-dia")) || null; }
+/* De onde o campo comeca (o dia da semana e o dia do mes): numa ocorrencia, o dia planejado dela; senao, a
+   data-ancora do que esta na tela (lembrete, dia, prazo, hoje). */
+function ancoraDaFicha() {
+  const it = (folhaAtual && acharItem(folhaAtual.id)) || {};
+  if (serieDoItem(it) && ehDataISO(it.serie.data)) return it.serie.data;
+  const prazo = lerPrazo("e");
+  return ancoraDe({ quando: temCampo("#e-quando") ? valor("#e-quando") : it.quando, dia: temCampo("#e-dia") ? valor("#e-dia") : it.dia, prazo: prazo === undefined ? it.prazo : prazo });
+}
+/* A regra escolhida na tela: { regra } (null = Não) ou { erro }. undefined = a ficha nao tem o campo. */
+function lerRepetir(E) {
+  if (!E.rep) return undefined;
+  if (E.rep.tipo === "mes") guardarDiaDoMes(E);
+  if (!E.rep.tipo) return { regra: null };
+  const regra = regraDoRep(E.rep);
+  return regra ? { regra } : { regra: null, erro: E.rep.tipo === "semana" ? "Escolha pelo menos um dia da semana." : "Escolha o dia do mês, de 1 a 31." };
+}
+/* Os campos do modelo que ele mudou na tela (os que perguntam). Datas, lista e alarme nunca perguntam. */
+function conteudoMudadoNaFicha(it, E) {
+  const m = [];
+  if ((valor("#e-titulo").trim() || it.titulo) !== E.tituloAoAbrir) m.push("titulo");
+  if (valor("#e-nota").trim() !== E.notaAoAbrir) m.push("nota");
+  if (E.rota !== E.rotaAoAbrir) m.push("rota");
+  if (E.sub !== E.subAoAbrir) m.push("sub");
+  if (E.milhas !== E.milhasAoAbrir) m.push("milhas");
+  if (temCampo("#e-min") && (Number(valor("#e-min")) || null) !== E.minutosAoAbrir) m.push("minutos");
+  if (E.ctxs && !mesmosLugares(E.ctxs, E.ctxsAoAbrir)) m.push("lugares");
+  if (temCampo("#e-quem") && valor("#e-quem").trim() !== E.quemAoAbrir) m.push("quem");
+  return m;
+}
+/* A pergunta aparece dentro da propria Ficha, logo acima do Salvar: o que ele digitou continua nos campos. */
+function perguntarSerie(id) {
+  const el = document.getElementById("e-serie-pergunta");
+  botoesMudaram();
+  if (!el) return;
+  const op = (v, titulo, sub) => `<button type="button" class="escolha" data-acao="serie-salvar" data-id="${esc(id)}" data-v="${v}">${ICO.check}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
+  el.innerHTML = `<p><b>Mudar só esta ou esta e as próximas?</b> ${ajuda("repetir")}</p><div class="escolhas">${
+    op("esta", "Só esta", "As outras repetições ficam como estão.")}${op("proximas", "Esta e as próximas", "Vale também para as que vêm depois desta e para as que ainda vão nascer.")}</div>`;
+  el.hidden = false;
+  if (el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+}
+/* O que a Ficha muda na repeticao, antes de gravar o item. Devolve o que fazer depois de grava-lo (ou null). */
+function repeticaoAoSalvar(it, { rep, repMudou, serie, conteudo, resposta }) {
+  if (serie && repMudou) return mudarRegraDaOcorrencia(it, serie, rep.regra, conteudo);
+  if (!serie && repMudou && rep.regra && ["proximas", "aguardando"].includes(it.lista)) return criarSerieDoItem(it, rep.regra);
+  if (serie && resposta === "proximas" && conteudo.length) return () => aplicarNasProximas(it, conteudo);
+  return null;
+}
+const ACOES_RECORRENCIA = {
+  /* Não, Todo dia, Toda semana ou Todo mês: a semana comeca no dia da semana da ancora, o mes no dia dela */
+  "ficha-repetir"(d) {
+    const E = folhaAtual && folhaAtual.E; if (!E || !E.rep) return;
+    guardarDiaDoMes(E);
+    E.rep.tipo = ["dia", "semana", "mes"].includes(d.v) ? d.v : "";
+    if (E.rep.tipo === "semana" && !E.rep.dias.length) E.rep.dias = [diaDaSemana(ancoraDaFicha())];
+    if (E.rep.tipo === "mes" && !E.rep.diaDoMes) E.rep.diaDoMes = Number(ancoraDaFicha().slice(8, 10));
+    botoesMudaram();
+    redesenharRepetir();
+  },
+  /* acende ou apaga um dia da semana; ficar sem nenhum so e recusado ao salvar */
+  "ficha-repetir-dia"(d) {
+    const E = folhaAtual && folhaAtual.E, n = Number(d.v); if (!E || !E.rep || !(n >= 0 && n <= 6)) return;
+    E.rep.dias = E.rep.dias.includes(n) ? E.rep.dias.filter(x => x !== n) : E.rep.dias.concat(n).sort((a, b) => a - b);
+    redesenharRepetir();
+  },
+  /* a resposta a "Mudar só esta ou esta e as próximas?" */
+  "serie-salvar"(d) { if (!toqueRepetido()) salvarItem(d.id, { serie: d.v === "proximas" ? "proximas" : "esta" }); },
+};
 
 /* ---------- triagem da caixa de entrada ---------- */
 /* Dois passos. Passo 1 ("raiz"): so a escolha. Passo 2 (`Tr.passo` = hoje, proximas, aguardando, agendar, referencia):
