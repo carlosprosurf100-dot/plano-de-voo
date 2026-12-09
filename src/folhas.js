@@ -209,15 +209,17 @@ const ACOES_DESTINO = {
     redesenharDestino(d.p);
   },
   /* Escolher um bloco de hoje poe a estrela (a caixa "Fazer hoje"); E.hoje continua sendo o que havia ao abrir.
-     Um bloco de outro dia desmarca a estrela e poe o dia em "Fazer no dia": os dois mostram a mesma coisa. */
+     Um bloco de outro dia desmarca a estrela e poe o dia em "Fazer no dia": os dois mostram a mesma coisa.
+     Se a escolha volta para hoje ou para Qualquer hora, o dia que o bloco pos no campo sai de la. */
   "ficha-bloco"(d) {
     const E = folhaAtual && folhaAtual.E; if (!E) return;
     E.bloco = d.v || ""; E.blocoEm = E.bloco ? E.blocoDia : "";
+    const futuro = !!E.bloco && E.blocoEm > diaISO(), c = document.querySelector("#folha #e-hoje");
+    if (!futuro) desfazerDiaDoBloco(E);
     if (E.bloco) {
-      const futuro = E.blocoEm > diaISO(), c = document.querySelector("#folha #e-hoje"), dia = document.querySelector("#folha #e-dia");
-      E.hojeNaTela = !futuro; if (futuro) E.diaNaTela = E.blocoEm;
+      E.hojeNaTela = !futuro;
       if (c) c.checked = !futuro;
-      if (futuro && dia) dia.value = E.blocoEm;
+      if (futuro) poeDiaNaTela(E, E.blocoEm, E.blocoEm);
     }
     redesenharCampoDoBloco();
   },
@@ -279,6 +281,7 @@ function abrirEdicao(id) {
   E.blocoEm = E.blocoEmAoAbrir = blocoValido ? it.bloco.dia : "";
   E.blocoDia = E.blocoEm || diaISO();  // o dia que o campo mostra; trocar nao grava nada
   E.blocoOutro = E.blocoDia !== diaISO() && E.blocoDia !== diaMais(agora(), 1);
+  E.abertaEm = diaISO(); E.diaDoBloco = "";  // o dia em que a ficha abriu manda no salvar, mesmo depois da meia-noite
   E.hojeNaTela = E.hoje; E.diaNaTela = E.dia;  // o que a tela mostra; sobrevive a redesenhar a folha
   E.iaAoAbrir = iaDe(it) ? { agente: it.ia.agente || "", link: it.ia.link || "", pedido: it.ia.pedido || "" } : null;
   Object.assign(E, { rotaAoAbrir: E.rota, subAoAbrir: E.sub, milhasAoAbrir: E.milhas, prazoAoAbrir: E.prazo });
@@ -562,7 +565,7 @@ const ACOES_SUBTAREFAS = {
 /* O bloco na Ficha: com horario hoje, so diz em que bloco o horario cai; sem horario, uma fileira de dia (Hoje,
    Amanha, Outro dia) e as pilulas dos blocos daquele dia escolhem. O dia mostrado e E.blocoDia; o bloco escolhido, E.bloco
    (do dia E.blocoEm). Trocar o dia mostrado nao tira a escolha. */
-function campoDoBloco(it, E) {
+function campoDoBloco(it, E, soPilulas) {
   if (!ATIVAS.includes(it.lista) || it.lista === "referencia") return "";
   if (it.quando) {
     const dia = diaISO(), bs = blocosDoDia(dia), id = bs && blocoDoItem(it, dia), b = id && bs.find(x => x.id === id);
@@ -573,16 +576,55 @@ function campoDoBloco(it, E) {
   const pil = (v, rot) => `<button type="button" class="pilula" data-acao="ficha-bloco" data-v="${esc(v)}" aria-pressed="${v ? E.bloco === v && E.blocoEm === dia : !E.bloco}">${esc(rot)}</button>`;
   const outro = E.blocoOutro ? `<input type="date" id="e-bloco-dia" min="${hoje}" value="${esc(dia)}" aria-label="Outro dia">` : "";
   const corpo = !dia ? "" : bs ? bs.map(b => pil(b.id, `${b.inicio} ${b.nome}`)).join("") : "";
-  return `<div class="campo"><span class="rotulo">Bloco ${ajuda("bloco")}</span>
-    <div class="trilho" role="group" aria-label="Dia do bloco">${diaPil("hoje", "Hoje", !E.blocoOutro && dia === hoje) + diaPil("amanha", "Amanhã", !E.blocoOutro && dia === amanha) + diaPil("outro", "Outro dia", !!E.blocoOutro)}</div>${outro}
-    <div class="trilho" role="group" aria-label="Bloco">${pil("", "Qualquer hora") + corpo}</div>${dia && !bs ? `<p class="sub">Nesse dia não há blocos na grade.</p>` : ""}</div>`;
+  const dias = `<div class="trilho" role="group" aria-label="Dia do bloco">${diaPil("hoje", "Hoje", !E.blocoOutro && dia === hoje) + diaPil("amanha", "Amanhã", !E.blocoOutro && dia === amanha) + diaPil("outro", "Outro dia", !!E.blocoOutro)}</div>`;
+  const blocos = `<div class="trilho" role="group" aria-label="Bloco">${pil("", "Qualquer hora") + corpo}</div>${dia && !bs ? `<p class="sub">Nesse dia não há blocos na grade.</p>` : ""}`;
+  return soPilulas ? { dias, blocos } : `<div class="campo"><span class="rotulo">Bloco ${ajuda("bloco")}</span>
+    <div id="e-bloco-dias">${dias}</div>${outro}<div id="e-bloco-blocos">${blocos}</div></div>`;
 }
-const redesenharCampoDoBloco = () => {
-  const el = document.getElementById("e-bloco"), E = folhaAtual && folhaAtual.E;
-  if (el && el.querySelector && E) el.innerHTML = campoDoBloco(acharItem(folhaAtual.id) || {}, E);
+/* `soPilulas`: refaz so a fileira de dia e os blocos; o campo de data que disparou o evento fica como esta. */
+const redesenharCampoDoBloco = soPilulas => {
+  const E = folhaAtual && folhaAtual.E; if (!E) return;
+  const it = acharItem(folhaAtual.id) || {}, el = document.getElementById("e-bloco");
+  if (soPilulas && E.blocoOutro) {
+    const p = campoDoBloco(it, E, true), a = document.getElementById("e-bloco-dias"), b = document.getElementById("e-bloco-blocos");
+    if (p && a && b) { a.innerHTML = p.dias; b.innerHTML = p.blocos; }
+    return;
+  }
+  if (el && el.querySelector) el.innerHTML = campoDoBloco(it, E);
 };
+/* O dia que um bloco de outro dia pos no campo "Fazer no dia" (E.diaDoBloco) so sai se o campo ainda o mostra. */
+const diaDaTela = E => { const c = document.querySelector("#folha #e-dia"); return c ? c.value : E.diaNaTela; };
+function poeDiaNaTela(E, dia, doBloco) {
+  const c = document.querySelector("#folha #e-dia");
+  E.diaNaTela = dia; if (c) c.value = dia; E.diaDoBloco = doBloco || "";
+}
+function desfazerDiaDoBloco(E) {
+  if (E.diaDoBloco && diaDaTela(E) === E.diaDoBloco) poeDiaNaTela(E, E.dia, "");
+  E.diaDoBloco = "";
+}
+/* Marcou ou desmarcou "Fazer hoje" (change da caixa). Marcar com bloco de outro dia: o Bloco volta para Hoje, sem bloco. */
+function mudouFazerHoje(marcou) {
+  const E = folhaAtual && folhaAtual.E; if (!E) return;
+  E.hojeNaTela = !!marcou;
+  if (marcou && E.bloco && E.blocoEm > diaISO()) {
+    E.bloco = E.blocoEm = ""; E.blocoDia = diaISO(); E.blocoOutro = false;
+    desfazerDiaDoBloco(E);
+    redesenharCampoDoBloco();
+  }
+}
+/* Mexeu em "Fazer no dia" a mao: com bloco de outro dia escolhido, o Bloco vai para essa data (mesmo id, se existir la) ou para Qualquer hora. */
+function mudouFazerNoDia(valorDoCampo) {
+  const E = folhaAtual && folhaAtual.E; if (!E) return;
+  E.diaNaTela = valorDoCampo; E.diaDoBloco = "";
+  if (!E.bloco || !(E.blocoEm > diaISO())) return;
+  const bs = valorDoCampo > diaISO() ? blocosDoDia(valorDoCampo) : null;
+  if (bs && bs.some(b => b.id === E.bloco)) E.blocoEm = valorDoCampo;
+  else E.bloco = E.blocoEm = "";
+  if (valorDoCampo >= diaISO()) { E.blocoDia = valorDoCampo; E.blocoOutro = valorDoCampo !== diaISO() && valorDoCampo !== diaMais(agora(), 1); }
+  redesenharCampoDoBloco();
+}
 /* `v`: hoje, amanha, outro (abre o campo de data, sem blocos ate ter uma data) ou a data escolhida. Nunca grava. */
-function escolherDiaDoBloco(v) {
+function escolherDiaDoBloco(v, deCampo) {
   const E = folhaAtual && folhaAtual.E; if (!E) return;
   const hoje = diaISO(), amanha = diaMais(agora(), 1);
   if (v === "outro") { E.blocoOutro = true; if (E.blocoDia === hoje || E.blocoDia === amanha) E.blocoDia = ""; }
@@ -591,7 +633,7 @@ function escolherDiaDoBloco(v) {
     E.blocoDia = dia; E.blocoOutro = v === "outro" || (v !== "hoje" && v !== "amanha" && dia !== hoje && dia !== amanha);
     if (v !== "hoje" && v !== "amanha" && !dia) E.blocoOutro = true;
   }
-  redesenharCampoDoBloco();
+  redesenharCampoDoBloco(deCampo);
 }
 /* As listas que a Ficha oferece: as ativas, mais a lista escondida em que o item esta. Uma tarefa do
    plano pode voltar a ser passo, menos o item que deu origem a ele (sumiria da tela do plano). */
@@ -680,7 +722,7 @@ async function salvarItem(id, forcar = {}) {
   const it = acharItem(id);
   if (!it || !folhaAtual || !folhaAtual.E) return false;
   const E = folhaAtual.E, antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
-  const lista = forcar.lista || valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
+  const lista = forcar.lista || valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia0 = valor("#e-dia");
   let aviso = "";
   Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim() });
   /* so o que estava na tela: a Ficha da anotacao nao tem estes. Se os lugares nao mudaram, nao toca: o id de um local apagado fica */
@@ -693,15 +735,24 @@ async function salvarItem(id, forcar = {}) {
   if (lista !== E.lista) it.lista = lista;
   if (E.lista !== "passo" && E.lista !== "referencia") {  // a Ficha do passo e a da anotacao nao tem datas
     if (sapo !== E.sapo) it.sapo = sapo;
-    if (hoje !== E.hoje) it.hoje = hoje ? diaISO() : null;
-    if (it.sapo && !it.hoje) it.hoje = diaISO();
-    const futuro = !!E.bloco && E.blocoEm > diaISO();  // bloco de outro dia: manda sobre a estrela e o dia (como o "Amanhã cedo")
+    const base = E.abertaEm || diaISO();  // o dia em que a ficha abriu: salvar depois da meia-noite nao troca o bloco
+    const bFut = !!E.bloco && E.blocoEm > base, bFutura = bFut && !quando;  // com horario, o horario manda: nada de dia nem estrela do bloco
+    let dia = dia0;
+    if (quando && E.diaDoBloco && dia === E.diaDoBloco) dia = E.dia;  // o dia que o bloco pos no campo nao vale sem o bloco
+    if (hoje !== E.hoje) it.hoje = hoje ? base : null;
     if (dia !== E.dia) it.dia = dia || null;
-    if (futuro) {
-      if (E.bloco !== E.blocoAoAbrir || E.blocoEm !== E.blocoEmAoAbrir) Object.assign(it, { bloco: { dia: E.blocoEm, id: E.bloco }, hoje: E.blocoEm, dia: E.blocoEm });
+    /* um hoje futuro (posto por um bloco de outro dia) e a face escondida do "Fazer no dia": acompanha o campo, ou some */
+    const blocoMudou = E.bloco !== E.blocoAoAbrir || E.blocoEm !== E.blocoEmAoAbrir;
+    if (!(bFutura && blocoMudou) && it.hoje && it.hoje > base && (dia !== E.dia || (!E.bloco && E.blocoAoAbrir))) {
+      it.hoje = dia && dia > base ? dia : null;
+      if (it.bloco && it.bloco.dia !== (it.hoje || it.dia)) it.bloco = null;
+    }
+    if (it.sapo && !it.hoje) it.hoje = base;
+    if (bFut) {  // bloco de outro dia: manda sobre a estrela e o dia (como o "Amanhã cedo")
+      if (bFutura && blocoMudou) Object.assign(it, { bloco: { dia: E.blocoEm, id: E.bloco }, hoje: E.blocoEm, dia: E.blocoEm });
     } else {
       const bloco = hoje ? E.bloco : "";  // sem a estrela nao ha bloco; so grava se mudou em relacao ao que havia ao abrir
-      if (bloco !== E.blocoAoAbrir || (bloco && E.blocoEm !== E.blocoEmAoAbrir)) it.bloco = bloco ? { dia: diaISO(), id: bloco } : null;
+      if (bloco !== E.blocoAoAbrir || (bloco && E.blocoEm !== E.blocoEmAoAbrir)) it.bloco = bloco ? { dia: base, id: bloco } : null;
     }
     if (quando.slice(0, 16) !== E.quando) it.quando = quando || null;
     if (it.quando && it.bloco) it.bloco = null;  // o horario manda (5.5); guardado junto, o bloco velho voltaria quando o horario saisse

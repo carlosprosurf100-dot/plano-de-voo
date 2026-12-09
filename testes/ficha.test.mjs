@@ -360,6 +360,156 @@ test("ficha: o dia escolhido sobrevive a redesenhar o campo e trocar o dia nao p
   assert.match(r(`campoDoBloco(PV.itens.get("a"), folhaAtual.E)`), /data-v="h0900"[^>]*aria-pressed="true"/);
 });
 
+/* ---------- consertos da revisao (09/12) ---------- */
+const FUT = { hoje: "2026-12-11", dia: "2026-12-11", bloco: { dia: "2026-12-11", id: "h0900" } };
+test("I1: hoje futuro acompanha o Fazer no dia: muda para o novo dia, ou some", async () => {
+  const { r, campos } = carregar({ relogio: true });
+  ABRE_COM_DIA(r, FUT);
+  ficha(campos, { "e-hoje": "", "e-dia": "2026-12-15" });
+  await r("salvarItem('a')");
+  let it = gravado(r);
+  assert.deepEqual([it.hoje, it.dia, it.bloco], ["2026-12-15", "2026-12-15", null]);
+  ABRE_COM_DIA(r, FUT);
+  ficha(campos, { "e-hoje": "", "e-dia": "" });
+  r(`ACOES_DESTINO["ficha-bloco"]({ v: "" })`);
+  campos["#e-dia"].value = "";
+  await r("salvarItem('a')");
+  it = gravado(r);
+  assert.deepEqual([it.hoje, it.dia, it.bloco], [null, null, null]);
+  assert.equal(r(`paraHoje().some(i => i.id === "a")`), false);
+});
+
+test("I2: marcar Fazer hoje com bloco de outro dia volta o Bloco para Hoje, sem bloco", async () => {
+  const { r, campos } = carregar({ relogio: true });
+  ABRE_COM_DIA(r);
+  ficha(campos, { "e-hoje": "", "e-dia": "" });
+  r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "amanha" }); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });`);
+  campos["#e-hoje"].checked = true;
+  r(`mudouFazerHoje(true)`);
+  assert.deepEqual([r("folhaAtual.E.bloco"), r("folhaAtual.E.blocoDia")], ["", "2026-12-10"]);
+  assert.equal(campos["#e-dia"].value, "", "o dia que o bloco pos sai do campo");
+  assert.match(r(`campoDoBloco(PV.itens.get("a"), folhaAtual.E)`), /data-v="hoje"[^>]*aria-pressed="true"/);
+  await r("salvarItem('a')");
+  const it = gravado(r);
+  assert.equal(it.hoje, "2026-12-10");
+  assert.ok(!it.bloco && !it.dia);
+  // tarefa que ja tinha bloco amanha
+  ABRE_COM_DIA(r, FUT);
+  ficha(campos, { "e-hoje": "", "e-dia": "2026-12-11" });
+  campos["#e-hoje"].checked = true;
+  r(`mudouFazerHoje(true)`);
+  await r("salvarItem('a')");
+  assert.deepEqual([gravado(r).hoje, gravado(r).bloco], ["2026-12-10", null]);
+});
+
+test("M1: salvar depois da meia-noite grava o bloco escolhido no dia em que a ficha abriu", async () => {
+  const { r, campos } = carregar({ relogio: true });
+  r(`__agora = new __Data(2026, 11, 10, 23, 58).getTime();`);
+  ABRE_COM_DIA(r);
+  ficha(campos, { "e-hoje": "", "e-dia": "" });
+  r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "amanha" }); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });`);
+  r(`__agora = new __Data(2026, 11, 11, 0, 1).getTime();`);
+  await r("salvarItem('a')");
+  const it = gravado(r);
+  assert.deepEqual([it.bloco, it.hoje, it.dia], [{ dia: "2026-12-11", id: "h0900" }, "2026-12-11", "2026-12-11"]);
+});
+
+test("M2: mudar de ideia desfaz o dia que o bloco pos no campo", async () => {
+  const { r, campos } = carregar({ relogio: true });
+  for (const volta of [`ACOES_DESTINO["ficha-bloco-dia"]({ v: "hoje" }); ACOES_DESTINO["ficha-bloco"]({ v: "h1200" });`, `ACOES_DESTINO["ficha-bloco"]({ v: "" });`]) {
+    ABRE_COM_DIA(r);
+    ficha(campos, { "e-hoje": "", "e-dia": "" });
+    r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "amanha" }); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });`);
+    assert.equal(campos["#e-dia"].value, "2026-12-11");
+    r(volta);
+    assert.equal(campos["#e-dia"].value, "");
+    await r("salvarItem('a')");
+    assert.ok(!gravado(r).dia, volta);
+  }
+});
+
+test("M3: mexer em Fazer no dia a mao leva o Bloco para essa data (mesmo id) ou para Qualquer hora", async () => {
+  const { r, campos } = carregar({ relogio: true });
+  ABRE_COM_DIA(r);
+  ficha(campos, { "e-hoje": "", "e-dia": "" });
+  r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "amanha" }); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });`);
+  campos["#e-dia"].value = "2026-12-15"; r(`mudouFazerNoDia("2026-12-15")`);
+  assert.deepEqual([r("folhaAtual.E.bloco"), r("folhaAtual.E.blocoEm"), r("folhaAtual.E.blocoDia")], ["h0900", "2026-12-15", "2026-12-15"]);
+  await r("salvarItem('a')");
+  assert.deepEqual([gravado(r).bloco, gravado(r).hoje, gravado(r).dia], [{ dia: "2026-12-15", id: "h0900" }, "2026-12-15", "2026-12-15"]);
+  ABRE_COM_DIA(r);
+  ficha(campos, { "e-hoje": "", "e-dia": "" });
+  r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "amanha" }); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });`);
+  campos["#e-dia"].value = "2026-12-12"; r(`mudouFazerNoDia("2026-12-12")`);  // sabado: sem grade
+  assert.equal(r("folhaAtual.E.bloco"), "");
+  await r("salvarItem('a')");
+  assert.ok(!gravado(r).bloco);
+  assert.equal(gravado(r).dia, "2026-12-12");
+});
+
+test("M4: com horario preenchido, o bloco de outro dia nao grava hoje nem dia", async () => {
+  const { r, campos } = carregar({ relogio: true });
+  ABRE_COM_DIA(r);
+  ficha(campos, { "e-hoje": "", "e-dia": "", "e-quando": "2026-12-15T15:00" });
+  r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "amanha" }); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });`);
+  await r("salvarItem('a')");
+  const it = gravado(r);
+  assert.equal(it.quando, "2026-12-15T15:00");
+  assert.ok(!it.bloco && !it.hoje && !it.dia, JSON.stringify([it.bloco, it.hoje, it.dia]));
+});
+
+test("M5: voltar a passo limpa o bloco", () => {
+  const { r } = carregar();
+  assert.equal(r(`(() => { const x = { bloco: { dia: "2026-12-11", id: "h0900" }, hoje: "2026-12-11" }; voltarAPasso(x); return x.bloco; })()`), null);
+});
+
+test("M7: digitar a data redesenha so as pilulas, nao o campo de data", () => {
+  const { r, el } = carregar({ relogio: true });
+  ABRE_COM_DIA(r);
+  r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "outro" })`);
+  el("e-bloco").innerHTML = "SENTINELA";
+  r(`escolherDiaDoBloco("2026-12-15", true)`);
+  assert.equal(el("e-bloco").innerHTML, "SENTINELA");
+  assert.match(el("e-bloco-blocos").innerHTML, /data-v="h0900"/);
+  r(`escolherDiaDoBloco("0002-12-15", true)`);  // meio da digitacao: sem blocos, campo intacto
+  assert.equal(el("e-bloco").innerHTML, "SENTINELA");
+  assert.doesNotMatch(el("e-bloco-blocos").innerHTML, /data-v="h0900"/);
+});
+
+test("M8: buracos de teste: mesmo id em outro dia, bloco longe, dia gravado sem o campo, folha inteira redesenhada", async () => {
+  const { r, campos, html } = carregar({ relogio: true });
+  // dia gravado pelo salvar mesmo sem o campo #e-dia na tela
+  ABRE_COM_DIA(r);
+  ficha(campos, { "e-hoje": "" });
+  r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "amanha" }); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });`);
+  await r("salvarItem('a')");
+  assert.deepEqual([gravado(r).dia, gravado(r).hoje], ["2026-12-11", "2026-12-11"]);
+  // o mesmo 09:00 muda de hoje para amanha, e de amanha para hoje
+  ABRE_COM_DIA(r, { hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h0900" } });
+  ficha(campos, { "e-hoje": "" }); campos["#e-hoje"].checked = true;
+  r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "amanha" }); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });`);
+  await r("salvarItem('a')");
+  assert.deepEqual(gravado(r).bloco, { dia: "2026-12-11", id: "h0900" });
+  ABRE_COM_DIA(r, FUT);
+  ficha(campos, { "e-hoje": "", "e-dia": "2026-12-11" });
+  r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "hoje" }); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });`);
+  await r("salvarItem('a')");
+  assert.deepEqual([gravado(r).bloco, gravado(r).hoje], [{ dia: "2026-12-10", id: "h0900" }, "2026-12-10"]);
+  // bloco a varios dias: abre em Outro dia
+  ABRE_COM_DIA(r, { hoje: "2026-12-15", bloco: { dia: "2026-12-15", id: "h1430" } });
+  assert.match(html(), /data-v="outro"[^>]*aria-pressed="true"/);
+  assert.match(html(), /id="e-bloco-dia"[^>]*value="2026-12-15"/);
+  assert.match(html(), /data-v="h1430"[^>]*aria-pressed="true"/);
+  // a folha inteira redesenhada guarda o estado
+  ABRE_COM_DIA(r);
+  r(`ACOES_DESTINO["ficha-bloco-dia"]({ v: "amanha" }); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" }); redesenharFolha();`);
+  const h = html();
+  assert.doesNotMatch(h, /id="e-hoje" checked/);
+  assert.match(h, /id="e-dia" value="2026-12-11"/);
+  assert.match(h, /data-v="amanha"[^>]*aria-pressed="true"/);
+  assert.match(h, /data-v="h0900"[^>]*aria-pressed="true"/);
+});
+
 test("ficha: horario marcado tira o bloco (o horario manda; um bloco velho nao volta quando ele sai)", async () => {
   const { r, campos } = carregar({ relogio: true });
   r(`PV.itens.set("a", ${tarefa({ hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h0900" } })}); abrirEdicao("a");`);
