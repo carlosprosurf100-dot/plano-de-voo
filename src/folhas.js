@@ -893,7 +893,61 @@ const ACOES_RECORRENCIA = {
   },
   /* a resposta a "Mudar só esta ou esta e as próximas?" */
   "serie-salvar"(d) { if (!toqueRepetido()) salvarItem(d.id, { serie: d.v === "proximas" ? "proximas" : "esta" }); },
+  /* o Lixo da Ficha e as saidas de "Excluir uma ação que se repete" */
+  "item-lixo"(d) { tocouNoLixoDaFicha(d.id); },
+  "serie-excluir"(d) { excluirDaSerie(d.id, d.v); },
 };
+
+/* ---------- Excluir uma acao que se repete ---------- */
+/* O Lixo da Ficha: na lixeira, apaga de vez; numa ocorrencia (aberta ou concluida), pergunta o que excluir;
+   o resto vai direto para o lixo, como sempre. */
+function tocouNoLixoDaFicha(id) {
+  const it = acharItem(id); if (!it) return;
+  if (it.lista === "lixo") { Banco.apagarItem(it.id); fecharFolha(); return brinde("Apagado de vez."); }
+  if (serieDoItem(it)) return abrirExcluirSerie(id, folhaAtual && folhaAtual.id === id ? folhaAtual.aoFechar : null);
+  mandarParaOLixo(it.id); fecharFolha();
+}
+/* `voltar`: o que a Ficha abriria ao fechar (a folha de onde ela veio) abre quando esta fechar. */
+function abrirExcluirSerie(id, voltar) {
+  botoesMudaram();  // a folha aparece onde estava o Lixo: o segundo toque do mesmo dedo nao escolhe nada
+  const op = (v, titulo, sub) => `<button type="button" class="escolha" data-acao="serie-excluir" data-id="${esc(id)}" data-v="${v}">${ICO.lixo}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
+  abrirFolha({
+    XS: { id }, aoFechar: voltar || null,
+    desenhar() {
+      const it = acharItem(id), s = it && serieDoItem(it);
+      return cabecalho("Excluir uma ação que se repete", "repetir") + `<p style="overflow-wrap:anywhere"><b>${esc(it ? it.titulo : "")}</b>${s ? ` <span class="etq">${esc(textoDaRegra(s.regra))}</span>` : ""}</p>
+        <div class="escolhas">${op("esta", "Só esta", "As outras continuam.")}${op("proximas", "Esta e as próximas", "A repetição para antes desta; as anteriores continuam.")}${
+          op("todas", "Todas", "A repetição acaba. As já concluídas ficam em Concluídos.")}</div>
+        <div class="rodape"><button type="button" class="bt" data-acao="fechar-folha">Cancelar</button></div>`;
+    },
+  });
+}
+/* Só esta: so ela vai para o lixo. Esta e as próximas: ela e as abertas depois dela (pelo dia planejado, nunca o
+   adiado), e a serie acaba no dia anterior. Todas: as abertas vao para o lixo e a serie e apagada; as concluidas
+   ficam. O Desfazer devolve todas as que sairam e a serie como estava. */
+function excluirDaSerie(id, modo) {
+  if (toqueRepetido() || !["esta", "proximas", "todas"].includes(modo)) return;
+  const it = acharItem(id);
+  if (!it) return fecharFolha();
+  const s = serieDoItem(it), sid = s && it.serie.id, chave = "serie." + sid, antes = s && copia(s), sairam = [];
+  const sair = o => { sairam.push([o, o.lista]); o.lista = "lixo"; Banco.item(o); };
+  if (!s || modo === "esta") sair(it);
+  else if (modo === "proximas") {
+    const ate = somarDias(it.serie.data, -1);
+    sair(it);
+    sairam.push(...lixoDepoisDe(sid, it.serie.data, it.id));
+    Banco.cfg({ [chave]: Object.assign(copia(s), { ate: s.ate && s.ate < ate ? s.ate : ate }) });
+  } else {
+    for (const o of ocorrenciasAbertas(sid)) sair(o);
+    Banco.cfg({ [chave]: null });
+  }
+  botoesMudaram();
+  fecharFolha();
+  brinde("Foi para o lixo.", () => {
+    for (const [o, lista] of sairam) { const x = acharItem(o.id) || o; x.lista = lista; Banco.item(x); }
+    if (s && modo !== "esta") Banco.cfg({ [chave]: antes });
+  });
+}
 
 /* ---------- triagem da caixa de entrada ---------- */
 /* Dois passos. Passo 1 ("raiz"): so a escolha. Passo 2 (`Tr.passo` = hoje, proximas, aguardando, agendar, referencia):

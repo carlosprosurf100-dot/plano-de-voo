@@ -198,11 +198,6 @@ const ACOES = {
   hoje(d) { alternarHoje(d.id); desenhar(); },
   editar(d) { abrirEdicaoDaqui(d.id); },
   "salvar-item"(d) { salvarItem(d.id); },
-  "item-lixo"(d) {
-    const it = item(d.id); if (!it) return;
-    if (it.lista === "lixo") { Banco.apagarItem(it.id); fecharFolha(); return brinde("Apagado de vez."); }
-    mandarParaOLixo(it.id); fecharFolha();
-  },
   triar(d) { abrirTriagem(d.id); },
   tri(d) { triar(d.o); },
   dia135: abrirDia135,
