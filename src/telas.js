@@ -2,7 +2,7 @@
 /* As telas. Cada funcao devolve o HTML de uma tela a partir dos dados; quem
    reage aos toques e o arquivo acoes.js. Todo texto do usuario passa por esc(). */
 
-const T = { rota: "hoje", sub: "proximas", ctx: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "", anotFechado: new Set() };
+const T = { rota: "hoje", sub: "proximas", ctx: "", quem: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "", anotFechado: new Set() };
 const Agenda = { estado: "desligada", eventos: [], erro: "" };
 
 const nomeCtx = c => (locais().find(x => x[0] === c) || ["", ""])[1];
@@ -177,10 +177,25 @@ function blocoTimer() {
   return `<div class="cronometro" id="cronometro"><div><div class="rotulo">Foco${t.titulo ? " · " + esc(String(t.titulo).slice(0, 40)) : ""}</div><div class="t" id="cronometro-t">--:--</div></div>
     <div style="display:flex;gap:6px">${temPasso ? '<button class="bt" data-acao="timer-passo">Ver passo</button>' : ""}<button class="bt" data-acao="timer-parar">Parar</button></div></div>`;
 }
-function corpoEmBlocos(em) {
+/* "Quem faz?": so muda o que se desenha. Quem conta (N de M, painel, fim de bloco) usa a lista inteira. */
+const filtroQuem = (lista, quem = T.quem) => (quem === "ia" ? lista.filter(i => !!iaDe(i)) : quem === "eu" ? lista.filter(i => !iaDe(i)) : lista);
+/* A fileira so aparece se ha tarefa de IA aberta entre as da tela, ou se o filtro ja nao e Tudo (para poder voltar). */
+function fileiraQuem(semFiltro, quem = T.quem) {
+  if (!quem && !semFiltro.some(i => !i.feitoEm && iaDe(i))) return "";
+  const p = (q, n) => `<button class="pilula" data-acao="quem" data-q="${q}" aria-pressed="${quem === q}">${n}</button>`;
+  return `<div class="rotulo">Quem faz? ${ajuda("quemfaz")}</div><div class="trilho" role="group" aria-label="Quem faz">${p("", "Tudo")}${p("eu", "Só eu")}${p("ia", "Com IA")}</div>`;
+}
+/* O filtro esconde tudo o que a tela teria: diz como voltar. */
+function vazioDoQuem(todas, quem = T.quem) {
+  if (!quem || !todas.length || filtroQuem(todas, quem).length) return "";
+  return vazio("Nada por aqui", quem === "ia" ? "Nenhuma tarefa com IA aqui. Toque em Tudo para ver as outras." : "Nenhuma tarefa só sua aqui. Toque em Tudo para ver as outras.");
+}
+function corpoEmBlocos(em0) {
+  const em = Object.assign({}, em0, { vence: filtroQuem(em0.vence), qualquer: filtroQuem(em0.qualquer), feitas: filtroQuem(em0.feitas), blocos: em0.blocos.map(g => Object.assign({}, g, { itens: filtroQuem(g.itens) })) });
+  const cheio = em0;
   const dia = diaISO(), nomeDe = i => { const g = em.blocos.find(x => noBloco(i, dia, x.bloco)); return g ? `<span class="etq">${esc(g.bloco.nome)}</span>` : ""; };
-  const primeiro = em.blocos.findIndex(g => g.itens.length);
-  const tudoVazio = !em.vence.length && !em.qualquer.length && primeiro < 0 && !em.feitas.length;
+  const primeiro = cheio.blocos.findIndex(g => g.itens.length);
+  const tudoVazio = !cheio.vence.length && !cheio.qualquer.length && primeiro < 0 && !cheio.feitas.length;
   return [
     em.vence.length ? secaoDoHoje("vence", "Vence hoje", "vencehoje", `<div class="fichas">${em.vence.map(i => ficha(i, undefined, nomeDe(i))).join("")}</div>`) : "",
     secaoDoHoje("qualquer", "Qualquer hora", "qualquerhora", (em.qualquer.length ? fichas(em.qualquer, undefined, true) : tudoVazio ? vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.") : "") + rapido("hoje", "Algo para fazer hoje…"), "", "bloco:"),
@@ -215,8 +230,9 @@ function telaHoje() {
     ${blocoTimer()}
     ${pedeRevisao ? `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span style="display:flex;gap:6px;align-items:center">${ajuda("revisao")}<button class="bt" data-acao="revisao">Fazer agora</button></span></div>` : ""}
     ${rotina ? `<p class="rotina-hoje">Rotina: ${esc(rotina.nome)}</p>` : ""}
-    ${em ? corpoEmBlocos(em) : `${vence.length ? secao("Vence hoje", "vencehoje", fichas(vence)) : ""}
-    ${secao("Para hoje", "hoje", (restante.length ? fichas(restante) : vence.length ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}`}
+    ${fileiraQuem(lista)}${vazioDoQuem(lista)}
+    ${em ? corpoEmBlocos(em) : `${filtroQuem(vence).length ? secao("Vence hoje", "vencehoje", fichas(filtroQuem(vence))) : ""}
+    ${secao("Para hoje", "hoje", (filtroQuem(restante).length ? fichas(filtroQuem(restante)) : vence.length ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}`}
     ${blocoAgenda()}`;
 }
 
@@ -235,10 +251,10 @@ function telaAcoes() {
   const subs = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["comia", "Com IA"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
   let corpo = "";
   if (T.sub === "proximas") {
-    const filtro = ctxVivo(T.ctx), todas = abertos("proximas"), lista = filtro ? todas.filter(i => lugaresVivos(i).includes(filtro)) : todas;
+    const filtro = ctxVivo(T.ctx), todas = abertos("proximas"), doLugar = filtro ? todas.filter(i => lugaresVivos(i).includes(filtro)) : todas, lista = filtroQuem(doLugar);
     const chips = !locais().length ? "" : `<div class="trilho" role="group" aria-label="Filtrar por lugar"><button class="pilula" data-ctx="" aria-pressed="${!filtro}">Tudo</button>${locais().map(([c, n]) => `<button class="pilula" data-ctx="${esc(c)}" aria-pressed="${filtro === c}">${esc(n)}</button>`).join("")}${ajuda("contexto")}</div>`;
-    const feitasHoje = itensDe("proximas").filter(i => i.feitoEm);
-    corpo = secao("Próximas ações", "proximas", chips + (lista.length ? fichas(lista) : vazio("Nada por aqui", filtro ? "Nenhuma ação para este lugar." : "Faça a triagem da caixa de entrada ou crie uma ação pelo +.")) +
+    const feitasHoje = filtroQuem(itensDe("proximas").filter(i => i.feitoEm));
+    corpo = secao("Próximas ações", "proximas", chips + fileiraQuem(doLugar) + (lista.length ? fichas(lista) : vazioDoQuem(doLugar) || vazio("Nada por aqui", filtro ? "Nenhuma ação para este lugar." : "Faça a triagem da caixa de entrada ou crie uma ação pelo +.")) +
       rapido("proximas", "Nova próxima ação…") + (feitasHoje.length ? `<div class="rotulo" style="margin-top:8px">Concluídas hoje</div>${fichas(feitasHoje)}` : ""));
   } else if (T.sub === "aguardando") {
     const lista = abertos("aguardando");

@@ -932,12 +932,13 @@ function abrirTempoPendente() {
 /* A folha rola sozinha: depois de trocar o conteudo do topo, volta para cima. */
 const folhaNoTopo = () => { const f = document.getElementById("folha"); if (f) f.scrollTop = 0; };
 function abrirTorre() {
-  const S = { min: 0, ctx: "", id: "", n: 5 };
+  const S = { min: 0, ctx: "", quem: T.quem, id: "", n: 5 };
   const TEMPOS = [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hora"], [0, "Sem limite"]];
-  const candidatos = () => {
+  const semQuem = () => {
     const venceNaEntrada = abertos("entrada").filter(i => venceHoje(i, agora())), local = ctxVivo(S.ctx);
     return ordenarParaATorre([...abertos("proximas"), ...venceNaEntrada].filter(i => (!S.min || !i.minutos || i.minutos <= S.min) && cabeNoLocal(i, local)), agora());
   };
+  const candidatos = () => filtroQuem(semQuem(), S.quem);
   const milhasDaFila = i => (MILHAS.includes(i.milhas) && i.milhas !== 500 ? `<span class="etq">${i.milhas} milhas</span>` : "");
   abrirFolha({
     S,
@@ -945,12 +946,12 @@ function abrirTorre() {
       const local = ctxVivo(S.ctx);
       const onde = `<div class="rotulo">Onde você está?</div><div class="trilho"><button class="pilula" data-acao="torre-local" data-c="" aria-pressed="${!local}">Qualquer lugar</button>${locais().map(([c, n]) => `<button class="pilula" data-acao="torre-local" data-c="${esc(c)}" aria-pressed="${local === c}">${esc(n)}</button>`).join("")}</div>`;
       const tempos = `<div class="rotulo">Quanto tempo você tem?</div><div class="trilho">${TEMPOS.map(([m, n]) => `<button class="pilula" data-acao="torre-min" data-min="${m}" aria-pressed="${S.min === m}">${n}</button>`).join("")}</div>`;
-      const topo = cabecalho("Torre de controle", "torre") + onde + tempos;
+      const topo = cabecalho("Torre de controle", "torre") + onde + tempos + fileiraQuem(semQuem(), S.quem);
       const lista = candidatos(), it = lista.find(i => i.id === S.id) || lista[0];
       if (!it) {
         const nomeTempo = (TEMPOS.find(([m]) => m === S.min) || [0, ""])[1], nomeLocal = local ? nomeCtx(local) : "";
-        const filtrado = !!(local || S.min), semProximas = !abertos("proximas").length;
-        const msg = `Nada para fazer${nomeLocal ? " " + esc(nomeLocal.charAt(0).toLowerCase() + nomeLocal.slice(1)) : ""}${S.min ? " em " + esc(nomeTempo) : ""}.` + (filtrado ? " Tente Qualquer lugar ou mais tempo." : "") + (semProximas ? " Faça a triagem da caixa de entrada." : "");
+        const filtrado = !!(local || S.min || S.quem), semProximas = !abertos("proximas").length;
+        const msg = `Nada para fazer${S.quem === "ia" ? " com IA" : S.quem === "eu" ? " sozinho" : ""}${nomeLocal ? " " + esc(nomeLocal.charAt(0).toLowerCase() + nomeLocal.slice(1)) : ""}${S.min ? " em " + esc(nomeTempo) : ""}.` + (filtrado ? (S.quem ? " Tente Tudo, Qualquer lugar ou mais tempo." : " Tente Qualquer lugar ou mais tempo.") : "") + (semProximas ? " Faça a triagem da caixa de entrada." : "");
         return topo + vazio("Nenhuma missão", msg);
       }
       const fila = lista.filter(i => i !== it), vistas = fila.slice(0, S.n);

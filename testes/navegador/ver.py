@@ -35,6 +35,8 @@ CENAS = {
              "document.querySelector('#visor .visor-img').src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"900\" height=\"1600\">"
              "<rect width=\"900\" height=\"1600\" fill=\"#cfe3f4\"/><text x=\"80\" y=\"800\" font-size=\"90\" fill=\"#13233a\">print de teste</text></svg>');",
     "comdata": 'navegar("acoes", "agendadas");',
+    "hoje-quem-ia": 'var a = PV.itens.get("ex-3"); a.ia = { estado: "com", agente: "Claude", pedido: "Ligar e confirmar" }; Banco.item(a); T.quem = "ia"; navegar("hoje");',
+    "torre-quem": 'var a = PV.itens.get("ex-3"); a.ia = { estado: "com", agente: "Claude", pedido: "Ligar e confirmar" }; Banco.item(a); T.quem = "ia"; abrirTorre();',
     "ficha-lugares": 'var it = PV.itens.get("ex-8"); porLugares(it, ["pc", "celular", "rua"]); abrirEdicao("ex-8");',
     "ficha-passo": 'abrirEdicao("ex-9");',
     "ficha-tarefa": 'abrirEdicao("ex-8");',

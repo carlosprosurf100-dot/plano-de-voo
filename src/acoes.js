@@ -209,6 +209,13 @@ const ACOES = {
   torre: abrirTorre,
   "torre-min"(d) { const S = folhaAtual.S; S.min = Number(d.min); S.id = ""; S.n = 5; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },
   "torre-local"(d) { const S = folhaAtual.S; S.ctx = d.c || ""; S.id = ""; S.n = 5; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },
+  /* o filtro "Quem faz?" e um so: o que se muda aqui vale na torre, no Hoje e nas Proximas */
+  quem(d) {
+    T.quem = d.q === "ia" || d.q === "eu" ? d.q : "";
+    botoesMudaram();
+    const S = folhaAtual && folhaAtual.S;
+    if (S && "quem" in S) { S.quem = T.quem; S.id = ""; S.n = 5; redesenharFolha(); folhaNoTopo(); } else desenhar();
+  },
   "torre-fila"(d) { folhaAtual.S.id = d.id; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },  // a missao nova fica no topo: sem isso, ela some acima da tela
   "torre-mais"() { folhaAtual.S.n += 5; redesenharFolha(); },
   "torre-ir"(d) {
