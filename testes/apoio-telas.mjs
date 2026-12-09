@@ -4,18 +4,21 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const RAIZ = new URL("../src/", import.meta.url);
-const ARQUIVOS = ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "anotacoes.js", "registro.js", "ajuda.js", "agente-ia.js", "programa.js", "voo.js", "telas.js", "telas-planos.js", "hangar.js", "folhas.js", "assistente.js", "telas-avisos.js", "lugar.js", "telas-registro.js"];
+const ARQUIVOS = ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "recorrencia.js", "anotacoes.js", "registro.js", "ajuda.js", "agente-ia.js", "programa.js", "voo.js", "telas.js", "telas-planos.js", "hangar.js", "folhas.js", "assistente.js", "telas-avisos.js", "lugar.js", "telas-registro.js"];
 
 export const RUIM = '"><img src=x onerror=1>';
 export const esc = (id, mais = {}) => Object.assign({ id, nome: "Escala " + id, feita: false }, mais);
 export const PLANO = { id: "p", destino: "Plano P", escalas: [esc("e1"), esc("e2")] };
 
-export function carregar({ planos = [], itens = [] } = {}) {
+/* agoraEm: o relogio parado nesse instante (ms), para as contas que dependem de hoje */
+export function carregar({ planos = [], itens = [], agoraEm = null } = {}) {
   const campos = {}, els = {};
   const elemento = () => ({ innerHTML: "", outerHTML: "", hidden: false, dataset: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {}, focus() {} });
   const documento = { body: elemento(), activeElement: null, createElement: elemento, getElementById: id => els[id] || (els[id] = elemento()),
     querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [] };
   const ctx = vm.createContext({ console, Date, setTimeout, clearTimeout, document: documento, performance: { now: () => 0 } });
+  if (agoraEm != null) vm.runInContext(`var __agora = ${Number(agoraEm)}; const __Data = Date;
+    Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
   for (const arq of ARQUIVOS) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __gravou = [], __cfg = [], __brindes = [], __desfazer = null, __desenhou = 0, __foi = [], __hist = [], __resposta = null, __pendentes = [];
@@ -38,6 +41,7 @@ export function carregar({ planos = [], itens = [] } = {}) {
   return {
     r, campos,
     html: () => (els.folha ? els.folha.innerHTML : ""),
+    el: id => els[id],
     it: id => r(`PV.itens.get(${JSON.stringify(id)})`),
     pl: id => r(`PV.planos.get(${JSON.stringify(id)})`),
     /* o que esta escrito na folha aberta agora */

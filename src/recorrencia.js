@@ -1,0 +1,180 @@
+"use strict";
+/* Acoes que se repetem: todo dia, em dias da semana ou todo mes num dia. Cada repeticao (a ocorrencia) e
+   uma tarefa comum, que se conclui, adia, filtra e entra em Hoje como qualquer outra, com o campo
+   `serie: { id, data }`. A regra mora em cfg["serie.<id>"] (sem lista nova: o Android e o Ditado so leem
+   as cinco de sempre) = { regra, modelo, datas, inicio, ate, geradaAte }:
+   - regra: { tipo: "dia" } | { tipo: "semana", dias: [0..6] } (domingo = 0) | { tipo: "mes", diaDoMes: 1..31 };
+   - modelo: o que cada ocorrencia copia (titulo, nota, lista, rota, sub, milhas, minutos, lugares, quem,
+     urgente, importante, alarme). Fotos, passos, ia, plano, sapo, bloco e hoje ficam de fora;
+   - datas: a distancia em dias ate a data da ocorrencia, mais a hora:
+     { lembrete: { dias, hora } | null, prazo: { dias, hora: "HH:MM" | "" } | null, dia: { dias } | null };
+   - inicio: a primeira ocorrencia; ate: a ultima data permitida (null = sem fim); geradaAte: a data da
+     ultima ocorrencia ja criada. Apagar a serie = gravar null.
+
+   Regras que nao podem quebrar:
+   - o id da ocorrencia e "r-" + id da serie + "-" + AAAAMMDD, sem "@" (o app usa id@quando nas respostas
+     dos avisos): o PC e o celular criam o mesmo id, e o banco junta as duas versoes numa so;
+   - toda ocorrencia nasce por Banco.criarItem, que so cria se o id nao existe (aqui ou no banco, mesmo no
+     lixo ou editada); e geradaAte so anda para a frente: uma ocorrencia excluida nao volta;
+   - na nuvem, so se gera depois da primeira leitura do banco na sessao (nunca com uma serie velha do cache);
+   - a referencia de uma ocorrencia e sempre `serie.data`, o dia planejado, e nunca a data para a qual ela
+     foi adiada. */
+
+const DIAS_DA_REPETICAO = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const MAX_ATRASADAS = 31;  // atraso maior que isso: ficam so as mais recentes
+/* onde mora uma ocorrencia aberta; a que virou anotacao, passo, item guardado num plano ou foi para o lixo
+   nao e tocada pelas operacoes da serie */
+const LISTAS_DA_SERIE = ["entrada", "proximas", "aguardando", "umdia"];
+const CAMPOS_DO_MODELO = ["titulo", "nota", "lista", "rota", "sub", "milhas", "minutos", "quem", "urgente", "importante", "alarme"];
+
+/* ---------- o calendario, em "AAAA-MM-DD" (conta em UTC: sem horario de verao no meio) ---------- */
+const ehDataISO = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+const ehHora = h => typeof h === "string" && /^\d{2}:\d{2}$/.test(h);
+const msUTC = iso => { const [a, m, d] = iso.split("-").map(Number); return Date.UTC(a, m - 1, d); };
+const somarDias = (iso, n) => new Date(msUTC(iso) + n * 864e5).toISOString().slice(0, 10);
+const diasEntre = (de, ate) => Math.round((msUTC(ate) - msUTC(de)) / 864e5);
+const diaDaSemana = iso => new Date(msUTC(iso)).getUTCDay();
+const diasNoMes = (a, m) => new Date(Date.UTC(a, m, 0)).getUTCDate();  // m de 1 a 12
+
+/* A regra limpa, ou null quando nao vale (semana sem dia, dia do mes fora de 1 a 31). */
+function regraValida(r) {
+  if (!r || typeof r !== "object") return null;
+  if (r.tipo === "dia") return { tipo: "dia" };
+  if (r.tipo === "semana") {
+    const dias = [...new Set((Array.isArray(r.dias) ? r.dias : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b);
+    return dias.length ? { tipo: "semana", dias } : null;
+  }
+  if (r.tipo === "mes") { const n = Number(r.diaDoMes); return Number.isInteger(n) && n >= 1 && n <= 31 ? { tipo: "mes", diaDoMes: n } : null; }
+  return null;
+}
+const mesmaRegra = (a, b) => JSON.stringify(regraValida(a)) === JSON.stringify(regraValida(b));
+/* O dia `iso` e uma data da regra? No mes, o dia que nao existe vira o ultimo do mes (31 em abril = 30). */
+function caiNaRegra(regra, iso) {
+  const r = regraValida(regra);
+  if (!r || !ehDataISO(iso)) return false;
+  if (r.tipo === "dia") return true;
+  if (r.tipo === "semana") return r.dias.includes(diaDaSemana(iso));
+  const [a, m, d] = iso.split("-").map(Number);
+  return d === Math.min(r.diaDoMes, diasNoMes(a, m));
+}
+/* As datas da regra estritamente depois de `depoisDe`, ate `ate` (inclusive; null = sem fim), no maximo `limite`. */
+function proximasDatas(regra, depoisDe, ate, limite) {
+  const r = regraValida(regra), out = [];
+  if (!r || !ehDataISO(depoisDe) || !(limite > 0) || (ate != null && !ehDataISO(ate))) return out;
+  if (ate == null && !Number.isFinite(limite)) return out;  // sem fim e sem limite: nunca acabaria
+  if (r.tipo === "mes") {
+    let [a, m] = depoisDe.split("-").map(Number);
+    while (out.length < limite) {
+      const d = `${a}-${dois(m)}-${dois(Math.min(r.diaDoMes, diasNoMes(a, m)))}`;
+      if (ate != null && d > ate) break;
+      if (d > depoisDe) out.push(d);
+      if (++m > 12) { m = 1; a++; }
+    }
+    return out;
+  }
+  /* dia a dia; sem `ate`, toda semana tem pelo menos uma data da regra */
+  const teto = ate != null ? diasEntre(depoisDe, ate) : 7 * limite + 7;
+  for (let k = 1, d = somarDias(depoisDe, 1); k <= teto && out.length < limite; k++, d = somarDias(d, 1)) {
+    if (caiNaRegra(r, d)) out.push(d);
+  }
+  return out;
+}
+/* As datas a criar agora, em ordem: as da regra depois de geradaAte e ate hoje (inclusive), no maximo as 31
+   mais recentes, mais a primeira depois de hoje, para a proxima sempre existir com antecedencia. Nunca antes
+   de `inicio` nem depois de `ate`. */
+function ocorrenciasAGerar(serie, hojeISO) {
+  if (!serie || typeof serie !== "object" || !ehDataISO(hojeISO)) return [];
+  const regra = regraValida(serie.regra);
+  if (!regra) return [];
+  const antesDoInicio = ehDataISO(serie.inicio) ? somarDias(serie.inicio, -1) : "";
+  let depoisDe = ehDataISO(serie.geradaAte) ? serie.geradaAte : antesDoInicio;
+  if (!depoisDe) return [];
+  if (antesDoInicio && depoisDe < antesDoInicio) depoisDe = antesDoInicio;
+  const ate = ehDataISO(serie.ate) ? serie.ate : null, fim = ate && ate < hojeISO ? ate : hojeISO;
+  const atrasadas = fim > depoisDe ? proximasDatas(regra, depoisDe, fim, Infinity).slice(-MAX_ATRASADAS) : [];
+  const [proxima] = proximasDatas(regra, hojeISO, ate, 1);
+  return proxima && proxima > depoisDe ? atrasadas.concat(proxima) : atrasadas;
+}
+
+/* ---------- a ocorrencia ---------- */
+const idDaOcorrencia = (serieId, D) => "r-" + serieId + "-" + String(D).replace(/-/g, "");
+/* A data-ancora de uma tarefa: a do lembrete; senao o dia marcado; senao a do prazo; senao hoje. */
+function ancoraDe(it, hojeISO = diaISO()) {
+  const q = it && it.quando ? String(it.quando).slice(0, 10) : "";
+  if (ehDataISO(q)) return q;
+  if (it && ehDataISO(it.dia)) return it.dia;
+  const p = it && it.prazo ? String(it.prazo).slice(0, 10) : "";
+  return ehDataISO(p) ? p : hojeISO;
+}
+/* As datas da tarefa como distancia ate `ancora` (cada ocorrencia recebe a mesma distancia da sua data). */
+function datasDoModelo(it, ancora = ancoraDe(it)) {
+  const q = String((it && it.quando) || ""), p = String((it && it.prazo) || "");
+  return {
+    lembrete: ehDataISO(q.slice(0, 10)) && ehHora(q.slice(11, 16)) ? { dias: diasEntre(ancora, q.slice(0, 10)), hora: q.slice(11, 16) } : null,
+    prazo: ehDataISO(p.slice(0, 10)) ? { dias: diasEntre(ancora, p.slice(0, 10)), hora: ehHora(p.slice(11, 16)) ? p.slice(11, 16) : "" } : null,
+    dia: it && ehDataISO(it.dia) ? { dias: diasEntre(ancora, it.dia) } : null,
+  };
+}
+/* Os campos de data da ocorrencia do dia D. Sem nenhuma data no modelo, a ocorrencia ganha o dia D. */
+function aplicarDatas(datas, D) {
+  const d = datas || {}, out = {}, dias = x => (Number.isInteger(x.dias) ? x.dias : 0);
+  if (d.lembrete && ehHora(d.lembrete.hora)) out.quando = somarDias(D, dias(d.lembrete)) + "T" + d.lembrete.hora;
+  if (d.prazo) out.prazo = somarDias(D, dias(d.prazo)) + (ehHora(d.prazo.hora) ? "T" + d.prazo.hora : "");
+  if (d.dia) out.dia = somarDias(D, dias(d.dia));
+  if (!out.quando && !out.prazo && !out.dia) out.dia = D;
+  return out;
+}
+/* O modelo que a serie guarda, a partir da tarefa (os lugares sempre pelos dois campos). */
+function modeloDe(it) {
+  const m = {};
+  for (const k of CAMPOS_DO_MODELO) if (it[k] !== undefined && it[k] !== null) m[k] = copia(it[k]);
+  m.lista = it.lista === "aguardando" ? "aguardando" : "proximas";
+  return porLugares(m, lugaresDe(it));
+}
+/* A ocorrencia do dia D, nova: o modelo, as datas e a marca da serie. */
+function novaOcorrencia(serie, serieId, D) {
+  const m = (serie && serie.modelo) || {}, campos = {};
+  for (const k of CAMPOS_DO_MODELO) if (m[k] !== undefined && m[k] !== null) campos[k] = copia(m[k]);
+  const it = novoItem(Object.assign(campos, { id: idDaOcorrencia(serieId, D), lista: m.lista === "aguardando" ? "aguardando" : "proximas",
+    serie: { id: serieId, data: D } }, aplicarDatas(serie && serie.datas, D)));
+  return porLugares(it, lugaresDe(m));
+}
+
+/* ---------- as series guardadas ---------- */
+const serieDe = id => { const v = id && (PV.cfg || {})["serie." + id]; return v && typeof v === "object" && !Array.isArray(v) ? v : null; };
+/* A serie de uma ocorrencia, se ela ainda existe. */
+const serieDoItem = it => (it && it.serie && typeof it.serie === "object" && it.serie.id ? serieDe(it.serie.id) : null);
+function seriesGuardadas() {
+  const cfg = PV.cfg || {};
+  return Object.keys(cfg).filter(k => k.startsWith("serie.")).map(k => [k.slice(6), serieDe(k.slice(6))]).filter(([, s]) => s);
+}
+/* As ocorrencias abertas da serie: sem feitoEm e numa das listas da serie. */
+const ocorrenciasAbertas = serieId => [...PV.itens.values()].filter(i => i.serie && i.serie.id === serieId && !i.feitoEm && LISTAS_DA_SERIE.includes(i.lista));
+
+/* Cria o que falta de cada serie (pelo Banco.criarItem) e anda o geradaAte. Devolve quantas datas criou. */
+function gerarOcorrencias(agoraMs) {
+  const hoje = diaISO(new Date(agoraMs)), mudou = {};
+  let n = 0;
+  for (const [id, serie] of seriesGuardadas()) {
+    const datas = ocorrenciasAGerar(serie, hoje);
+    if (!datas.length) continue;
+    for (const D of datas) Banco.criarItem(novaOcorrencia(serie, id, D));
+    mudou["serie." + id] = Object.assign(copia(serie), { geradaAte: datas[datas.length - 1] });
+    n += datas.length;
+  }
+  if (n) Banco.cfg(mudou);
+  return n;
+}
+/* Na nuvem, so depois de o banco ter sido lido nesta sessao: o cache pode trazer uma serie velha. */
+const podeGerarOcorrencias = () => !!PV.pronto && !PV.precisaEntrar && (!Banco.nuvem || PV.leuEm > 0);
+const gerarSePuder = agoraMs => (podeGerarOcorrencias() ? gerarOcorrencias(agoraMs) : 0);
+
+/* ---------- na tela ---------- */
+/* "↻ todo dia", "↻ seg · qua" ou "↻ todo dia 10" */
+function textoDaRegra(regra) {
+  const r = regraValida(regra);
+  if (!r) return "";
+  if (r.tipo === "dia") return "↻ todo dia";
+  if (r.tipo === "mes") return "↻ todo dia " + r.diaDoMes;
+  return "↻ " + r.dias.map(d => DIAS_DA_REPETICAO[d].toLowerCase()).join(" · ");
+}
