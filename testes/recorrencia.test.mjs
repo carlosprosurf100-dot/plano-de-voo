@@ -46,7 +46,8 @@ test("tres meses de atraso numa serie diaria: so as 31 mais recentes, mais a pro
   m.r(`PV.cfg = { "serie.s1": ${J(s)} }`);
   assert.equal(m.r(`gerarOcorrencias(${meioDia("2026-12-09")})`), 32);
   assert.equal(itens(m).length, 32);
-  assert.equal(m.r('PV.cfg["serie.s1"].geradaAte'), "2026-12-10");
+  assert.equal(m.r('PV.cfg["gerada.s1"]'), "2026-12-10", "o avanco mora numa chave propria");
+  assert.deepEqual(m.r('PV.cfg["serie.s1"]'), s, "o gerador nunca regrava a serie");
   assert.ok(!m.r('PV.itens.has("r-s1-20261108")'), "as mais antigas foram puladas");
 });
 
@@ -128,8 +129,10 @@ test("so gera depois de ler os dados (na nuvem, depois da primeira leitura do ba
   assert.equal(m.r(`gerarSePuder(${meioDia("2026-12-09")})`), 0);
   m.r("PV.pronto = true; Banco.nuvem = true; PV.leuEm = 0");
   assert.equal(m.r(`gerarSePuder(${meioDia("2026-12-09")})`), 0, "so o que estava guardado no aparelho: espera o banco");
-  m.r("PV.leuEm = 5");
-  assert.equal(m.r(`gerarSePuder(${meioDia("2026-12-09")})`), 2);
+  m.r("PV.leuEm = agora() - 60000");
+  assert.equal(m.r(`gerarSePuder(${meioDia("2026-12-09")})`), 0, "lido ha um minuto (o aparelho dormiu): espera ler de novo");
+  m.r("PV.leuEm = agora() - 5000");
+  assert.equal(m.r(`gerarSePuder(${meioDia("2026-12-09")})`), 2, "lido agora ha pouco");
   m.r("delete Banco.nuvem; PV.leuEm = 0; PV.itens.clear()");
   m.r(`PV.cfg = { "serie.s1": ${J(serie({ geradaAte: "2026-12-08" }))} }`);
   assert.equal(m.r(`gerarSePuder(${meioDia("2026-12-09")})`), 2, "sem nuvem (previa): basta estar pronto");
@@ -140,10 +143,40 @@ test("a pagina gera ao carregar, quando chegam dados e na virada do dia", async 
   const fonte = readFileSync(new URL("../src/acoes.js", import.meta.url), "utf8");
   const aoMudar = fonte.slice(fonte.indexOf("function aoMudarDados"), fonte.indexOf("/* ---------- o que cada botao faz"));
   assert.match(aoMudar, /gerarSePuder\(agora\(\)\)/);
-  assert.match(fonte, /varreuEm !== diaISO\(\)\) \{ varrer\(\); gerarSePuder\(agora\(\)\);/);
+  assert.match(fonte, /varreuEm !== diaISO\(\)\) \{ varrer\(\); gerarNaViradaDoDia\(agora\(\)\);/);
+});
+
+test("na virada do dia, na nuvem, primeiro le o banco; sem nuvem, gera direto", async () => {
+  const m = carregar();
+  m.r(`PV.cfg = { "serie.s1": ${J(serie({ geradaAte: "2026-12-08" }))} }; var __leu = 0; Banco.atualizar = () => { __leu++; return Promise.resolve(true); }`);
+  m.r("Banco.nuvem = true; PV.leuEm = agora() - 8 * 3600000");
+  assert.equal(m.r(`gerarNaViradaDoDia(${meioDia("2026-12-09")})`), 0);
+  assert.deepEqual([m.r("__leu"), itens(m)], [1, []], "nada nasce antes da leitura nova");
+  m.r("delete Banco.nuvem");
+  assert.equal(m.r(`gerarNaViradaDoDia(${meioDia("2026-12-09")})`), 2);
+});
+
+test("o avanco da geracao (gerada.<id>) vale junto com o geradaAte da serie: o maior dos dois", () => {
+  const m = carregar();
+  m.r(`PV.cfg = { "serie.s1": ${J(serie({ geradaAte: "2026-12-08" }))}, "gerada.s1": "2026-12-10" }`);
+  assert.equal(m.r(`gerarOcorrencias(${meioDia("2026-12-09")})`), 0);
+  m.r(`PV.cfg = { "serie.s1": ${J(serie({ geradaAte: "2026-12-09" }))}, "gerada.s1": "2026-12-01" }`);
+  assert.equal(m.r(`gerarOcorrencias(${meioDia("2026-12-09")})`), 1);
+  assert.deepEqual(itens(m), ["r-s1-20261210"]);
+  m.r(`PV.cfg = { "serie.s2": null, "gerada.s2": "2026-12-01" }; __cfg.length = 0`);
+  assert.equal(m.r(`gerarOcorrencias(${meioDia("2026-12-09")})`), 0, "serie apagada nao gera");
+  m.r(`PV.cfg = { "serie.s1": ${J(serie({ geradaAte: "2026-12-08" }))}, "serie.s3": ${J(serie({ geradaAte: "2026-12-08" }))} }; __cfg.length = 0; PV.itens.clear()`);
+  assert.equal(m.r(`gerarOcorrencias(${meioDia("2026-12-09")}, "s3")`), 2, "so a serie pedida");
+  assert.deepEqual(itens(m), ["r-s3-20261209", "r-s3-20261210"]);
+  assert.deepEqual(m.r("__cfg"), [{ "gerada.s3": "2026-12-10" }], "o gerador so grava gerada.<id>");
 });
 
 /* ---------- foco 1: dois aparelhos ---------- */
+/* o juntar_cfg do banco de verdade: a configuracao se junta chave por chave */
+function juntarCfgPorChave(sb) {
+  const set0 = sb.tabelas.config.set.bind(sb.tabelas.config);
+  sb.tabelas.config.set = (k, linha) => { const antes = sb.tabelas.config.get(k); return set0(k, antes ? Object.assign({}, linha, { dados: Object.assign({}, antes.dados, linha.dados) }) : linha); };
+}
 const DIA = "2026-12-09", T = meioDia(DIA);
 async function aparelho(sb) { const m = carregarNuvem({ sb }); await m.r("Banco.ligar(aoMudarDados)"); await assentar(); return m; }
 test("PC e celular gerando a mesma ocorrencia dao um item so; a excluida nao volta com um geradaAte velho", async () => {
@@ -168,3 +201,47 @@ test("PC e celular gerando a mesma ocorrencia dao um item so; a excluida nao vol
   assert.ok(!cel.r('PV.itens.has("r-s1-20261209")'), "o celular adota a do banco, no lixo");
 });
 
+
+/* O celular dorme com a pagina aberta (sem o ao vivo); no PC ele exclui. Na manha seguinte o relogio da virada
+   do dia dispara antes de o banco ser lido de novo. */
+async function celularQueDormiu(modo) {
+  const sb = supabaseFalso(), s = serie({ inicio: "2026-12-08", geradaAte: "2026-12-10" });
+  juntarCfgPorChave(sb);
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { "serie.s1": s } });
+  for (const d of ["2026-12-09", "2026-12-10"]) {
+    const id = "r-s1-" + d.replace(/-/g, "");
+    sb.tabelas.itens.set(id, { id, dono: "u1", lista: "proximas", dados: { id, titulo: "Remédio", lista: "proximas", dia: d, serie: { id: "s1", data: d }, mudado: 1 } });
+  }
+  const pc = await aparelho(sb), cel = await aparelho(sb);
+  pc.r('abrirEdicao("r-s1-20261210")'); pc.semTrava();
+  pc.r('ACOES_RECORRENCIA["item-lixo"]({ id: "r-s1-20261210" })'); pc.semTrava();
+  pc.r(`ACOES_RECORRENCIA["serie-excluir"]({ id: "r-s1-20261210", v: ${J(modo)} })`);
+  await assentar(20);
+  const T11 = meioDia("2026-12-11");
+  cel.r("PV.leuEm = agora() - 8 * 3600000");          // a ultima leitura foi ontem a noite
+  assert.equal(cel.r(`gerarSePuder(${T11})`), 0, "sem ler o banco de novo, nada nasce");
+  cel.r(`gerarNaViradaDoDia(${T11})`);               // a virada do dia rele o banco...
+  await assentar(20);
+  cel.r(`gerarSePuder(${T11})`);                     // ...e a resposta cai no aoMudarDados, que gera
+  await assentar(20);
+  return { sb, cel, s, T11 };
+}
+const novosNoBanco = sb => [...sb.tabelas.itens.keys()].filter(k => k > "r-s1-20261210");
+test("o celular que dormiu: a serie apagada (Todas) no outro aparelho nao volta", async () => {
+  const { sb, cel, s, T11 } = await celularQueDormiu("todas");
+  assert.equal(sb.tabelas.config.get("u1").dados["serie.s1"], null);
+  assert.deepEqual(novosNoBanco(sb), []);
+  assert.equal(sb.tabelas.itens.get("r-s1-20261210").dados.lista, "lixo");
+  // mesmo uma geracao com a serie velha que escapasse nao regrava a serie: o gerador so grava gerada.<id>
+  cel.r(`PV.cfg = Object.assign({}, PV.cfg, { "serie.s1": ${J(s)} }); gerarOcorrencias(${T11})`);
+  await assentar(20);
+  assert.equal(sb.tabelas.config.get("u1").dados["serie.s1"], null);
+});
+test("o celular que dormiu: Esta e as proximas feita no outro aparelho nao e desfeita", async () => {
+  const { sb, cel, s, T11 } = await celularQueDormiu("proximas");
+  assert.equal(sb.tabelas.config.get("u1").dados["serie.s1"].ate, "2026-12-09");
+  assert.deepEqual(novosNoBanco(sb), []);
+  cel.r(`PV.cfg = Object.assign({}, PV.cfg, { "serie.s1": ${J(s)} }); gerarOcorrencias(${T11})`);
+  await assentar(20);
+  assert.equal(sb.tabelas.config.get("u1").dados["serie.s1"].ate, "2026-12-09", "o ate continua");
+});

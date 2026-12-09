@@ -57,7 +57,7 @@ o banco as recusaria de vez.
 | `src/fila.js` | Prazo, urgência, `pontosDeDecolagem`, ordem, quadrante da matriz e regras de soltar |
 | `src/grade.js` | Grade semanal de horários livres, tempo livre e congestionamento; id e dono de cada bloco (`noBloco`), mover tarefa de bloco, blocos que terminam |
 | `src/subtarefas.js` | Regras puras dos passos de uma tarefa (`subtarefas` no `dados` do item): marcar, tirar, editar, mudar a ordem, fotos e `nota` de cada passo; a folha do Passo mora em `src/folhas.js` |
-| `src/recorrencia.js` | Ações que se repetem (todo dia, dias da semana, todo mês): regras do calendário, datas de cada ocorrência e a geração (`gerarOcorrencias`). A série mora em `cfg["serie.<id>"]`; cada ocorrência é um item comum com `serie: { id, data }` e id `r-<série>-AAAAMMDD`, criado só por `Banco.criarItem` |
+| `src/recorrencia.js` | Ações que se repetem (todo dia, dias da semana, todo mês): regras do calendário, datas de cada ocorrência e a geração (`gerarOcorrencias`). A série mora em `cfg["serie.<id>"]`; cada ocorrência é um item comum com `serie: { id, data }` e id `r-<série>-AAAAMMDD`, criado só por `Banco.criarItem`. O gerador só grava o avanço em `cfg["gerada.<id>"]`, nunca a série, e na nuvem só gera logo depois de ler o banco |
 | `src/agora.js` | Folhas Agora, Quando, Fim de bloco e Tempo! |
 | `src/hangar.js` | Hangar (árvore por rota e subcategoria), folhas de rota e subcategoria, editor da grade, folha do congestionamento |
 | `src/arrastar.js` | Arrastar com eventos de ponteiro, para a matriz e o "Mudar ordem" |

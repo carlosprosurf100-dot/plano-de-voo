@@ -737,7 +737,7 @@ async function salvarItem(id, forcar = {}) {
   if (rep && rep.erro) { brinde(rep.erro); return false; }
   const serie = serieDoItem(it), repMudou = !!rep && !mesmaRegra(rep.regra, regraDoRep(E.repAoAbrir));
   const conteudo = serie ? conteudoMudadoNaFicha(it, E) : [];
-  if (serie && !repMudou && conteudo.length && !forcar.serie) { perguntarSerie(id); return false; }
+  if (serie && !repMudou && conteudo.length && !forcar.serie) { E.forcarNaPergunta = { lista: forcar.lista }; perguntarSerie(id); return false; }
   const lista = forcar.lista || valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia0 = valor("#e-dia");
   let aviso = "";
   Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim() });
@@ -891,8 +891,12 @@ const ACOES_RECORRENCIA = {
     E.rep.dias = E.rep.dias.includes(n) ? E.rep.dias.filter(x => x !== n) : E.rep.dias.concat(n).sort((a, b) => a - b);
     redesenharRepetir();
   },
-  /* a resposta a "Mudar só esta ou esta e as próximas?" */
-  "serie-salvar"(d) { if (!toqueRepetido()) salvarItem(d.id, { serie: d.v === "proximas" ? "proximas" : "esta" }); },
+  /* a resposta a "Mudar só esta ou esta e as próximas?"; a lista que quem salvou pediu (o Virar tarefa) continua valendo */
+  "serie-salvar"(d) {
+    if (toqueRepetido()) return;
+    const antes = (folhaAtual && folhaAtual.E && folhaAtual.E.forcarNaPergunta) || {};
+    salvarItem(d.id, Object.assign({}, antes.lista ? { lista: antes.lista } : {}, { serie: d.v === "proximas" ? "proximas" : "esta" }));
+  },
   /* o Lixo da Ficha e as saidas de "Excluir uma ação que se repete" */
   "item-lixo"(d) { tocouNoLixoDaFicha(d.id); },
   "serie-excluir"(d) { excluirDaSerie(d.id, d.v); },
@@ -907,12 +911,14 @@ function tocouNoLixoDaFicha(id) {
   if (serieDoItem(it)) return abrirExcluirSerie(id, folhaAtual && folhaAtual.id === id ? folhaAtual.aoFechar : null);
   mandarParaOLixo(it.id); fecharFolha();
 }
-/* `voltar`: o que a Ficha abriria ao fechar (a folha de onde ela veio) abre quando esta fechar. */
+/* Cancelar (ou fechar) volta para a Ficha da tarefa. `voltar`: o que a Ficha abriria ao fechar (a folha de onde ela
+   veio); continua valendo para ela, e vale direto quando uma das saidas e escolhida. */
 function abrirExcluirSerie(id, voltar) {
   botoesMudaram();  // a folha aparece onde estava o Lixo: o segundo toque do mesmo dedo nao escolhe nada
   const op = (v, titulo, sub) => `<button type="button" class="escolha" data-acao="serie-excluir" data-id="${esc(id)}" data-v="${v}">${ICO.lixo}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
   abrirFolha({
-    XS: { id }, aoFechar: voltar || null,
+    XS: { id, voltar: voltar || null },
+    aoFechar() { botoesMudaram(); abrirEdicao(id); if (voltar && folhaAtual && folhaAtual.E && folhaAtual.id === id) folhaAtual.aoFechar = voltar; },
     desenhar() {
       const it = acharItem(id), s = it && serieDoItem(it);
       return cabecalho("Excluir uma ação que se repete", "repetir") + `<p style="overflow-wrap:anywhere"><b>${esc(it ? it.titulo : "")}</b>${s ? ` <span class="etq">${esc(textoDaRegra(s.regra))}</span>` : ""}</p>
@@ -930,6 +936,7 @@ function excluirDaSerie(id, modo) {
   const it = acharItem(id);
   if (!it) return fecharFolha();
   const s = serieDoItem(it), sid = s && it.serie.id, chave = "serie." + sid, antes = s && copia(s), sairam = [];
+  const avanco = "gerada." + sid, avancoAntes = sid && PV.cfg[avanco] !== undefined ? PV.cfg[avanco] : null;
   const sair = o => { sairam.push([o, o.lista]); o.lista = "lixo"; Banco.item(o); };
   if (!s || modo === "esta") sair(it);
   else if (modo === "proximas") {
@@ -939,13 +946,15 @@ function excluirDaSerie(id, modo) {
     Banco.cfg({ [chave]: Object.assign(copia(s), { ate: s.ate && s.ate < ate ? s.ate : ate }) });
   } else {
     for (const o of ocorrenciasAbertas(sid)) sair(o);
-    Banco.cfg({ [chave]: null });
+    Banco.cfg({ [chave]: null, [avanco]: null });  // a serie e o avanco da geracao dela
   }
   botoesMudaram();
+  const f = folhaAtual; if (f && f.XS) f.aoFechar = f.XS.voltar;  // escolheu: volta para onde a Ficha veio, nao para a Ficha
   fecharFolha();
   brinde("Foi para o lixo.", () => {
     for (const [o, lista] of sairam) { const x = acharItem(o.id) || o; x.lista = lista; Banco.item(x); }
-    if (s && modo !== "esta") Banco.cfg({ [chave]: antes });
+    if (s && modo === "proximas") Banco.cfg({ [chave]: antes });
+    if (s && modo === "todas") Banco.cfg({ [chave]: antes, [avanco]: avancoAntes });
   });
 }
 

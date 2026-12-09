@@ -552,3 +552,27 @@ test("frases das rotinas: criou, mudou e apagou", () => {
   assert.deepEqual(cf("rotina.x", "lixo", null), ["Apagou a rotina "], "valor estranho nao quebra");
   assert.deepEqual(cf("rota.x", null, { id: "x", nome: "Casa", peso: 2, subs: [] }), ["Criou a rota Casa"], "rota continua rota");
 });
+
+test("frases das repeticoes: criou, encerrou, mudou e apagou; o avanco da geracao (gerada.*) nao aparece", () => {
+  const t = novo();
+  const cf = (alvo, antes, depois) => um(t, { tabela: "config", alvo, acao: antes == null ? "criou" : depois == null ? "apagou" : "mudou", campos: { [alvo]: [antes, depois] } });
+  const S = (mais = {}) => Object.assign({ regra: { tipo: "mes", diaDoMes: 10 }, modelo: { titulo: "Pagar boleto", lista: "proximas" }, datas: {}, inicio: "2026-12-10", ate: null, geradaAte: "2026-12-10" }, mais);
+  assert.deepEqual(cf("serie.x", null, S()), ["Criou a repetição “Pagar boleto”"]);
+  assert.deepEqual(cf("serie.x", S(), S({ ate: "2026-12-09" })), ["Encerrou a repetição “Pagar boleto”"]);
+  assert.deepEqual(cf("serie.x", S(), S({ modelo: { titulo: "Pagar a luz" } })), ["Mudou a repetição “Pagar a luz”"]);
+  assert.deepEqual(cf("serie.x", S({ ate: "2026-12-09" }), S()), ["Mudou a repetição “Pagar boleto”"], "o Desfazer tira o ate");
+  assert.deepEqual(cf("serie.x", S(), null), ["Apagou a repetição “Pagar boleto”"]);
+  assert.deepEqual(cf("serie.x", "lixo", null), ["Apagou a repetição"], "valor estranho nao quebra");
+  assert.equal(t.r('linhaDoRegistroEscondida({ tabela: "config", alvo: "gerada.x" })'), true);
+  assert.equal(t.r('linhaDoRegistroEscondida({ tabela: "config", alvo: "serie.x" })'), false);
+  assert.equal(t.r('linhaDoRegistroEscondida({ tabela: "itens", alvo: "gerada.x" })'), false);
+});
+
+test("o Registro nao mostra o avanco da geracao das repeticoes", () => {
+  const t = tela();
+  comLinhas(t, [log(2, { tabela: "config", alvo: "gerada.s1", titulo: null, acao: "mudou", campos: { "gerada.s1": ["2026-12-10", "2026-12-11"] } }),
+    log(1, { tabela: "config", alvo: "serie.s1", titulo: null, acao: "criou", campos: { "serie.s1": [null, { regra: { tipo: "dia" }, modelo: { titulo: "Remédio" } }] } })]);
+  const h = t.r("telaRegistro()");
+  assert.ok(h.includes("Criou a repetição “Remédio”"));
+  assert.ok(!h.includes("Mudou uma configuração"));
+});

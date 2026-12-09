@@ -59,7 +59,8 @@ test("Todo mes, dia 10, numa tarefa com prazo em 10/12: cria a serie, a tarefa v
   const a = m.it("a"), sid = a.serie.id;
   assert.deepEqual(a.serie, { id: sid, data: "2026-12-10" });
   const s = m.r(`PV.cfg["serie.${sid}"]`);
-  assert.deepEqual([s.regra, s.inicio, s.ate, s.geradaAte], [MES(10), "2026-12-10", null, "2027-01-10"]);
+  assert.deepEqual([s.regra, s.inicio, s.ate, s.geradaAte], [MES(10), "2026-12-10", null, "2026-12-10"]);
+  assert.equal(m.r(`PV.cfg["gerada.${sid}"]`), "2027-01-10");
   assert.deepEqual(s.datas, { lembrete: null, prazo: { dias: 0, hora: "" }, dia: null });
   assert.deepEqual([s.modelo.titulo, s.modelo.nota, s.modelo.lista, s.modelo.minutos, s.modelo.rota], ["Pagar boleto", "codigo de barras", "proximas", 10, "saude"]);
   const jan = m.it(`r-${sid}-20270110`);
@@ -204,4 +205,89 @@ test("a etiqueta de toda ocorrencia aberta tem o texto da regra", () => {
   assert.ok(!m.r('etiquetas(PV.itens.get("r-s1-20261210"))').includes("↻"), "concluida: sem etiqueta");
   m.r('PV.cfg["serie.s1"] = null');
   assert.ok(!m.r('etiquetas(PV.itens.get("r-s1-20261110"))').includes("↻"), "serie apagada: sem etiqueta");
+});
+
+/* ---------- consertos da revisao ---------- */
+test("ligar a repetição numa tarefa antiga comeca de hoje: nada de copias atrasadas", async () => {
+  const m = carregar({ agoraEm: AGORA, itens: [tarefa("a", { dia: "2026-09-01" })] });
+  m.r('abrirEdicao("a")');
+  repetir(m, "dia");
+  naFicha(m, m.it("a"));
+  await m.r('salvarItem("a")');
+  const sid = m.it("a").serie.id, s = m.r(`PV.cfg["serie.${sid}"]`);
+  assert.deepEqual([m.it("a").serie.data, s.inicio, s.geradaAte], ["2026-09-01", "2026-09-01", "2026-12-09"]);
+  assert.deepEqual(m.r("[...PV.itens.keys()].sort()"), ["a", `r-${sid}-20261210`, `r-${sid}-20261211`], "so a de hoje e a de amanha");
+});
+
+test("mudar a regra numa ocorrencia atrasada para Todo dia: so a de hoje e a de amanha nascem", async () => {
+  const m = comSerie();
+  m.r('abrirEdicao("r-s1-20261110")');
+  repetir(m, "dia");
+  naFicha(m, m.it("r-s1-20261110"));
+  await m.r('salvarItem("r-s1-20261110")');
+  const sid = m.it("r-s1-20261110").serie.id;
+  assert.deepEqual(m.r("[...PV.itens.keys()].sort()"), ["r-s1-20261110", `r-${sid}-20261210`, `r-${sid}-20261211`].sort());
+  assert.equal(m.r(`PV.cfg["serie.${sid}"].geradaAte`), "2026-12-09");
+});
+
+test("tarefa sem nenhuma data que passa a se repetir ganha o dia da primeira ocorrencia", async () => {
+  const m = carregar({ agoraEm: new Date(2026, 11, 9, 12, 0).getTime(), itens: [tarefa("a")] });
+  m.r('abrirEdicao("a")');
+  repetir(m, "mes");
+  naFicha(m, m.it("a"), { "e-rep-dia": "10" });
+  await m.r('salvarItem("a")');
+  const a = m.it("a");
+  assert.deepEqual([a.serie.data, a.dia], ["2026-12-10", "2026-12-10"]);
+  assert.deepEqual(m.r(`PV.cfg["serie.${a.serie.id}"].datas`), { lembrete: null, prazo: null, dia: null });
+  assert.equal(m.r("PV.itens.size"), 1, "a proxima e ela mesma");
+  m.r(`gerarOcorrencias(${AGORA})`);  // no dia 10 nasce a de janeiro, tambem com o dia
+  assert.equal(m.it(`r-${a.serie.id}-20270110`).dia, "2027-01-10");
+});
+
+test("criar a repetição na ficha gera so a serie nova, nunca as outras (o cache pode trazer uma serie velha)", async () => {
+  const m = carregar({ agoraEm: AGORA, itens: [tarefa("a", { prazo: "2026-12-10" })] });
+  m.r(`PV.cfg = { "serie.s1": ${J(serie({ modelo: { titulo: "Velha", lista: "proximas" }, geradaAte: "2026-12-05" }))} }`);
+  m.r("Banco.nuvem = true; PV.leuEm = 0");  // abriu sem rede, so com o que estava guardado
+  m.r('abrirEdicao("a")');
+  repetir(m, "mes");
+  naFicha(m, m.it("a"), { "e-rep-dia": "10" });
+  m.r("__cfg.length = 0");
+  await m.r('salvarItem("a")');
+  const sid = m.it("a").serie.id;
+  assert.deepEqual(m.r("[...PV.itens.keys()].sort()"), ["a", `r-${sid}-20270110`]);
+  assert.ok(!m.r('__cfg.some(c => "serie.s1" in c || "gerada.s1" in c)'), "a serie velha nao e tocada");
+});
+
+test("anotacao ou passo que veio de uma ocorrencia age como item comum: sem etiqueta e sem pergunta", async () => {
+  const m = comSerie();
+  m.r('var a = PV.itens.get("r-s1-20261210"); paraAnotacao(a); var p = PV.itens.get("r-s1-20261110"); p.lista = "passo"; p.plano = "p"');
+  for (const id of ["r-s1-20261210", "r-s1-20261110"]) assert.ok(!m.r(`etiquetas(PV.itens.get("${id}"))`).includes("↻"), id);
+  m.r('abrirEdicao("r-s1-20261210")');
+  m.preencher({ "e-titulo": "Pagar a luz", "e-nota": "", "e-lista": "referencia" });
+  assert.equal(await m.r('salvarItem("r-s1-20261210")'), true, "salva sem perguntar");
+  assert.equal(m.r('PV.cfg["serie.s1"].modelo.titulo'), "Pagar boleto");
+  // Virar tarefa: vai para Proximas
+  m.r('abrirEdicao("r-s1-20261210")');
+  m.preencher({ "e-titulo": "Pagar a conta de luz", "e-nota": "", "e-lista": "referencia" });
+  m.semTrava();
+  await m.r('ACOES_ANOTACOES["anot-virar-tarefa"]({ id: "r-s1-20261210" })');
+  assert.deepEqual([m.it("r-s1-20261210").lista, m.it("r-s1-20261210").titulo], ["proximas", "Pagar a conta de luz"]);
+  assert.equal(m.r('PV.cfg["serie.s1"].modelo.titulo'), "Pagar boleto");
+});
+
+test("a resposta a pergunta nao perde a lista que quem salvou pediu", async () => {
+  const m = comSerie();
+  m.r('abrirEdicao("r-s1-20261210")');
+  naFicha(m, m.it("r-s1-20261210"), { "e-titulo": "Pagar a luz" });
+  assert.equal(await m.r('salvarItem("r-s1-20261210", { lista: "aguardando" })'), false);
+  m.semTrava(); m.r('ACOES_RECORRENCIA["serie-salvar"]({ id: "r-s1-20261210", v: "esta" })');
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual([m.it("r-s1-20261210").lista, m.it("r-s1-20261210").titulo], ["aguardando", "Pagar a luz"]);
+});
+
+test("sem etiqueta na ocorrencia em que a serie acabou", () => {
+  const m = comSerie();
+  m.r('PV.cfg["serie.s1"] = Object.assign({}, PV.cfg["serie.s1"], { ate: "2026-12-10" })');
+  assert.ok(!m.r('etiquetas(PV.itens.get("r-s1-20261210"))').includes("↻"), "acabou nesta");
+  assert.ok(m.r('etiquetas(PV.itens.get("r-s1-20261110"))').includes("↻ todo dia 10"), "a de antes continua mostrando");
 });

@@ -8,15 +8,18 @@
      urgente, importante, alarme). Fotos, passos, ia, plano, sapo, bloco e hoje ficam de fora;
    - datas: a distancia em dias ate a data da ocorrencia, mais a hora:
      { lembrete: { dias, hora } | null, prazo: { dias, hora: "HH:MM" | "" } | null, dia: { dias } | null };
-   - inicio: a primeira ocorrencia; ate: a ultima data permitida (null = sem fim); geradaAte: a data da
-     ultima ocorrencia ja criada. Apagar a serie = gravar null.
+   - inicio: a primeira ocorrencia; ate: a ultima data permitida (null = sem fim); geradaAte: ate onde a serie
+     ja nasceu gerada (so muda quando a Ficha a cria ou muda). Apagar a serie = gravar null.
+   O avanco da geracao mora numa chave propria, cfg["gerada.<id>"] = "AAAA-MM-DD"; vale o maior entre ela e o
+   geradaAte da serie. O gerador so grava essa chave e nunca a serie: o cfg se junta chave por chave, entao um
+   aparelho atrasado nao ressuscita uma serie apagada nem desfaz um `ate` ou um modelo mudado em outro aparelho.
 
    Regras que nao podem quebrar:
    - o id da ocorrencia e "r-" + id da serie + "-" + AAAAMMDD, sem "@" (o app usa id@quando nas respostas
      dos avisos): o PC e o celular criam o mesmo id, e o banco junta as duas versoes numa so;
    - toda ocorrencia nasce por Banco.criarItem, que so cria se o id nao existe (aqui ou no banco, mesmo no
      lixo ou editada); e geradaAte so anda para a frente: uma ocorrencia excluida nao volta;
-   - na nuvem, so se gera depois da primeira leitura do banco na sessao (nunca com uma serie velha do cache);
+   - na nuvem, so se gera logo depois de ler o banco (30 s); a virada do dia rele o banco antes de gerar;
    - a referencia de uma ocorrencia e sempre `serie.data`, o dia planejado, e nunca a data para a qual ela
      foi adiada. */
 
@@ -142,8 +145,16 @@ function novaOcorrencia(serie, serieId, D) {
 
 /* ---------- as series guardadas ---------- */
 const serieDe = id => { const v = id && (PV.cfg || {})["serie." + id]; return v && typeof v === "object" && !Array.isArray(v) ? v : null; };
+/* Ate onde a serie ja foi gerada: o maior entre o geradaAte dela e o avanco guardado em gerada.<id>. */
+function geradaAteDe(id, serie) {
+  const g = (PV.cfg || {})["gerada." + id], s = serie && serie.geradaAte;
+  return [s, g].filter(ehDataISO).sort().pop() || null;
+}
+/* E uma ocorrencia: tem a marca da serie e esta numa lista da serie ou em Concluidos. A anotacao, o passo e o
+   item guardado num plano que vieram de uma ocorrencia agem como item comum. */
+const ehOcorrencia = it => !!(it && it.serie && typeof it.serie === "object" && it.serie.id && (LISTAS_DA_SERIE.includes(it.lista) || it.lista === "feito"));
 /* A serie de uma ocorrencia, se ela ainda existe. */
-const serieDoItem = it => (it && it.serie && typeof it.serie === "object" && it.serie.id ? serieDe(it.serie.id) : null);
+const serieDoItem = it => (ehOcorrencia(it) ? serieDe(it.serie.id) : null);
 function seriesGuardadas() {
   const cfg = PV.cfg || {};
   return Object.keys(cfg).filter(k => k.startsWith("serie.")).map(k => [k.slice(6), serieDe(k.slice(6))]).filter(([, s]) => s);
@@ -151,23 +162,32 @@ function seriesGuardadas() {
 /* As ocorrencias abertas da serie: sem feitoEm e numa das listas da serie. */
 const ocorrenciasAbertas = serieId => [...PV.itens.values()].filter(i => i.serie && i.serie.id === serieId && !i.feitoEm && LISTAS_DA_SERIE.includes(i.lista));
 
-/* Cria o que falta de cada serie (pelo Banco.criarItem) e anda o geradaAte. Devolve quantas datas criou. */
-function gerarOcorrencias(agoraMs) {
+/* Cria o que falta de cada serie (pelo Banco.criarItem) e anda o gerada.<id>. Com `soSerie`, so aquela. Devolve
+   quantas datas criou. Nunca grava a serie. */
+function gerarOcorrencias(agoraMs, soSerie) {
   const hoje = diaISO(new Date(agoraMs)), mudou = {};
   let n = 0;
   for (const [id, serie] of seriesGuardadas()) {
-    const datas = ocorrenciasAGerar(serie, hoje);
+    if (soSerie && id !== soSerie) continue;
+    const datas = ocorrenciasAGerar(Object.assign({}, serie, { geradaAte: geradaAteDe(id, serie) }), hoje);
     if (!datas.length) continue;
     for (const D of datas) Banco.criarItem(novaOcorrencia(serie, id, D));
-    mudou["serie." + id] = Object.assign(copia(serie), { geradaAte: datas[datas.length - 1] });
+    mudou["gerada." + id] = datas[datas.length - 1];
     n += datas.length;
   }
   if (n) Banco.cfg(mudou);
   return n;
 }
-/* Na nuvem, so depois de o banco ter sido lido nesta sessao: o cache pode trazer uma serie velha. */
-const podeGerarOcorrencias = () => !!PV.pronto && !PV.precisaEntrar && (!Banco.nuvem || PV.leuEm > 0);
+/* Na nuvem, so logo depois de ler o banco: o cache, ou um aparelho que dormiu, pode trazer uma serie velha. */
+const FRESCOR_PARA_GERAR = 30000;
+const podeGerarOcorrencias = () => !!PV.pronto && !PV.precisaEntrar && (!Banco.nuvem || (PV.leuEm > 0 && agora() - PV.leuEm < FRESCOR_PARA_GERAR));
 const gerarSePuder = agoraMs => (podeGerarOcorrencias() ? gerarOcorrencias(agoraMs) : 0);
+/* A virada do dia: na nuvem, le o banco de novo (a resposta cai no aoMudarDados, que gera); sem nuvem, gera ja. */
+function gerarNaViradaDoDia(agoraMs) {
+  if (!Banco.nuvem) return gerarSePuder(agoraMs);
+  Promise.resolve(Banco.atualizar()).catch(() => {});
+  return 0;
+}
 
 /* ---------- na tela ---------- */
 /* "↻ todo dia", "↻ seg · qua" ou "↻ todo dia 10" */
@@ -209,12 +229,16 @@ function lixoDepoisDe(serieId, D, exceto) {
   }
   return sairam;
 }
-/* Uma tarefa comum passa a se repetir: ela vira a primeira ocorrencia (mantem o id) e o modelo e as datas saem dela. */
+/* A serie que a Ficha cria (ou muda) comeca a gerar de hoje: nada de copias atrasadas de uma tarefa antiga. */
+const geradaAteDaFicha = data => { const ontem = somarDias(diaISO(), -1); return data > ontem ? data : ontem; };
+/* Uma tarefa comum passa a se repetir: ela vira a primeira ocorrencia (mantem o id) e o modelo e as datas saem dela.
+   Sem nenhuma data, ganha o dia da primeira ocorrencia, como as outras. So a serie nova e gerada. */
 function criarSerieDoItem(it, regra) {
-  const id = novoId(), { ancora, data } = inicioDaSerie(regra, it);
-  Banco.cfg({ ["serie." + id]: { regra, modelo: modeloDe(it), datas: datasDoModelo(it, ancora), inicio: data, ate: null, geradaAte: data } });
+  const id = novoId(), { ancora, data } = inicioDaSerie(regra, it), datas = datasDoModelo(it, ancora);
+  Banco.cfg({ ["serie." + id]: { regra, modelo: modeloDe(it), datas, inicio: data, ate: null, geradaAte: geradaAteDaFicha(data) } });
+  if (!datas.lembrete && !datas.prazo && !datas.dia) it.dia = data;
   it.serie = { id, data };
-  return () => gerarOcorrencias(agora());
+  return () => gerarOcorrencias(agora(), id);
 }
 /* Numa ocorrencia, Não ou outra regra valem desta em diante: a serie velha acaba nesta (o dia planejado, nunca o
    adiado), as abertas depois dela vao para o lixo e, com outra regra, nasce uma serie nova com esta como a primeira,
@@ -225,10 +249,10 @@ function mudarRegraDaOcorrencia(it, velha, regra, conteudo) {
   lixoDepoisDe(sid, D0, it.id);
   if (!regra) { delete it.serie; Banco.cfg(mudou); return null; }
   const id = novoId(), data = proximasDatas(regra, somarDias(D0, -1), null, 1)[0] || D0;
-  mudou["serie." + id] = { regra, modelo: copiarDoItem(copia(velha.modelo || {}), it, conteudo), datas: copia(velha.datas || {}), inicio: data, ate: null, geradaAte: data };
+  mudou["serie." + id] = { regra, modelo: copiarDoItem(copia(velha.modelo || {}), it, conteudo), datas: copia(velha.datas || {}), inicio: data, ate: null, geradaAte: geradaAteDaFicha(data) };
   it.serie = { id, data };
   Banco.cfg(mudou);
-  return () => gerarOcorrencias(agora());
+  return () => gerarOcorrencias(agora(), id);
 }
 /* "Esta e as próximas": o modelo da serie e as ocorrencias abertas depois desta recebem os mesmos campos. */
 function aplicarNasProximas(it, campos) {
@@ -237,9 +261,9 @@ function aplicarNasProximas(it, campos) {
   Banco.cfg({ ["serie." + sid]: Object.assign(copia(s), { modelo: copiarDoItem(copia(s.modelo || {}), it, campos) }) });
   for (const o of ocorrenciasAbertas(sid)) if (o.id !== it.id && o.serie.data > it.serie.data) Banco.item(copiarDoItem(copia(o), it, campos));
 }
-/* A etiqueta da ocorrencia aberta: o texto da regra da serie dela. */
+/* A etiqueta da ocorrencia aberta: o texto da regra da serie dela. Sem etiqueta quando a serie acabou nela (ou antes). */
 function etiquetaDaSerie(i) {
   if (!i || !i.serie || i.feitoEm) return "";
-  const s = serieDoItem(i), t = s ? textoDaRegra(s.regra) : "";
+  const s = serieDoItem(i), t = s && !(ehDataISO(s.ate) && s.ate <= i.serie.data) ? textoDaRegra(s.regra) : "";
   return t ? `<span class="etq">${esc(t)}</span>` : "";
 }

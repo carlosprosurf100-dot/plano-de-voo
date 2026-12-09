@@ -278,11 +278,25 @@ function regFrasesRotina(l) {
   return ["Mudou a rotina " + (nome(b) || nome(a))];
 }
 
+/* Uma repeticao: o cfg["serie.<id>"] guarda { regra, modelo, ate, ... }. Ganhar um `ate` e encerrar. */
+function regFrasesSerie(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  const nome = x => (x && typeof x === "object" && x.modelo && typeof x.modelo.titulo === "string" && x.modelo.titulo ? ` “${x.modelo.titulo}”` : "");
+  if (l.acao === "criou") return ["Criou a repetição" + nome(b)];
+  if (l.acao === "apagou") return ["Apagou a repetição" + nome(a)];
+  const A = a && typeof a === "object" ? a : {}, B = b && typeof b === "object" ? b : {};
+  if (B.ate && B.ate !== A.ate) return ["Encerrou a repetição" + (nome(B) || nome(A))];
+  return ["Mudou a repetição" + (nome(B) || nome(A))];
+}
+/* O avanco da geracao das repeticoes (cfg["gerada.<id>"]) anda sozinho todo dia: nao aparece no Registro. */
+const linhaDoRegistroEscondida = l => !!l && l.tabela === "config" && String(l.alvo || "").startsWith("gerada.");
+
 function regFrasesConfig(l) {
   const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
   if (k.startsWith("rota.")) return regFrasesRota(l);
   if (k.startsWith("local.")) return regFrasesLocal(l);
   if (k.startsWith("rotina.")) return regFrasesRotina(l);
+  if (k.startsWith("serie.")) return regFrasesSerie(l);
   if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];

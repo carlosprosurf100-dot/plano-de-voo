@@ -32,7 +32,7 @@ test("um item sem serie continua indo direto para o lixo, como antes", () => {
   assert.equal(m.it("solta").lista, "proximas");
 });
 
-test("o Lixo de uma ocorrencia abre a folha Excluir uma acao que se repete, sem mudar nada; Cancelar fecha", () => {
+test("o Lixo de uma ocorrencia abre a folha Excluir uma acao que se repete, sem mudar nada; Cancelar volta para a ficha", () => {
   const m = comSerie();
   m.r("__gravou.length = 0");
   excluir(m, "2026-12-10");
@@ -44,6 +44,21 @@ test("o Lixo de uma ocorrencia abre a folha Excluir uma acao que se repete, sem 
   assert.deepEqual(m.r("__gravou"), []);
   m.r("fecharFolha()");
   assert.deepEqual([listas(m), m.r('PV.cfg["serie.s1"]')], [["proximas", "proximas", "proximas", "proximas"], S1]);
+  assert.deepEqual([m.r("folhaAtual && folhaAtual.id"), m.r("!!folhaAtual.E")], ["r-s1-20261210", true], "a ficha da tarefa abre de novo");
+});
+
+test("Cancelar volta para a ficha, que continua voltando para onde veio; escolher fecha e volta para onde veio", () => {
+  const m = comSerie();
+  m.r('var __voltou = 0; abrirEdicao("r-s1-20261210"); folhaAtual.aoFechar = () => { __voltou++; }');
+  m.semTrava(); m.r('ACOES_RECORRENCIA["item-lixo"]({ id: "r-s1-20261210" })');
+  m.r("fecharFolha()");  // Cancelar
+  assert.deepEqual([m.r("folhaAtual.id"), m.r("__voltou")], ["r-s1-20261210", 0]);
+  m.r("fecharFolha()");  // fecha a ficha
+  assert.deepEqual([m.r("folhaAtual"), m.r("__voltou")], [null, 1]);
+  m.r('abrirEdicao("r-s1-20261210"); folhaAtual.aoFechar = () => { __voltou++; }');
+  m.semTrava(); m.r('ACOES_RECORRENCIA["item-lixo"]({ id: "r-s1-20261210" })');
+  m.semTrava(); m.r('ACOES_RECORRENCIA["serie-excluir"]({ id: "r-s1-20261210", v: "esta" })');
+  assert.deepEqual([m.r("folhaAtual"), m.r("__voltou")], [null, 2], "nao reabre a ficha do que foi para o lixo");
 });
 
 test("Só esta: so ela vai para o lixo e a serie continua; Desfazer devolve", () => {
@@ -76,14 +91,15 @@ test("a ocorrencia adiada: Esta e as próximas usa o dia planejado (serie.data),
 
 test("Todas: as abertas vao para o lixo, as concluidas ficam e a serie e apagada; Desfazer devolve tudo, a serie inclusive", () => {
   const m = comSerie(CONCLUIDA);
+  m.r('PV.cfg["serie.s1"].geradaAte = "2026-11-10"; PV.cfg["gerada.s1"] = "2027-02-10"; S1velha = copia(PV.cfg["serie.s1"])');
   excluir(m, "2026-12-10", "todas");
   assert.deepEqual(listas(m), ["lixo", "lixo", "proximas", "lixo"]);
   assert.equal(m.r('acharItem("r-s1-20270110").feitoEm'), 1);
-  assert.equal(m.r('PV.cfg["serie.s1"]'), null);
+  assert.deepEqual([m.r('PV.cfg["serie.s1"]'), m.r('PV.cfg["gerada.s1"]')], [null, null], "a serie e o avanco dela");
   assert.equal(m.r('etiquetas(acharItem("r-s1-20270110"))').includes("↻"), false);
   m.r("__desfazer()");
   assert.deepEqual(listas(m), ["proximas", "proximas", "proximas", "proximas"]);
-  assert.deepEqual(m.r('PV.cfg["serie.s1"]'), S1);
+  assert.deepEqual([m.r('PV.cfg["serie.s1"]'), m.r('PV.cfg["gerada.s1"]')], [m.r("S1velha"), "2027-02-10"]);
   assert.equal(m.r(`gerarOcorrencias(${AGORA})`), 0, "o geradaAte voltou junto: nada nasce de novo");
 });
 
@@ -126,4 +142,27 @@ test("acoes.js entrega o Lixo da ficha e as escolhas da folha para folhas.js", a
   const fonte = readFileSync(new URL("../src/acoes.js", import.meta.url), "utf8");
   assert.match(fonte, /\.\.\.ACOES_RECORRENCIA,/);
   assert.doesNotMatch(fonte, /"item-lixo"\(d\)/, "o Lixo da ficha mora em ACOES_RECORRENCIA, que os testes carregam");
+});
+
+test("a anotacao que veio de uma ocorrencia vai direto para o lixo, como qualquer item", () => {
+  const m = comSerie();
+  m.r('paraAnotacao(PV.itens.get("r-s1-20261210")); abrirEdicao("r-s1-20261210")'); m.semTrava();
+  m.r('ACOES_RECORRENCIA["item-lixo"]({ id: "r-s1-20261210" })');
+  assert.equal(m.r("folhaAtual"), null);
+  assert.deepEqual([listas(m)[1], m.r('PV.cfg["serie.s1"]')], ["lixo", S1]);
+});
+
+test("a de 10/11 adiada para 20/12: Esta e as proximas na de 10/12 mantem a de novembro (o dia planejado de cada uma)", async () => {
+  const adiada = { "2026-11-10": { prazo: "2026-12-20", dia: "2026-12-20" } };
+  let m = comSerie(adiada);
+  excluir(m, "2026-12-10", "proximas");
+  assert.deepEqual(listas(m), ["proximas", "lixo", "lixo", "lixo"]);
+  // e editar: Esta e as proximas na de 10/12 nao muda a de novembro
+  m = comSerie(adiada);
+  m.r('abrirEdicao("r-s1-20261210")');
+  m.preencher({ "e-titulo": "Pagar a luz", "e-nota": "", "e-lista": "proximas", "e-prazo": "2026-12-10", "e-prazo-hora": "", "e-dia": "", "e-quando": "", "e-plano": "", "e-escala": "", "e-min": "", "e-quem": "" });
+  assert.equal(await m.r('salvarItem("r-s1-20261210")'), false);
+  m.semTrava(); m.r('ACOES_RECORRENCIA["serie-salvar"]({ id: "r-s1-20261210", v: "proximas" })');
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual([m.it("r-s1-20261110").titulo, m.it("r-s1-20270210").titulo], ["Pagar boleto", "Pagar a luz"]);
 });

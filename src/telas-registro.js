@@ -84,7 +84,7 @@ function corpoDoRegistro() {
   if (!R.linhas.length) return '<div class="vazio">Nada registrado ainda.</div>';
   const termo = T.busca.trim().toLowerCase(), agoraMs = agora();
   const pos = new Map(R.linhas.map((l, k) => [l, k]));
-  const visiveis = R.linhas.filter(l => linhaDoLogValida(l) && (!termo || String(l.titulo || "").toLowerCase().includes(termo)));
+  const visiveis = R.linhas.filter(l => linhaDoLogValida(l) && !linhaDoRegistroEscondida(l) && (!termo || String(l.titulo || "").toLowerCase().includes(termo)));
   let grupos;
   try { grupos = agruparOrdem(visiveis); } catch (e) { grupos = visiveis; }
   const numeros = numerosDosAparelhos(R.linhas), dias = [];

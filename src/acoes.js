@@ -149,7 +149,7 @@ function varrer() {
 }
 function aoMudarDados() {
   varrer();
-  gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir, quando chegam dados e na virada do dia
+  gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir e quando chegam dados (na nuvem, so logo depois de ler o banco)
   if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
   if (PV.pronto && PV.cfg.agendaLigada && Cap.mcp && !agendaPedida) { agendaPedida = true; ligarAgenda(); }
   desenhar();
@@ -380,5 +380,5 @@ window.addEventListener("hashchange", () => { if (lerItemDoEndereco()) return; c
   setInterval(atualizarCronometro, 500);
   setInterval(conferirLembretes, 20000);
   setInterval(conferirHorarios, 30000);
-  setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); gerarSePuder(agora()); desenhar(); } }, 60000);
+  setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); gerarNaViradaDoDia(agora()); desenhar(); } }, 60000);
 })();
