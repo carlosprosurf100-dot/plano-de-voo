@@ -173,6 +173,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--ceu); outli
 .destino { display: flex; flex-direction: column; gap: 10px; }
 .destino .trilho { flex-wrap: wrap; overflow-x: visible; }
 #e-bloco .trilho { flex-wrap: wrap; overflow-x: visible; }  /* os blocos de hoje na ficha: quebra a linha, nenhum fica cortado */
+.trilho.lugares { flex-wrap: wrap; overflow-x: visible; }  /* o Onde da ficha e da triagem: quebra a linha, nenhum lugar marcado fica fora da tela */
 .pilula[aria-pressed="true"], .pilula[aria-selected="true"] { background: var(--tinta); border-color: var(--tinta); color: var(--papel); }
 
 /* ---------- matriz ---------- */

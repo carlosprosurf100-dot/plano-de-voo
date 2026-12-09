@@ -272,10 +272,12 @@ const ACOES = {
 function navegarParaPlano() { T.rota = "planos"; try { history.replaceState(null, "", "#planos"); } catch (e) { /* sem historico */ } desenhar(); window.scrollTo(0, 0); }
 
 const novoDaLinha = (form, campos) => { const t = form.t.value.trim(); if (!t) return null; form.t.value = ""; const it = novoItem(Object.assign({ titulo: t }, campos)); Banco.item(it); return it; };
+/* Com "Com IA" ligado, a tarefa nova (sem IA) some da tela na hora: diz onde ela foi parar. */
+const escondida = it => { if (it && T.quem === "ia") brinde("Criada. Está escondida pelo filtro Com IA."); return it; };
 const FORMS = {
-  hoje: f => novoDaLinha(f, { lista: "proximas", hoje: diaISO() }),
+  hoje: f => escondida(novoDaLinha(f, { lista: "proximas", hoje: diaISO() })),
   entrada: f => novoDaLinha(f, { lista: "entrada" }),
-  proximas: f => novoDaLinha(f, { lista: "proximas", contexto: ctxVivo(T.ctx), contextos: ctxVivo(T.ctx) ? [ctxVivo(T.ctx)] : [] }),
+  proximas: f => escondida(novoDaLinha(f, porLugares({ lista: "proximas" }, [ctxVivo(T.ctx)]))),
   aguardando: f => novoDaLinha(f, { lista: "aguardando" }),
   umdia: f => novoDaLinha(f, { lista: "umdia" }),
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },

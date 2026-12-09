@@ -156,7 +156,7 @@ function lerPrazo(p) {
 function avisoDoCampo(quando, lugares) { return quando ? avisoDaGrade(quando, lugares || []) : ""; }
 /* As pilulas de lugar da ficha e da triagem: acendem e apagam, quantas quiser. */
 function pilulasDeLugar(marcados, acao, id) {
-  return `<div class="trilho"${id ? ` id="${id}"` : ""} role="group" aria-label="Onde dá para fazer">${locais().map(([c, n]) => `<button type="button" class="pilula" data-acao="${acao}" data-c="${esc(c)}" aria-pressed="${marcados.includes(c)}">${esc(n)}</button>`).join("")}</div>`;
+  return `<div class="trilho lugares"${id ? ` id="${id}"` : ""} role="group" aria-label="Onde dá para fazer">${locais().map(([c, n]) => `<button type="button" class="pilula" data-acao="${acao}" data-c="${esc(c)}" aria-pressed="${marcados.includes(c)}">${esc(n)}</button>`).join("")}</div>`;
 }
 /* Os quatro campos de destino. `est` guarda o que esta escolhido (E na Ficha, Tr na triagem). */
 function camposDeDestino(p, est, { semPrazo, soPasta } = {}) {

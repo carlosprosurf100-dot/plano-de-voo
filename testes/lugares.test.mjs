@@ -60,12 +60,6 @@ test("a etiqueta junta os lugares e o filtro das Proximas pega qualquer um", () 
   assert.ok(h.includes('<span class="etq">Em casa · No carro</span>'));
 });
 
-test("a criacao rapida das Proximas com lugar filtrado grava a lista", () => {
-  const m = carregar();
-  m.r('T.ctx = "carro"');
-  assert.ok(/proximas: f => novoDaLinha\(f, \{ lista: "proximas", contexto: ctxVivo\(T\.ctx\), contextos: /.test(readFileSync(new URL("acoes.js", RAIZ), "utf8")));
-});
-
 test("ficha: marcar dois lugares e salvar grava os dois", async () => {
   const m = carregar({ itens: [{ id: "a", titulo: "Item a", lista: "proximas", plano: null, escala: null }] });
   m.r('abrirEdicao("a")');
@@ -128,4 +122,41 @@ test("hangar: tarefas abertas num local contam as de varios lugares", () => {
     { id: "b", titulo: "b", lista: "proximas", plano: null, escala: null, contexto: "carro", contextos: ["carro"] }] });
   assert.equal(m.r('tarefasAbertasNoLocal("carro")'), 2);
   assert.equal(m.r('tarefasAbertasNoLocal("casa")'), 1);
+});
+
+test("registro: local apagado nao mostra id cru e sem local vivo vale Qualquer lugar", () => {
+  const m = carregar();
+  m.r('PV.cfg = { "local.rua": null }');
+  const f = (campos, atual = null) => m.r(`regFrasesItem({ acao: "editou", campos: ${JSON.stringify(campos)} }, ${JSON.stringify(atual)}, Date.now())`);
+  assert.deepEqual(f({ contexto: ["rua", "casa"], contextos: [["rua"], ["casa"]] }), ["Mudou onde: Qualquer lugar → Em casa"]);
+  assert.deepEqual(f({ contexto: ["rua", "casa"], contextos: [["rua", "carro"], ["casa"]] }), ["Mudou onde: No carro → Em casa"]);
+  assert.deepEqual(f({ contexto: ["rua", "casa"] }), ["Mudou onde: Qualquer lugar → Em casa"], "linha antiga so com contexto");
+  assert.deepEqual(f({ contexto: ["casa", "rua"] }), ["Mudou onde: Em casa → Qualquer lugar"]);
+});
+
+test("registro: cada lado da frase segue a regra do lugaresDe, sem olhar a tarefa de hoje", () => {
+  const m = carregar();
+  const f = (campos, atual) => m.r(`regFrasesItem({ acao: "editou", campos: ${JSON.stringify(campos)} }, ${JSON.stringify(atual)}, Date.now())`);
+  // um app velho trocou o contexto para pc e deixou a lista velha; depois a ficha nova marcou rua
+  assert.deepEqual(f({ contextos: [["carro", "rua"], ["pc", "rua"]] }, { contexto: "celular" }), ["Mudou onde: No PC → No PC · Na rua"]);
+  assert.deepEqual(f({ contextos: [["carro"], ["carro", "rua"]] }, { contexto: "celular" }), ["Mudou onde: No carro → No carro · Na rua"]);
+});
+
+test("novoItem com contexto e sem contextos guarda o invariante", () => {
+  const { r } = mundo();
+  assert.deepEqual(r('(({ contexto, contextos }) => ({ contexto, contextos }))(novoItem({ contexto: "celular" }))'), { contexto: "celular", contextos: ["celular"] });
+  assert.deepEqual(r('(({ contexto, contextos }) => ({ contexto, contextos }))(novoItem({}))'), { contexto: "", contextos: [] });
+  assert.deepEqual(r('novoItem({ contexto: "casa", contextos: ["casa", "carro"] }).contextos'), ["casa", "carro"]);
+});
+
+test("criacao rapida das Proximas grava contexto e contextos pelo formulario", () => {
+  const FORMS = (() => { const f = readFileSync(new URL("acoes.js", RAIZ), "utf8"); return f.slice(f.indexOf("const novoDaLinha"), f.indexOf("  aguardando: f =>")); })();
+  const m = carregar();
+  m.r(`var novoDaLinha, FORMS; ${FORMS.replace(/^const FORMS = \{/m, "FORMS = {").replace(/^const novoDaLinha/m, "novoDaLinha")}};`);
+  m.r('T.ctx = "carro"; FORMS.proximas({ t: { value: "x" } })');
+  let it = m.r('[...PV.itens.values()].find(i => i.titulo === "x")');
+  assert.deepEqual([it.contexto, it.contextos], ["carro", ["carro"]]);
+  m.r('PV.cfg = { "local.rua": null }; T.ctx = "rua"; FORMS.proximas({ t: { value: "y" } })');
+  it = m.r('[...PV.itens.values()].find(i => i.titulo === "y")');
+  assert.deepEqual([it.contexto, it.contextos], ["", []]);
 });

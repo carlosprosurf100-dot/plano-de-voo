@@ -194,8 +194,8 @@ function corpoEmBlocos(em0) {
   const em = Object.assign({}, em0, { vence: filtroQuem(em0.vence), qualquer: filtroQuem(em0.qualquer), feitas: filtroQuem(em0.feitas), blocos: em0.blocos.map(g => Object.assign({}, g, { itens: filtroQuem(g.itens) })) });
   const cheio = em0;
   const dia = diaISO(), nomeDe = i => { const g = em.blocos.find(x => noBloco(i, dia, x.bloco)); return g ? `<span class="etq">${esc(g.bloco.nome)}</span>` : ""; };
-  const primeiro = cheio.blocos.findIndex(g => g.itens.length);
-  const tudoVazio = !cheio.vence.length && !cheio.qualquer.length && primeiro < 0 && !cheio.feitas.length;
+  const primeiro = em.blocos.findIndex(g => g.itens.length);  // so para o "?": o primeiro bloco que ainda aparece
+  const tudoVazio = !cheio.vence.length && !cheio.qualquer.length && cheio.blocos.every(g => !g.itens.length) && !cheio.feitas.length;
   return [
     em.vence.length ? secaoDoHoje("vence", "Vence hoje", "vencehoje", `<div class="fichas">${em.vence.map(i => ficha(i, undefined, nomeDe(i))).join("")}</div>`) : "",
     secaoDoHoje("qualquer", "Qualquer hora", "qualquerhora", (em.qualquer.length ? fichas(em.qualquer, undefined, true) : tudoVazio ? vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.") : "") + rapido("hoje", "Algo para fazer hoje…"), "", "bloco:"),
@@ -232,7 +232,7 @@ function telaHoje() {
     ${rotina ? `<p class="rotina-hoje">Rotina: ${esc(rotina.nome)}</p>` : ""}
     ${fileiraQuem(lista)}${vazioDoQuem(lista)}
     ${em ? corpoEmBlocos(em) : `${filtroQuem(vence).length ? secao("Vence hoje", "vencehoje", fichas(filtroQuem(vence))) : ""}
-    ${secao("Para hoje", "hoje", (filtroQuem(restante).length ? fichas(filtroQuem(restante)) : vence.length ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}`}
+    ${secao("Para hoje", "hoje", (filtroQuem(restante).length ? fichas(filtroQuem(restante)) : (vence.length || restante.length) ? "" : vazio("Nada marcado para hoje", "Toque na estrela de uma ação, use “Montar o dia” ou escreva aqui embaixo.")) + rapido("hoje", "Algo para fazer hoje…"))}`}
     ${blocoAgenda()}`;
 }
 

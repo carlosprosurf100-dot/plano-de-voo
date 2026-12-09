@@ -47,9 +47,11 @@ function quandoCurto(iso) {
 }
 
 function novoItem(campos) {
-  return Object.assign({ id: novoId(), titulo: "", nota: "", lista: "entrada", hoje: null, sapo: false, contexto: "", contextos: [],
+  const i = Object.assign({ id: novoId(), titulo: "", nota: "", lista: "entrada", hoje: null, sapo: false, contexto: "", contextos: [],
     urgente: false, importante: false, minutos: null, dia: null, quando: null, quem: "", plano: null, escala: null, fotos: [],
     criado: agora(), mudado: agora(), feitoEm: null, agenda: "" }, campos);
+  if (campos && campos.contexto && !("contextos" in campos)) porLugares(i, [campos.contexto]);  // contexto == contextos[0], tambem nos exemplos
+  return i;
 }
 function novoPlano(campos) {
   return Object.assign({ id: novoId(), destino: "", porque: "", data: null, rumo: "", escalas: [], chega: [], tempestades: [], diario: [],

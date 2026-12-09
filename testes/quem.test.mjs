@@ -9,6 +9,11 @@ const ACOES_DA_TORRE = (() => {
   const f = readFileSync(new URL("acoes.js", RAIZ), "utf8"), a = f.indexOf('  "torre-min"'), b = f.indexOf("  revisao: abrirRevisao");
   return f.slice(a, b);
 })();
+/* a criacao rapida (novoDaLinha e as linhas hoje/proximas do FORMS), tirada do acoes.js */
+const FORMS_RAPIDOS = (() => {
+  const f = readFileSync(new URL("acoes.js", RAIZ), "utf8"), a = f.indexOf("const novoDaLinha"), b = f.indexOf("  aguardando: f =>");
+  return f.slice(a, b);
+})();
 function carregar(itens = []) {
   const elemento = () => ({ innerHTML: "", dataset: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {} });
   const els = {};
@@ -20,7 +25,8 @@ function carregar(itens = []) {
   for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "registro.js", "ajuda.js", "agente-ia.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __gravou = [], __desenhou = 0; var desenhar = () => { __desenhou++; }; var preencherFotos = () => {}; var Nativo = { P: null }; var imgFoto = id => "";
-    var blocoAjustesDoCelular = () => ''; var brinde = () => {};
+    var blocoAjustesDoCelular = () => ''; var __brindes = []; var brinde = t => { __brindes.push(t); };
+    ${FORMS_RAPIDOS.replace(/^const FORMS = \{/m, "var FORMS = {").replace(/^const novoDaLinha/m, "var novoDaLinha")}};
     var ACOES = {${ACOES_DA_TORRE}}; var despachar = (nome, dados = {}) => ACOES[nome](dados); var item = id => PV.itens.get(id); var navegar = () => {}; var iniciarTimer = () => {};
     var Banco = { item: it => __gravou.push(copia(it)), buscarArquivo: () => Promise.resolve() }; PV.pronto = true;`, ctx);
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
@@ -130,4 +136,45 @@ test("ajuda do Quem faz? existe e o Onde fala de varios lugares", () => {
   const { r } = carregar();
   assert.ok(r('AJUDA.quemfaz[0]') === "Quem faz?");
   assert.ok(r('AJUDA.contexto[1]').includes("vários lugares"));
+});
+
+const linha = t => ({ t: { value: t } });
+test("Hoje sem blocos com o filtro: so a mensagem do filtro, sem 'Nada marcado para hoje'", () => {
+  const { r } = carregar([{ id: "a", hoje: "2026-12-10" }, { id: "b", hoje: "2026-12-10" }]);
+  r('PV.cfg = { "grade.4": [] }');  // um dia sem grade: o Hoje sem blocos
+  assert.equal(r("secoesDoHoje(agora())"), null);
+  for (const [q, msg] of [["ia", "Nenhuma tarefa com IA aqui"]]) {
+    r(`T.quem = "${q}"`);
+    const h = r("telaHoje()");
+    assert.ok(h.includes(msg), msg);
+    assert.ok(!h.includes("Nada marcado para hoje"), "a segunda mensagem seria falsa");
+  }
+  const so = carregar([{ id: "x", hoje: "2026-12-10", ...IA }]);
+  so.r('PV.cfg = { "grade.4": [] }; T.quem = "eu"');
+  const h = so.r("telaHoje()");
+  assert.ok(h.includes("Nenhuma tarefa só sua aqui") && !h.includes("Nada marcado para hoje"));
+  const livre = carregar([]);
+  livre.r('PV.cfg = { "grade.4": [] }');
+  assert.ok(livre.r("telaHoje()").includes("Nada marcado para hoje"), "sem tarefa nenhuma a mensagem de sempre continua");
+});
+
+test("Hoje com blocos: o '?' do primeiro bloco vai para o primeiro que ainda aparece", () => {
+  const { r } = carregar([{ id: "sozinha", hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h1200" } }, { id: "comia", hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h1430" }, ...IA }]);
+  r('T.quem = "ia"');
+  const h = r("telaHoje()");
+  assert.ok(h.includes("comia") && h.includes('data-ajuda="blocohoje"'));
+});
+
+test("criacao rapida com Com IA avisa que a tarefa ficou escondida; com Só eu nao avisa", () => {
+  const { r } = carregar();
+  r('T.quem = "ia"; FORMS.hoje({ t: { value: "nova" } })');
+  assert.deepEqual(r("__brindes"), ["Criada. Está escondida pelo filtro Com IA."]);
+  r('FORMS.proximas({ t: { value: "outra" } })');
+  assert.deepEqual(r("__brindes"), ["Criada. Está escondida pelo filtro Com IA.", "Criada. Está escondida pelo filtro Com IA."]);
+  const eu = carregar();
+  eu.r('T.quem = "eu"; FORMS.hoje({ t: { value: "nova" } }); FORMS.proximas({ t: { value: "outra" } })');
+  assert.deepEqual(eu.r("__brindes"), []);
+  const tudo = carregar();
+  tudo.r('FORMS.hoje({ t: { value: "nova" } })');
+  assert.deepEqual(tudo.r("__brindes"), []);
 });

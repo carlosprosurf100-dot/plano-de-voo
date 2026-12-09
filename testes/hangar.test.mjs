@@ -471,7 +471,7 @@ test("tarefa de local apagado: aparece em Tudo, em nenhum chip; ficha em Qualque
   for (const t of ["Item a", "Item b", "Item c"]) assert.ok(velho.includes(t), "filtro preso a um local apagado vale como Tudo: " + t);
   m.r('abrirEdicao("a")');
   const ficha = m.html();
-  const trilho = ficha.match(/<div class="trilho" id="e-ctx".*?<\/div>/)[0];
+  const trilho = ficha.match(/<div class="trilho lugares" id="e-ctx".*?<\/div>/)[0];
   assert.ok(!trilho.includes('data-c="rua"'));
   assert.equal((trilho.match(/aria-pressed="true"/g) || []).length, 0, "nenhum lugar vivo marcado = Qualquer lugar");
 });
