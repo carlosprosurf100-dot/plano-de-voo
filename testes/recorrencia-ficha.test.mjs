@@ -291,3 +291,10 @@ test("sem etiqueta na ocorrencia em que a serie acabou", () => {
   assert.ok(!m.r('etiquetas(PV.itens.get("r-s1-20261210"))').includes("↻"), "acabou nesta");
   assert.ok(m.r('etiquetas(PV.itens.get("r-s1-20261110"))').includes("↻ todo dia 10"), "a de antes continua mostrando");
 });
+
+test("sem etiqueta na ocorrencia anterior quando nenhuma outra vem depois dela", () => {
+  const m = comSerie();
+  /* "Esta e as proximas" na de 10/12: ate = 09/12, a de 10/11 fica sendo a ultima da serie */
+  m.r('PV.cfg["serie.s1"] = Object.assign({}, PV.cfg["serie.s1"], { ate: "2026-12-09" })');
+  assert.ok(!m.r('etiquetas(PV.itens.get("r-s1-20261110"))').includes("↻"), "a serie acabou depois dela");
+});

@@ -261,9 +261,11 @@ function aplicarNasProximas(it, campos) {
   Banco.cfg({ ["serie." + sid]: Object.assign(copia(s), { modelo: copiarDoItem(copia(s.modelo || {}), it, campos) }) });
   for (const o of ocorrenciasAbertas(sid)) if (o.id !== it.id && o.serie.data > it.serie.data) Banco.item(copiarDoItem(copia(o), it, campos));
 }
-/* A etiqueta da ocorrencia aberta: o texto da regra da serie dela. Sem etiqueta quando a serie acabou nela (ou antes). */
+/* A etiqueta da ocorrencia aberta: o texto da regra da serie dela. Sem etiqueta quando nenhuma outra vem depois dela
+   (a serie acabou nela ou antes, por "Esta e as proximas", "Nao" ou mudar a regra). */
 function etiquetaDaSerie(i) {
   if (!i || !i.serie || i.feitoEm) return "";
-  const s = serieDoItem(i), t = s && !(ehDataISO(s.ate) && s.ate <= i.serie.data) ? textoDaRegra(s.regra) : "";
+  const s = serieDoItem(i), segue = s && (!ehDataISO(s.ate) || proximasDatas(s.regra, i.serie.data, s.ate, 1).length > 0);
+  const t = segue ? textoDaRegra(s.regra) : "";
   return t ? `<span class="etq">${esc(t)}</span>` : "";
 }
