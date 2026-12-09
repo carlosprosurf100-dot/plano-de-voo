@@ -1144,6 +1144,278 @@ function linksDoTexto(texto) {
 }
 
 "use strict";
+/* Acoes que se repetem: todo dia, em dias da semana ou todo mes num dia. Cada repeticao (a ocorrencia) e
+   uma tarefa comum, que se conclui, adia, filtra e entra em Hoje como qualquer outra, com o campo
+   `serie: { id, data }`. A regra mora em cfg["serie.<id>"] (sem lista nova: o Android e o Ditado so leem
+   as cinco de sempre) = { regra, modelo, datas, inicio, ate, geradaAte }:
+   - regra: { tipo: "dia" } | { tipo: "semana", dias: [0..6] } (domingo = 0) | { tipo: "mes", diaDoMes: 1..31 };
+   - modelo: o que cada ocorrencia copia (titulo, nota, lista, rota, sub, milhas, minutos, lugares, quem,
+     urgente, importante, alarme). Fotos, passos, ia, plano, sapo, bloco e hoje ficam de fora;
+   - datas: a distancia em dias ate a data da ocorrencia, mais a hora:
+     { lembrete: { dias, hora } | null, prazo: { dias, hora: "HH:MM" | "" } | null, dia: { dias } | null };
+   - inicio: a primeira ocorrencia; ate: a ultima data permitida (null = sem fim); geradaAte: ate onde a serie
+     ja nasceu gerada (so muda quando a Ficha a cria ou muda). Apagar a serie = gravar null.
+   O avanco da geracao mora numa chave propria, cfg["gerada.<id>"] = "AAAA-MM-DD"; vale o maior entre ela e o
+   geradaAte da serie. O gerador so grava essa chave e nunca a serie: o cfg se junta chave por chave, entao um
+   aparelho atrasado nao ressuscita uma serie apagada nem desfaz um `ate` ou um modelo mudado em outro aparelho.
+
+   Regras que nao podem quebrar:
+   - o id da ocorrencia e "r-" + id da serie + "-" + AAAAMMDD, sem "@" (o app usa id@quando nas respostas
+     dos avisos): o PC e o celular criam o mesmo id, e o banco junta as duas versoes numa so;
+   - toda ocorrencia nasce por Banco.criarItem, que so cria se o id nao existe (aqui ou no banco, mesmo no
+     lixo ou editada); e geradaAte so anda para a frente: uma ocorrencia excluida nao volta;
+   - na nuvem, so se gera logo depois de ler o banco (30 s); a virada do dia rele o banco antes de gerar;
+   - a referencia de uma ocorrencia e sempre `serie.data`, o dia planejado, e nunca a data para a qual ela
+     foi adiada. */
+
+const DIAS_DA_REPETICAO = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const MAX_ATRASADAS = 31;  // atraso maior que isso: ficam so as mais recentes
+/* onde mora uma ocorrencia aberta; a que virou anotacao, passo, item guardado num plano ou foi para o lixo
+   nao e tocada pelas operacoes da serie */
+const LISTAS_DA_SERIE = ["entrada", "proximas", "aguardando", "umdia"];
+const CAMPOS_DO_MODELO = ["titulo", "nota", "lista", "rota", "sub", "milhas", "minutos", "quem", "urgente", "importante", "alarme"];
+
+/* ---------- o calendario, em "AAAA-MM-DD" (conta em UTC: sem horario de verao no meio) ---------- */
+const ehDataISO = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+const ehHora = h => typeof h === "string" && /^\d{2}:\d{2}$/.test(h);
+const msUTC = iso => { const [a, m, d] = iso.split("-").map(Number); return Date.UTC(a, m - 1, d); };
+const somarDias = (iso, n) => new Date(msUTC(iso) + n * 864e5).toISOString().slice(0, 10);
+const diasEntre = (de, ate) => Math.round((msUTC(ate) - msUTC(de)) / 864e5);
+const diaDaSemana = iso => new Date(msUTC(iso)).getUTCDay();
+const diasNoMes = (a, m) => new Date(Date.UTC(a, m, 0)).getUTCDate();  // m de 1 a 12
+
+/* A regra limpa, ou null quando nao vale (semana sem dia, dia do mes fora de 1 a 31). */
+function regraValida(r) {
+  if (!r || typeof r !== "object") return null;
+  if (r.tipo === "dia") return { tipo: "dia" };
+  if (r.tipo === "semana") {
+    const dias = [...new Set((Array.isArray(r.dias) ? r.dias : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b);
+    return dias.length ? { tipo: "semana", dias } : null;
+  }
+  if (r.tipo === "mes") { const n = Number(r.diaDoMes); return Number.isInteger(n) && n >= 1 && n <= 31 ? { tipo: "mes", diaDoMes: n } : null; }
+  return null;
+}
+const mesmaRegra = (a, b) => JSON.stringify(regraValida(a)) === JSON.stringify(regraValida(b));
+/* O dia `iso` e uma data da regra? No mes, o dia que nao existe vira o ultimo do mes (31 em abril = 30). */
+function caiNaRegra(regra, iso) {
+  const r = regraValida(regra);
+  if (!r || !ehDataISO(iso)) return false;
+  if (r.tipo === "dia") return true;
+  if (r.tipo === "semana") return r.dias.includes(diaDaSemana(iso));
+  const [a, m, d] = iso.split("-").map(Number);
+  return d === Math.min(r.diaDoMes, diasNoMes(a, m));
+}
+/* As datas da regra estritamente depois de `depoisDe`, ate `ate` (inclusive; null = sem fim), no maximo `limite`. */
+function proximasDatas(regra, depoisDe, ate, limite) {
+  const r = regraValida(regra), out = [];
+  if (!r || !ehDataISO(depoisDe) || !(limite > 0) || (ate != null && !ehDataISO(ate))) return out;
+  if (ate == null && !Number.isFinite(limite)) return out;  // sem fim e sem limite: nunca acabaria
+  if (r.tipo === "mes") {
+    let [a, m] = depoisDe.split("-").map(Number);
+    while (out.length < limite) {
+      const d = `${a}-${dois(m)}-${dois(Math.min(r.diaDoMes, diasNoMes(a, m)))}`;
+      if (ate != null && d > ate) break;
+      if (d > depoisDe) out.push(d);
+      if (++m > 12) { m = 1; a++; }
+    }
+    return out;
+  }
+  /* dia a dia; sem `ate`, toda semana tem pelo menos uma data da regra */
+  const teto = ate != null ? diasEntre(depoisDe, ate) : 7 * limite + 7;
+  for (let k = 1, d = somarDias(depoisDe, 1); k <= teto && out.length < limite; k++, d = somarDias(d, 1)) {
+    if (caiNaRegra(r, d)) out.push(d);
+  }
+  return out;
+}
+/* As datas a criar agora, em ordem: as da regra depois de geradaAte e ate hoje (inclusive), no maximo as 31
+   mais recentes, mais a primeira depois de hoje, para a proxima sempre existir com antecedencia. Nunca antes
+   de `inicio` nem depois de `ate`. */
+function ocorrenciasAGerar(serie, hojeISO) {
+  if (!serie || typeof serie !== "object" || !ehDataISO(hojeISO)) return [];
+  const regra = regraValida(serie.regra);
+  if (!regra) return [];
+  const antesDoInicio = ehDataISO(serie.inicio) ? somarDias(serie.inicio, -1) : "";
+  let depoisDe = ehDataISO(serie.geradaAte) ? serie.geradaAte : antesDoInicio;
+  if (!depoisDe) return [];
+  if (antesDoInicio && depoisDe < antesDoInicio) depoisDe = antesDoInicio;
+  const ate = ehDataISO(serie.ate) ? serie.ate : null, fim = ate && ate < hojeISO ? ate : hojeISO;
+  const atrasadas = fim > depoisDe ? proximasDatas(regra, depoisDe, fim, Infinity).slice(-MAX_ATRASADAS) : [];
+  const [proxima] = proximasDatas(regra, hojeISO, ate, 1);
+  return proxima && proxima > depoisDe ? atrasadas.concat(proxima) : atrasadas;
+}
+
+/* ---------- a ocorrencia ---------- */
+const idDaOcorrencia = (serieId, D) => "r-" + serieId + "-" + String(D).replace(/-/g, "");
+/* A data-ancora de uma tarefa: a do lembrete; senao o dia marcado; senao a do prazo; senao hoje. */
+function ancoraDe(it, hojeISO = diaISO()) {
+  const q = it && it.quando ? String(it.quando).slice(0, 10) : "";
+  if (ehDataISO(q)) return q;
+  if (it && ehDataISO(it.dia)) return it.dia;
+  const p = it && it.prazo ? String(it.prazo).slice(0, 10) : "";
+  return ehDataISO(p) ? p : hojeISO;
+}
+/* As datas da tarefa como distancia ate `ancora` (cada ocorrencia recebe a mesma distancia da sua data). */
+function datasDoModelo(it, ancora = ancoraDe(it)) {
+  const q = String((it && it.quando) || ""), p = String((it && it.prazo) || "");
+  return {
+    lembrete: ehDataISO(q.slice(0, 10)) && ehHora(q.slice(11, 16)) ? { dias: diasEntre(ancora, q.slice(0, 10)), hora: q.slice(11, 16) } : null,
+    prazo: ehDataISO(p.slice(0, 10)) ? { dias: diasEntre(ancora, p.slice(0, 10)), hora: ehHora(p.slice(11, 16)) ? p.slice(11, 16) : "" } : null,
+    dia: it && ehDataISO(it.dia) ? { dias: diasEntre(ancora, it.dia) } : null,
+  };
+}
+/* Os campos de data da ocorrencia do dia D. Sem nenhuma data no modelo, a ocorrencia ganha o dia D. */
+function aplicarDatas(datas, D) {
+  const d = datas || {}, out = {}, dias = x => (Number.isInteger(x.dias) ? x.dias : 0);
+  if (d.lembrete && ehHora(d.lembrete.hora)) out.quando = somarDias(D, dias(d.lembrete)) + "T" + d.lembrete.hora;
+  if (d.prazo) out.prazo = somarDias(D, dias(d.prazo)) + (ehHora(d.prazo.hora) ? "T" + d.prazo.hora : "");
+  if (d.dia) out.dia = somarDias(D, dias(d.dia));
+  if (!out.quando && !out.prazo && !out.dia) out.dia = D;
+  return out;
+}
+/* O modelo que a serie guarda, a partir da tarefa (os lugares sempre pelos dois campos). */
+function modeloDe(it) {
+  const m = {};
+  for (const k of CAMPOS_DO_MODELO) if (it[k] !== undefined && it[k] !== null) m[k] = copia(it[k]);
+  m.lista = it.lista === "aguardando" ? "aguardando" : "proximas";
+  return porLugares(m, lugaresDe(it));
+}
+/* A ocorrencia do dia D, nova: o modelo, as datas e a marca da serie. */
+function novaOcorrencia(serie, serieId, D) {
+  const m = (serie && serie.modelo) || {}, campos = {};
+  for (const k of CAMPOS_DO_MODELO) if (m[k] !== undefined && m[k] !== null) campos[k] = copia(m[k]);
+  const it = novoItem(Object.assign(campos, { id: idDaOcorrencia(serieId, D), lista: m.lista === "aguardando" ? "aguardando" : "proximas",
+    serie: { id: serieId, data: D } }, aplicarDatas(serie && serie.datas, D)));
+  return porLugares(it, lugaresDe(m));
+}
+
+/* ---------- as series guardadas ---------- */
+const serieDe = id => { const v = id && (PV.cfg || {})["serie." + id]; return v && typeof v === "object" && !Array.isArray(v) ? v : null; };
+/* Ate onde a serie ja foi gerada: o maior entre o geradaAte dela e o avanco guardado em gerada.<id>. */
+function geradaAteDe(id, serie) {
+  const g = (PV.cfg || {})["gerada." + id], s = serie && serie.geradaAte;
+  return [s, g].filter(ehDataISO).sort().pop() || null;
+}
+/* E uma ocorrencia: tem a marca da serie e esta numa lista da serie ou em Concluidos. A anotacao, o passo e o
+   item guardado num plano que vieram de uma ocorrencia agem como item comum. */
+const ehOcorrencia = it => !!(it && it.serie && typeof it.serie === "object" && it.serie.id && (LISTAS_DA_SERIE.includes(it.lista) || it.lista === "feito"));
+/* A serie de uma ocorrencia, se ela ainda existe. */
+const serieDoItem = it => (ehOcorrencia(it) ? serieDe(it.serie.id) : null);
+function seriesGuardadas() {
+  const cfg = PV.cfg || {};
+  return Object.keys(cfg).filter(k => k.startsWith("serie.")).map(k => [k.slice(6), serieDe(k.slice(6))]).filter(([, s]) => s);
+}
+/* As ocorrencias abertas da serie: sem feitoEm e numa das listas da serie. */
+const ocorrenciasAbertas = serieId => [...PV.itens.values()].filter(i => i.serie && i.serie.id === serieId && !i.feitoEm && LISTAS_DA_SERIE.includes(i.lista));
+
+/* Cria o que falta de cada serie (pelo Banco.criarItem) e anda o gerada.<id>. Com `soSerie`, so aquela. Devolve
+   quantas datas criou. Nunca grava a serie. */
+function gerarOcorrencias(agoraMs, soSerie) {
+  const hoje = diaISO(new Date(agoraMs)), mudou = {};
+  let n = 0;
+  for (const [id, serie] of seriesGuardadas()) {
+    if (soSerie && id !== soSerie) continue;
+    const datas = ocorrenciasAGerar(Object.assign({}, serie, { geradaAte: geradaAteDe(id, serie) }), hoje);
+    if (!datas.length) continue;
+    for (const D of datas) Banco.criarItem(novaOcorrencia(serie, id, D));
+    mudou["gerada." + id] = datas[datas.length - 1];
+    n += datas.length;
+  }
+  if (n) Banco.cfg(mudou);
+  return n;
+}
+/* Na nuvem, so logo depois de ler o banco: o cache, ou um aparelho que dormiu, pode trazer uma serie velha. */
+const FRESCOR_PARA_GERAR = 30000;
+const podeGerarOcorrencias = () => !!PV.pronto && !PV.precisaEntrar && (!Banco.nuvem || (PV.leuEm > 0 && agora() - PV.leuEm < FRESCOR_PARA_GERAR));
+const gerarSePuder = agoraMs => (podeGerarOcorrencias() ? gerarOcorrencias(agoraMs) : 0);
+/* A virada do dia: na nuvem, le o banco de novo (a resposta cai no aoMudarDados, que gera); sem nuvem, gera ja. */
+function gerarNaViradaDoDia(agoraMs) {
+  if (!Banco.nuvem) return gerarSePuder(agoraMs);
+  Promise.resolve(Banco.atualizar()).catch(() => {});
+  return 0;
+}
+
+/* ---------- na tela ---------- */
+/* "↻ todo dia", "↻ seg · qua" ou "↻ todo dia 10" */
+function textoDaRegra(regra) {
+  const r = regraValida(regra);
+  if (!r) return "";
+  if (r.tipo === "dia") return "↻ todo dia";
+  if (r.tipo === "mes") return "↻ todo dia " + r.diaDoMes;
+  return "↻ " + r.dias.map(d => DIAS_DA_REPETICAO[d].toLowerCase()).join(" · ");
+}
+
+/* ---------- criar e mudar a regra (a Ficha chama antes de gravar a tarefa) ---------- */
+/* A data da primeira ocorrencia de uma tarefa que passa a se repetir, e a ancora das distancias das datas.
+   Vale a primeira data da tarefa (lembrete, dia, prazo) que cai na regra: com lembrete 2 dias antes e prazo no
+   dia 10, "Todo mês, dia 10" pega o prazo. Sem nenhuma, a ancora de sempre, e a ocorrencia fica na primeira data
+   da regra a partir dela (nunca duas no mesmo mes por causa da ancora). */
+function inicioDaSerie(regra, it, hojeISO = diaISO()) {
+  const q = it.quando ? String(it.quando).slice(0, 10) : "", p = it.prazo ? String(it.prazo).slice(0, 10) : "";
+  const casa = [q, it.dia, p].find(d => ehDataISO(d) && caiNaRegra(regra, d));
+  if (casa) return { ancora: casa, data: casa };
+  const ancora = ancoraDe(it, hojeISO);
+  return { ancora, data: proximasDatas(regra, somarDias(ancora, -1), null, 1)[0] || ancora };
+}
+/* Copia de `it` para `alvo` os campos do modelo que mudaram ("lugares" = contexto e contextos). */
+function copiarDoItem(alvo, it, campos) {
+  for (const c of campos) {
+    if (c === "lugares") porLugares(alvo, lugaresDe(it));
+    else alvo[c] = it[c] == null ? null : copia(it[c]);
+  }
+  return alvo;
+}
+/* Manda para o lixo as ocorrencias abertas da serie com data depois de D (menos `exceto`). Devolve [item, lista de antes]. */
+function lixoDepoisDe(serieId, D, exceto) {
+  const sairam = [];
+  for (const o of ocorrenciasAbertas(serieId)) {
+    if (o.id === exceto || !(o.serie.data > D)) continue;
+    sairam.push([o, o.lista]);
+    o.lista = "lixo"; Banco.item(o);
+  }
+  return sairam;
+}
+/* A serie que a Ficha cria (ou muda) comeca a gerar de hoje: nada de copias atrasadas de uma tarefa antiga. */
+const geradaAteDaFicha = data => { const ontem = somarDias(diaISO(), -1); return data > ontem ? data : ontem; };
+/* Uma tarefa comum passa a se repetir: ela vira a primeira ocorrencia (mantem o id) e o modelo e as datas saem dela.
+   Sem nenhuma data, ganha o dia da primeira ocorrencia, como as outras. So a serie nova e gerada. */
+function criarSerieDoItem(it, regra) {
+  const id = novoId(), { ancora, data } = inicioDaSerie(regra, it), datas = datasDoModelo(it, ancora);
+  Banco.cfg({ ["serie." + id]: { regra, modelo: modeloDe(it), datas, inicio: data, ate: null, geradaAte: geradaAteDaFicha(data) } });
+  if (!datas.lembrete && !datas.prazo && !datas.dia) it.dia = data;
+  it.serie = { id, data };
+  return () => gerarOcorrencias(agora(), id);
+}
+/* Numa ocorrencia, Não ou outra regra valem desta em diante: a serie velha acaba nesta (o dia planejado, nunca o
+   adiado), as abertas depois dela vao para o lixo e, com outra regra, nasce uma serie nova com esta como a primeira,
+   com o modelo e as datas da velha (mais o que ele mudou agora na Ficha). Com Não, esta vira tarefa comum. */
+function mudarRegraDaOcorrencia(it, velha, regra, conteudo) {
+  const sid = it.serie.id, D0 = it.serie.data, mudou = {};
+  mudou["serie." + sid] = Object.assign(copia(velha), { ate: velha.ate && velha.ate < D0 ? velha.ate : D0 });
+  lixoDepoisDe(sid, D0, it.id);
+  if (!regra) { delete it.serie; Banco.cfg(mudou); return null; }
+  const id = novoId(), data = proximasDatas(regra, somarDias(D0, -1), null, 1)[0] || D0;
+  mudou["serie." + id] = { regra, modelo: copiarDoItem(copia(velha.modelo || {}), it, conteudo), datas: copia(velha.datas || {}), inicio: data, ate: null, geradaAte: geradaAteDaFicha(data) };
+  it.serie = { id, data };
+  Banco.cfg(mudou);
+  return () => gerarOcorrencias(agora(), id);
+}
+/* "Esta e as próximas": o modelo da serie e as ocorrencias abertas depois desta recebem os mesmos campos. */
+function aplicarNasProximas(it, campos) {
+  const sid = it.serie && it.serie.id, s = serieDe(sid);
+  if (!s) return;
+  Banco.cfg({ ["serie." + sid]: Object.assign(copia(s), { modelo: copiarDoItem(copia(s.modelo || {}), it, campos) }) });
+  for (const o of ocorrenciasAbertas(sid)) if (o.id !== it.id && o.serie.data > it.serie.data) Banco.item(copiarDoItem(copia(o), it, campos));
+}
+/* A etiqueta da ocorrencia aberta: o texto da regra da serie dela. Sem etiqueta quando nenhuma outra vem depois dela
+   (a serie acabou nela ou antes, por "Esta e as proximas", "Nao" ou mudar a regra). */
+function etiquetaDaSerie(i) {
+  if (!i || !i.serie || i.feitoEm) return "";
+  const s = serieDoItem(i), segue = s && (!ehDataISO(s.ate) || proximasDatas(s.regra, i.serie.data, s.ate, 1).length > 0);
+  const t = segue ? textoDaRegra(s.regra) : "";
+  return t ? `<span class="etq">${esc(t)}</span>` : "";
+}
+
+"use strict";
 /* Anotacoes: item da lista "referencia" (o id interno continua; so o nome na tela muda).
    Aqui so as regras: virar anotacao, a pasta de cada uma e a arvore de pastas. Sem tela e sem banco.
    Quem grava e o chamador, por Banco.item: so assim marcas.quando avanca e o lembrete antigo nao volta do banco. */
@@ -1507,11 +1779,25 @@ function regFrasesRotina(l) {
   return ["Mudou a rotina " + (nome(b) || nome(a))];
 }
 
+/* Uma repeticao: o cfg["serie.<id>"] guarda { regra, modelo, ate, ... }. Ganhar um `ate` e encerrar. */
+function regFrasesSerie(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  const nome = x => (x && typeof x === "object" && x.modelo && typeof x.modelo.titulo === "string" && x.modelo.titulo ? ` “${x.modelo.titulo}”` : "");
+  if (l.acao === "criou") return ["Criou a repetição" + nome(b)];
+  if (l.acao === "apagou") return ["Apagou a repetição" + nome(a)];
+  const A = a && typeof a === "object" ? a : {}, B = b && typeof b === "object" ? b : {};
+  if (B.ate && B.ate !== A.ate) return ["Encerrou a repetição" + (nome(B) || nome(A))];
+  return ["Mudou a repetição" + (nome(B) || nome(A))];
+}
+/* O avanco da geracao das repeticoes (cfg["gerada.<id>"]) anda sozinho todo dia: nao aparece no Registro. */
+const linhaDoRegistroEscondida = l => !!l && l.tabela === "config" && String(l.alvo || "").startsWith("gerada.");
+
 function regFrasesConfig(l) {
   const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
   if (k.startsWith("rota.")) return regFrasesRota(l);
   if (k.startsWith("local.")) return regFrasesLocal(l);
   if (k.startsWith("rotina.")) return regFrasesRotina(l);
+  if (k.startsWith("serie.")) return regFrasesSerie(l);
   if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];
@@ -1626,7 +1912,8 @@ const AJUDA = {
   tipoaviso: ["Tipo de aviso", "Diz como o lembrete insiste: quantas vezes avisa, de quanto em quanto tempo e quando passa a tocar mesmo no silencioso. Só para com Feito, Adiar ou Visto. Dá para mudar os tipos em Arquivo ou montar uma sequência só para uma tarefa."],
   naoconfirmada: ["Não confirmada", "A hora passou e você ainda não respondeu. Feito conclui a tarefa. Adiar muda a hora e recomeça os avisos; Escolher horário abre a folha Quando para escolher dia e hora. Visto para os avisos e deixa a tarefa aberta."],
   jeitos: ["Como cada aviso toca", "Os avisos que respeitam o silencioso vibram ou bipam conforme o modo do celular e ficam mais fortes aos poucos. Os que furam o silencioso tocam como despertador. Só o Silêncio total, e um Não Perturbe que bloqueia alarmes, ainda calam o som."],
-  repetir: ["Se ninguém responder", "Depois do último aviso, espera esse tempo e recomeça a sequência. Nada toca mais de 12 horas depois da hora marcada: a partir daí, a tarefa só fica como Não confirmada na tela Hoje."],
+  repetir: ["Repetir", "Para a ação que volta sempre, como pagar um boleto todo dia 10: Todo dia, Toda semana (nos dias que você marcar) ou Todo mês (no dia escolhido; num mês mais curto, no último dia dele). Cada vez vira uma tarefa comum, que você conclui ou adia sem mexer nas outras, e a próxima já fica criada com antecedência. As datas da tarefa (lembrete, prazo, dia) acompanham cada vez, na mesma distância. Mudar o nome, os detalhes ou outro dado de uma delas pergunta se vale só para esta ou também para as próximas; mudar só a data vale só para ela. Excluir pergunta se é só esta, esta e as próximas ou todas; as já concluídas ficam em Concluídos."],
+  repetiraviso: ["Se ninguém responder", "Depois do último aviso, espera esse tempo e recomeça a sequência. Nada toca mais de 12 horas depois da hora marcada: a partir daí, a tarefa só fica como Não confirmada na tela Hoje."],
   timer: ["Timer de foco", "Um relógio regressivo para trabalhar numa coisa só. 2 minutos é a regra do GTD: se leva isso, faça já. 25 minutos é um bloco de foco clássico."],
   despejo: ["Despejo mental", "Escreva ou dite tudo o que está na cabeça, uma coisa por linha. Cada linha vira uma anotação na pasta que você escolher em Onde guardar, ou um item da caixa de entrada, se você quiser decidir depois o que fazer. A foto ou o print vai junto com a primeira linha (sem texto, vira um item chamado Foto)."],
   ondeguardar: ["Onde guardar", "A pasta das anotações: a rota e, se quiser, a subcategoria, as mesmas do Hangar. Sem escolha, ficam em Sem pasta."],
@@ -2179,6 +2466,7 @@ function etiquetas(i) {
     } else if (dia === diaISO()) e.push('<span class="etq mag">vence hoje</span>');
     else e.push(`<span class="etq">prazo ${esc(dataCurta(dia))}</span>`);
   }
+  const rep = etiquetaDaSerie(i); if (rep) e.push(rep);  // a acao que se repete: "↻ todo dia 10"
   if (i.milhas === 500 && !i.feitoEm) e.push('<span class="etq">500 milhas</span>');
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
   if (i.quem && !(iaDe(i) && i.ia.estado === "com" && !i.feitoEm)) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
@@ -3801,6 +4089,12 @@ function abrirEdicao(id) {
   E.hojeNaTela = E.hoje; E.diaNaTela = E.dia;  // o que a tela mostra; sobrevive a redesenhar a folha
   E.iaAoAbrir = iaDe(it) ? { agente: it.ia.agente || "", link: it.ia.link || "", pedido: it.ia.pedido || "" } : null;
   Object.assign(E, { rotaAoAbrir: E.rota, subAoAbrir: E.sub, milhasAoAbrir: E.milhas, prazoAoAbrir: E.prazo });
+  /* Repetir (recorrencia.js): so em tarefa de Proximas ou Aguardando; numa ocorrencia, mostra a regra da serie.
+     O conteudo como estava ao abrir: mudar algum destes numa ocorrencia pergunta "Só esta" ou "Esta e as próximas". */
+  const serieAberta = serieDoItem(it);
+  E.rep = ["proximas", "aguardando"].includes(it.lista) ? repDaRegra(serieAberta && serieAberta.regra) : null;  // null = a ficha nao tem o campo
+  E.repAoAbrir = E.rep && copia(E.rep);
+  Object.assign(E, { tituloAoAbrir: it.titulo, notaAoAbrir: String(it.nota || "").trim(), minutosAoAbrir: it.minutos || null, quemAoAbrir: String(it.quem || "").trim() });
   const passo = it.lista === "passo", guardado = it.lista === "origem", anot = it.lista === "referencia";  // escondidos das listas: nada aqui tem data nem toca
   abrirFolha({
     E, id,
@@ -3824,6 +4118,7 @@ function abrirEdicao(id) {
         <label class="campo"><span class="rotulo">Lembrete: dia e hora (toca) ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
         <p class="sub" id="e-grade"${avisoDoCampo(E.quando, E.ctxs) ? "" : " hidden"}>${esc(avisoDoCampo(E.quando, E.ctxs))}</p>
         ${caixaTipo("e", E.alarme, !E.quando)}`}
+        ${E.rep ? `<div id="e-repetir">${campoRepetir(E)}</div>` : ""}
         ${anot ? "" : linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
         ${guardado || anot ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
           <label class="campo"><span class="rotulo">Escala</span><select id="e-escala">${opcoesDeEscala(PV.planos.get(it.plano), it.escala)}</select></label></div>`}
@@ -3831,6 +4126,7 @@ function abrirEdicao(id) {
         <div class="av-botoes">${passo && !it.feitoEm ? `<button class="bt ceu" data-acao="ficha-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${anot ? `<button class="bt ceu" data-acao="anot-virar-tarefa" data-id="${esc(it.id)}">${ICO.acoes}Virar tarefa</button>` : ""}${
           planoQueNasceuDe(it.id) ? `<button class="bt" data-acao="ficha-abrir-plano" data-id="${esc(it.id)}" data-plano="${esc(planoQueNasceuDe(it.id).id)}">${ICO.planos}Abrir o plano de voo</button>`
           : anot ? "" : podeVirarPlano(it) ? `<button class="bt" data-acao="ficha-virar-plano" data-id="${esc(it.id)}">${ICO.planos}${rascunhoDoItem(it.id) ? "Continuar o plano de voo" : "Virar plano de voo"}</button>` : ""}</div>
+        <div id="e-serie-pergunta" class="serie-pergunta" hidden></div>
         <div class="rodape" style="justify-content:space-between"><span style="display:flex;gap:6px">${Cap.fotos ? `<button type="button" class="mic" data-acao="escolher-foto" aria-label="Anexar foto">${ICO.foto}</button>` : ""}<button class="bt perigo" data-acao="item-lixo" data-id="${it.id}">${ICO.lixo}${it.lista === "lixo" ? "Apagar de vez" : "Lixo"}</button></span>
           <span style="display:flex;gap:6px">${guardado || anot ? "" : `<button class="bt" data-acao="concluir" data-id="${it.id}" data-para="${it.feitoEm ? "aberta" : "feita"}" data-fecha="1">${it.feitoEm ? "Reabrir" : "Concluir"}</button>`}<button class="bt forte" data-acao="salvar-item" data-id="${it.id}">Salvar</button></span></div>
         <div id="e-hist">${blocoHistorico(it, this && this.H)}</div>`;
@@ -4233,11 +4529,19 @@ function guardarConcluidas() {
 }
 /* Ha este campo na folha aberta? */
 const temCampo = sel => !!document.querySelector("#folha " + sel);
-/* Devolve true se salvou (e fechou a Ficha). `forcar.lista` vale no lugar do campo Lista. */
+/* Devolve true se salvou (e fechou a Ficha). `forcar.lista` vale no lugar do campo Lista. `forcar.serie`: a resposta
+   a "Mudar só esta ou esta e as próximas?" ("esta" ou "proximas"); sem ela, a ocorrencia que mudou de conteudo pergunta
+   e nada se grava (devolve false). */
 async function salvarItem(id, forcar = {}) {
   const it = acharItem(id);
   if (!it || !folhaAtual || !folhaAtual.E) return false;
   const E = folhaAtual.E, antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
+  /* a repeticao e lida antes de mexer no item: uma recusa ou a pergunta nao deixam nada pela metade */
+  const rep = lerRepetir(E);
+  if (rep && rep.erro) { brinde(rep.erro); return false; }
+  const serie = serieDoItem(it), repMudou = !!rep && !mesmaRegra(rep.regra, regraDoRep(E.repAoAbrir));
+  const conteudo = serie ? conteudoMudadoNaFicha(it, E) : [];
+  if (serie && !repMudou && conteudo.length && !forcar.serie) { E.forcarNaPergunta = { lista: forcar.lista }; perguntarSerie(id); return false; }
   const lista = forcar.lista || valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia0 = valor("#e-dia");
   let aviso = "";
   Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim() });
@@ -4295,11 +4599,167 @@ async function salvarItem(id, forcar = {}) {
   if (it.lista === "referencia") paraAnotacao(it);  // virou anotacao (ou ja era): nada de data, plano ou lembrete
   const vivo = acharItem(id);  // durante a espera da rede, um passo pode ter ganho foto: os passos nunca saem desta copia velha
   if (vivo && vivo !== it) { if (vivo.subtarefas) it.subtarefas = vivo.subtarefas; else delete it.subtarefas; }
+  const depois = repeticaoAoSalvar(it, { rep, repMudou, serie, conteudo, resposta: forcar.serie });
   Banco.item(it); PV.arquivo = PV.arquivo.filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
+  if (depois) depois();
   itemDasFotos.set(E.fotos, it.id);
   fecharFolha();
   if (aviso) brinde(aviso);
   return true;
+}
+
+/* ---------- Repetir: o campo da Ficha e a pergunta ao mudar uma ocorrencia (as regras moram em recorrencia.js) ---------- */
+/* O que o campo mostra: { tipo: "" | "dia" | "semana" | "mes", dias, diaDoMes }. */
+function repDaRegra(regra) {
+  const r = regraValida(regra);
+  return { tipo: r ? r.tipo : "", dias: r && r.dias ? r.dias.slice() : [], diaDoMes: (r && r.diaDoMes) || null };
+}
+const regraDoRep = R => (R && R.tipo ? regraValida({ tipo: R.tipo, dias: R.dias, diaDoMes: R.diaDoMes }) : null);
+function campoRepetir(E) {
+  const R = E.rep, pil = (acao, v, rot, on) => `<button type="button" class="pilula" data-acao="${acao}" data-v="${v}" aria-pressed="${on}">${rot}</button>`;
+  return `<div class="campo"><span class="rotulo">Repetir ${ajuda("repetir")}</span>
+    <div class="trilho" role="group" aria-label="Repetir">${[["", "Não"], ["dia", "Todo dia"], ["semana", "Toda semana"], ["mes", "Todo mês"]].map(([v, n]) => pil("ficha-repetir", v, n, R.tipo === v)).join("")}</div>
+    ${R.tipo === "semana" ? `<div class="trilho" role="group" aria-label="Dias da semana">${DIAS_DA_REPETICAO.map((n, d) => pil("ficha-repetir-dia", d, n, R.dias.includes(d))).join("")}</div>` : ""}
+    ${R.tipo === "mes" ? `<label class="no-dia"><span>No dia</span><input type="number" id="e-rep-dia" min="1" max="31" inputmode="numeric" value="${esc(R.diaDoMes || "")}" aria-label="Dia do mês"></label>` : ""}</div>`;
+}
+/* Redesenha so o campo: refazer a folha toda apagaria o que ele ja digitou nos outros. */
+function redesenharRepetir() {
+  const E = folhaAtual && folhaAtual.E, el = document.getElementById("e-repetir");
+  if (!E || !E.rep) return;
+  if (!el || !el.querySelector) return redesenharFolha();
+  el.innerHTML = campoRepetir(E);
+}
+/* O dia do mes digitado passa para o estado antes de redesenhar ou salvar. */
+function guardarDiaDoMes(E) { if (temCampo("#e-rep-dia")) E.rep.diaDoMes = Number(valor("#e-rep-dia")) || null; }
+/* De onde o campo comeca (o dia da semana e o dia do mes): numa ocorrencia, o dia planejado dela; senao, a
+   data-ancora do que esta na tela (lembrete, dia, prazo, hoje). */
+function ancoraDaFicha() {
+  const it = (folhaAtual && acharItem(folhaAtual.id)) || {};
+  if (serieDoItem(it) && ehDataISO(it.serie.data)) return it.serie.data;
+  const prazo = lerPrazo("e");
+  return ancoraDe({ quando: temCampo("#e-quando") ? valor("#e-quando") : it.quando, dia: temCampo("#e-dia") ? valor("#e-dia") : it.dia, prazo: prazo === undefined ? it.prazo : prazo });
+}
+/* A regra escolhida na tela: { regra } (null = Não) ou { erro }. undefined = a ficha nao tem o campo. */
+function lerRepetir(E) {
+  if (!E.rep) return undefined;
+  if (E.rep.tipo === "mes") guardarDiaDoMes(E);
+  if (!E.rep.tipo) return { regra: null };
+  const regra = regraDoRep(E.rep);
+  return regra ? { regra } : { regra: null, erro: E.rep.tipo === "semana" ? "Escolha pelo menos um dia da semana." : "Escolha o dia do mês, de 1 a 31." };
+}
+/* Os campos do modelo que ele mudou na tela (os que perguntam). Datas, lista e alarme nunca perguntam. */
+function conteudoMudadoNaFicha(it, E) {
+  const m = [];
+  if ((valor("#e-titulo").trim() || it.titulo) !== E.tituloAoAbrir) m.push("titulo");
+  if (valor("#e-nota").trim() !== E.notaAoAbrir) m.push("nota");
+  if (E.rota !== E.rotaAoAbrir) m.push("rota");
+  if (E.sub !== E.subAoAbrir) m.push("sub");
+  if (E.milhas !== E.milhasAoAbrir) m.push("milhas");
+  if (temCampo("#e-min") && (Number(valor("#e-min")) || null) !== E.minutosAoAbrir) m.push("minutos");
+  if (E.ctxs && !mesmosLugares(E.ctxs, E.ctxsAoAbrir)) m.push("lugares");
+  if (temCampo("#e-quem") && valor("#e-quem").trim() !== E.quemAoAbrir) m.push("quem");
+  return m;
+}
+/* A pergunta aparece dentro da propria Ficha, logo acima do Salvar: o que ele digitou continua nos campos. */
+function perguntarSerie(id) {
+  const el = document.getElementById("e-serie-pergunta");
+  botoesMudaram();
+  if (!el) return;
+  const op = (v, titulo, sub) => `<button type="button" class="escolha" data-acao="serie-salvar" data-id="${esc(id)}" data-v="${v}">${ICO.check}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
+  el.innerHTML = `<p><b>Mudar só esta ou esta e as próximas?</b> ${ajuda("repetir")}</p><div class="escolhas">${
+    op("esta", "Só esta", "As outras repetições ficam como estão.")}${op("proximas", "Esta e as próximas", "Vale também para as que vêm depois desta e para as que ainda vão nascer.")}</div>`;
+  el.hidden = false;
+  if (el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+}
+/* O que a Ficha muda na repeticao, antes de gravar o item. Devolve o que fazer depois de grava-lo (ou null). */
+function repeticaoAoSalvar(it, { rep, repMudou, serie, conteudo, resposta }) {
+  if (serie && repMudou) return mudarRegraDaOcorrencia(it, serie, rep.regra, conteudo);
+  if (!serie && repMudou && rep.regra && ["proximas", "aguardando"].includes(it.lista)) return criarSerieDoItem(it, rep.regra);
+  if (serie && resposta === "proximas" && conteudo.length) return () => aplicarNasProximas(it, conteudo);
+  return null;
+}
+const ACOES_RECORRENCIA = {
+  /* Não, Todo dia, Toda semana ou Todo mês: a semana comeca no dia da semana da ancora, o mes no dia dela */
+  "ficha-repetir"(d) {
+    const E = folhaAtual && folhaAtual.E; if (!E || !E.rep) return;
+    guardarDiaDoMes(E);
+    E.rep.tipo = ["dia", "semana", "mes"].includes(d.v) ? d.v : "";
+    if (E.rep.tipo === "semana" && !E.rep.dias.length) E.rep.dias = [diaDaSemana(ancoraDaFicha())];
+    if (E.rep.tipo === "mes" && !E.rep.diaDoMes) E.rep.diaDoMes = Number(ancoraDaFicha().slice(8, 10));
+    botoesMudaram();
+    redesenharRepetir();
+  },
+  /* acende ou apaga um dia da semana; ficar sem nenhum so e recusado ao salvar */
+  "ficha-repetir-dia"(d) {
+    const E = folhaAtual && folhaAtual.E, n = Number(d.v); if (!E || !E.rep || !(n >= 0 && n <= 6)) return;
+    E.rep.dias = E.rep.dias.includes(n) ? E.rep.dias.filter(x => x !== n) : E.rep.dias.concat(n).sort((a, b) => a - b);
+    redesenharRepetir();
+  },
+  /* a resposta a "Mudar só esta ou esta e as próximas?"; a lista que quem salvou pediu (o Virar tarefa) continua valendo */
+  "serie-salvar"(d) {
+    if (toqueRepetido()) return;
+    const antes = (folhaAtual && folhaAtual.E && folhaAtual.E.forcarNaPergunta) || {};
+    salvarItem(d.id, Object.assign({}, antes.lista ? { lista: antes.lista } : {}, { serie: d.v === "proximas" ? "proximas" : "esta" }));
+  },
+  /* o Lixo da Ficha e as saidas de "Excluir uma ação que se repete" */
+  "item-lixo"(d) { tocouNoLixoDaFicha(d.id); },
+  "serie-excluir"(d) { excluirDaSerie(d.id, d.v); },
+};
+
+/* ---------- Excluir uma acao que se repete ---------- */
+/* O Lixo da Ficha: na lixeira, apaga de vez; numa ocorrencia (aberta ou concluida), pergunta o que excluir;
+   o resto vai direto para o lixo, como sempre. */
+function tocouNoLixoDaFicha(id) {
+  const it = acharItem(id); if (!it) return;
+  if (it.lista === "lixo") { Banco.apagarItem(it.id); fecharFolha(); return brinde("Apagado de vez."); }
+  if (serieDoItem(it)) return abrirExcluirSerie(id, folhaAtual && folhaAtual.id === id ? folhaAtual.aoFechar : null);
+  mandarParaOLixo(it.id); fecharFolha();
+}
+/* Cancelar (ou fechar) volta para a Ficha da tarefa. `voltar`: o que a Ficha abriria ao fechar (a folha de onde ela
+   veio); continua valendo para ela, e vale direto quando uma das saidas e escolhida. */
+function abrirExcluirSerie(id, voltar) {
+  botoesMudaram();  // a folha aparece onde estava o Lixo: o segundo toque do mesmo dedo nao escolhe nada
+  const op = (v, titulo, sub) => `<button type="button" class="escolha" data-acao="serie-excluir" data-id="${esc(id)}" data-v="${v}">${ICO.lixo}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
+  abrirFolha({
+    XS: { id, voltar: voltar || null },
+    aoFechar() { botoesMudaram(); abrirEdicao(id); if (voltar && folhaAtual && folhaAtual.E && folhaAtual.id === id) folhaAtual.aoFechar = voltar; },
+    desenhar() {
+      const it = acharItem(id), s = it && serieDoItem(it);
+      return cabecalho("Excluir uma ação que se repete", "repetir") + `<p style="overflow-wrap:anywhere"><b>${esc(it ? it.titulo : "")}</b>${s ? ` <span class="etq">${esc(textoDaRegra(s.regra))}</span>` : ""}</p>
+        <div class="escolhas">${op("esta", "Só esta", "As outras continuam.")}${op("proximas", "Esta e as próximas", "A repetição para antes desta; as anteriores continuam.")}${
+          op("todas", "Todas", "A repetição acaba. As já concluídas ficam em Concluídos.")}</div>
+        <div class="rodape"><button type="button" class="bt" data-acao="fechar-folha">Cancelar</button></div>`;
+    },
+  });
+}
+/* Só esta: so ela vai para o lixo. Esta e as próximas: ela e as abertas depois dela (pelo dia planejado, nunca o
+   adiado), e a serie acaba no dia anterior. Todas: as abertas vao para o lixo e a serie e apagada; as concluidas
+   ficam. O Desfazer devolve todas as que sairam e a serie como estava. */
+function excluirDaSerie(id, modo) {
+  if (toqueRepetido() || !["esta", "proximas", "todas"].includes(modo)) return;
+  const it = acharItem(id);
+  if (!it) return fecharFolha();
+  const s = serieDoItem(it), sid = s && it.serie.id, chave = "serie." + sid, antes = s && copia(s), sairam = [];
+  const avanco = "gerada." + sid, avancoAntes = sid && PV.cfg[avanco] !== undefined ? PV.cfg[avanco] : null;
+  const sair = o => { sairam.push([o, o.lista]); o.lista = "lixo"; Banco.item(o); };
+  if (!s || modo === "esta") sair(it);
+  else if (modo === "proximas") {
+    const ate = somarDias(it.serie.data, -1);
+    sair(it);
+    sairam.push(...lixoDepoisDe(sid, it.serie.data, it.id));
+    Banco.cfg({ [chave]: Object.assign(copia(s), { ate: s.ate && s.ate < ate ? s.ate : ate }) });
+  } else {
+    for (const o of ocorrenciasAbertas(sid)) sair(o);
+    Banco.cfg({ [chave]: null, [avanco]: null });  // a serie e o avanco da geracao dela
+  }
+  botoesMudaram();
+  const f = folhaAtual; if (f && f.XS) f.aoFechar = f.XS.voltar;  // escolheu: volta para onde a Ficha veio, nao para a Ficha
+  fecharFolha();
+  brinde("Foi para o lixo.", () => {
+    for (const [o, lista] of sairam) { const x = acharItem(o.id) || o; x.lista = lista; Banco.item(x); }
+    if (s && modo === "proximas") Banco.cfg({ [chave]: antes });
+    if (s && modo === "todas") Banco.cfg({ [chave]: antes, [avanco]: avancoAntes });
+  });
 }
 
 /* ---------- triagem da caixa de entrada ---------- */
@@ -5310,7 +5770,7 @@ function abrirEditorDeTipo({ id, plano, aoSalvar, voltar, so }) {
         <button type="button" class="bt" data-acao="av-detalhes" aria-expanded="${Av.aberto}">${Av.aberto ? "Fechar o aviso por aviso" : "Ajustar aviso por aviso"}</button>
         ${Av.aberto ? `<div class="av-linhas"><div class="av-linha av-cab"><span></span><span>Espera (min)</span><span>Jeito</span><span>Bipes</span><span></span></div>${p.passos.map(passo).join("")}
           <button type="button" class="bt" data-acao="av-mais"${p.passos.length >= LIMITES.avisos ? " disabled" : ""}>Adicionar aviso</button></div>` : ""}
-        <div class="rotulo">Se ninguém responder ${ajuda("repetir")}</div>
+        <div class="rotulo">Se ninguém responder ${ajuda("repetiraviso")}</div>
         <div class="linha2">${faixa("repetir", "rep-vezes", "Repetir", 0, LIMITES.vezes, p.repetir.vezes, "×")}
           ${faixa("repetir", "rep-espera", "Depois de esperar", 1, Math.max(60, p.repetir.espera), p.repetir.espera, " min")}</div>
         ${erro ? `<div class="aviso" role="alert"><span>${esc(erro)}</span></div>` : ""}
@@ -5521,7 +5981,7 @@ function corpoDoRegistro() {
   if (!R.linhas.length) return '<div class="vazio">Nada registrado ainda.</div>';
   const termo = T.busca.trim().toLowerCase(), agoraMs = agora();
   const pos = new Map(R.linhas.map((l, k) => [l, k]));
-  const visiveis = R.linhas.filter(l => linhaDoLogValida(l) && (!termo || String(l.titulo || "").toLowerCase().includes(termo)));
+  const visiveis = R.linhas.filter(l => linhaDoLogValida(l) && !linhaDoRegistroEscondida(l) && (!termo || String(l.titulo || "").toLowerCase().includes(termo)));
   let grupos;
   try { grupos = agruparOrdem(visiveis); } catch (e) { grupos = visiveis; }
   const numeros = numerosDosAparelhos(R.linhas), dias = [];
@@ -7795,6 +8255,7 @@ function varrer() {
 }
 function aoMudarDados() {
   varrer();
+  gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir e quando chegam dados (na nuvem, so logo depois de ler o banco)
   if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
   if (PV.pronto && PV.cfg.agendaLigada && Cap.mcp && !agendaPedida) { agendaPedida = true; ligarAgenda(); }
   desenhar();
@@ -7820,6 +8281,7 @@ const ACOES = {
   ...ACOES_HANGAR,
   ...ACOES_ANOTACOES,
   ...ACOES_REGISTRO,
+  ...ACOES_RECORRENCIA,
   "fechar-folha": fecharFolha,
   desfazer() { const f = desfazerAtual; desfazerAtual = null; const b = $("#brinde"); if (b) b.remove(); if (f) { f(); desenhar(); if (assistenteAberto()) { guardarAssistente(); redesenharFolha("#nenhum"); } atualizarFolhaViva(); } },
   capturar,
@@ -7842,11 +8304,6 @@ const ACOES = {
   hoje(d) { alternarHoje(d.id); desenhar(); },
   editar(d) { abrirEdicaoDaqui(d.id); },
   "salvar-item"(d) { salvarItem(d.id); },
-  "item-lixo"(d) {
-    const it = item(d.id); if (!it) return;
-    if (it.lista === "lixo") { Banco.apagarItem(it.id); fecharFolha(); return brinde("Apagado de vez."); }
-    mandarParaOLixo(it.id); fecharFolha();
-  },
   triar(d) { abrirTriagem(d.id); },
   tri(d) { triar(d.o); },
   dia135: abrirDia135,
@@ -8029,5 +8486,5 @@ window.addEventListener("hashchange", () => { if (lerItemDoEndereco()) return; c
   setInterval(atualizarCronometro, 500);
   setInterval(conferirLembretes, 20000);
   setInterval(conferirHorarios, 30000);
-  setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); desenhar(); } }, 60000);
+  setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); gerarNaViradaDoDia(agora()); desenhar(); } }, 60000);
 })();
