@@ -436,7 +436,7 @@ function nomesDosLocaisMudados() {
 }
 /* O local novo, depois do ultimo; chave e valor para o mesmo Banco.cfg dos nomes mudados. */
 const localNovoParaGravar = nome => ({ ["local." + novoId()]: { nome, ordem: Math.max(0, ...locaisCompletos().map(l => l.ordem)) + 1 } });
-const tarefasAbertasNoLocal = id => [...PV.itens.values()].filter(i => i.contexto === id && !i.feitoEm && ATIVAS.includes(i.lista)).length;
+const tarefasAbertasNoLocal = id => [...PV.itens.values()].filter(i => lugaresDe(i).includes(id) && !i.feitoEm && ATIVAS.includes(i.lista)).length;
 
 const ACOES_HANGAR = {
   ...ACOES_GRADE,

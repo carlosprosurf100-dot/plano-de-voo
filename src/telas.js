@@ -31,7 +31,7 @@ function etiquetas(i) {
   if (i.quando && !i.feitoEm && (PV.respostas.get(i.id + "@" + i.quando) || {}).resposta === "visto") e.push('<span class="etq ver">visto</span>');
   if (i.quem && !(iaDe(i) && i.ia.estado === "com" && !i.feitoEm)) e.push(`<span class="etq amb">de ${esc(i.quem)}</span>`);
   const ia = iaEtiqueta(i); if (ia) e.push(ia);
-  if (nomeCtx(i.contexto)) e.push(`<span class="etq">${esc(nomeCtx(i.contexto))}</span>`);
+  const onde = nomesDosLugares(i); if (onde) e.push(`<span class="etq">${esc(onde)}</span>`);
   if (i.minutos) e.push(`<span class="etq">${Number(i.minutos)} min</span>`);
   const passos = contagemDeSubtarefas(i); if (passos) e.push(`<span class="etq">${esc(passos)}</span>`);
   const p = i.plano && PV.planos.get(i.plano);
@@ -235,7 +235,7 @@ function telaAcoes() {
   const subs = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["comia", "Com IA"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
   let corpo = "";
   if (T.sub === "proximas") {
-    const filtro = ctxVivo(T.ctx), todas = abertos("proximas"), lista = filtro ? todas.filter(i => i.contexto === filtro) : todas;
+    const filtro = ctxVivo(T.ctx), todas = abertos("proximas"), lista = filtro ? todas.filter(i => lugaresVivos(i).includes(filtro)) : todas;
     const chips = !locais().length ? "" : `<div class="trilho" role="group" aria-label="Filtrar por lugar"><button class="pilula" data-ctx="" aria-pressed="${!filtro}">Tudo</button>${locais().map(([c, n]) => `<button class="pilula" data-ctx="${esc(c)}" aria-pressed="${filtro === c}">${esc(n)}</button>`).join("")}${ajuda("contexto")}</div>`;
     const feitasHoje = itensDe("proximas").filter(i => i.feitoEm);
     corpo = secao("Próximas ações", "proximas", chips + (lista.length ? fichas(lista) : vazio("Nada por aqui", filtro ? "Nenhuma ação para este lugar." : "Faça a triagem da caixa de entrada ou crie uma ação pelo +.")) +

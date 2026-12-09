@@ -39,6 +39,24 @@ const localVivo = id => !!id && locaisCompletos().some(l => l.id === id);
 const contextosVivos = lista => (Array.isArray(lista) ? lista : []).filter(localVivo);
 /* O local de uma tarefa ou de um filtro; um local apagado vale como "Qualquer lugar" (""). Nunca reescreve a tarefa. */
 const ctxVivo = id => (localVivo(id) ? id : "");
+/* Os lugares onde a tarefa pode ser feita. `contextos` vale so se o primeiro item e o `contexto`: um app velho
+   que mude ou limpe o `contexto` mexe so nele, e a mudanca dele e respeitada. Unico lugar que le `i.contexto`. */
+function lugaresDe(i) {
+  const c = i && i.contexto || "", l = i && i.contextos;
+  return Array.isArray(l) && l.length && l[0] === c ? l.slice() : c ? [c] : [];
+}
+const lugaresVivos = i => contextosVivos(lugaresDe(i));
+/* Unica escrita de lugar: tira as repeticoes e grava os dois campos. */
+function porLugares(i, lista) {
+  const l = [...new Set((Array.isArray(lista) ? lista : []).filter(x => typeof x === "string" && x))];
+  i.contextos = l; i.contexto = l[0] || "";
+  return i;
+}
+/* Os nomes dos lugares vivos, juntos com " · "; "" quando nao ha. */
+const nomesDosLugares = i => lugaresVivos(i).map(id => (locais().find(x => x[0] === id) || [id, id])[1]).join(" · ");
+/* Acende ou apaga um lugar numa lista, sem repetir. */
+const alternarLugar = (lista, c) => (lista.includes(c) ? lista.filter(x => x !== c) : [...lista, c]);
+const mesmosLugares = (a, b) => a.length === b.length && a.every(x => b.includes(x));
 
 /* As rotas vivas, em ordem. Valor null (apagada) ou que nao e objeto no cfg nao entra. */
 function rotas() {

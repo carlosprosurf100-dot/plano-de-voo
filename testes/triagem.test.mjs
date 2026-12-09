@@ -144,9 +144,9 @@ test("Faco em 2 minutos continua como hoje", async () => {
 test("Voltar leva ao passo 1 e esquece as escolhas do passo 2", async () => {
   const m = carregar(); m.abrir();
   await m.tri("hoje");
-  m.r(`ACOES_TRIAGEM["tri-bloco"]({ v: "h1430" }); ACOES_TRIAGEM["tri-sapo"]({}); folhaAtual.Tr.ctx = "carro"`);
+  m.r(`ACOES_TRIAGEM["tri-bloco"]({ v: "h1430" }); ACOES_TRIAGEM["tri-sapo"]({}); folhaAtual.Tr.ctxs = ["carro"]`);
   await m.tri("voltar");
-  assert.deepEqual(m.r("(({ passo, bloco, sapo, ctx }) => [passo, bloco, sapo, ctx])(folhaAtual.Tr)"), ["raiz", "", false, ""]);
+  assert.deepEqual(m.r("(({ passo, bloco, sapo, ctxs }) => [passo, bloco, sapo, ctxs])(folhaAtual.Tr)"), ["raiz", "", false, []]);
   assert.equal(gravados(m), 0, "Voltar nao grava");
   assert.ok(m.html().includes("Isto pede uma ação?"));
 });
@@ -157,7 +157,7 @@ test("Confirmar em Para hoje: lista, hoje, bloco {dia, id}, sapo e onde", async 
   m.abrir("o", { sapo: true, hoje: "2026-12-10" });  // outro sapo: so um por vez
   m.r(`abrirTriagem("a")`); m.escrever({});
   await m.tri("hoje");
-  m.r(`ACOES_TRIAGEM["tri-bloco"]({ v: "h1430" }); ACOES_TRIAGEM["tri-sapo"]({}); folhaAtual.Tr.ctx = "carro"`);
+  m.r(`ACOES_TRIAGEM["tri-bloco"]({ v: "h1430" }); ACOES_TRIAGEM["tri-sapo"]({}); folhaAtual.Tr.ctxs = ["carro"]`);
   await m.tri("hoje-ok");
   const it = m.ver();
   assert.deepEqual([it.lista, it.hoje, it.bloco, it.sapo, it.contexto], ["proximas", "2026-12-10", { dia: "2026-12-10", id: "h1430" }, true, "carro"]);
@@ -177,7 +177,7 @@ test("Confirmar em Sem pressa: lista e os campos que sairam do passo 1", async (
   const m = carregar(); m.abrir();
   m.r(`PV.cfg = { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "s1", nome: "Exames" }] } }`);
   await m.tri("proximas");
-  m.r(`ACOES_DESTINO["dest-rota"]({ p: "t", v: "saude" }); ACOES_DESTINO["dest-milhas"]({ p: "t", v: "500" }); folhaAtual.Tr.sub = "s1"; folhaAtual.Tr.ctx = "rua"`);
+  m.r(`ACOES_DESTINO["dest-rota"]({ p: "t", v: "saude" }); ACOES_DESTINO["dest-milhas"]({ p: "t", v: "500" }); folhaAtual.Tr.sub = "s1"; folhaAtual.Tr.ctxs = ["rua"]`);
   m.escrever({ "t-prazo": "2026-12-20", "t-prazo-hora": "09:30" });
   await m.tri("proximas-ok");
   const it = m.ver();
@@ -264,10 +264,10 @@ test("as escolhas do item anterior nao vazam para o proximo", async () => {
   m.item("b", { criado: 2 }); m.item("a", { criado: 1 });
   m.r(`abrirTriagem("a")`); m.escrever({});
   await m.tri("hoje");
-  m.r(`ACOES_TRIAGEM["tri-bloco"]({ v: "h1430" }); ACOES_TRIAGEM["tri-sapo"]({}); folhaAtual.Tr.ctx = "carro"`);
+  m.r(`ACOES_TRIAGEM["tri-bloco"]({ v: "h1430" }); ACOES_TRIAGEM["tri-sapo"]({}); folhaAtual.Tr.ctxs = ["carro"]`);
   await m.tri("hoje-ok");
   assert.equal(m.r("folhaAtual.Tr.atual"), "b");
-  assert.deepEqual(m.r("(({ passo, bloco, sapo, ctx, rota, sub, milhas, prazo }) => [passo, bloco, sapo, ctx, rota, sub, milhas, prazo])(folhaAtual.Tr)"), ["raiz", "", false, "", "", "", null, ""]);
+  assert.deepEqual(m.r("(({ passo, bloco, sapo, ctxs, rota, sub, milhas, prazo }) => [passo, bloco, sapo, ctxs, rota, sub, milhas, prazo])(folhaAtual.Tr)"), ["raiz", "", false, [], "", "", null, ""]);
   m.escrever({});
   await m.tri("hoje"); await m.tri("hoje-ok");
   const b = m.ver("b");
@@ -349,10 +349,10 @@ test("dica da grade na triagem le o dia e a hora e usa o contexto escolhido", as
   m.escrever({ "t-dia": "2026-12-10", "t-hora": "13:00" });
   m.r("atualizarAvisoDaGrade()");
   assert.match(m.el("t-grade").textContent, /^13:00 cai em Escola e almoço/);
-  m.r(`folhaAtual.Tr.ctx = "carro"`);
+  m.r(`folhaAtual.Tr.ctxs = ["carro"]`);
   m.r("atualizarAvisoDaGrade()");
   assert.equal(m.el("t-grade").textContent, "");
-  m.r(`folhaAtual.Tr.ctx = ""`);
+  m.r(`folhaAtual.Tr.ctxs = []`);
   m.escrever({ "t-dia": "2026-12-10", "t-hora": "" });
   m.r("atualizarAvisoDaGrade()");
   assert.deepEqual([m.el("t-grade").textContent, m.el("t-grade").hidden], ["", true], "sem hora, sem dica");
@@ -378,13 +378,13 @@ test("os controles novos tem ?", async () => {
 test("item decidido em outro aparelho com a folha aberta: nada e gravado e nada vaza para o proximo", async () => {
   const m = carregar(); m.item("b"); m.abrir("a");
   await m.tri("hoje");
-  m.r(`folhaAtual.Tr.bloco = "h1430"; folhaAtual.Tr.sapo = true; folhaAtual.Tr.ctx = "pc"`);
+  m.r(`folhaAtual.Tr.bloco = "h1430"; folhaAtual.Tr.sapo = true; folhaAtual.Tr.ctxs = ["pc"]`);
   m.r(`PV.itens.get("a").lista = "lixo"`);  // outro aparelho jogou fora
   const antes = gravados(m);
   await m.tri("hoje-ok");
   assert.equal(gravados(m), antes, "nao grava no item que ja saiu da entrada");
   assert.equal(m.r("__ch.filter(c => c[0] === 'brinde').pop()[1]"), "Este item já foi decidido em outro aparelho.");
-  assert.deepEqual(m.r("[folhaAtual.Tr.passo, folhaAtual.Tr.bloco, folhaAtual.Tr.sapo, folhaAtual.Tr.ctx]"), ["raiz", "", false, ""]);
+  assert.deepEqual(m.r("[folhaAtual.Tr.passo, folhaAtual.Tr.bloco, folhaAtual.Tr.sapo, folhaAtual.Tr.ctxs]"), ["raiz", "", false, []]);
   assert.equal(m.r("folhaAtual.Tr.atual"), "b", "segue para o proximo, no passo 1");
   // apagado de vez em outro aparelho: o mesmo
   const n = carregar(); n.abrir("a"); await n.tri("aguardando"); n.r(`PV.itens.delete("a")`);
@@ -421,7 +421,7 @@ test("importante: a escolha aparece com a sub-linha e o passo 2 traz Fazer ate (
 test("importante: Confirmar grava proximas, 500 milhas, o prazo e o contexto; sem hoje", async () => {
   const m = carregar(); m.abrir();
   await m.tri("importante");
-  m.r(`folhaAtual.Tr.ctx = "rua"`);
+  m.r(`folhaAtual.Tr.ctxs = ["rua"]`);
   m.escrever({ "t-prazo": "2026-12-13" });
   await m.tri("importante-ok");
   const it = m.ver();

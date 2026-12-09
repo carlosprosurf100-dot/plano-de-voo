@@ -108,6 +108,11 @@ function regFrasesIA(a, b) {
   if ((a.pedido || "") !== (b.pedido || "") || (a.link || "") !== (b.link || "")) return ["Mudou o pedido ao agente"];
   return [];
 }
+/* Os nomes de uma lista de lugares do registro (sem lista, vale o `contexto` do mesmo lado); "Qualquer lugar" se nao ha. */
+function regLugares(lista, ctx) {
+  const l = Array.isArray(lista) && lista.length ? lista : ctx ? [ctx] : [];
+  return l.map(id => nomeCtx(id) || id).join(" · ") || "Qualquer lugar";
+}
 function regFrasesItem(l, atual, agoraMs) {
   const c = l.campos || {}, out = [];
   if (l.acao === "criou") {
@@ -169,7 +174,8 @@ function regFrasesItem(l, atual, agoraMs) {
     else if (k === "importante") out.push("Mudou a importância");
     else if (k === "bloco") out.push(!a && b ? "Pôs num bloco de hoje" : a && !b ? "Tirou do bloco" : "Mudou de bloco");
     else if (k === "sapo") out.push(b ? "Virou o sapo do dia" : "Deixou de ser o sapo");
-    else if (k === "contexto") out.push(`Mudou onde: ${(a && nomeCtx(a)) || "Qualquer lugar"} → ${(b && nomeCtx(b)) || "Qualquer lugar"}`);
+    else if (k === "contexto") { if (chaves.includes("contextos")) continue; out.push(`Mudou onde: ${regLugares(a ? [a] : [])} → ${regLugares(b ? [b] : [])}`); }
+    else if (k === "contextos") out.push(`Mudou onde: ${regLugares(a, c.contexto ? c.contexto[0] : atual && atual.contexto)} → ${regLugares(b, c.contexto ? c.contexto[1] : atual && atual.contexto)}`);
     else if (k === "minutos") out.push(`Mudou o tempo estimado: ${regOuTraco(a)} → ${regOuTraco(b)} min`);
     else if (k === "ia") out.push(...regFrasesIA(a, b));
     else if (k === "quem" && c.ia) continue;

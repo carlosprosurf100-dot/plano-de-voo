@@ -153,7 +153,11 @@ function lerPrazo(p) {
   const h = valor(`#${p}-prazo-hora`);
   return h ? el.value + "T" + h : el.value;
 }
-function avisoDoCampo(quando, contexto) { return quando ? avisoDaGrade(quando, contexto || "") : ""; }
+function avisoDoCampo(quando, lugares) { return quando ? avisoDaGrade(quando, lugares || []) : ""; }
+/* As pilulas de lugar da ficha e da triagem: acendem e apagam, quantas quiser. */
+function pilulasDeLugar(marcados, acao, id) {
+  return `<div class="trilho"${id ? ` id="${id}"` : ""} role="group" aria-label="Onde dá para fazer">${locais().map(([c, n]) => `<button type="button" class="pilula" data-acao="${acao}" data-c="${esc(c)}" aria-pressed="${marcados.includes(c)}">${esc(n)}</button>`).join("")}</div>`;
+}
 /* Os quatro campos de destino. `est` guarda o que esta escolhido (E na Ficha, Tr na triagem). */
 function camposDeDestino(p, est, { semPrazo, soPasta } = {}) {
   return `<div class="destino" id="${p}-destino">${camposDeDestinoMiolo(p, est, semPrazo, soPasta)}</div>`;
@@ -235,12 +239,17 @@ function destinoDaTriagem(it, Tr) {
   if (Tr.prazo) it.prazo = Tr.prazo;
 }
 /* A dica do lembrete: onde a hora cai na grade do dia. */
+function marcarLugar(estado, chave, c, bt) {
+  estado[chave] = alternarLugar(estado[chave], c);
+  if (bt && bt.parentElement) for (const b of bt.parentElement.querySelectorAll("[data-c]")) b.setAttribute("aria-pressed", String(estado[chave].includes(b.dataset.c)));
+  atualizarAvisoDaGrade();
+}
 function atualizarAvisoDaGrade() {
   const E = folhaAtual && folhaAtual.E, Tr = folhaAtual && folhaAtual.Tr, p = E ? "e" : Tr ? "t" : "";
   const el = p && document.getElementById(p + "-grade"); if (!el) return;
   const dia = p === "t" ? valor("#t-dia") : "", hora = p === "t" ? valor("#t-hora") : "";  // a triagem tem Dia e Hora separados
   const quando = p === "e" ? valor("#e-quando") : dia && hora ? dia + "T" + hora : "";
-  const txt = avisoDoCampo(quando, p === "e" ? valor("#e-ctx") : Tr.ctx);
+  const txt = avisoDoCampo(quando, p === "e" ? E.ctxs : Tr.ctxs);
   el.textContent = txt; el.hidden = !txt;
 }
 
@@ -255,6 +264,8 @@ function abrirEdicao(id) {
     quando: quandoNoCampo(it.quando), dia: it.dia || "", hoje: !!it.hoje, sapo: !!it.sapo, alarme: alarmeInicial(it),
     rota: it.rota || "", sub: it.sub || "", milhas: milhasValidas(it.milhas), prazo: String(it.prazo || "").slice(0, 16) };
   E.alarmeAoAbrir = E.alarme;
+  E.ctxs = it.lista === "referencia" || !locais().length ? null : lugaresVivos(it);  // os lugares marcados; null = a ficha nao tem o campo
+  E.ctxsAoAbrir = E.ctxs && E.ctxs.slice();
   E.bloco = E.blocoAoAbrir = it.bloco && it.bloco.dia === diaISO() ? it.bloco.id : "";  // o bloco de hoje; "" = Qualquer hora
   E.iaAoAbrir = iaDe(it) ? { agente: it.ia.agente || "", link: it.ia.link || "", pedido: it.ia.pedido || "" } : null;
   Object.assign(E, { rotaAoAbrir: E.rota, subAoAbrir: E.sub, milhasAoAbrir: E.milhas, prazoAoAbrir: E.prazo });
@@ -268,8 +279,8 @@ function abrirEdicao(id) {
         <label class="campo"><span class="rotulo">O quê</span><input type="text" id="e-titulo" value="${esc(it.titulo)}"></label>
         <label class="campo"><span class="rotulo">Detalhes</span><textarea id="e-nota" placeholder="Detalhes, links, telefone…">${esc(it.nota || "")}</textarea></label>
         ${blocoLinks(it)}${blocoFotos(E.fotos, "tirar-foto-edicao")}
-        <div class="linha2"><label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listasDaFicha(it).map(([k, n]) => `<option value="${esc(k)}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
-          ${anot || !locais().length ? "" : `<label class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><select id="e-ctx"><option value=""${localVivo(it.contexto) ? "" : " selected"}>Qualquer lugar</option>${locais().map(([k, n]) => `<option value="${esc(k)}"${it.contexto === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`}</div>
+        <label class="campo"><span class="rotulo">Lista</span><select id="e-lista">${listasDaFicha(it).map(([k, n]) => `<option value="${esc(k)}"${it.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+        ${E.ctxs ? `<div class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span>${pilulasDeLugar(E.ctxs, "ficha-ctx", "e-ctx")}</div>` : ""}
         ${anot ? `<p class="sub">Anotação: não toca, não entra em Hoje e não conta em nada. ${ajuda("anotacao")}</p>` : passo ? `<p class="sub">Passo do plano: fica fora das listas até virar tarefa. ${ajuda("passos")}</p>` : guardado ? `<p class="sub">Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver. ${ajuda("deondeveio")}</p>` : ""}
         <div class="linha2">${passo || anot ? "" : chk("e-hoje", "Fazer hoje", !!it.hoje, "hoje") + chk("e-sapo", "Sapo do dia", !!it.sapo, "sapo")}</div>
         ${passo || guardado || anot ? "" : `<div id="e-bloco">${campoDoBloco(it, E)}</div>`}
@@ -279,7 +290,7 @@ function abrirEdicao(id) {
           <label class="campo"><span class="rotulo">Esperando de quem</span><input type="text" id="e-quem" value="${esc(it.quem || "")}"></label></div>`}
         ${passo || anot ? "" : `<label class="campo"><span class="rotulo">Fazer no dia (não toca) ${ajuda("dia")}</span><input type="date" id="e-dia" value="${esc(E.dia)}"></label>
         <label class="campo"><span class="rotulo">Lembrete: dia e hora (toca) ${ajuda("lembrete")}</span><input type="datetime-local" id="e-quando" value="${esc(E.quando)}"></label>
-        <p class="sub" id="e-grade"${avisoDoCampo(E.quando, it.contexto) ? "" : " hidden"}>${esc(avisoDoCampo(E.quando, it.contexto))}</p>
+        <p class="sub" id="e-grade"${avisoDoCampo(E.quando, E.ctxs) ? "" : " hidden"}>${esc(avisoDoCampo(E.quando, E.ctxs))}</p>
         ${caixaTipo("e", E.alarme, !E.quando)}`}
         ${anot ? "" : linkSeguro(it.agenda) ? `<p class="sub">Já está na <a href="${esc(it.agenda)}" target="_blank" rel="noopener">Google Agenda</a>.</p>` : Cap.mcp ? chk("e-agenda", "Pôr na Google Agenda ao salvar", false, "agenda") : ""}
         ${guardado || anot ? "" : `<div class="linha2"><label class="campo"><span class="rotulo">Plano de voo</span><select id="e-plano">${opcoesDePlano(it)}</select></label>
@@ -637,7 +648,8 @@ async function salvarItem(id, forcar = {}) {
   const lista = forcar.lista || valor("#e-lista"), hoje = marcado("#e-hoje"), sapo = marcado("#e-sapo"), quando = valor("#e-quando"), dia = valor("#e-dia");
   let aviso = "";
   Object.assign(it, { titulo: valor("#e-titulo").trim() || it.titulo, nota: valor("#e-nota").trim() });
-  if (temCampo("#e-ctx") && valor("#e-ctx") !== ctxVivo(it.contexto)) it.contexto = valor("#e-ctx");  // local apagado: o id velho fica, nao vira ""  // so o que estava na tela: a Ficha da anotacao nao tem estes
+  /* so o que estava na tela: a Ficha da anotacao nao tem estes. Se os lugares nao mudaram, nao toca: o id de um local apagado fica */
+  if (E.ctxs && !mesmosLugares(E.ctxs, E.ctxsAoAbrir)) porLugares(it, E.ctxs);
   if (temCampo("#e-min")) it.minutos = Number(valor("#e-min")) || null;
   if (temCampo("#e-quem")) it.quem = valor("#e-quem").trim();
   iaGravarDaFicha(it, E.iaAoAbrir);
@@ -701,6 +713,9 @@ function blocosQueFaltam() {
   return bs ? bs.filter(b => minDeHora(b.fim) > m) : [];
 }
 const ACOES_TRIAGEM = {
+  /* acende ou apaga um lugar sem redesenhar */
+  "tri-ctx"(d, bt) { const Tr = folhaAtual && folhaAtual.Tr; if (Tr) marcarLugar(Tr, "ctxs", d.c, bt); },
+  "ficha-ctx"(d, bt) { const E = folhaAtual && folhaAtual.E; if (E && E.ctxs) marcarLugar(E, "ctxs", d.c, bt); },
   /* marca na tela sem redesenhar: o titulo que ele esta digitando fica como esta */
   "tri-bloco"(d, bt) {
     const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
@@ -719,14 +734,13 @@ const ACOES_TRIAGEM = {
 };
 /* `feitos`: quantos ja foram decididos (a triagem que volta depois da Ficha continua a conta). */
 function abrirTriagem(idInicial, feitos = 0) {
-  const Tr = { feitos, passo: "raiz", ctx: "", rota: "", sub: "", novaSub: false, milhas: null, prazo: "", bloco: "", sapo: false, atual: idInicial || null };
+  const Tr = { feitos, passo: "raiz", ctxs: [], rota: "", sub: "", novaSub: false, milhas: null, prazo: "", bloco: "", sapo: false, atual: idInicial || null };
   const proximo = () => { const fila = abertos("entrada").reverse(); return (Tr.atual && fila.find(i => i.id === Tr.atual)) || fila[0] || null; };
   const esc2 = (ico, titulo, sub, acao, extra) => `<button class="escolha" data-acao="tri" data-o="${acao}"${extra || ""}>${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
   const rodape = ok => `<div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="tri" data-o="voltar">Voltar</button>
     <span style="display:flex;gap:6px;align-items:center">${ajuda("maisdetalhes")}<button class="bt" data-acao="tri" data-o="mais">Mais detalhes</button><button class="bt forte" data-acao="tri" data-o="${ok}">Confirmar</button></span></div>`;
   const pil = (acao, v, rot, on) => `<button type="button" class="pilula" data-acao="${acao}" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
-  const onde = () => (locais().length ? `<div class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span><div class="trilho" role="group" aria-label="Onde dá para fazer">${
-    locais().map(([c, n]) => `<button class="pilula" data-acao="tri-ctx" data-c="${esc(c)}" aria-pressed="${ctxVivo(Tr.ctx) === c}">${esc(n)}</button>`).join("")}</div></div>` : "");
+  const onde = () => (locais().length ? `<div class="campo"><span class="rotulo">Onde ${ajuda("contexto")}</span>${pilulasDeLugar(Tr.ctxs, "tri-ctx")}</div>` : "");
   abrirFolha({
     Tr,
     desenhar() {
@@ -789,15 +803,15 @@ async function gravarEscolhaDaTriagem(it, Tr, passo, parcial) {
     it.lista = "proximas"; it.hoje = dia;
     if (Tr.bloco && !it.quando && bs && bs.some(b => b.id === Tr.bloco)) it.bloco = { dia, id: Tr.bloco };  // o horario, se houver, manda no bloco
     if (Tr.sapo) { it.sapo = true; for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); } }
-    if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
+    if (contextosVivos(Tr.ctxs).length) porLugares(it, contextosVivos(Tr.ctxs));
   } else if (passo === "importante") {
     if (!parcial && !Tr.prazo) { brinde("Escolha a data do Fazer até."); return false; }
     it.lista = "proximas"; it.milhas = Tr.milhas || 500;
     if (Tr.prazo) it.prazo = Tr.prazo;
-    if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
+    if (contextosVivos(Tr.ctxs).length) porLugares(it, contextosVivos(Tr.ctxs));
   } else if (passo === "proximas") {
     it.lista = "proximas";
-    if (ctxVivo(Tr.ctx)) it.contexto = Tr.ctx;
+    if (contextosVivos(Tr.ctxs).length) porLugares(it, contextosVivos(Tr.ctxs));
     destinoDaTriagem(it, Tr);
   } else if (passo === "ia") {
     const agente = valor("#t-agente").trim(), mandado = marcado("#t-mandei");
@@ -835,7 +849,7 @@ async function triar(o) {
   const Tr = folhaAtual && folhaAtual.Tr; if (!Tr) return;
   if (Tr.gravando) return;  // esperando a Google Agenda: um segundo Confirmar criaria outro evento
   if (GRAVAM_NA_TRIAGEM.includes(o) && toqueRepetido()) return;  // o segundo toque do mesmo dedo cai no botao que acabou de chegar
-  const zerar = () => { Tr.passo = "raiz"; Tr.ctx = ""; Tr.rota = Tr.sub = Tr.prazo = ""; Tr.milhas = null; Tr.novaSub = false; Tr.bloco = ""; Tr.sapo = false; };  // nada do item de antes vai para o proximo
+  const zerar = () => { Tr.passo = "raiz"; Tr.ctxs = []; Tr.rota = Tr.sub = Tr.prazo = ""; Tr.milhas = null; Tr.novaSub = false; Tr.bloco = ""; Tr.sapo = false; };  // nada do item de antes vai para o proximo
   const it = PV.itens.get(Tr.atual);
   /* sumiu ou ja foi decidido em outro aparelho com a folha aberta: nada do que esta escolhido aqui vale para ele nem para o proximo */
   if (!it || it.lista !== "entrada") {

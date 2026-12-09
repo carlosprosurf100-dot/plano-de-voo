@@ -84,12 +84,12 @@ function blocoNaHora(quandoISO) {
   return grade.find(b => minDeHora(b.inicio) <= t && t < minDeHora(b.fim)) || null;
 }
 
-function avisoDaGrade(quandoISO, contexto) {
+function avisoDaGrade(quandoISO, lugares) {
   const b = blocoNaHora(quandoISO);
   if (!b) return "";
   const hora = String(quandoISO).slice(11, 16), ctxs = contextosVivos(b.contextos);
   if (ctxs.length) {
-    if (ctxs.includes(ctxVivo(contexto))) return "";
+    if (contextosVivos(Array.isArray(lugares) ? lugares : [lugares]).some(c => ctxs.includes(c))) return "";
     const nomes = ctxs.map(c => (locais().find(x => x[0] === c) || [c, c])[1]);
     return `${hora} cai em ${b.nome}: ali só cabe tarefa ${nomes.join(" ou ")}`;
   }
@@ -137,10 +137,10 @@ function congestionamento(agoraMs) {
     for (const k in livrePorCtx) {
       const cs = k.split("|");
       cs.forEach(c => emAlgum.add(c));
-      soma += Math.min(livrePorCtx[k], due.filter(i => cs.includes(i.contexto)).reduce((s, i) => s + esf(i), 0));
+      soma += Math.min(livrePorCtx[k], due.filter(i => lugaresDe(i).some(c => cs.includes(c))).reduce((s, i) => s + esf(i), 0));
     }
     /* conjuntos que se cruzam nunca contam os minutos de uma tarefa duas vezes */
-    const C = geral + Math.min(soma, due.filter(i => emAlgum.has(i.contexto)).reduce((s, i) => s + esf(i), 0));
+    const C = geral + Math.min(soma, due.filter(i => lugaresDe(i).some(c => emAlgum.has(c))).reduce((s, i) => s + esf(i), 0));
     if (E > C) {
       const itens = due.slice().sort((a, b) => (esf(b) - esf(a)) || (milhasDe(a) - milhasDe(b)) || (a.criado - b.criado));
       return { ate: dia, esforco: E, livre: C, itens, semEstimativa: due.filter(i => !i.minutos).length };

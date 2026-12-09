@@ -68,7 +68,7 @@ function ordenarParaATorre(lista, agoraMs) {
   return [...vence, ...base.filter(i => !venceAgora(i, agoraMs))];
 }
 /* Com local escolhido, cabem as tarefas dele e as sem local; local apagado vale como sem local. Local vazio deixa passar tudo. */
-const cabeNoLocal = (i, local) => !local || !ctxVivo(i.contexto) || ctxVivo(i.contexto) === local;
+const cabeNoLocal = (i, local) => { const l = lugaresVivos(i); return !local || !l.length || l.includes(local); };
 
 /* ---------- A matriz: onde cada tarefa cai, e o que gravar quando ela e solta em outro quadrante ---------- */
 /* Importante: milhas valida manda (so 500 e importante); sem milhas valida, vale o booleano antigo. */

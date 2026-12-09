@@ -471,10 +471,9 @@ test("tarefa de local apagado: aparece em Tudo, em nenhum chip; ficha em Qualque
   for (const t of ["Item a", "Item b", "Item c"]) assert.ok(velho.includes(t), "filtro preso a um local apagado vale como Tudo: " + t);
   m.r('abrirEdicao("a")');
   const ficha = m.html();
-  const sel = ficha.match(/<select id="e-ctx">.*?<\/select>/)[0];
-  assert.match(sel, /<option value="" selected>Qualquer lugar<\/option>/);
-  assert.ok(!sel.includes('value="rua"'));
-  assert.equal((sel.match(/selected/g) || []).length, 1);
+  const trilho = ficha.match(/<div class="trilho" id="e-ctx".*?<\/div>/)[0];
+  assert.ok(!trilho.includes('data-c="rua"'));
+  assert.equal((trilho.match(/aria-pressed="true"/g) || []).length, 0, "nenhum lugar vivo marcado = Qualquer lugar");
 });
 
 /* ---------- rotinas com periodo no editor da grade ---------- */
@@ -764,15 +763,15 @@ test("frase do registro: primeiro nome novo de um local de fabrica e mudanca, na
 test("salvar a ficha de tarefa com local apagado nao regrava o contexto", async () => {
   const m = carregar({ itens: [solto("a", { contexto: "rua" })] });
   m.r('PV.cfg = { "local.rua": null }; abrirEdicao("a")');
-  m.preencher({ "e-titulo": "Item a novo", "e-nota": "", "e-lista": "proximas", "e-ctx": "", "e-min": "", "e-quem": "", "e-quando": "", "e-dia": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" });
+  m.preencher({ "e-titulo": "Item a novo", "e-nota": "", "e-lista": "proximas", "e-min": "", "e-quem": "", "e-quando": "", "e-dia": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" });
   m.semTrava(); await m.r('salvarItem("a")');
   assert.equal(m.it("a").titulo, "Item a novo");
   assert.equal(m.it("a").contexto, "rua", "o id velho fica como estava");
   // trocar de verdade ainda grava
-  m.r('abrirEdicao("a")');
-  m.preencher({ "e-titulo": "Item a novo", "e-nota": "", "e-lista": "proximas", "e-ctx": "casa", "e-min": "", "e-quem": "", "e-quando": "", "e-dia": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" });
+  m.r('abrirEdicao("a"); ACOES_TRIAGEM["ficha-ctx"]({ c: "casa" })');
+  m.preencher({ "e-titulo": "Item a novo", "e-nota": "", "e-lista": "proximas", "e-min": "", "e-quem": "", "e-quando": "", "e-dia": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" });
   m.semTrava(); await m.r('salvarItem("a")');
-  assert.equal(m.it("a").contexto, "casa");
+  assert.deepEqual([m.it("a").contexto, m.it("a").contextos], ["casa", ["casa"]]);
 });
 
 test("Locais com dois aparelhos: Salvar compara com o que a folha mostrou ao abrir", () => {

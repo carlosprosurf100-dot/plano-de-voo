@@ -117,10 +117,10 @@ test("triagem aplica rota, milhas e prazo em Sem pressa; pular e lixo nao aplica
   const { r, campos } = carregar();
   const toca = async o => { r("botoesMudaramEm = 0"); await r(`triar(${JSON.stringify(o)})`); };
   const abre = id => { r(`PV.itens.set("${id}", ${tarefa({ id, lista: "entrada" })}); abrirTriagem("${id}");`); campos["#t-titulo"] = { value: "x" }; };
-  abre("p"); r(`PV.itens.set("q", ${tarefa({ id: "q", lista: "entrada", criado: 0 })}); Object.assign(folhaAtual.Tr, { rota: "saude", milhas: 500, prazo: "2026-12-20", sub: "s", novaSub: true, ctx: "rua" })`);
+  abre("p"); r(`PV.itens.set("q", ${tarefa({ id: "q", lista: "entrada", criado: 0 })}); Object.assign(folhaAtual.Tr, { rota: "saude", milhas: 500, prazo: "2026-12-20", sub: "s", novaSub: true, ctxs: ["rua"] })`);
   await toca("pular");
   assert.equal(r(`PV.itens.get("p").milhas`), undefined);
-  assert.deepEqual(r("(({ rota, sub, milhas, prazo, novaSub, ctx }) => [rota, sub, milhas, prazo, novaSub, ctx])(folhaAtual.Tr)"), ["", "", null, "", false, ""]);
+  assert.deepEqual(r("(({ rota, sub, milhas, prazo, novaSub, ctxs }) => [rota, sub, milhas, prazo, novaSub, ctxs])(folhaAtual.Tr)"), ["", "", null, "", false, []]);
   abre("l"); r(`Object.assign(folhaAtual.Tr, { rota: "saude", milhas: 500 })`); await toca("lixo");
   assert.deepEqual([r(`PV.itens.get("l").lista`), r(`PV.itens.get("l").milhas`)], ["lixo", undefined]);
   abre("b"); await toca("proximas");
@@ -192,11 +192,11 @@ test("aviso da grade na triagem usa o dia, a hora e o contexto escolhido", async
   const { r, campos, el } = carregar();
   r(`PV.itens.set("a", ${tarefa({ lista: "entrada" })}); abrirTriagem("a");`);
   r("botoesMudaramEm = 0"); await r(`triar("agendar")`);
-  r(`folhaAtual.Tr.ctx = "carro"`);
+  r(`folhaAtual.Tr.ctxs = ["carro"]`);
   campos["#t-dia"] = { value: "2026-12-10" }; campos["#t-hora"] = { value: "13:00" };
   r("atualizarAvisoDaGrade()");
   assert.equal(el("t-grade").textContent, "");
-  r(`folhaAtual.Tr.ctx = ""`);
+  r(`folhaAtual.Tr.ctxs = []`);
   r("atualizarAvisoDaGrade()");
   assert.match(el("t-grade").textContent, /^13:00 cai em Escola e almoço/);
 });

@@ -47,7 +47,7 @@ function quandoCurto(iso) {
 }
 
 function novoItem(campos) {
-  return Object.assign({ id: novoId(), titulo: "", nota: "", lista: "entrada", hoje: null, sapo: false, contexto: "",
+  return Object.assign({ id: novoId(), titulo: "", nota: "", lista: "entrada", hoje: null, sapo: false, contexto: "", contextos: [],
     urgente: false, importante: false, minutos: null, dia: null, quando: null, quem: "", plano: null, escala: null, fotos: [],
     criado: agora(), mudado: agora(), feitoEm: null, agenda: "" }, campos);
 }

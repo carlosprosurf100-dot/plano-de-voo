@@ -203,7 +203,6 @@ const ACOES = {
   },
   triar(d) { abrirTriagem(d.id); },
   tri(d) { triar(d.o); },
-  "tri-ctx"(d, bt) { const Tr = folhaAtual.Tr; Tr.ctx = Tr.ctx === d.c ? "" : d.c; for (const b of bt.parentElement.querySelectorAll("[data-c]")) b.setAttribute("aria-pressed", String(b.dataset.c === Tr.ctx)); atualizarAvisoDaGrade(); },
   dia135: abrirDia135,
   "dia-alternar"(d) { alternarHoje(d.id); redesenharFolha(); },
   "dia-sapo"(d) { alternarSapo(d.id); redesenharFolha(); },
@@ -269,7 +268,7 @@ const novoDaLinha = (form, campos) => { const t = form.t.value.trim(); if (!t) r
 const FORMS = {
   hoje: f => novoDaLinha(f, { lista: "proximas", hoje: diaISO() }),
   entrada: f => novoDaLinha(f, { lista: "entrada" }),
-  proximas: f => novoDaLinha(f, { lista: "proximas", contexto: ctxVivo(T.ctx) }),
+  proximas: f => novoDaLinha(f, { lista: "proximas", contexto: ctxVivo(T.ctx), contextos: ctxVivo(T.ctx) ? [ctxVivo(T.ctx)] : [] }),
   aguardando: f => novoDaLinha(f, { lista: "aguardando" }),
   umdia: f => novoDaLinha(f, { lista: "umdia" }),
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },
@@ -316,7 +315,6 @@ document.addEventListener("change", ev => {
   if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
   if (el.id === "e-plano") mostrarEscalas(el.value);
   if (/^[etc]-sub$/.test(el.id)) mudouSubDoDestino(el);
-  if (el.id === "e-ctx") atualizarAvisoDaGrade();
   if (el.id === "gr-rot-de" || el.id === "gr-rot-ate") mudouPeriodoDaRotina();
   mudouNoAviso(el, "change");
   digitouNoAssistente();
