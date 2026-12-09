@@ -40,6 +40,7 @@ CENAS = {
     "ficha-lugares": 'var it = PV.itens.get("ex-8"); porLugares(it, ["pc", "celular", "rua"]); abrirEdicao("ex-8");',
     "ficha-passo": 'abrirEdicao("ex-9");',
     "ficha-tarefa": 'abrirEdicao("ex-8");',
+    "ficha-bloco-amanha": 'abrirEdicao("ex-8"); escolherDiaDoBloco("amanha"); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });',
     "virar": 'abrirVirarTarefa("ex-9"); document.querySelector("#vt-hora").value = "09:00"; acertarCampoTipo();',
     "a1": 'abrirAssistente({ destino: "Abrir uma loja física", deItem: "ex-1" });',
     "a2": ASSIST + 'W.p.rasc.passo = 2; W.aberta = "w1"; redesenharFolha("#nenhum");',

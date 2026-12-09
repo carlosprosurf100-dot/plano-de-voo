@@ -323,6 +323,7 @@ document.addEventListener("change", ev => {
   guardarLinhaFim(el);
   if (el.dataset && el.dataset.marca && folhaAtual && folhaAtual.S) folhaAtual.S.marca[el.dataset.marca] = el.checked;
   if (el.id === "e-plano") mostrarEscalas(el.value);
+  if (el.id === "e-bloco-dia") escolherDiaDoBloco(el.value);
   if (/^[etc]-sub$/.test(el.id)) mudouSubDoDestino(el);
   if (el.id === "gr-rot-de" || el.id === "gr-rot-ate") mudouPeriodoDaRotina();
   mudouNoAviso(el, "change");
