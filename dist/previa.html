@@ -414,6 +414,7 @@ a.bt { text-decoration: none; display: inline-flex; align-items: center; }
 .fila-torre:hover { border-color: var(--tinta-2); }
 .fila-torre .titulo { overflow-wrap: anywhere; }
 .fila-torre .meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.trilho.lugares > .mono { align-self: center; padding-left: 4px; color: var(--tinta-2); font-size: .85rem; }  /* "N de M" ao lado das pílulas dos filtros */
 
 </style>
 <div id="app">
@@ -2313,6 +2314,7 @@ const AJUDA = {
   umdia: ["Um dia, talvez", "Vontades e ideias que você não vai tocar agora, mas não quer perder. Olhe esta lista na revisão semanal e promova o que amadureceu."],
   matriz: ["Matriz urgente × importante", "Separa as próximas ações em quatro caixas, a partir das milhas e do prazo de cada uma. Importante é a tarefa de 500 milhas; urgente é a de prazo em até 2 dias ou com lembrete hoje. Arraste uma ação para outra caixa (no celular, segure um instante antes) e as milhas ou o prazo mudam junto. Urgente pelo lembrete só sai dali mudando o lembrete na ficha. Em cada caixa, primeiro o que tem mais pontos, como na torre. Um toque abre a ficha."],
   quemfaz: ["Quem faz?", "Separa o que você faz sozinho do que um agente de IA faz. Tudo mostra todas as tarefas; Só eu esconde as que estão com IA; Com IA mostra só as que têm um agente. A escolha vale para a torre, o Hoje e as Próximas ações, e volta para Tudo quando o app abre. A fileira só aparece quando existe alguma tarefa com IA."],
+  filtros: ["Filtrar", "Escolha o que mostrar nas Próximas ações: com ou sem horário, com ou sem data, uma categoria, um lugar, e quem faz (você ou a IA). Cada grupo tem uma escolha só, e os grupos se somam: a ação precisa passar em todos. Tocar numa pílula já filtra a lista atrás. As pílulas em cima da lista mostram o que está ligado; toque numa para tirá-la. Limpar volta tudo para Tudo. Com horário é só o lembrete; Com data conta lembrete, dia marcado e prazo. Os filtros não ficam guardados: ao abrir o app, voltam para Tudo. Quem faz vale também para a torre e o Hoje."],
   contexto: ["Onde dá para fazer", "Marca o lugar ou a ferramenta que a ação exige. Dá para marcar vários lugares: a tarefa aparece em cada um deles. Sem nenhum marcado, vale em qualquer lugar. Na rua, você filtra por \"Na rua\" e só vê o que dá para fazer ali."],
   minutos: ["Tempo estimado", "Quanto você acha que leva, em minutos. Serve para montar o dia e para a torre sugerir algo que caiba no tempo que você tem."],
   planos: ["Planos de voo", "Um plano de voo é qualquer desejo que precisa de mais de um passo. O destino é o que você quer; as escalas são as etapas até lá; as tempestades são o que pode atrapalhar."],
@@ -2875,7 +2877,7 @@ function miniRota(p) {
 /* As telas. Cada funcao devolve o HTML de uma tela a partir dos dados; quem
    reage aos toques e o arquivo acoes.js. Todo texto do usuario passa por esc(). */
 
-const T = { rota: "hoje", sub: "proximas", ctx: "", quem: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "", anotFechado: new Set() };
+const T = { rota: "hoje", sub: "proximas", ctx: "", quem: "", fHora: "", fData: "", fRota: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "", anotFechado: new Set() };
 const Agenda = { estado: "desligada", eventos: [], erro: "" };
 
 const nomeCtx = c => (locais().find(x => x[0] === c) || ["", ""])[1];
@@ -3064,6 +3066,37 @@ function vazioDoQuem(todas, quem = T.quem) {
   if (!quem || !todas.length || filtroQuem(todas, quem).length) return "";
   return vazio("Nada por aqui", quem === "ia" ? "Nenhuma tarefa com IA aqui. Toque em Tudo para ver as outras." : "Nenhuma tarefa só sua aqui. Toque em Tudo para ver as outras.");
 }
+/* ---------- Filtros das Proximas (folha "Filtrar") ----------
+   O estado mora em T (nao e guardado): fHora e fData "" | "com" | "sem"; fRota "" | id | "sem"; ctx e quem sao os de sempre. */
+const filtrosDeT = () => ({ hora: T.fHora, data: T.fData, rota: T.fRota, ctx: T.ctx, quem: T.quem });
+/* Rota apagada vale como Todas; local apagado, como Qualquer. */
+const rotaDoFiltro = r => (r === "sem" || rotaPorId(r) ? r : "");
+/* "Com horario" e so o lembrete (quando); "Com data" e quando, dia ou prazo. */
+function passaNosFiltros(i, f) {
+  if (f.hora === "com" && !i.quando) return false;
+  if (f.hora === "sem" && i.quando) return false;
+  const temData = !!(i.quando || i.dia || i.prazo);
+  if (f.data === "com" && !temData) return false;
+  if (f.data === "sem" && temData) return false;
+  const rota = rotaDoFiltro(f.rota);
+  if (rota === "sem" && rotaDoItem(i)) return false;
+  if (rota && rota !== "sem" && rotaDoItem(i) !== rota) return false;
+  const lugar = ctxVivo(f.ctx);
+  if (lugar && !lugaresVivos(i).includes(lugar)) return false;
+  return filtroQuem([i], f.quem).length > 0;
+}
+/* Os filtros ligados, na ordem da folha: [grupo, texto da pilula]. Filtro apagado nao conta. */
+function filtrosLigados(f = filtrosDeT()) {
+  const l = [], rot = rotaDoFiltro(f.rota), lugar = ctxVivo(f.ctx);
+  if (f.hora) l.push(["hora", f.hora === "com" ? "Com horário" : "Sem horário"]);
+  if (f.data) l.push(["data", f.data === "com" ? "Com data" : "Sem data"]);
+  if (rot) l.push(["rota", rot === "sem" ? "Sem categoria" : rotaPorId(rot).nome]);
+  if (lugar) l.push(["ctx", nomeCtx(lugar)]);
+  if (f.quem) l.push(["quem", f.quem === "ia" ? "Com IA" : "Só eu"]);
+  return l;
+}
+/* A tarefa criada pela linha rapida das Proximas some da tela se nao passa nos filtros: diz onde ela foi parar. */
+const escondidaPelosFiltros = it => { if (it && !passaNosFiltros(it, filtrosDeT())) brinde("Criada. Está escondida pelos filtros."); return it; };
 function corpoEmBlocos(em0) {
   const em = Object.assign({}, em0, { vence: filtroQuem(em0.vence), qualquer: filtroQuem(em0.qualquer), feitas: filtroQuem(em0.feitas), blocos: em0.blocos.map(g => Object.assign({}, g, { itens: filtroQuem(g.itens) })) });
   const cheio = em0;
@@ -3125,10 +3158,13 @@ function telaAcoes() {
   const subs = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["comia", "Com IA"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
   let corpo = "";
   if (T.sub === "proximas") {
-    const filtro = ctxVivo(T.ctx), todas = abertos("proximas"), doLugar = filtro ? todas.filter(i => lugaresVivos(i).includes(filtro)) : todas, lista = filtroQuem(doLugar);
-    const chips = !locais().length ? "" : `<div class="trilho" role="group" aria-label="Filtrar por lugar"><button class="pilula" data-ctx="" aria-pressed="${!filtro}">Tudo</button>${locais().map(([c, n]) => `<button class="pilula" data-ctx="${esc(c)}" aria-pressed="${filtro === c}">${esc(n)}</button>`).join("")}${ajuda("contexto")}</div>`;
-    const feitasHoje = filtroQuem(itensDe("proximas").filter(i => i.feitoEm));
-    corpo = secao("Próximas ações", "proximas", chips + fileiraQuem(doLugar) + (lista.length ? fichas(lista) : vazioDoQuem(doLugar) || vazio("Nada por aqui", filtro ? "Nenhuma ação para este lugar." : "Faça a triagem da caixa de entrada ou crie uma ação pelo +.")) +
+    const todas = abertos("proximas"), f = filtrosDeT(), ligados = filtrosLigados(f), lista = todas.filter(i => passaNosFiltros(i, f));
+    const barra = `<div class="trilho lugares"><button class="bt${ligados.length ? " forte" : ""}" data-acao="filtrar">${ligados.length ? "Filtrar · " + ligados.length : "Filtrar"}</button>${ajuda("filtros")}</div>`;
+    const ligadas = !ligados.length ? "" : `<div class="trilho lugares">${ligados.map(([g, t]) => `<button class="pilula" data-acao="filtro-tirar" data-g="${g}" aria-pressed="true">${esc(t)} ✕</button>`).join("")}<span class="mono">${lista.length} de ${todas.length}</span></div>`;
+    const feitasHoje = itensDe("proximas").filter(i => i.feitoEm && passaNosFiltros(i, f));
+    const vaziaPorFiltro = ligados.length && todas.length && !lista.length;
+    const aviso = vaziaPorFiltro ? vazio("Nada por aqui", `Nenhuma ação com esses filtros.<br><br><button class="bt" data-acao="filtro-limpar">Limpar filtros</button>`) : vazio("Nada por aqui", "Faça a triagem da caixa de entrada ou crie uma ação pelo +.");
+    corpo = secao("Próximas ações", "proximas", barra + ligadas + (lista.length ? fichas(lista) : aviso) +
       rapido("proximas", "Nova próxima ação…") + (feitasHoje.length ? `<div class="rotulo" style="margin-top:8px">Concluídas hoje</div>${fichas(feitasHoje)}` : ""));
   } else if (T.sub === "aguardando") {
     const lista = abertos("aguardando");
@@ -5432,6 +5468,39 @@ function abrirTempoPendente() {
   tempoPendente = null;
   const it = acharItem(t.item);
   if (it && !it.feitoEm && ATIVAS.includes(it.lista)) abrirTempo(t);
+}
+
+/* ---------- filtros das Proximas ---------- */
+const GRUPOS_DE_FILTRO = { hora: ["fHora", ["com", "sem"]], data: ["fData", ["com", "sem"]], rota: ["fRota", null], ctx: ["ctx", null], quem: ["quem", ["eu", "ia"]] };
+/* Valor desconhecido (ou de rota/local que nao existe mais) volta a Tudo. */
+function mudarFiltro(grupo, v) {
+  const g = GRUPOS_DE_FILTRO[grupo]; if (!g) return;
+  v = String(v == null ? "" : v);
+  const ok = !v || (g[1] ? g[1].includes(v) : grupo === "rota" ? v === "sem" || !!rotaPorId(v) : localVivo(v));
+  T[g[0]] = ok ? v : "";
+  filtrosMudaram();
+}
+function limparFiltros() { T.fHora = T.fData = T.fRota = T.ctx = T.quem = ""; filtrosMudaram(); }
+function filtrosMudaram() {
+  botoesMudaram();
+  if (folhaAtual && folhaAtual.filtros) redesenharFolha();
+  desenhar();
+}
+function abrirFiltros() {
+  const grupo = (nome, g, atual, opcoes) => `<div class="rotulo">${nome}</div><div class="trilho lugares" role="group" aria-label="${nome}">${opcoes.map(([v, t]) => `<button class="pilula" data-acao="filtro" data-g="${g}" data-v="${esc(v)}" aria-pressed="${atual === v}">${esc(t)}</button>`).join("")}</div>`;
+  abrirFolha({
+    filtros: true,
+    desenhar() {
+      const lugares = locais().length ? grupo("Lugar", "ctx", ctxVivo(T.ctx), [["", "Qualquer"], ...locais()]) : "";
+      return cabecalho("Filtrar", "filtros") +
+        grupo("Horário", "hora", T.fHora, [["", "Tudo"], ["com", "Com horário"], ["sem", "Sem horário"]]) +
+        grupo("Data", "data", T.fData, [["", "Tudo"], ["com", "Com data"], ["sem", "Sem data"]]) +
+        grupo("Categoria", "rota", rotaDoFiltro(T.fRota), [["", "Todas"], ...rotas().map(r => [r.id, r.nome]), ["sem", "Sem categoria"]]) +
+        lugares +
+        grupo("Quem faz", "quem", T.quem, [["", "Tudo"], ["eu", "Só eu"], ["ia", "Com IA"]]) +
+        `<div class="rodape"><button class="bt" data-acao="filtro-limpar">Limpar</button><button class="bt forte" data-acao="fechar-folha">Pronto</button></div>`;
+    },
+  });
 }
 
 /* ---------- torre: o que faco agora ---------- */
@@ -8758,6 +8827,11 @@ const ACOES = {
     const S = folhaAtual && folhaAtual.S;
     if (S && "quem" in S) { S.quem = T.quem; S.id = ""; S.n = 5; redesenharFolha(); folhaNoTopo(); } else desenhar();
   },
+  /* os filtros das Proximas (folha "Filtrar"): o que se muda aqui vale na hora, na lista de tras */
+  filtrar: abrirFiltros,
+  filtro(d) { mudarFiltro(d.g, d.v); },
+  "filtro-tirar"(d) { mudarFiltro(d.g, ""); },
+  "filtro-limpar"() { limparFiltros(); },
   "torre-fila"(d) { folhaAtual.S.id = d.id; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },  // a missao nova fica no topo: sem isso, ela some acima da tela
   "torre-mais"() { folhaAtual.S.n += 5; redesenharFolha(); },
   "torre-ir"(d) {
@@ -8819,7 +8893,7 @@ const escondida = it => { if (it && T.quem === "ia") brinde("Criada. Está escon
 const FORMS = {
   hoje: f => escondida(novoDaLinha(f, { lista: "proximas", hoje: diaISO() })),
   entrada: f => novoDaLinha(f, { lista: "entrada" }),
-  proximas: f => escondida(novoDaLinha(f, porLugares({ lista: "proximas" }, [ctxVivo(T.ctx)]))),
+  proximas: f => escondidaPelosFiltros(novoDaLinha(f, porLugares({ lista: "proximas" }, [ctxVivo(T.ctx)]))),
   aguardando: f => novoDaLinha(f, { lista: "aguardando" }),
   umdia: f => novoDaLinha(f, { lista: "umdia" }),
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },
