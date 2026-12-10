@@ -709,3 +709,22 @@ test("trocar a lista de Anotacoes para Proximas acoes na ficha salva a lista e m
   const it = gravado(r);
   assert.deepEqual([it.lista, it.rota, it.sub], ["proximas", "saude", "s1"]);
 });
+
+/* 09/12/2026: "Fazer hoje" marcado e "Fazer no dia" amanha ao mesmo tempo deixavam a tarefa no Hoje de hoje. */
+test("digitar um dia futuro em Fazer no dia desmarca Fazer hoje e leva o bloco de hoje para esse dia", async () => {
+  const { r, campos } = carregar({ relogio: true });
+  ABRE_COM_DIA(r, { hoje: "2026-12-10", bloco: { dia: "2026-12-10", id: "h0900" } });
+  ficha(campos, { "e-hoje": "", "e-dia": "" });
+  campos["#e-hoje"].checked = true;
+  campos["#e-dia"].value = "2026-12-11"; r(`mudouFazerNoDia("2026-12-11")`);
+  assert.equal(campos["#e-hoje"].checked, false);
+  await r("salvarItem('a')");
+  assert.deepEqual([gravado(r).hoje, gravado(r).dia, gravado(r).bloco], ["2026-12-11", "2026-12-11", { dia: "2026-12-11", id: "h0900" }]);
+  /* sem bloco: so o dia; a estrela de hoje sai */
+  ABRE_COM_DIA(r, { hoje: "2026-12-10" });
+  ficha(campos, { "e-hoje": "", "e-dia": "" });
+  campos["#e-hoje"].checked = true;
+  campos["#e-dia"].value = "2026-12-11"; r(`mudouFazerNoDia("2026-12-11")`);
+  await r("salvarItem('a')");
+  assert.deepEqual([gravado(r).hoje, gravado(r).dia], [null, "2026-12-11"]);
+});

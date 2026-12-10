@@ -63,7 +63,11 @@ const itensDe = lista => [...PV.itens.values()].filter(i => i.lista === lista).s
 const abertos = lista => itensDe(lista).filter(i => !i.feitoEm);
 /* Tres datas independentes: `hoje` (a estrela), `dia` (dia marcado, sem tocar) e `quando` (lembrete,
    com hora, que toca). E de hoje o que tem a estrela ou cujo dia ja chegou. */
-const marcadaParaHoje = i => !!((i.hoje && i.hoje <= diaISO()) || (i.dia && i.dia <= diaISO()));
+/* Planejada para depois de hoje: o lembrete, o dia marcado ou a estrela ja estao num dia que ainda nao chegou. */
+const planejadaParaDepois = (i, hoje = diaISO()) => !!((i.quando && String(i.quando).slice(0, 10) > hoje) || (i.dia && i.dia > hoje) || (i.hoje && i.hoje > hoje));
+/* A estrela de hoje manda. Uma estrela velha ou um dia que ja chegou so valem se nada a planejou para depois:
+   o lembrete adiado para amanha tira a tarefa de hoje (09/12/2026). O prazo que chegou puxa por conta propria (fila.js). */
+const marcadaParaHoje = i => { const h = diaISO(); return i.hoje === h || (!!((i.hoje && i.hoje < h) || (i.dia && i.dia <= h)) && !planejadaParaDepois(i, h)); };
 const ehDeHoje = i => (marcadaParaHoje(i) || venceHoje(i, agora())) && ATIVAS.includes(i.lista) && i.lista !== "referencia";
 function listaDeHoje() {
   return [...PV.itens.values()].filter(ehDeHoje)

@@ -624,7 +624,12 @@ function mudouFazerHoje(marcou) {
 function mudouFazerNoDia(valorDoCampo) {
   const E = folhaAtual && folhaAtual.E; if (!E) return;
   E.diaNaTela = valorDoCampo; E.diaDoBloco = "";
-  if (!E.bloco || !(E.blocoEm > diaISO())) return;
+  const futuro = !!valorDoCampo && valorDoCampo > diaISO();
+  if (futuro) {  // um dia que ainda nao chegou nao convive com "Fazer hoje": a tarefa e daquele dia (09/12/2026)
+    const c = document.querySelector("#folha #e-hoje"); if (c) c.checked = false;
+    E.hojeNaTela = false;
+  }
+  if (!E.bloco || !(E.blocoEm > diaISO() || futuro)) return;
   const bs = valorDoCampo > diaISO() ? blocosDoDia(valorDoCampo) : null;
   if (bs && bs.some(b => b.id === E.bloco)) E.blocoEm = valorDoCampo;
   else E.bloco = E.blocoEm = "";

@@ -282,3 +282,19 @@ test("Rotina: ‹nome› aparece so quando vale uma rotina com periodo", () => {
   const fora = r("telaHoje()");
   assert.ok(!fora.includes("Rotina:") && fora.includes("Escola e almoço"), "fora do periodo: a Normal, sem linha");
 });
+
+/* 09/12/2026: o lembrete adiado para amanha nao tirava a tarefa do Hoje, porque o dia marcado (de hoje) ficava. */
+test("Hoje: tarefa planejada para amanha (lembrete, dia ou estrela) sai do Hoje; a estrela de hoje e o prazo de hoje mandam", () => {
+  const r = carregar([
+    { id: "adiada", hoje: "2026-12-11", dia: "2026-12-10", quando: "2026-12-11T21:00" },
+    { id: "lembreteAmanha", hoje: "2026-12-09", quando: "2026-12-11T09:00" },
+    { id: "diaAmanha", hoje: "2026-12-08", dia: "2026-12-11" },
+    { id: "estrelaAmanha", hoje: "2026-12-11" },
+    { id: "estrelaDeHoje", hoje: "2026-12-10", quando: "2026-12-11T09:00" },
+    { id: "venceHoje", hoje: "2026-12-11", quando: "2026-12-11T09:00", prazo: "2026-12-10" },
+    { id: "comum" },
+  ]);
+  assert.deepEqual(ids(r).sort(), ["comum", "estrelaDeHoje", "venceHoje"]);
+  assert.equal(r('marcadaParaHoje(PV.itens.get("adiada"))'), false);
+  assert.equal(r('marcadaParaHoje(PV.itens.get("estrelaDeHoje"))'), true);
+});
