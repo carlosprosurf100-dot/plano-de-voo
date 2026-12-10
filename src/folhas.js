@@ -1197,7 +1197,7 @@ function abrirTempoPendente() {
 }
 
 /* ---------- filtros das Proximas ---------- */
-const GRUPOS_DE_FILTRO = { hora: ["fHora", ["com", "sem"]], data: ["fData", ["com", "sem"]], rota: ["fRota", null], ctx: ["ctx", null], quem: ["quem", ["eu", "ia"]] };
+const GRUPOS_DE_FILTRO = { lista: ["fLista", ["proximas", "aguardando", "umdia"]], hora: ["fHora", ["com", "sem"]], data: ["fData", ["com", "sem"]], rota: ["fRota", null], ctx: ["ctx", null], quem: ["quem", ["eu", "ia"]] };
 /* Valor desconhecido (ou de rota/local que nao existe mais) volta a Tudo. */
 function mudarFiltro(grupo, v) {
   const g = GRUPOS_DE_FILTRO[grupo]; if (!g) return;
@@ -1206,7 +1206,7 @@ function mudarFiltro(grupo, v) {
   T[g[0]] = ok ? v : "";
   filtrosMudaram();
 }
-function limparFiltros() { T.fHora = T.fData = T.fRota = T.ctx = T.quem = ""; filtrosMudaram(); }
+function limparFiltros() { T.fLista = T.fHora = T.fData = T.fRota = T.ctx = T.quem = ""; filtrosMudaram(); }
 function filtrosMudaram() {
   botoesMudaram();
   if (folhaAtual && folhaAtual.filtros) redesenharFolha();
@@ -1218,7 +1218,8 @@ function abrirFiltros() {
     filtros: true,
     desenhar() {
       const lugares = locais().length ? grupo("Lugar", "ctx", ctxVivo(T.ctx), [["", "Qualquer"], ...locais()]) : "";
-      return cabecalho("Filtrar", "filtros") +
+      const lista = T.sub === "todas" ? grupo("Lista", "lista", T.fLista, [["", "Todas"], ...LISTAS_DE_TODAS]) : "";
+      return cabecalho("Filtrar", "filtros") + lista +
         grupo("Horário", "hora", T.fHora, [["", "Tudo"], ["com", "Com horário"], ["sem", "Sem horário"]]) +
         grupo("Data", "data", T.fData, [["", "Tudo"], ["com", "Com data"], ["sem", "Sem data"]]) +
         grupo("Categoria", "rota", rotaDoFiltro(T.fRota), [["", "Todas"], ...rotas().map(r => [r.id, r.nome]), ["sem", "Sem categoria"]]) +

@@ -2,7 +2,7 @@
 /* As telas. Cada funcao devolve o HTML de uma tela a partir dos dados; quem
    reage aos toques e o arquivo acoes.js. Todo texto do usuario passa por esc(). */
 
-const T = { rota: "hoje", sub: "proximas", ctx: "", quem: "", fHora: "", fData: "", fRota: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "", anotFechado: new Set() };
+const T = { rota: "hoje", sub: "todas", ctx: "", quem: "", fHora: "", fData: "", fRota: "", fLista: "", planosSub: "voos", hangarFechado: new Set(), planoAberto: null, ordenar: null, arquivoSub: "referencia", busca: "", anotFechado: new Set() };
 const Agenda = { estado: "desligada", eventos: [], erro: "" };
 
 const nomeCtx = c => (locais().find(x => x[0] === c) || ["", ""])[1];
@@ -193,11 +193,14 @@ function vazioDoQuem(todas, quem = T.quem) {
 }
 /* ---------- Filtros das Proximas (folha "Filtrar") ----------
    O estado mora em T (nao e guardado): fHora e fData "" | "com" | "sem"; fRota "" | id | "sem"; ctx e quem sao os de sempre. */
-const filtrosDeT = () => ({ hora: T.fHora, data: T.fData, rota: T.fRota, ctx: T.ctx, quem: T.quem });
+/* "lista" (de qual lista a tarefa e) so existe na aba Todas: nas Proximas o filtro fica guardado, mas nao conta nem esconde. */
+const filtrosDeT = () => ({ hora: T.fHora, data: T.fData, rota: T.fRota, ctx: T.ctx, quem: T.quem, lista: T.sub === "todas" ? T.fLista : "" });
+const LISTAS_DE_TODAS = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["umdia", "Um dia"]];
 /* Rota apagada vale como Todas; local apagado, como Qualquer. */
 const rotaDoFiltro = r => (r === "sem" || rotaPorId(r) ? r : "");
 /* "Com horario" e so o lembrete (quando); "Com data" e quando, dia ou prazo. */
 function passaNosFiltros(i, f) {
+  if (f.lista && i.lista !== f.lista) return false;
   if (f.hora === "com" && !i.quando) return false;
   if (f.hora === "sem" && i.quando) return false;
   const temData = !!(i.quando || i.dia || i.prazo);
@@ -212,7 +215,8 @@ function passaNosFiltros(i, f) {
 }
 /* Os filtros ligados, na ordem da folha: [grupo, texto da pilula]. Filtro apagado nao conta. */
 function filtrosLigados(f = filtrosDeT()) {
-  const l = [], rot = rotaDoFiltro(f.rota), lugar = ctxVivo(f.ctx);
+  const l = [], rot = rotaDoFiltro(f.rota), lugar = ctxVivo(f.ctx), lis = LISTAS_DE_TODAS.find(([v]) => v === f.lista);
+  if (lis) l.push(["lista", lis[1]]);
   if (f.hora) l.push(["hora", f.hora === "com" ? "Com horário" : "Sem horário"]);
   if (f.data) l.push(["data", f.data === "com" ? "Com data" : "Sem data"]);
   if (rot) l.push(["rota", rot === "sem" ? "Sem categoria" : rotaPorId(rot).nome]);
@@ -280,16 +284,20 @@ function telaEntrada() {
 
 /* ---------- Acoes ---------- */
 function telaAcoes() {
-  const subs = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["comia", "Com IA"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
+  const subs = [["todas", "Todas"], ["proximas", "Próximas"], ["aguardando", "Aguardando"], ["comia", "Com IA"], ["agendadas", "Com data"], ["umdia", "Um dia"], ["matriz", "Matriz"]];
   let corpo = "";
-  if (T.sub === "proximas") {
-    const todas = abertos("proximas"), f = filtrosDeT(), ligados = filtrosLigados(f), lista = todas.filter(i => passaNosFiltros(i, f));
+  if (T.sub === "proximas" || T.sub === "todas") {
+    const emTodas = T.sub === "todas", MODOS = { umdia: "simples" };
+    const todas = emTodas ? LISTAS_DE_TODAS.flatMap(([l]) => abertos(l)) : abertos("proximas"), f = filtrosDeT(), ligados = filtrosLigados(f), lista = todas.filter(i => passaNosFiltros(i, f));
     const barra = `<div class="trilho lugares"><button class="bt${ligados.length ? " forte" : ""}" data-acao="filtrar">${ligados.length ? "Filtrar · " + ligados.length : "Filtrar"}</button>${ajuda("filtros")}</div>`;
     const ligadas = !ligados.length ? "" : `<div class="trilho lugares">${ligados.map(([g, t]) => `<button class="pilula" data-acao="filtro-tirar" data-g="${g}" aria-pressed="true">${esc(t)} ✕</button>`).join("")}<span class="mono">${lista.length} de ${todas.length}</span></div>`;
-    const feitasHoje = itensDe("proximas").filter(i => i.feitoEm && passaNosFiltros(i, f));
+    const feitasHoje = emTodas ? [] : itensDe("proximas").filter(i => i.feitoEm && passaNosFiltros(i, f));
     const vaziaPorFiltro = ligados.length && todas.length && !lista.length;
     const aviso = vaziaPorFiltro ? vazio("Nada por aqui", `Nenhuma ação com esses filtros.<br><br><button class="bt" data-acao="filtro-limpar">Limpar filtros</button>`) : vazio("Nada por aqui", "Faça a triagem da caixa de entrada ou crie uma ação pelo +.");
-    corpo = secao("Próximas ações", "proximas", barra + ligadas + (lista.length ? fichas(lista) : aviso) +
+    if (emTodas) {
+      const secoes = LISTAS_DE_TODAS.map(([l, nome]) => { const d = lista.filter(i => i.lista === l); return d.length ? `<div class="rotulo" style="margin-top:8px">${nome} (${d.length})</div>${fichas(d, MODOS[l])}` : ""; }).join("");
+      corpo = secao("Todas as ações", "todas", barra + ligadas + (lista.length ? secoes : aviso));
+    } else corpo = secao("Próximas ações", "proximas", barra + ligadas + (lista.length ? fichas(lista) : aviso) +
       rapido("proximas", "Nova próxima ação…") + (feitasHoje.length ? `<div class="rotulo" style="margin-top:8px">Concluídas hoje</div>${fichas(feitasHoje)}` : ""));
   } else if (T.sub === "aguardando") {
     const lista = abertos("aguardando");
