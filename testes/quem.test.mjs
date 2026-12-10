@@ -93,10 +93,10 @@ test("Proximas: o filtro vale e o aviso de lista vazia vem do filtro", () => {
   const { r } = carregar([{ id: "sozinha" }, { id: "comia", ...IA }]);
   r('T.rota = "acoes"; T.sub = "proximas"; T.quem = "ia"');
   const h = r("telaAcoes()");
-  assert.ok(h.includes("comia") && !h.includes(">sozinha<") && h.includes('data-q="ia" aria-pressed="true"'));
+  assert.ok(h.includes("comia") && !h.includes(">sozinha<") && h.includes("Com IA ✕") && h.includes("Filtrar · 1"), "o Quem faz vira pilula ligada, nao fileira solta");
   const so = carregar([{ id: "x", ...IA }]);
   so.r('T.rota = "acoes"; T.sub = "proximas"; T.quem = "eu"');
-  assert.ok(so.r("telaAcoes()").includes("Nenhuma tarefa só sua aqui. Toque em Tudo para ver as outras."));
+  assert.ok(so.r("telaAcoes()").includes("Nenhuma ação com esses filtros."));
 });
 
 test("torre: a fileira nasce de T.quem, filtra, e mudar grava em T.quem", () => {
@@ -170,7 +170,7 @@ test("criacao rapida com Com IA avisa que a tarefa ficou escondida; com Só eu n
   r('T.quem = "ia"; FORMS.hoje({ t: { value: "nova" } })');
   assert.deepEqual(r("__brindes"), ["Criada. Está escondida pelo filtro Com IA."]);
   r('FORMS.proximas({ t: { value: "outra" } })');
-  assert.deepEqual(r("__brindes"), ["Criada. Está escondida pelo filtro Com IA.", "Criada. Está escondida pelo filtro Com IA."]);
+  assert.deepEqual(r("__brindes"), ["Criada. Está escondida pelo filtro Com IA.", "Criada. Está escondida pelos filtros."], "nas Proximas o aviso e o dos filtros");
   const eu = carregar();
   eu.r('T.quem = "eu"; FORMS.hoje({ t: { value: "nova" } }); FORMS.proximas({ t: { value: "outra" } })');
   assert.deepEqual(eu.r("__brindes"), []);

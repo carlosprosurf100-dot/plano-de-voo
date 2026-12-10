@@ -1196,6 +1196,39 @@ function abrirTempoPendente() {
   if (it && !it.feitoEm && ATIVAS.includes(it.lista)) abrirTempo(t);
 }
 
+/* ---------- filtros das Proximas ---------- */
+const GRUPOS_DE_FILTRO = { hora: ["fHora", ["com", "sem"]], data: ["fData", ["com", "sem"]], rota: ["fRota", null], ctx: ["ctx", null], quem: ["quem", ["eu", "ia"]] };
+/* Valor desconhecido (ou de rota/local que nao existe mais) volta a Tudo. */
+function mudarFiltro(grupo, v) {
+  const g = GRUPOS_DE_FILTRO[grupo]; if (!g) return;
+  v = String(v == null ? "" : v);
+  const ok = !v || (g[1] ? g[1].includes(v) : grupo === "rota" ? v === "sem" || !!rotaPorId(v) : localVivo(v));
+  T[g[0]] = ok ? v : "";
+  filtrosMudaram();
+}
+function limparFiltros() { T.fHora = T.fData = T.fRota = T.ctx = T.quem = ""; filtrosMudaram(); }
+function filtrosMudaram() {
+  botoesMudaram();
+  if (folhaAtual && folhaAtual.filtros) redesenharFolha();
+  desenhar();
+}
+function abrirFiltros() {
+  const grupo = (nome, g, atual, opcoes) => `<div class="rotulo">${nome}</div><div class="trilho lugares" role="group" aria-label="${nome}">${opcoes.map(([v, t]) => `<button class="pilula" data-acao="filtro" data-g="${g}" data-v="${esc(v)}" aria-pressed="${atual === v}">${esc(t)}</button>`).join("")}</div>`;
+  abrirFolha({
+    filtros: true,
+    desenhar() {
+      const lugares = locais().length ? grupo("Lugar", "ctx", ctxVivo(T.ctx), [["", "Qualquer"], ...locais()]) : "";
+      return cabecalho("Filtrar", "filtros") +
+        grupo("Horário", "hora", T.fHora, [["", "Tudo"], ["com", "Com horário"], ["sem", "Sem horário"]]) +
+        grupo("Data", "data", T.fData, [["", "Tudo"], ["com", "Com data"], ["sem", "Sem data"]]) +
+        grupo("Categoria", "rota", rotaDoFiltro(T.fRota), [["", "Todas"], ...rotas().map(r => [r.id, r.nome]), ["sem", "Sem categoria"]]) +
+        lugares +
+        grupo("Quem faz", "quem", T.quem, [["", "Tudo"], ["eu", "Só eu"], ["ia", "Com IA"]]) +
+        `<div class="rodape"><button class="bt" data-acao="filtro-limpar">Limpar</button><button class="bt forte" data-acao="fechar-folha">Pronto</button></div>`;
+    },
+  });
+}
+
 /* ---------- torre: o que faco agora ---------- */
 /* A folha rola sozinha: depois de trocar o conteudo do topo, volta para cima. */
 const folhaNoTopo = () => { const f = document.getElementById("folha"); if (f) f.scrollTop = 0; };

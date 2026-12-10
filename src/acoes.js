@@ -213,6 +213,11 @@ const ACOES = {
     const S = folhaAtual && folhaAtual.S;
     if (S && "quem" in S) { S.quem = T.quem; S.id = ""; S.n = 5; redesenharFolha(); folhaNoTopo(); } else desenhar();
   },
+  /* os filtros das Proximas (folha "Filtrar"): o que se muda aqui vale na hora, na lista de tras */
+  filtrar: abrirFiltros,
+  filtro(d) { mudarFiltro(d.g, d.v); },
+  "filtro-tirar"(d) { mudarFiltro(d.g, ""); },
+  "filtro-limpar"() { limparFiltros(); },
   "torre-fila"(d) { folhaAtual.S.id = d.id; botoesMudaram(); redesenharFolha(); folhaNoTopo(); },  // a missao nova fica no topo: sem isso, ela some acima da tela
   "torre-mais"() { folhaAtual.S.n += 5; redesenharFolha(); },
   "torre-ir"(d) {
@@ -274,7 +279,7 @@ const escondida = it => { if (it && T.quem === "ia") brinde("Criada. Está escon
 const FORMS = {
   hoje: f => escondida(novoDaLinha(f, { lista: "proximas", hoje: diaISO() })),
   entrada: f => novoDaLinha(f, { lista: "entrada" }),
-  proximas: f => escondida(novoDaLinha(f, porLugares({ lista: "proximas" }, [ctxVivo(T.ctx)]))),
+  proximas: f => escondidaPelosFiltros(novoDaLinha(f, porLugares({ lista: "proximas" }, [ctxVivo(T.ctx)]))),
   aguardando: f => novoDaLinha(f, { lista: "aguardando" }),
   umdia: f => novoDaLinha(f, { lista: "umdia" }),
   escala(f) { const p = planoAberto(), t = f.t.value.trim(); if (!p || !t) return; f.t.value = ""; p.escalas.push({ id: novoId(), nome: t, feita: false }); Banco.plano(p); },

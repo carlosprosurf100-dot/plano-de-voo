@@ -410,3 +410,4 @@ a.bt { text-decoration: none; display: inline-flex; align-items: center; }
 .fila-torre:hover { border-color: var(--tinta-2); }
 .fila-torre .titulo { overflow-wrap: anywhere; }
 .fila-torre .meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.trilho.lugares > .mono { align-self: center; padding-left: 4px; color: var(--tinta-2); font-size: .85rem; }  /* "N de M" ao lado das pílulas dos filtros */

@@ -37,6 +37,8 @@ CENAS = {
     "comdata": 'navegar("acoes", "agendadas");',
     "hoje-quem-ia": 'var a = PV.itens.get("ex-3"); a.ia = { estado: "com", agente: "Claude", pedido: "Ligar e confirmar" }; Banco.item(a); T.quem = "ia"; navegar("hoje");',
     "torre-quem": 'var a = PV.itens.get("ex-3"); a.ia = { estado: "com", agente: "Claude", pedido: "Ligar e confirmar" }; Banco.item(a); T.quem = "ia"; abrirTorre();',
+    "filtrar": 'T.fData = "com"; T.fRota = "saude"; navegar("acoes", "proximas"); abrirFiltros();',
+    "proximas-filtradas": 'T.fData = "com"; T.fRota = "saude"; T.quem = "eu"; navegar("acoes", "proximas");',
     "ficha-lugares": 'var it = PV.itens.get("ex-8"); porLugares(it, ["pc", "celular", "rua"]); abrirEdicao("ex-8");',
     "ficha-passo": 'abrirEdicao("ex-9");',
     "ficha-tarefa": 'abrirEdicao("ex-8");',
