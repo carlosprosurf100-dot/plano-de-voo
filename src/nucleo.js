@@ -96,7 +96,10 @@ function cabecalhoDaPagina() {
 function navegar(rota, sub) {
   T.rota = rota;
   if (sub) T.subs[rota] = sub;
-  if (rota !== "planos") { T.planoAberto = null; T.processoAberto = null; }
+  if (rota !== "planos") {
+    T.planoAberto = null; T.processoAberto = null;
+    if (typeof procPararGravacao === "function") procPararGravacao();  // a gravacao do processo nao segue sem a tela dele
+  }
   if (location.hash !== "#" + rota && !escreverNoHistorico(() => history.replaceState(history.state, "", "#" + rota))) location.hash = rota;
   desenhar();
   if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);

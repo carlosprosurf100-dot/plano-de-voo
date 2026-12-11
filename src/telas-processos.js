@@ -13,8 +13,8 @@
    - Chega-se ao processo pela triagem (procTriar), pela ficha (procVirar, o Virar processo) e pelo Novo processo: a
      mesma folha (procAbrirNovo), que, com um item, mostra tambem os processos abertos para juntar.
    - Gravar: MediaRecorder (audio/webm;codecs=opus, senao audio/mp4); sem microfone na pagina, um texto explica o
-     Compartilhar do celular. Parar solta o microfone e sobe o audio (Cap.fotos, o balde das fotos, que e o Banco.fotos);
-     ele entra no rascunho do acontecimento.
+     Compartilhar do celular. Parar solta o microfone, sobe o audio (Cap.fotos, o balde das fotos, que e o Banco.fotos) e
+     grava na hora um acontecimento com ele. Sair da tela do processo para a gravacao (procPararGravacao).
    - Toda gravacao parte do processo vivo (procMudar le de novo PV.processos e grava uma copia). Botao que grava tem a
      trava do toque duplo; o efeito (brinde, celebracao) vem depois da gravacao. */
 
@@ -110,6 +110,7 @@ function telaProcessos() {
 /* A tela do processo abre na aba Planos, no lugar da lista (telas-planos.js a desenha quando T.processoAberto existe). */
 function abrirProcesso(id) {
   if (!PV.processos.has(id)) { brinde("Este processo não existe mais."); return desenhar(); }
+  if (T.processoAberto !== id) procPararGravacao();  // a gravacao e do processo que estava na tela
   fecharTodasAsFolhas();
   T.planoAberto = null;
   T.ordenar = null;
@@ -119,6 +120,7 @@ function abrirProcesso(id) {
   navegar("planos");
 }
 function procFechar() {
+  procPararGravacao();
   T.processoAberto = null;
   botoesMudaram();
   desenhar();
@@ -147,9 +149,10 @@ function procBlocoProtocolos(p) {
 }
 /* O gravador so aparece quando a pagina pode usar o microfone e guardar o arquivo. */
 const procPodeGravar = () => typeof navigator !== "undefined" && !!navigator.mediaDevices && !!Cap.fotos;
-const procTempo = G => { const s = Math.max(0, Math.floor((agora() - G.inicio) / 1000)); return `${dois(Math.floor(s / 60))}:${dois(s % 60)}`; };
-function procBotaoGravar() {
-  const G = procGravacao && procGravacao.rec ? procGravacao : null;
+const procTempo = (G, ate = agora()) => { const s = Math.max(0, Math.floor((ate - G.inicio) / 1000)); return `${dois(Math.floor(s / 60))}:${dois(s % 60)}`; };
+/* "Parar" so na tela do processo em que a gravacao comecou */
+function procBotaoGravar(p) {
+  const G = procGravacao && procGravacao.rec && procGravacao.processoId === p.id ? procGravacao : null;
   return (G ? `<button type="button" class="bt gravando" data-acao="proc-gravar">${ICO.gravar}Parar <span class="mono" id="proc-grav-tempo">${procTempo(G)}</span></button>`
     : `<button type="button" class="bt" data-acao="proc-gravar">${ICO.gravar}Gravar</button>`) + ajuda("gravar");
 }
@@ -157,7 +160,7 @@ function procBlocoEventos(p) {
   const R = procRascunho(p.id), eventos = (p.eventos || []).filter(Boolean).slice().sort((a, b) => (Number(b.t) || 0) - (Number(a.t) || 0));
   const enviando = R.enviando ? `<p class="sub" role="status">Enviando ${plural(R.enviando, "arquivo", "arquivos")}…</p>` : "";
   const anexar = Cap.fotos ? `<button type="button" class="bt" data-acao="proc-anexar">${ICO.anexo}Anexar</button>${ajuda("anexos")}` : "";
-  const gravar = procPodeGravar() ? procBotaoGravar() : `<p class="sub proc-sem-gravar">Gravar: use o Compartilhar do celular ${ajuda("gravar")}</p>`;
+  const gravar = procPodeGravar() ? procBotaoGravar(p) : `<p class="sub proc-sem-gravar">Gravar: use o Compartilhar do celular ${ajuda("gravar")}</p>`;
   const novo = `<form class="proc-form proc-novo-ev" data-form="proc-evento" autocomplete="off">
     ${campo("Novo acontecimento", `<textarea id="proc-ev-t" name="t" rows="3" placeholder="O que aconteceu? Ligação, resposta, visita…">${esc(R.texto)}</textarea>`)}
     ${blocoAnexos(R.anexos, "proc-tirar")}${enviando}
@@ -267,8 +270,8 @@ function procPilulasDeRota(rota, sub) {
 
 /* ---------- anexar e gravar ---------- */
 const procMostrar = id => { if (T.rota === "planos" && T.processoAberto === id) desenhar(); };
-/* Sobe um arquivo (ou a gravacao) e o poe no rascunho do processo. Devolve o caminho, ou null. */
-async function procSubir(id, arquivo, nome, tipo) {
+/* Sobe um arquivo para o balde das fotos, mostrando "Enviando" na tela do processo. Devolve o caminho, ou null. */
+async function procEnviar(id, arquivo, nome) {
   if (!Cap.fotos) { brinde("Entre na sua conta para anexar arquivos."); return null; }
   if (Number(arquivo.size) > LIMITE_DO_ANEXO) { brinde(`“${nome}” passa de 50 MB, o limite de cada arquivo.`); return null; }
   const R = procRascunho(id);
@@ -277,9 +280,14 @@ async function procSubir(id, arquivo, nome, tipo) {
   let caminho = null;
   try { caminho = (await Cap.fotos.upload(arquivo)).id; } catch (e) { /* avisa abaixo */ }
   R.enviando = Math.max(0, R.enviando - 1);
-  if (caminho) R.anexos.push({ caminho, tipo, nome });
   procMostrar(id);
   if (!caminho) brinde(`Não consegui enviar “${nome}”. Confira a internet e tente de novo.`);
+  return caminho;
+}
+/* O arquivo escolhido vai para o rascunho do acontecimento (ele escreve o texto e toca em Anotar). */
+async function procSubir(id, arquivo, nome, tipo) {
+  const caminho = await procEnviar(id, arquivo, nome);
+  if (caminho) { procRascunho(id).anexos.push({ caminho, tipo, nome }); procMostrar(id); }
   return caminho;
 }
 const procAnexar = (id, arquivo) => (arquivo ? procSubir(id, arquivo, String(arquivo.name || "arquivo"), String(arquivo.type || "application/octet-stream")) : null);
@@ -288,7 +296,8 @@ function procTipoDeAudio() {
   const aceita = t => { try { return typeof MediaRecorder.isTypeSupported !== "function" || MediaRecorder.isTypeSupported(t); } catch (e) { return false; } };
   return PROC_TIPOS_DE_AUDIO.find(aceita) || "";
 }
-/* Grava ou, se ja esta gravando, para. A gravacao pertence ao processo em que comecou. */
+/* Grava ou, se ja esta gravando, para. A gravacao pertence ao processo em que comecou e so existe enquanto a tela dele
+   esta aberta: sair dela (procFechar, outro processo, outra aba, outro plano) para a gravacao (procPararGravacao). */
 async function procGravarAudio() {
   if (procGravacao) return procPararGravacao();
   const id = T.processoAberto;
@@ -296,12 +305,14 @@ async function procGravarAudio() {
   if (!Cap.fotos) return brinde("Entre na sua conta para gravar.");
   const tipo = procTipoDeAudio(), md = typeof navigator !== "undefined" && navigator.mediaDevices;
   if (!tipo || !md || typeof md.getUserMedia !== "function") return brinde(PROC_SEM_GRAVADOR);
-  const G = { processoId: id, tipo, pedacos: [], inicio: agora(), stream: null, rec: null, relogio: 0, fim: false };
+  const G = { processoId: id, tipo, pedacos: [], inicio: agora(), fimEm: 0, stream: null, rec: null, relogio: 0, fim: false, cancelada: false };
   procGravacao = G;  // enquanto o aparelho pergunta pelo microfone, outro toque nao abre outra gravacao
+  botoesMudaram();   // e o segundo toque do mesmo dedo nao a cancela
   try { G.stream = await md.getUserMedia({ audio: true }); } catch (e) {
-    procGravacao = null;
-    return brinde("Sem acesso ao microfone. Libere o microfone para esta página e tente de novo.");
+    if (procGravacao === G) procGravacao = null;
+    return G.cancelada ? undefined : brinde("Sem acesso ao microfone. Libere o microfone para esta página e tente de novo.");
   }
+  if (G.cancelada) return procSoltarMicrofone(G);  // ele saiu da tela enquanto o aparelho perguntava
   try { G.rec = new MediaRecorder(G.stream, { mimeType: tipo }); } catch (e) {
     procSoltarMicrofone(G);
     procGravacao = null;
@@ -315,9 +326,12 @@ async function procGravarAudio() {
   botoesMudaram();
   procMostrar(id);
 }
+/* Para a gravacao em andamento (nada, se nao ha). A que ainda espera o microfone e cancelada. Tambem e chamada ao sair
+   da tela do processo: nucleo.js (navegar) e telas-planos.js chamam se ela existir. */
 function procPararGravacao() {
   const G = procGravacao;
-  if (!G || !G.rec) return;  // ainda pedindo o microfone
+  if (!G) return;
+  if (!G.rec) { G.cancelada = true; procGravacao = null; return; }
   try { if (G.rec.state !== "inactive") return G.rec.stop(); } catch (e) { /* para abaixo */ }
   procGravacaoParou(G);
 }
@@ -332,18 +346,32 @@ function procMostrarTempo() {
   if (el) el.textContent = procTempo(G);
   G.relogio = setTimeout(procMostrarTempo, 1000);
 }
-/* Parou: solta o microfone e sobe o audio como "Gravacao <data hora>" para o rascunho do processo. */
+/* Parou: solta o microfone, sobe o audio e o grava na hora como um acontecimento do processo (com a hora em que a
+   gravacao comecou): a prova nunca fica so na memoria da pagina. Se o processo sumiu nesse meio tempo, o audio vira um
+   item da Caixa de entrada. */
 async function procGravacaoParou(G) {
   if (G.fim) return;
   G.fim = true;
+  G.fimEm = agora();
   clearTimeout(G.relogio);
   procSoltarMicrofone(G);
   if (procGravacao === G) procGravacao = null;
   botoesMudaram();
-  const tipo = G.tipo.split(";")[0], audio = new Blob(G.pedacos, { type: tipo });
+  const tipo = G.tipo.split(";")[0], audio = new Blob(G.pedacos, { type: tipo }), nome = "Gravação " + procDataHora(G.inicio);
   procMostrar(G.processoId);
   if (!audio.size) return brinde("A gravação saiu vazia. Tente de novo.");
-  if (await procSubir(G.processoId, audio, "Gravação " + procDataHora(G.inicio), tipo)) brinde("Gravação guardada. Escreva o que aconteceu e toque em Anotar.");
+  const caminho = await procEnviar(G.processoId, audio, nome);
+  if (!caminho) return;
+  const anexo = { caminho, tipo, nome }, texto = "Gravação de " + procTempo(G, G.fimEm);
+  if (!PV.processos.has(G.processoId)) {
+    Banco.item(novoItem({ titulo: nome, lista: "entrada", anexos: [anexo] }));
+    desenhar();
+    return brinde("O processo não existe mais: a gravação foi para a Caixa de entrada.");
+  }
+  const p = procMudar(G.processoId, x => (procAdicionarEvento(x, { texto, anexos: [anexo], t: G.inicio }) ? undefined : false));
+  if (!p) return;
+  desenhar();
+  brinde(`Gravação guardada em “${p.titulo || "Processo"}”.`);
 }
 
 /* ---------- os toques ---------- */

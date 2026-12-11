@@ -356,23 +356,30 @@ function comGravador(m, { tipos = ["audio/webm;codecs=opus", "audio/mp4"], falha
       start() { this.state = "recording"; } stop() { this.state = "inactive"; this.ondataavailable({ data: { size: 9 } }); this.onstop(); } };
     Cap.fotos = { upload: async b => { if (${falhaUpload}) throw new Error("x"); __subiu.push(b.type); return { id: "dono/gravacao." + b.type.split("/")[1] }; } };`);
 }
-test("procGravarAudio: webm/opus, parar sobe o audio, solta o microfone e o anexo entra no rascunho como Gravacao <data hora>", async () => {
-  const m = carregar({ agoraEm: AGORA, processos: [proc("a")] });
+test("procGravarAudio: webm/opus; parar solta o microfone, sobe o audio e grava na hora o acontecimento com ele", async () => {
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a", { titulo: "Reclamação" })] });
   comGravador(m);
   abrir(m, "a");
   await m.r("procGravarAudio()");
   assert.equal(m.r("__rec.mimeType"), "audio/webm;codecs=opus");
   assert.match(m.r("telaPlanos()"), /data-acao="proc-gravar">[\s\S]*?Parar/);
+  m.r("__agora += 65000");  // 1 min 5 s de ligacao
   await m.r("procGravarAudio()");
   await m.esperar();
   assert.deepEqual(m.r("__tracks"), ["parou"], "o microfone foi solto");
   assert.deepEqual(m.r("__subiu"), ["audio/webm"]);
-  assert.deepEqual(m.r('procRascunho("a").anexos'), [{ caminho: "dono/gravacao.webm", tipo: "audio/webm", nome: "Gravação 11/12/2026 12:00" }]);
+  const ev = m.pr("a").eventos;
+  assert.equal(ev.length, 1, "o acontecimento foi gravado sem esperar o Anotar");
+  assert.deepEqual([ev[0].texto, ev[0].t, ev[0].anexos], ["Gravação de 01:05", AGORA,
+    [{ caminho: "dono/gravacao.webm", tipo: "audio/webm", nome: "Gravação 11/12/2026 12:00" }]], "com a hora em que a gravacao comecou");
+  assert.equal(gravados(m, "processo").length, 1);
+  assert.equal(m.r('procRascunho("a").anexos.length'), 0, "nada fica so na memoria da pagina");
+  assert.equal(m.r("__brindes.at(-1)"), "Gravação guardada em “Reclamação”.");
   assert.equal(m.r("procGravacao"), null);
   assert.match(m.r("telaPlanos()"), /<audio controls preload="none" data-anexo="dono\/gravacao.webm"/);
 });
 
-test("procGravarAudio: sem webm usa audio/mp4; sem nenhum dos dois, explica; upload que falha avisa", async () => {
+test("procGravarAudio: sem webm usa audio/mp4; sem nenhum dos dois, explica; upload que falha avisa e nao grava acontecimento", async () => {
   const m = carregar({ agoraEm: AGORA, processos: [proc("a")] });
   comGravador(m, { tipos: ["audio/mp4"] });
   abrir(m, "a");
@@ -381,6 +388,7 @@ test("procGravarAudio: sem webm usa audio/mp4; sem nenhum dos dois, explica; upl
   await m.r("procGravarAudio()");
   await m.esperar();
   assert.deepEqual(m.r("__subiu"), ["audio/mp4"]);
+  assert.equal(m.pr("a").eventos[0].anexos[0].tipo, "audio/mp4");
   const m2 = carregar({ agoraEm: AGORA, processos: [proc("a")] });
   comGravador(m2, { tipos: [] });
   abrir(m2, "a");
@@ -394,7 +402,62 @@ test("procGravarAudio: sem webm usa audio/mp4; sem nenhum dos dois, explica; upl
   await m3.r("procGravarAudio()");
   await m3.esperar();
   assert.match(m3.r("__brindes.at(-1)"), /Não consegui enviar/);
-  assert.equal(m3.r('procRascunho("a").anexos.length'), 0);
+  assert.deepEqual([m3.r('procRascunho("a").anexos.length'), m3.pr("a").eventos.length, gravados(m3, "processo").length], [0, 0, 0]);
+});
+
+test("sair da tela do processo para a gravacao (Processos, outra aba, outro processo, outra sub, um plano) e o audio vai para o processo dela", async () => {
+  const saidas = { "Processos": 'ACOES["proc-fechar"]({})', "outra aba": 'navegar("hoje")', "outro processo": 'abrirProcesso("b")',
+    "outra sub": 'ACOES["planos-sub"]({ v: "voos" })', "um plano": 'abrirPlano("pl")' };
+  for (const [nome, sair] of Object.entries(saidas)) {
+    const m = carregar({ agoraEm: AGORA, processos: [proc("a"), proc("b")], planos: [{ id: "pl", destino: "Plano", escalas: [] }] });
+    comGravador(m);
+    abrir(m, "a");
+    await m.r("procGravarAudio()");
+    m.semTrava();
+    m.r(sair);
+    await m.esperar();
+    assert.deepEqual([m.r("__tracks"), m.r("procGravacao"), m.r("__rec.state")], [["parou"], null, "inactive"], nome);
+    assert.deepEqual([m.pr("a").eventos.length, m.pr("b").eventos.length], [1, 0], nome + ": o audio e do processo onde comecou");
+  }
+});
+
+test("outro processo nunca mostra Parar; reabrir o mesmo processo nao para a gravacao", async () => {
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a"), proc("b")] });
+  comGravador(m);
+  abrir(m, "a");
+  await m.r("procGravarAudio()");
+  assert.ok(!m.r('procTela(PV.processos.get("b"))').includes("Parar"), "o Parar e so da tela onde a gravacao comecou");
+  assert.match(m.r('procTela(PV.processos.get("b"))'), /data-acao="proc-gravar">[\s\S]*?Gravar<\/button>/);
+  abrir(m, "a");
+  assert.equal(m.r("__rec.state"), "recording", "abrir o mesmo processo de novo nao para");
+  assert.match(m.r("telaPlanos()"), /Parar/);
+});
+
+test("sair enquanto o aparelho ainda pergunta pelo microfone cancela: o microfone e solto e nada comeca a gravar", async () => {
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a")] });
+  comGravador(m);
+  m.r('var __liberar = null; navigator.mediaDevices.getUserMedia = () => new Promise(ok => { __liberar = () => ok({ getTracks: () => [{ stop() { __tracks.push("parou"); } }] }); })');
+  abrir(m, "a");
+  const gravando = m.r("procGravarAudio()");
+  m.semTrava();
+  m.r('ACOES["proc-fechar"]({})');
+  assert.equal(m.r("procGravacao"), null);
+  m.r("__liberar()");
+  await gravando;
+  assert.deepEqual([m.r("__rec"), m.r("__tracks"), m.r("procGravacao")], [null, ["parou"], null]);
+});
+
+test("o processo sumiu durante o envio: a gravacao vira um item da Caixa de entrada, nada se perde", async () => {
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a")] });
+  comGravador(m);
+  abrir(m, "a");
+  await m.r("procGravarAudio()");
+  m.r('PV.processos.delete("a")');
+  await m.r("procGravarAudio()");
+  await m.esperar();
+  const it = gravados(m, "item").pop();
+  assert.deepEqual([it.lista, it.titulo, it.anexos], ["entrada", "Gravação 11/12/2026 12:00", [{ caminho: "dono/gravacao.webm", tipo: "audio/webm", nome: "Gravação 11/12/2026 12:00" }]]);
+  assert.match(m.r("__brindes.at(-1)"), /Caixa de entrada/);
 });
 
 /* ---------- etiqueta e ajuda ---------- */
