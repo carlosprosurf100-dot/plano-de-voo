@@ -157,7 +157,9 @@ function passosParados() {
     return { plano, itens: passosAbertos(plano.id).filter(i => i.depois || feitas.has(i.escala) || (vez && !escalaValida(plano, i.escala))) };
   }).filter(x => x.itens.length);
 }
-const itensSemPlano = () => [...PV.itens.values()].filter(i => (i.lista === "passo" || i.lista === "origem") && !PV.planos.has(i.plano));
+/* O item guardado num processo vivo (processos.js) tambem mora em "origem", sem plano: esse nao esta perdido. */
+const itensSemPlano = () => [...PV.itens.values()].filter(i => (i.lista === "passo" || i.lista === "origem") && !PV.planos.has(i.plano)
+  && !(i.lista === "origem" && PV.processos.has(i.processo)));
 
 const naoPousaram = l => l.filter(q => q.estado !== "pousou");
 function faltaNaEscala(p, escalaId) {

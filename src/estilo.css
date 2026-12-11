@@ -728,3 +728,40 @@ button.ceu-n:hover { background: var(--folha); }
 .av-linha input, .av-linha select { padding: 8px 4px; font-size: .92rem; }
 .av-linha .bt { width: 44px; padding: 0; }
 .av-cab { min-height: 0; font-size: max(12px, .78rem); color: var(--tinta-2); }
+
+/* ---------- Processos (telas-processos.js) ---------- */
+/* o cartao da lista: titulo com o icone, com quem, etiquetas, o ultimo acontecimento e a proxima acao */
+.proc-cartao { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 13px; border: 0; border-radius: var(--raio); background: var(--folha);
+  box-shadow: var(--sombra); color: var(--tinta); font: inherit; text-align: left; }
+.proc-cartao.fechado { box-shadow: var(--sombra-leve); }
+.pc-titulo { display: flex; align-items: flex-start; gap: 8px; min-width: 0; font: 600 1.15rem/1.2 var(--titulo); overflow-wrap: anywhere; }
+.pc-titulo svg { flex: none; width: 20px; height: 20px; margin-top: 1px; color: var(--ceu); }
+.pc-com { color: var(--tinta-2); font-size: .92rem; overflow-wrap: anywhere; }
+.proc-cartao .meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.pc-linha { display: flex; flex-direction: column; gap: 2px; font-size: .92rem; overflow-wrap: anywhere; }
+/* a tela do processo (o cabecalho usa o do plano: .pl-cab) */
+.proc-com { color: var(--tinta-2); overflow-wrap: anywhere; }
+.proc-com b { color: var(--tinta); font-weight: 600; }
+.proc-nota { white-space: pre-wrap; overflow-wrap: anywhere; }
+.proc-form { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.proc-linha2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.proc-check { display: flex; align-items: center; gap: 10px; min-height: 44px; overflow-wrap: anywhere; }
+.proc-check input { flex: none; }
+.proc-protocolos { display: flex; flex-direction: column; gap: 8px; }
+.proc-protocolo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 4px 8px 12px; background: var(--folha);
+  border-radius: var(--raio); box-shadow: var(--sombra-leve); }
+.pp-txt { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.pp-codigo { font-size: 1rem; color: var(--tinta); overflow-wrap: anywhere; }
+.pp-txt small { color: var(--tinta-2); font-size: .85rem; }
+.proc-protocolo .lado { display: flex; align-items: center; gap: 4px; }
+/* o acontecimento novo num cartao, com os anexos enviados e os botoes Anexar, Gravar e Anotar */
+.proc-novo-ev { padding: 12px 13px; background: var(--folha); border-radius: var(--raio); box-shadow: var(--sombra-leve); }
+.proc-botoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.proc-botoes > .bt.forte { margin-left: auto; }
+.proc-sem-gravar { display: flex; align-items: center; gap: 8px; }
+.bt.gravando { color: var(--vermelho); border-color: var(--vermelho); }
+.bt.gravando svg { animation: proc-pulso 1.2s ease-in-out infinite; }
+@keyframes proc-pulso { 50% { opacity: .35; } }
+.proc-eventos .proc-texto { overflow-wrap: anywhere; }
+/* o processo na ficha da tarefa (Ligacoes): o nome dele, que abre a tela */
+.proc-link { align-self: flex-start; max-width: 100%; justify-content: flex-start; text-align: left; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }

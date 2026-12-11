@@ -13,7 +13,7 @@ const espiar = m => m.r(`var __celebrou = []; celebrar = (n, o) => { __celebrou.
 
 test("abrirTriagem: cartao do mais antigo, N de M, a pergunta e as duas colunas; o titulo passa por esc", () => {
   const m = carregar({ agoraEm: AGORA, itens: [entrada("velho", { titulo: RUIM, nota: "nota " + RUIM, fotos: ["dono/f.png"], origem: "voz", criado: AGORA - 864e5 }), entrada("novo", { criado: AGORA })] });
-  m.r("abrirTriagem()");
+  m.r("procTriar = undefined; abrirTriagem()");  // como antes de a parte de processos existir (telas-processos.js)
   const h = m.html();
   assert.equal(m.r("folhaAtual.cheia"), true);
   assert.match(h, /1 de 2/);

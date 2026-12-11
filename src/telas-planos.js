@@ -491,6 +491,8 @@ const plSubAtual = () => (PL_SUBS.some(([v]) => v === T.subs.planos) ? T.subs.pl
 function telaPlanos() {
   const aberto = PV.planos.get(T.planoAberto);
   if (aberto && aberto.estado !== "rascunho") return telaPlano(aberto);
+  const processo = T.processoAberto && typeof procTela === "function" ? PV.processos.get(T.processoAberto) : null;
+  if (processo) return procTela(processo);  // a tela do processo (telas-processos.js), no lugar da lista, como a do plano
   const sub = plSubAtual(), emObras = nome => vazio(nome, "Esta parte da cabine ainda está sendo montada.");
   const corpo = sub === "destinos" ? listaDeDestinos()
     : sub === "processos" ? (typeof telaProcessos === "function" ? telaProcessos() : emObras("Processos"))
@@ -590,7 +592,7 @@ function plLerLinha(form) {
 }
 const ACOES_PLANOS = {
   "planos-sub"(d) {
-    T.subs.planos = PL_SUBS.some(([v]) => v === d.v) ? d.v : "voos"; T.planoAberto = null; T.ordenar = null;
+    T.subs.planos = PL_SUBS.some(([v]) => v === d.v) ? d.v : "voos"; T.planoAberto = null; T.processoAberto = null; T.ordenar = null;
     if (T.subs.planos === "hangar" && typeof hgPedirArquivo === "function") hgPedirArquivo();  // o arquivo do equilibrio: ao entrar, nunca ao desenhar
     desenhar();
   },

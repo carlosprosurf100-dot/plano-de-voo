@@ -14,7 +14,8 @@
    mesma acao. As folhas pequenas da tarefa (Agora, Quando, Tempo!, Fim de bloco, menu rapido) moram em folhas-tarefa.js.
 
    O campo do tipo de aviso e o campoTipoDeAviso (telas-avisos.js). De outras partes, chamadas so quando existem: procVirar
-   (Virar processo), virarPlano ou abrirAssistente (Virar plano), abrirVirarTarefa (folhas-tarefa.js). */
+   (Virar processo) e abrirProcesso (o processo da tarefa, em Ligacoes), virarPlano ou abrirAssistente (Virar plano),
+   abrirVirarTarefa (folhas-tarefa.js). */
 
 const FX_SO_NESTA = "__so";  // a sequencia de avisos feita so para esta tarefa (um objeto em it.alarme)
 const FX_TIPOS_REP = [["", "Não"], ["dia", "Todo dia"], ["semana", "Toda semana"], ["mes", "Todo mês"]];
@@ -337,7 +338,9 @@ function fxOpcoesDePlano(it, E) {
 function fxCorpoLigacoes(it, E) {
   const L = E.ab.lista, pr = it.processo && PV.processos.get(it.processo);
   let h = L !== "origem" ? campo("Plano de voo e escala", `<select id="e-plano">${fxOpcoesDePlano(it, E)}</select>`, "planos") : "";
-  if (it.processo) h += `<div class="campo"><div class="rotulo-linha"><span class="rotulo">Processo</span>${ajuda("processo")}</div><p>${ICO.processo} ${pr ? esc(pr.titulo || "Processo") : "Processo não encontrado"}</p></div>`;
+  if (it.processo) h += `<div class="campo"><div class="rotulo-linha"><span class="rotulo">Processo</span>${ajuda("processo")}</div>${pr
+    ? `<button type="button" class="bt leve proc-link" data-acao="ficha-abrir-processo" data-id="${esc(it.id)}" aria-label="Abrir o processo ${esc(pr.titulo || "Processo")}">${ICO.processo}<span>${esc(pr.titulo || "Processo")}</span>${ICO.seta}</button>`
+    : '<p class="sub">Processo não encontrado</p>'}</div>`;
   h += iaSecaoDaFicha(E.ia && it.ia ? Object.assign({}, it, { ia: Object.assign({}, it.ia, E.ia) }) : it);
   h += campo("Esperando de quem", `<input type="text" id="e-quem" value="${esc(E.quem)}" autocomplete="off" placeholder="Nome da pessoa ou empresa">`, "aguardando");
   return h;
@@ -918,6 +921,12 @@ registrarAcoes({
   async "virar-processo"(d) {
     fxSairDoMenu(d.id);
     if (typeof procVirar === "function" && (await salvarItem(d.id))) procVirar(d.id);
+  },
+  /* Ligacoes: salva o que ele mudou na ficha e abre a tela do processo (telas-processos.js) */
+  async "ficha-abrir-processo"(d) {
+    const it = acharItem(d.id), processo = it && it.processo;
+    if (!processo || toqueRepetido() || typeof abrirProcesso !== "function") return;
+    if (await salvarItem(d.id)) abrirProcesso(processo);
   },
   /* o passo abre a folha Virar tarefa; a anotacao vai para Proximas acoes (anotacoes.js) */
   async "ficha-virar-tarefa"(d) {

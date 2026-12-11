@@ -294,6 +294,7 @@ test("estrela e sapo: alternarHoje tira o dia de hoje junto; alternarSapo deixa 
 /* ---------- o ⋯, o lixo e o virar ---------- */
 test("⋯ mostra Virar anotacao e Lixo; Virar processo so com procVirar; Virar anotacao salva como anotacao", async () => {
   const m = comTarefas(tarefa("a", { hoje: HOJE }));
+  m.r("procVirar = undefined");  // como antes de a parte de processos existir (telas-processos.js)
   m.r('abrirEdicao("a")');
   m.semTrava(); m.r('ACOES["ficha-mais"]({ id: "a" })');
   let h = m.html();
