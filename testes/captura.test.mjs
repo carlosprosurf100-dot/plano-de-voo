@@ -121,6 +121,9 @@ test("timer, torre e plano chamam as telas de outras partes so quando elas exist
   m.r('abrirTorre = undefined; fecharTodasAsFolhas(); abrirCaptura("torre")');
   assert.equal(m.r("C.tipo"), "entrada", "sem a torre ainda: a captura abre como Entrada");
   assert.match(m.r("__brindes.at(-1)"), /torre/i);
+  m.r('abrirCaptura("plano")'); m.preencher({ "c-texto": "Abrir a loja física" }); m.r("botoesMudaramEm = 0; capturar()");
+  assert.equal(m.r("folhaAtual.W.p.destino"), "Abrir a loja física", "com a tela de planos, o Plano abre o assistente");
+  m.r('fecharTodasAsFolhas(); capturarPlano = undefined');  // sem a tela de planos: vira proxima acao e avisa
   m.r('abrirCaptura("plano")'); m.preencher({ "c-texto": "Abrir a loja física" }); m.r("capturar()");
   const g = gravados(m).at(-1);
   assert.deepEqual([g.titulo, g.lista], ["Abrir a loja física", "proximas"]);

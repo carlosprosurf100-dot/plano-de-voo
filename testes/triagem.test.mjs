@@ -168,6 +168,7 @@ test("triar com o id de outro item nao leva para ele o titulo do cartao que esta
 
 test("virar plano: sem a tela de planos ainda, guarda como proxima e avisa", () => {
   const m = caixa("a", "b");
+  m.r("virarPlano = undefined; abrirAssistente = undefined");  // como antes da tela de planos (Task 9)
   m.r('triar("plano", "a")');
   assert.equal(m.it("a").lista, "proximas");
   assert.match(m.r("__brindes.at(-1)"), /plano/i);

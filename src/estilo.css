@@ -576,3 +576,105 @@ button.ceu-n:hover { background: var(--folha); }
   .sem-dia { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px; padding: 10px 8px; min-height: 132px; }
   .sem-dia .etq { justify-self: start; white-space: normal; }
 }
+
+/* ---------- Planos (telas-planos.js e assistente.js) ---------- */
+.pl-subs { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pl-subs > .trilho { flex: 1; min-width: 0; }  /* rola de lado so o trilho, nunca a pagina */
+.pl-novo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cartoes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 700px) { .cartoes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.grupo-plano { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* o cartao do voo: o ceu com a rota em cima, o nome, as etiquetas e a proxima acao; o anel do progresso a direita */
+.plano-cartao { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "ceu ceu" "dados pct"; min-width: 0; padding: 0; overflow: hidden;
+  border: 0; border-radius: var(--raio); background: var(--folha); box-shadow: var(--sombra); color: var(--tinta); font: inherit; text-align: left; }
+.plano-cartao .ceu-mini { grid-area: ceu; position: relative; display: block; height: 74px; background: linear-gradient(180deg, var(--ceu-alto), var(--ceu-baixo)); }
+.ceu-mini svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ceu-mini .pl-risco { position: absolute; right: 8px; top: 8px; background: var(--folha); }
+.pl-dados { grid-area: dados; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 4px 12px 13px; }
+.pl-nome { font: 600 1.2rem/1.15 var(--titulo); overflow-wrap: anywhere; }
+.pl-dados .meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.pl-prox { display: flex; flex-direction: column; gap: 2px; font-size: .92rem; overflow-wrap: anywhere; }
+.pl-pct { grid-area: pct; align-self: center; display: grid; justify-items: center; gap: 2px; padding: 10px 13px 10px 4px; font-size: 12px; color: var(--tinta-2); }
+/* os planos que chegam: uma linha por plano, recuada um degrau por nivel */
+.recuo { margin-left: calc(var(--nivel, 1) * 14px); padding-left: 8px; border-left: 2px solid var(--linha); }
+.voo { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 48px; padding: 2px 4px 2px 10px;
+  background: var(--folha); border-radius: var(--raio-p); box-shadow: var(--sombra-leve); }
+.voo > svg { width: 18px; height: 18px; color: var(--ceu); }
+.voo.pousou > svg { color: var(--verde); }
+.voo.rascunho { border: 1px dashed var(--linha); box-shadow: none; }
+.voo .abrir { min-width: 0; min-height: 44px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left;
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow-wrap: anywhere; }
+.voo .abrir small, .lv-txt small { color: var(--tinta-2); font-size: .85rem; }
+.linha-voo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; background: var(--folha); border-radius: var(--raio); box-shadow: var(--sombra-leve); }
+.lv-txt { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+/* a tela do plano */
+.pl-cab { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pl-cab-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pl-destino { font-size: 1.6rem; overflow-wrap: anywhere; }
+.pl-cab .meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.pl-cab .etq { background: var(--folha); }  /* etiqueta colorida nunca direto no --papel */
+.pl-titulo { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pl-chega { align-self: flex-start; justify-content: flex-start; text-align: left; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+.mapa { overflow: hidden; border-radius: var(--raio); background: var(--folha); box-shadow: var(--sombra); }
+.mapa .ceu { height: 220px; background: linear-gradient(180deg, var(--ceu-alto), var(--ceu-baixo)); }
+@media (min-width: 700px) { .mapa .ceu { height: 300px; } }
+.mapa canvas { display: block; width: 100%; height: 100%; }
+.placa { padding: 10px 13px; font: 400 12px/1.6 var(--mono); letter-spacing: .04em; color: var(--tinta); overflow-wrap: anywhere; }
+.pl-ordem { display: flex; align-items: center; gap: 6px; }
+/* no modo Mudar ordem: a ficha e as setas lado a lado (a linha inteira tambem se arrasta) */
+.ordenar { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ordenar > .ficha { flex: 1; min-width: 0; }
+/* a linha do tempo das escalas: o numero (botao de concluir) no trilho, o corpo a direita; o destino fecha a linha */
+.linha-tempo { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.lt-escala, .lt-destino { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 12px; }
+.lt-escala::before { content: ""; position: absolute; left: 21px; top: 44px; bottom: 0; width: 2px; background: var(--linha); }
+.lt-num { position: relative; z-index: 1; width: 44px; height: 44px; padding: 0; border: 2px solid var(--linha); border-radius: 50%; background: var(--folha); color: var(--tinta);
+  display: grid; place-items: center; font: 600 1.05rem/1 var(--titulo); }
+.lt-num svg { width: 20px; height: 20px; }
+.lt-escala.vez .lt-num { border-color: var(--magenta); color: var(--magenta); box-shadow: 0 0 0 3px color-mix(in srgb, var(--magenta) 18%, transparent); }
+.lt-escala.feita .lt-num, .lt-destino.feita .lt-num { border-color: var(--verde); background: var(--verde); color: var(--sobre-cor); }
+.lt-escala.feita::before { background: var(--verde); }
+.lt-bandeira { border-color: var(--magenta); color: var(--magenta); }
+.lt-corpo { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: 22px; }
+.lt-destino .lt-corpo { padding-bottom: 4px; }
+.lt-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.lt-txt { min-width: 0; display: flex; flex-direction: column; gap: 0; padding-top: 10px; }
+.lt-nome { font: 600 1.15rem/1.2 var(--titulo); overflow-wrap: anywhere; }
+.lt-escala.feita .lt-nome { color: var(--tinta-2); }
+.lt-lado { flex: none; display: flex; }
+.est { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ceu); font: 400 max(12px, .78rem)/1.2 var(--mono); text-align: left; }
+.lt-outro { display: flex; align-items: center; gap: 6px; }
+/* tempestades, diario e de onde veio */
+.tempestade { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 4px 6px 12px; background: var(--folha); border-radius: var(--raio); box-shadow: var(--sombra-leve); }
+.tempestade .ico svg { display: block; width: 24px; height: 24px; color: var(--ambar); }
+.tempestade.passou .ico svg { color: var(--verde); }
+.tempestade.passou .txt b { color: var(--tinta-2); }
+.tempestade .txt { min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.tempestade small { color: var(--tinta-2); font-size: .88rem; }
+.tempestade .lado { display: flex; align-items: center; }
+.diario { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.diario li { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-left: 3px solid var(--linha); border-radius: 0 var(--raio-p) var(--raio-p) 0; background: var(--folha); overflow-wrap: anywhere; }
+.diario .quando { font: 400 12px/1 var(--mono); color: var(--tinta-2); }
+.origem { display: flex; flex-direction: column; gap: 8px; }
+.origem .corpo { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; display: flex; flex-direction: column; gap: 5px; }
+.origem .titulo { font-weight: 600; overflow-wrap: anywhere; }
+.origem .meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.origem .nota { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tinta-2); }
+.pl-fim { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* o assistente: os passos dele, a corrente de tras para frente, os detalhes da escala aberta */
+.as-passos { display: flex; gap: 6px; }
+.as-passos i { flex: 1; height: 4px; border-radius: 2px; background: var(--linha); }
+.as-passos i.ok { background: var(--magenta); }
+.as-rasc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.as-rasc .bt { margin-left: auto; }
+.as-hoje { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.cadeia { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.elo { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); color: var(--tinta); }
+.elo.destino { border: 2px solid var(--magenta); }
+.elo.abre { min-height: 52px; font: inherit; text-align: left; }
+.elo .nome { font: 600 1.05rem/1.2 var(--titulo); overflow-wrap: anywhere; }
+.elo .meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.seta { display: flex; align-items: center; gap: 6px; padding-left: 12px; color: var(--tinta-2); font-size: .85rem; }
+.seta svg { width: 16px; height: 16px; }
+.det { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-left: 3px solid var(--magenta); border-radius: 0 var(--raio-p) var(--raio-p) 0; background: var(--folha); }
+.linha-passo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; overflow-wrap: anywhere; }

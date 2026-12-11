@@ -16,6 +16,7 @@ function aoMudarDados() {
   gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir e quando chegam dados (na nuvem, so logo depois de ler o banco)
   if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
   desenhar();
+  if (typeof conferirAssistente === "function") conferirAssistente();  // o rascunho aberto no assistente pode ter mudado em outro aparelho
   if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
   abrirItemDoEndereco();
 }
