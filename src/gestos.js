@@ -20,6 +20,10 @@ function executarGesto(gesto, id) {
   }
 }
 
+/* O arrastar.js pegou a ficha (o arrasto comecou: ele marca body.arrastando). Na mesma ficha, arrastar ganha: com o mouse
+   ele comeca aos 6 px, antes de o deslizar travar o eixo (10 px); no toque, so depois de segurar. */
+const gesArrastando = () => { const b = typeof document !== "undefined" && document.body; return !!(b && b.classList && b.classList.contains("arrastando")); };
+
 function gesLimpar(g) {
   if (g.ficha) { g.ficha.style.transform = ""; g.ficha.classList.remove("deslizando"); delete g.ficha.dataset.lado; }
   if (g.fundo) g.fundo.remove();
@@ -43,6 +47,7 @@ function ligarGestos(raiz) {
 
   raiz.addEventListener("pointermove", ev => {
     if (!g || ev.pointerId !== g.pointerId || g.eixo === "segurar" || g.eixo === "rolar") return;
+    if (gesArrastando()) { soltar(); return; }  // o arrasto ganhou: a ficha volta ao lugar e soltar nao conclui
     const dx = ev.clientX - g.x0, dy = ev.clientY - g.y0;
     if (!g.eixo) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < GES_TRAVA) return;

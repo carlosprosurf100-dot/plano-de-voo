@@ -43,3 +43,33 @@ test("concluir pelo gesto chama ACOES.concluir com id e origem, e nao brinda (o 
   m.r(`delete ACOES.concluir; executarGesto("direita", "a")`);  // acao ainda inexistente: nao quebra
   assert.deepEqual(m.r("__c"), ["a:gesto"]);
 });
+
+/* Uma ficha de bloco do Hoje e arrastavel (arrastar.js) e deslizavel: com o mouse, o arrasto comeca aos 6 px e o deslizar
+   travaria o eixo aos 10 px, os dois na mesma ficha. Com o arrasto em andamento (body.arrastando), o deslizar desiste:
+   a ficha volta ao lugar e soltar nao conclui. Sem arrasto, o deslizar segue como sempre. */
+test("com um arrasto em andamento, o deslizar desiste: soltar nao conclui; sem arrasto, conclui", () => {
+  const casos = [
+    ["toque, sem arrasto", "touch", "nunca", ["a:gesto"]],
+    ["mouse, sem arrasto", "mouse", "nunca", ["a:gesto"]],
+    ["mouse, arrasto desde o comeco", "mouse", "logo", []],
+    ["toque segurado, arrasto desde o comeco", "touch", "logo", []],
+    ["arrasto que comeca com o deslizar ja travado", "mouse", "depois", []],
+  ];
+  for (const [nome, tipo, quando, esperado] of casos) {
+    const m = carregar();
+    m.r(`var __c = []; ACOES.concluir = a => { __c.push(a.id + ":" + a.origem); }; var __arr = ${JSON.stringify(quando === "logo")};
+      document.body.classList = { contains: c => c === "arrastando" && __arr };
+      var __ouve = {}; var __raiz = { dataset: {}, addEventListener(t, fn) { __ouve[t] = fn; } }; ligarGestos(__raiz);
+      var __ficha = { dataset: { id: "a" }, style: {}, classList: { add() {}, remove() {} }, parentNode: null, offsetWidth: 0, setPointerCapture() {} };
+      var __ev = (x, y, type = "") => ({ target: { closest: () => __ficha }, isPrimary: true, pointerType: ${JSON.stringify(tipo)}, button: 0, pointerId: 1, clientX: x, clientY: y, type });
+      __ouve.pointerdown(__ev(100, 100));
+      __ouve.pointermove(__ev(112, 100));`);
+    if (quando === "depois") {
+      assert.equal(m.r("__ficha.style.transform"), "translateX(12px)", nome + ": o deslizar tinha travado o eixo");
+      m.r("__arr = true");
+    }
+    m.r(`__ouve.pointermove(__ev(170, 101)); __ouve.pointerup(__ev(170, 101, "pointerup"));`);
+    assert.deepEqual(m.r("__c"), esperado, nome);
+    if (!esperado.length) assert.equal(m.r("__ficha.style.transform"), "", nome + ": a ficha volta ao lugar");
+  }
+});
