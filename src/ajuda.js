@@ -95,6 +95,29 @@ const AJUDA = {
   entrar: ["Entrar", "Você recebe um código de 6 números no e-mail e digita aqui. Não há senha para lembrar. Cada aparelho entra uma vez e depois lembra."],
   fila: ["Mudanças esperando", "Sem internet, o que você cria ou muda fica guardado neste aparelho e sobe sozinho quando a conexão voltar, na mesma ordem."],
   foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
+
+  /* ---------- 4.0, cabine nova ---------- */
+  "agora-cartao": ["Agora", "A próxima missão, escolhida pela mesma regra da torre: primeiro o que vence agora, depois o sapo e o que rende mais milhas. Diga onde você está e quanto tempo tem. Fazer agora liga o timer; Trocar mostra as seguintes da fila; Adiar tira esta do caminho."],
+  amanha: ["Amanhã", "O que já está marcado para amanhã: dia marcado, lembrete, bloco, estrela ou prazo de amanhã. A linha rápida cria a tarefa com o dia de amanhã, e dá para arrastar para os blocos da grade de amanhã. Nada novo é gravado: são as mesmas tarefas, vistas de outro dia."],
+  semana: ["Semana", "Os próximos sete dias lado a lado, com quantas tarefas e quantos minutos cada um tem, contra o tempo livre da sua grade. O dia que não cabe fica em âmbar. Toque num dia para ver a lista dele e mover tarefas para outro dia."],
+  semdia: ["Sem dia", "As próximas ações que ainda não têm dia, na ordem dos pontos. Use Pôr em para escolher um dia da semana para cada uma, sem abrir a ficha."],
+  processos: ["Processos", "O que está em andamento e você acompanha, sem depender só de você: uma reclamação, uma abertura de conta, uma guia do convênio. Cada processo guarda com quem é, os protocolos, os acontecimentos com as provas (foto, gravação, PDF) e a próxima ação. A lista separa Em andamento, Esperando resposta, Resolvidos e Arquivados."],
+  processo: ["Processo", "Esta tarefa faz parte de um processo que você acompanha. Abra o processo para ver os protocolos, o que já aconteceu e as provas guardadas."],
+  protocolo: ["Protocolo", "O número que a empresa ou o órgão deu ao seu pedido. Guarde aqui com uma descrição curta; o botão Copiar põe o número na área de transferência, para colar na ligação ou no chat."],
+  acontecimento: ["Acontecimento", "Uma linha na história do processo: o que aconteceu, quando, e as provas (print, gravação, PDF). Escreva logo depois da ligação ou da resposta, enquanto lembra dos detalhes."],
+  anexos: ["Fotos e anexos", "As imagens abrem no visor com zoom; as gravações tocam aqui mesmo; PDF e outros arquivos abrem no navegador. Tudo fica guardado na sua conta, até 50 MB por arquivo."],
+  gravar: ["Gravar", "Grava um áudio aqui mesmo, quando o aparelho deixa usar o microfone. A gravação vira um anexo do acontecimento. Se o aparelho não deixar, grave no celular e use o Compartilhar para mandar o arquivo para a Caixa de entrada."],
+  proximaacao: ["Próxima ação", "O passo concreto que move o processo agora: ligar, mandar um e-mail, levar um documento. Ela vai para Próximas ações; se você está esperando a resposta de alguém, vai para Aguardando, com o nome de quem."],
+  resolver: ["Resolver", "Marca o processo como resolvido: ele sai de Em andamento e fica em Resolvidos, com a data. Arquivar guarda sem dizer que deu certo. Os dois voltam com Reabrir."],
+  memoria: ["Memória", "Tudo o que você guardou e o que já fez: as anotações por pasta, os concluídos dia a dia com as milhas, o lixo e o registro de cada mudança. Nada aqui toca nem entra em Hoje."],
+  busca: ["Buscar em tudo", "Procura nas tarefas abertas, nos passos, nas anotações, nos planos e nos processos. Com internet, procura também nos concluídos e no lixo. Toque num resultado para abri-lo. Acento e maiúscula não fazem diferença."],
+  ajustes: ["Ajustes", "O tema da tela, as celebrações, o lugar no registro, os tipos de aviso, os ajustes do celular, a revisão semanal, os exemplos e a sua conta. A versão do app aparece no fim."],
+  tema: ["Tema", "Automático segue o claro ou o escuro do aparelho. Claro e Escuro fixam um dos dois, em todos os aparelhos em que você entrou."],
+  celebracoes: ["Celebrações", "O que acontece quando você conclui algo: um check desenhado, confete conforme o tamanho da conquista e uma vibração curta. O som vem desligado. Com a opção de reduzir movimento do aparelho ligada, fica só o resultado, sem animação."],
+  sequencia: ["Sequência", "Quantos dias seguidos você concluiu pelo menos uma tarefa. Um dia sem nada feito faz a conta recomeçar no dia seguinte."],
+  resgate: ["Resgate", "Tarefas abertas que ninguém tocou há mais de 30 dias. Para cada uma, decida: ainda vale (fica), vai para Um dia ou vai para o lixo. Assim nada fica esquecido num canto."],
+  deslizar: ["Deslizar", "Na lista, deslize uma tarefa para a direita para concluir (dá para desfazer no aviso de baixo). Para a esquerda abre o menu rápido: Hoje, Amanhã, Agendar, Adiar ou Lixo. Um arrasto mais vertical que horizontal só rola a tela."],
+  segurar: ["Segurar", "Segure uma tarefa um instante para arrastá-la: na matriz muda o quadrante, no Hoje muda o bloco, no plano muda a ordem. No PC, segurar abre o menu rápido."],
 };
 
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -124,6 +147,14 @@ const ICO = {
   agenda: svg('<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
   caixa: svg('<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>'),
   check: svg('<path d="M4 12l5 5L20 6"/>'),
+  processo: svg('<path d="M3 6h6l2 2h10v11H3z"/><path d="M14.5 11v4.5a1.8 1.8 0 003.6 0V10"/>'),
+  busca: svg('<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>'),
+  ajustes: svg('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>'),
+  semana: svg('<rect x="2.5" y="5" width="19" height="14"/><path d="M2.5 9.5h19M5.2 9.5V19M7.9 9.5V19M10.6 9.5V19M13.4 9.5V19M16.1 9.5V19M18.8 9.5V19"/>'),
+  amanha: svg('<path d="M3 18h18M6.5 18a5.5 5.5 0 0111 0M12 6v3M4.6 10.6l2 1.4M19.4 10.6l-2 1.4M8 21h8"/>'),
+  gravar: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/>'),
+  anexo: svg('<path d="M20 11.5l-7.8 7.8a5 5 0 01-7.1-7.1L13 4.4a3.3 3.3 0 014.7 4.7l-7.8 7.8a1.7 1.7 0 01-2.4-2.4L15 7.1"/>'),
+  copiar: svg('<rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/>'),
   aviao: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12c0 .8-.9 1.4-2 1.4h-5.2L9.6 21H7.4l2.4-7.6H5.6L4 15.6H2.4L3.3 12l-.9-3.6H4l1.6 2.2h4.2L7.4 3h2.2l5.2 7.6H20c1.1 0 2 .6 2 1.4z"/></svg>',
 };
 const ajuda = chave => `<button type="button" class="ajuda" data-ajuda="${chave}" title="${esc(AJUDA[chave] ? AJUDA[chave][1] : "")}" aria-label="O que é isto?">?</button>`;

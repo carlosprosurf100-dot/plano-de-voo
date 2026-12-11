@@ -412,3 +412,18 @@ test("cruzamentos: com quem a rotina cruza e quem vence no trecho em comum", () 
   const empate = [{ id: "b", nome: "B", de: "2026-12-10", ate: "2026-12-20" }, { id: "a", nome: "A", de: "2026-12-10", ate: "2026-12-12" }];
   assert.deepEqual(r(`cruzamentos(${JSON.stringify(empate[0])}, ${JSON.stringify(empate)}).map(x => [x.outra.id, x.vence.id])`), [["a", "a"]]);
 });
+
+/* ---------- varios lugares por tarefa (vindos de lugares.test.mjs, que saiu na 4.0) ---------- */
+test("avisoDaGrade nao avisa quando um dos lugares cabe no bloco", () => {
+  const { r } = mundo();
+  assert.equal(r('avisoDaGrade("2026-12-10T13:00", ["casa", "carro"])'), "");
+  assert.equal(r('avisoDaGrade("2026-12-10T13:00", ["casa"])'), "13:00 cai em Escola e almoço: ali só cabe tarefa No carro");
+  assert.equal(r('avisoDaGrade("2026-12-10T13:00", [])'), "13:00 cai em Escola e almoço: ali só cabe tarefa No carro");
+});
+
+test("congestionamento conta a tarefa de varios lugares no bloco de um deles, uma vez so", () => {
+  assert.equal(mundo({ itens: [["a", { minutos: 120, contexto: "casa", contextos: ["casa", "carro"], prazo: "2026-12-10" }]] }).r("congestionamento(Date.now())"), null);
+  const c = mundo({ itens: [["a", { minutos: 300, contexto: "casa", contextos: ["casa", "carro"], prazo: "2026-12-10" }]] }).r("congestionamento(Date.now())");
+  assert.ok(c && c.esforco === 300);
+  assert.equal(mundo({ itens: [["a", { minutos: 150, contexto: "casa", contextos: ["casa", "carro"], prazo: "2026-12-10" }]] }).r("congestionamento(Date.now())"), null);
+});

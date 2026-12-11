@@ -1,8 +1,8 @@
 // Regras do registro (src/registro.js): quem fez, de onde e o que mudou, em portugues. Sem tela e sem banco.
-// No fim, as telas (src/telas-registro.js): o Registro no Arquivo e o Historico na ficha.
+// As telas (o Registro e o Historico da ficha) sao do telas-registro.js e sao testadas la.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { carregar, RUIM } from "./apoio-telas.mjs";
+import { carregar } from "./apoio-telas.mjs";
 
 const SUBS = [{ id: "exames", nome: "Exames" }];
 const CFG = { "rota.saude": { id: "saude", nome: "Saúde", peso: 2, subs: SUBS }, "rota.pessoal": { id: "pessoal", nome: "Pessoal", peso: 2, subs: [] } };
@@ -238,300 +238,6 @@ test("hora, dia, lugar e sem internet", () => {
   assert.equal(t.r(`dataDaFrase("2026-12-06T09:30", ${AGORA})`), "06/12 09:30");
 });
 
-/* ---------- na tela: o Registro (Arquivo) e o Historico (ficha) ---------- */
-const MSG_SEM = "O histórico aparece com internet.";
-const NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
-const iso = ms => new Date(ms).toISOString();
-const log = (id, mais = {}) => Object.assign({ id, tabela: "itens", alvo: "x", acao: "mudou", em: iso(Date.now()), feito_em: null, aparelho: "aaaa",
-  titulo: "Tarefa x", campos: { prazo: [null, "2026-12-06"] }, origem: "site", agente: DESK, via: null, lugar: null }, mais);
-/* a pagina com rotas, um plano e itens (fora de plano, a nao ser que digam) */
-function tela(itens = []) {
-  const t = carregar({ planos: [{ id: "p", destino: "Paris", escalas: [] }], itens: itens.map(i => Object.assign({ lista: "proximas", plano: null, escala: null }, i)) });
-  t.r(`PV.cfg = ${JSON.stringify(CFG)}; T.rota = "arquivo"; T.arquivoSub = "registro"; T.busca = ""`);
-  return t;
-}
-const comLinhas = (t, linhas) => t.r(`R.estado = "ok"; R.fim = true; R.linhas = ${JSON.stringify(linhas)}`);
-const emOrdem = (h, ...ts) => { let p = -1; for (const x of ts) { const k = h.indexOf(x, p + 1); assert.ok(k > p, `"${x}" fora de ordem ou ausente`); p = k; } };
-const blocoHist = t => t.r(`document.getElementById("e-hist").innerHTML`);
-const gravados = t => t.r(`__gravou`).filter(x => x[0] === "item").map(x => x[1]);
-
-test("Registro agrupa por dia e mostra hora, rotulo, ver no mapa e frases, com esc", () => {
-  const t = tela();
-  const agoraMs = Date.now(), ontem = new Date(new Date().setHours(0, 0, 0, 0) - 12 * 3600000).getTime();
-  comLinhas(t, [
-    log(3, { titulo: RUIM, campos: { titulo: [RUIM, "novo"], prazo: [null, "2026-12-06"] }, em: iso(agoraMs), feito_em: agoraMs - 10 * 60000,
-      lugar: { lat: -23.5, lon: -46.6, precisao: 30 } }),
-    log(2, { tabela: "config", alvo: "rota.saude", acao: "criou", titulo: null, em: iso(ontem), origem: "app", agente: null, aparelho: "cel1",
-      campos: { "rota.saude": [null, { id: "saude", nome: RUIM, peso: 2, subs: [] }] } }),
-  ]);
-  const h = t.r(`telaRegistro()`), e = t.r(`esc(${JSON.stringify(RUIM)})`);
-  const hora = t.r(`horaCurta(${JSON.stringify(iso(agoraMs))})`), horaFora = t.r(`horaCurta(${agoraMs - 10 * 60000})`);
-  emOrdem(h, "Guardar o lugar de cada mudança", "Hoje", hora + " · PC · site · ", "ver no mapa", e, "Mudou o título: " + e + " → novo", "Pôs prazo",
-    "feita sem internet às " + horaFora, "Ontem", "Celular · app", "Criou a rota " + e);
-  assert.ok(!h.includes("<img src=x"), "nada do banco entra sem esc");
-  assert.ok(h.includes('<a href="https://www.google.com/maps?q=-23.5,-46.6" target="_blank" rel="noopener">ver no mapa</a>'));
-  assert.ok(h.indexOf("Hoje") < h.indexOf("Ontem"));
-  assert.ok(h.includes('data-acao="reg-abrir" data-k="0"'), "linha de item abre");
-  assert.ok(!h.includes('data-k="1"'), "linha de configuracao nao abre nada");
-  assert.ok(!h.includes("Ver mais"), "fim: sem Ver mais");
-  comLinhas(t, [log(1, { lugar: { lat: -23.5, lon: -46.6, precisao: 1500 } })]);
-  assert.ok(t.r(`telaRegistro()`).includes(">lugar aproximado</a>"));
-});
-
-test("uma linha estranha do banco some sozinha e o resto aparece", () => {
-  const t = tela([{ id: "x", titulo: "Tarefa x" }]);
-  const ruins = [null, log(8, { campos: { titulo: 5 } }), log(7, { tabela: "planos", alvo: "p", campos: { estado: null } }), log(6, { em: "nao e data", campos: null })];
-  comLinhas(t, [log(9, { campos: { prazo: [null, "2026-12-06"] } }), ...ruins, log(5, { campos: { nota: ["a", "b"] } })]);
-  const h = t.r(`telaRegistro()`);
-  assert.ok(h.includes("Pôs prazo") && h.includes("Mudou os detalhes"));
-  t.r(`abrirEdicao("x"); folhaAtual.H = { aberto: true, estado: "ok", linhas: R.linhas }; redesenharFolha()`);
-  const f = t.html();
-  assert.ok(f.includes("Pôs prazo") && f.includes("Mudou os detalhes") && f.includes('id="e-titulo"'));
-});
-
-test("sem banco o historico avisa e a ficha salva", async () => {
-  const t = tela([{ id: "x", titulo: "Tarefa x" }]);
-  assert.equal(t.r(`R.estado`), "nada");
-  assert.ok(t.r(`telaRegistro()`).includes("Buscando o histórico…"));
-  const carregando = t.r(`carregarRegistro()`);
-  assert.equal(t.r(`R.estado`), "carregando");
-  assert.ok(t.r(`telaRegistro()`).includes("Buscando o histórico…"));
-  await carregando;
-  assert.deepEqual(t.r(`__hist[0]`), { limite: 100 });
-  assert.equal(t.r(`R.estado`), "sem");
-  assert.ok(t.r(`telaArquivo()`).includes(MSG_SEM));
-  assert.ok(!t.r(`telaRegistro()`).includes("Ver mais"));
-  t.r(`abrirEdicao("x")`);
-  await t.r(`ACOES_REGISTRO["hist-abrir"]({ id: "x" })`);
-  assert.ok(blocoHist(t).includes(MSG_SEM));
-  t.preencher({ "e-titulo": "Tarefa salva", "e-lista": "proximas" });
-  assert.equal(await t.r(`salvarItem("x")`), true);
-  assert.equal(gravados(t).pop().titulo, "Tarefa salva");
-});
-
-test("Ver mais pede as proximas 100 a partir da ultima", async () => {
-  const t = tela();
-  t.r(`__resposta = ${JSON.stringify(Array.from({ length: 100 }, (_, k) => log(300 - k)))}`);
-  await t.r(`carregarRegistro()`);
-  assert.deepEqual([t.r(`R.linhas.length`), t.r(`R.fim`), t.r(`R.estado`)], [100, false, "ok"]);
-  assert.ok(t.r(`telaRegistro()`).includes('data-acao="reg-mais"'));
-  assert.ok(t.r(`telaRegistro()`).includes("Ver mais"));
-  t.r(`__resposta = ${JSON.stringify(Array.from({ length: 30 }, (_, k) => log(200 - k)))}`);
-  await t.r(`ACOES_REGISTRO["reg-mais"]()`);
-  const pedidos = t.r(`__hist`);
-  assert.deepEqual(pedidos[0], { limite: 100 });
-  assert.deepEqual(pedidos[1], { antesDe: 201, limite: 100 });
-  assert.deepEqual([t.r(`R.linhas.length`), t.r(`R.fim`), t.r(`R.linhas[100].id`)], [130, true, 200]);
-  assert.ok(!t.r(`telaRegistro()`).includes("Ver mais"));
-  await t.r(`ACOES_REGISTRO["reg-mais"]()`);
-  assert.equal(t.r(`__hist.length`), 2, "no fim, Ver mais nao pede nada");
-  t.r(`__resposta = ${JSON.stringify([log(400)])}`);
-  await t.r(`carregarRegistro()`);
-  assert.deepEqual(t.r(`__hist[2]`), { limite: 100 }, "entrar de novo recarrega a primeira pagina");
-  assert.deepEqual(t.r(`R.linhas.map(l => l.id)`), [400]);
-  t.r(`__resposta = ${JSON.stringify(Array.from({ length: 100 }, (_, k) => log(300 - k)))}`);
-  await t.r(`carregarRegistro()`);
-  t.r(`__resposta = null`);
-  await t.r(`ACOES_REGISTRO["reg-mais"]()`);
-  assert.deepEqual([t.r(`R.linhas.length`), t.r(`R.estado`), t.r(`R.fim`)], [100, "ok", false], "sem internet no Ver mais: as linhas ficam");
-  assert.equal(t.r(`__brindes`).pop(), MSG_SEM);
-});
-
-test("busca filtra o Registro pelo titulo", () => {
-  const t = tela();
-  comLinhas(t, [log(3, { titulo: "Comprar pão", campos: { nota: ["a", "b"] } }), log(2, { titulo: "Ligar para Ana", campos: { prazo: [null, "2026-12-06"] } }),
-    log(1, { tabela: "config", alvo: "revisao", titulo: null, campos: { revisao: [1, 2] } })]);
-  assert.ok(t.r(`telaArquivo()`).includes('id="busca"'), "a busca do Arquivo tambem vale no Registro");
-  t.r(`T.busca = "PÃO"`);
-  let h = t.r(`telaRegistro()`);
-  assert.ok(h.includes("Comprar pão") && !h.includes("Ligar para Ana") && !h.includes("Fez a revisão semanal"));
-  t.r(`T.busca = "ana"`);
-  h = t.r(`telaRegistro()`);
-  assert.ok(!h.includes("Comprar pão") && h.includes("Ligar para Ana"));
-  t.r(`T.busca = "zzz"`);
-  assert.ok(t.r(`telaRegistro()`).includes("Nenhum item com esse texto."));
-});
-
-test("a chave do lugar grava registro.lugar e avisa quando o aparelho negou", async () => {
-  const t = tela();
-  comLinhas(t, []);
-  const marcada = () => /id="reg-lugar"[^>]*\bchecked\b/.test(t.r(`telaRegistro()`));
-  assert.ok(t.r(`telaRegistro()`).includes("Guardar o lugar de cada mudança"));
-  assert.ok(t.r(`telaRegistro()`).includes("Nada registrado ainda."));
-  assert.equal(marcada(), true, "ligada de fabrica");
-  await t.r(`ACOES_REGISTRO["reg-lugar"]()`);
-  assert.deepEqual(t.r(`__cfg`).pop(), { "registro.lugar": false });
-  assert.equal(marcada(), false);
-  await t.r(`ACOES_REGISTRO["reg-lugar"]()`);
-  assert.deepEqual(t.r(`__cfg`).pop(), { "registro.lugar": true });
-  assert.equal(marcada(), true);
-  assert.ok(!t.r(`telaRegistro()`).includes(NEGOU));
-  t.r(`Lugar.negado = true`);
-  assert.ok(t.r(`telaRegistro()`).includes(NEGOU));
-  t.r(`PV.cfg = Object.assign({}, PV.cfg, { "registro.lugar": false })`);
-  assert.ok(!t.r(`telaRegistro()`).includes(NEGOU), "desligado: nada a avisar");
-  const a = t.r(`telaArquivo()`);
-  assert.ok(a.includes('data-ajuda="lugar"') && a.includes('data-ajuda="registro"'));
-  assert.deepEqual(t.r(`[AJUDA.lugar[0], AJUDA.registro[0], AJUDA.historico[0]]`), ["Lugar no registro", "Registro", "Histórico"]);
-  // tudo o que grava por fora da pagina (Java e Ditado) nunca leva lugar, e a ajuda diz quais sao
-  for (const sem of ["Ditado", "botões do aviso", "ícone Caixa de entrada", "Compartilhar"]) assert.ok(t.r(`AJUDA.lugar[1]`).includes(sem), sem);
-});
-
-test("tocar numa linha abre a ficha; item apagado abre Como era so para leitura", async () => {
-  const t = tela([{ id: "x", titulo: "Viva" }]);
-  comLinhas(t, [
-    log(4, { titulo: "Viva", campos: { titulo: ["Antes", "Viva"] } }),
-    log(3, { alvo: "morto", acao: "apagou", titulo: RUIM, campos: { titulo: [RUIM, null], nota: ["Nota " + RUIM, null], lista: ["referencia", null], rota: ["saude", null], sub: ["exames", null] } }),
-    log(2, { alvo: "sumiu", titulo: "Sumiu" }),
-    log(1, { tabela: "planos", alvo: "p", titulo: "Paris", campos: { destino: ["Roma", "Paris"] } }),
-  ]);
-  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "0" })`);
-  assert.ok(t.html().includes('id="e-titulo"') && t.html().includes("Viva"));
-  t.r(`fecharFolha()`);
-  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "1" })`);
-  const c = t.html(), e = t.r(`esc(${JSON.stringify(RUIM)})`);
-  assert.ok(c.includes("Como era") && c.includes(e) && c.includes("Detalhes") && c.includes("Nota " + e) && c.includes("Anotações") && c.includes("Saúde › Exames"));
-  assert.ok(!c.includes("<img src=x"), "o que era tambem passa por esc");
-  assert.ok(!c.includes("Salvar") && !c.includes("<input") && !c.includes("<textarea") && !c.includes("<select"), "so para leitura");
-  t.r(`fecharFolha()`);
-  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "2" })`);
-  assert.equal(t.r(`__brindes`).pop(), "Este item não está neste aparelho agora.");
-  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "3" })`);
-  assert.deepEqual(t.r(`__foi`), ["p"]);
-  /* o item que esta no arquivo (concluido ou lixo) e buscado antes */
-  t.r(`T.rota = "arquivo"; Banco.buscarArquivo = () => { PV.arquivo = [novoItem({ id: "sumiu", titulo: "Sumiu", lista: "lixo" })]; return Promise.resolve(); }`);
-  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "2" })`);
-  assert.ok(t.html().includes('id="e-titulo"') && t.html().includes("Sumiu"));
-});
-
-test("ficha: Historico recolhido; ao abrir busca 50 linhas daquele item e redesenha so o bloco", async () => {
-  const t = tela([{ id: "x", titulo: "Velho" }]);
-  t.r(`abrirEdicao("x")`);
-  const h = t.html();
-  assert.ok(h.includes('<div id="e-hist">') && h.includes("Histórico") && h.includes('data-acao="hist-abrir"') && h.includes('data-ajuda="historico"'));
-  assert.ok(h.includes('aria-expanded="false"') && !h.includes("Buscando o histórico…"), "recolhido");
-  assert.equal(t.r(`__hist.length`), 0, "recolhido nao busca nada");
-  assert.ok(h.indexOf('<div id="e-hist">') > h.indexOf('data-acao="salvar-item"'), "no fim da ficha");
-  t.r(`document.getElementById("folha").innerHTML += "<!--marca-->"`);
-  t.preencher({ "e-titulo": "Digitado agora", "e-lista": "proximas" });
-  t.r(`__resposta = ${JSON.stringify([log(2, { campos: { prazo: [null, "2026-12-06"] } }), log(1, { acao: "criou", campos: { lista: [null, "entrada"] } })])}`);
-  const abrindo = t.r(`ACOES_REGISTRO["hist-abrir"]({ id: "x" })`);
-  assert.ok(blocoHist(t).includes("Buscando o histórico…"));
-  await abrindo;
-  assert.deepEqual(t.r(`__hist[0]`), { tabela: "itens", alvo: "x", limite: 50 });
-  const b = blocoHist(t);
-  emOrdem(b, "Histórico", "PC · site", "Pôs prazo", "PC · site", "Criou na Caixa de entrada");
-  assert.ok(b.includes('aria-expanded="true"'));
-  assert.ok(t.html().includes("<!--marca-->"), "so o bloco foi refeito, nao a folha");
-  t.r(`__hist.length = 0; __resposta = []`);
-  await t.r(`ACOES_REGISTRO["hist-abrir"]({ id: "x" })`);
-  assert.ok(!blocoHist(t).includes("Pôs prazo") && blocoHist(t).includes('aria-expanded="false"'), "tocar de novo recolhe");
-  assert.equal(t.r(`__hist.length`), 0);
-  t.r(`__pendentes = ["x"]`);
-  await t.r(`ACOES_REGISTRO["hist-abrir"]({ id: "x" })`);
-  assert.ok(blocoHist(t).includes("Nada registrado ainda."));
-  t.r(`__pendentes = []`);
-  /* a resposta que chega com outra folha aberta nao desenha nada nela */
-  t.r(`__resposta = ${JSON.stringify([log(5)])}; folhaAtual.H.aberto = false`);
-  const tarde = t.r(`ACOES_REGISTRO["hist-abrir"]({ id: "x" })`);
-  t.r(`var outra = folhaAtual; folhaAtual = { desenhar: () => "", H: { aberto: false, estado: "nada", linhas: [] } }; document.getElementById("e-hist").innerHTML = "OUTRA"`);
-  await tarde;
-  assert.equal(blocoHist(t), "OUTRA");
-  t.r(`folhaAtual = outra`);
-  assert.equal(await t.r(`salvarItem("x")`), true);
-  assert.equal(gravados(t).pop().titulo, "Digitado agora", "o que ele digitou antes de abrir o Historico foi salvo");
-});
-
-test("item de antes do registro ganha a linha Criado em … (antes do registro comecar)", async () => {
-  const criado = new Date(2026, 10, 1, 9, 10).getTime();
-  const t = tela([{ id: "x", titulo: "Velho", criado }]);
-  const ULTIMA = "Criado em 01/11 às 09:10 (antes do registro começar)";
-  const ver = async linhas => {
-    t.r(`folhaAtual.H.aberto = false; __resposta = ${JSON.stringify(linhas)}`);
-    await t.r(`ACOES_REGISTRO["hist-abrir"]({ id: "x" })`);
-    return blocoHist(t);
-  };
-  t.r(`abrirEdicao("x")`);
-  let b = await ver([log(3, { campos: { nota: ["a", "b"] } }), log(2, { campos: { prazo: [null, "2026-12-06"] } })]);
-  assert.ok(b.includes(ULTIMA), "sem criou: a ultima linha vem do criado");
-  assert.ok(b.indexOf(ULTIMA) > b.indexOf("Pôs prazo") && b.indexOf(ULTIMA) > b.indexOf("Mudou os detalhes"));
-  b = await ver([log(3, { campos: { nota: ["a", "b"] } }), log(2, { acao: "criou", campos: { lista: [null, "proximas"] } })]);
-  assert.ok(!b.includes("Criado em"), "com criou: nada a acrescentar");
-  b = await ver(Array.from({ length: 50 }, (_, k) => log(100 - k, { campos: { nota: ["a", "b"] } })));
-  assert.ok(!b.includes("Criado em"), "50 linhas: o criou pode estar mais para tras");
-  /* nenhuma linha: item de antes do registro que ninguem mexeu desde entao */
-  b = await ver([]);
-  assert.ok(b.includes(ULTIMA) && !b.includes("Nada registrado ainda."), "0 linhas e nada na fila: quando foi criado");
-  /* nenhuma linha, mas ainda na fila deste aparelho: o banco nem soube dele */
-  t.r(`__pendentes = ["x"]`);
-  b = await ver([]);
-  assert.ok(b.includes("Nada registrado ainda.") && !b.includes("Criado em"), "na fila: nada registrado ainda");
-  t.r(`__pendentes = []; PV.itens.get("x").criado = null`);
-  b = await ver([]);
-  assert.ok(b.includes("Nada registrado ainda.") && !b.includes("Criado em"), "sem criado valido: nada registrado ainda");
-});
-
-test("dois PCs viram PC 1 e PC 2", async () => {
-  const t = tela();
-  const linhas = [log(5, { aparelho: "bbbb", titulo: "B" }), log(4, { origem: "app", agente: null, aparelho: "cel1", titulo: "C" }), log(3, { aparelho: "aaaa", titulo: "A" })];
-  comLinhas(t, linhas);
-  let h = t.r(`telaRegistro()`);
-  emOrdem(h, "PC 2 · site", ">B<", "Celular · app", ">C<", "PC 1 · site", ">A<");
-  assert.ok(!h.includes("Celular 1"), "um celular so nao ganha numero");
-  /* depois de ler, pergunta ao banco a primeira vez dos aparelhos que precisam de numero, e redesenha */
-  t.r(`var __pv = []; Banco.primeiraVezDoAparelho = a => (__pv.push(a), Promise.resolve({ aaaa: 9, bbbb: 2 }[a])); __resposta = ${JSON.stringify(linhas)}`);
-  const antes = t.r(`__desenhou`);
-  await t.r(`carregarRegistro()`);
-  assert.deepEqual(t.r(`__pv.sort()`), ["aaaa", "bbbb"], "o celular sozinho nao precisa de numero");
-  assert.deepEqual(t.r(`Object.fromEntries(R.primeiras)`), { aaaa: 9, bbbb: 2 });
-  assert.ok(t.r(`__desenhou`) >= antes + 2, "desenha as linhas e de novo com os numeros");
-  h = t.r(`telaRegistro()`);
-  emOrdem(h, "PC 1 · site", ">B<", "PC 2 · site", ">A<");
-  await t.r(`carregarRegistro()`);
-  assert.equal(t.r(`__pv.length`), 2, "o que ja se sabe nao e perguntado de novo");
-});
-
-test("ordem em rajada vira uma linha no Registro e Mudou de posicao na ficha", async () => {
-  const t = tela([{ id: "x", titulo: "Tarefa x" }]);
-  const minuto = new Date().setSeconds(0, 0);
-  const ordem = (id, alvo, s) => log(id, { alvo, titulo: "T" + id, em: iso(minuto + s * 1000), campos: { ordem: [1, 2], mudado: [1, 2] } });
-  comLinhas(t, [ordem(4, "x", 3), ordem(3, "y", 2), ordem(2, "z", 1)]);
-  const h = t.r(`telaRegistro()`);
-  assert.equal(h.split("Mudou a ordem de 3 tarefas").length, 2);
-  assert.ok(!h.includes("Mudou de posição") && !h.includes(">T4<"));
-  t.r(`abrirEdicao("x"); folhaAtual.H.aberto = false; __resposta = ${JSON.stringify([ordem(4, "x", 3)])}`);
-  await t.r(`ACOES_REGISTRO["hist-abrir"]({ id: "x" })`);
-  assert.ok(blocoHist(t).includes("Mudou de posição"));
-});
-
-test("o Registro carrega ao entrar na aba e ao voltar ao Arquivo com ela escolhida", async () => {
-  const { readFileSync } = await import("node:fs");
-  const fonte = readFileSync(new URL("../src/acoes.js", import.meta.url), "utf8");
-  assert.match(fonte, /\.\.\.ACOES_REGISTRO,/);
-  assert.match(fonte, /closest\("\[data-asub\]"\); if \(as\) \{ T\.arquivoSub = as\.dataset\.asub; if \(T\.arquivoSub === "registro"\) carregarRegistro\(\);/);
-  assert.match(fonte, /if \(rota === "arquivo"\) \{ Banco\.buscarArquivo\(\)\.then\(desenhar\); if \(T\.arquivoSub === "registro"\) carregarRegistro\(\); \}/);
-});
-
-test("qualquer linha de um item apagado abre Como era, com o que ele era ao ser apagado", async () => {
-  const t = tela();
-  comLinhas(t, [
-    log(5, { alvo: "morto", acao: "apagou", titulo: "Era assim", campos: { titulo: ["Era assim", null], nota: ["Nota de quando foi apagado", null], lista: ["proximas", null] } }),
-    log(4, { alvo: "morto", titulo: "Era assim", campos: { prazo: [null, "2026-12-06"] } }),
-    log(3, { tabela: "planos", alvo: "fantasma", acao: "apagou", titulo: "Plano", campos: { destino: ["Plano", null] } }),
-    log(2, { alvo: "fantasma", titulo: "Mesmo id, outra tabela" }),
-    log(1, { alvo: "sumiu", titulo: "Sumiu" }),
-  ]);
-  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "1" })`);
-  const c = t.html();
-  assert.ok(c.includes("Como era") && c.includes("Era assim") && c.includes("Nota de quando foi apagado") && c.includes("Próximas ações"));
-  assert.ok(!c.includes("Salvar") && !c.includes("<input"));
-  t.r(`fecharFolha()`);
-  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "3" })`);
-  assert.equal(t.r(`__brindes`).pop(), "Este item não está neste aparelho agora.", "o apagou de outra tabela nao vale");
-  await t.r(`ACOES_REGISTRO["reg-abrir"]({ k: "4" })`);
-  assert.equal(t.r(`__brindes`).pop(), "Este item não está neste aparelho agora.");
-});
-
 test("frases dos locais: criou, mudou o nome e apagou", () => {
   const t = novo();
   const cf = (alvo, antes, depois) => um(t, { tabela: "config", alvo, acao: antes == null ? "criou" : depois == null ? "apagou" : "mudou", campos: { [alvo]: [antes, depois] } });
@@ -568,11 +274,37 @@ test("frases das repeticoes: criou, encerrou, mudou e apagou; o avanco da geraca
   assert.equal(t.r('linhaDoRegistroEscondida({ tabela: "itens", alvo: "gerada.x" })'), false);
 });
 
-test("o Registro nao mostra o avanco da geracao das repeticoes", () => {
-  const t = tela();
-  comLinhas(t, [log(2, { tabela: "config", alvo: "gerada.s1", titulo: null, acao: "mudou", campos: { "gerada.s1": ["2026-12-10", "2026-12-11"] } }),
-    log(1, { tabela: "config", alvo: "serie.s1", titulo: null, acao: "criou", campos: { "serie.s1": [null, { regra: { tipo: "dia" }, modelo: { titulo: "Remédio" } }] } })]);
-  const h = t.r("telaRegistro()");
-  assert.ok(h.includes("Criou a repetição “Remédio”"));
-  assert.ok(!h.includes("Mudou uma configuração"));
+/* ---------- varios lugares e locais (vindos de lugares.test.mjs e hangar.test.mjs, que sairam na 4.0) ---------- */
+test("registro: mudar os lugares gera uma frase so", () => {
+  const m = carregar();
+  const f = campos => m.r(`regFrasesItem({ acao: "editou", campos: ${JSON.stringify(campos)} }, null, Date.now())`);
+  assert.deepEqual(f({ contextos: [["carro"], ["carro", "rua"]] }), ["Mudou onde: No carro → No carro · Na rua"]);
+  assert.deepEqual(f({ contexto: ["carro", "rua"], contextos: [["carro"], ["rua"]] }), ["Mudou onde: No carro → Na rua"]);
+  assert.deepEqual(f({ contexto: [null, "pc"], contextos: [null, ["pc"]] }), ["Mudou onde: Qualquer lugar → No PC"]);
+  assert.deepEqual(f({ contexto: ["carro", null] }), ["Mudou onde: No carro → Qualquer lugar"]);
+});
+
+test("registro: local apagado nao mostra id cru e sem local vivo vale Qualquer lugar", () => {
+  const m = carregar();
+  m.r('PV.cfg = { "local.rua": null }');
+  const f = (campos, atual = null) => m.r(`regFrasesItem({ acao: "editou", campos: ${JSON.stringify(campos)} }, ${JSON.stringify(atual)}, Date.now())`);
+  assert.deepEqual(f({ contexto: ["rua", "casa"], contextos: [["rua"], ["casa"]] }), ["Mudou onde: Qualquer lugar → Em casa"]);
+  assert.deepEqual(f({ contexto: ["rua", "casa"], contextos: [["rua", "carro"], ["casa"]] }), ["Mudou onde: No carro → Em casa"]);
+  assert.deepEqual(f({ contexto: ["rua", "casa"] }), ["Mudou onde: Qualquer lugar → Em casa"], "linha antiga so com contexto");
+  assert.deepEqual(f({ contexto: ["casa", "rua"] }), ["Mudou onde: Em casa → Qualquer lugar"]);
+});
+
+test("registro: cada lado da frase segue a regra do lugaresDe, sem olhar a tarefa de hoje", () => {
+  const m = carregar();
+  const f = (campos, atual) => m.r(`regFrasesItem({ acao: "editou", campos: ${JSON.stringify(campos)} }, ${JSON.stringify(atual)}, Date.now())`);
+  // um app velho trocou o contexto para pc e deixou a lista velha; depois a ficha nova marcou rua
+  assert.deepEqual(f({ contextos: [["carro", "rua"], ["pc", "rua"]] }, { contexto: "celular" }), ["Mudou onde: No PC → No PC · Na rua"]);
+  assert.deepEqual(f({ contextos: [["carro"], ["carro", "rua"]] }, { contexto: "celular" }), ["Mudou onde: No carro → No carro · Na rua"]);
+});
+
+test("frase do registro: primeiro nome novo de um local de fabrica e mudanca, nao criacao", () => {
+  const m = carregar();
+  const f = (alvo, a, b, acao) => m.r(`regFrasesLocal(${JSON.stringify({ alvo, acao, campos: { [alvo]: [a, b] } })})`);
+  assert.deepEqual(f("local.pc", null, { nome: "No computador", ordem: 1 }, "criou"), ["Mudou o local: No PC → No computador"]);
+  assert.deepEqual(f("local.zzz", null, { nome: "No sítio", ordem: 7 }, "criou"), ["Criou o local No sítio"]);
 });

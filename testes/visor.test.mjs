@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { RUIM, carregar } from "./apoio-telas.mjs";
+import { RUIM } from "./apoio-telas.mjs";
 
 const RAIZ = new URL("../src/", import.meta.url);
 function visor() {
@@ -40,10 +40,3 @@ test("visor: o zoom fica entre 1 e 5 e a foto aproximada não sai da tela", () =
   assert.deepEqual(r("limitarDeslocamento(80, 80, 1, 400, 300)"), { x: 0, y: 0 });
 });
 
-test("as fotos da ficha e do plano abrem o visor; as miniaturas das listas continuam abrindo a ficha", () => {
-  const { r } = carregar({ itens: [{ id: "a", lista: "proximas", fotos: ["f1.png", "f2.png"] }] });
-  const bloco = r('blocoFotos(["f1.png", "f2.png"], "nada")');
-  assert.match(bloco, /data-acao="ver-foto" data-k="0"[^>]*><img[^>]*data-foto="f1.png"/);
-  assert.match(bloco, /data-acao="ver-foto" data-k="1"/);
-  assert.ok(!r('etiquetas(PV.itens.get("a"))').includes("ver-foto"));
-});

@@ -344,3 +344,19 @@ test("milhas voadas: plano ligado em duas escalas, ou direto e por outro voo, co
     itens: [{ id: "1", plano: "q", lista: "feito", feitoEm: 1, milhas: 500 }, { id: "2", plano: "b", lista: "feito", feitoEm: 1, milhas: 100 }] });
   assert.equal(r(`milhasVoadas(${p("a")})`), 500 + 100);
 });
+
+/* ---------- vindos dos testes de tela do 3.0 (ficha, hoje e telas-planos), que sairam na 4.0 ---------- */
+test("voltar a passo limpa o bloco e o prazo: passo nunca tem prazo", () => {
+  const { r, i } = mundo({ itens: [{ id: "a", lista: "proximas", prazo: "2026-12-11", bloco: { dia: "2026-12-11", id: "h0900" }, hoje: "2026-12-11" }] });
+  r(`voltarAPasso(${i("a")})`);
+  assert.equal(r(`${i("a")}.lista`), "passo");
+  assert.ok(!r(`${i("a")}.prazo`));
+  assert.equal(r(`${i("a")}.bloco`), null);
+});
+
+test("os exemplos da previa mostram uma convergencia, um rascunho, passos e um dia sem hora, sem ligacoes quebradas", () => {
+  const { r } = mundo();
+  r("var ex = EXEMPLOS(); PV.planos = new Map(ex.planos.map(p => [p.id, p])); PV.itens = new Map(ex.itens.map(i => [i.id, i]))");
+  assert.deepEqual(r("[ex.planos.some(p => p.estado === 'rascunho'), ex.planos.some(p => p.estado === 'em_voo' && ondeChega(p).some(o => o.escala)), ex.itens.some(i => i.lista === 'passo'), ex.itens.some(i => i.dia)]"), [true, true, true, true]);
+  assert.deepEqual(r("[itensSemPlano().length, ex.planos.some(emCirculo), ex.itens.concat(ex.planos).every(x => x.exemplo)]"), [0, false, true]);
+});

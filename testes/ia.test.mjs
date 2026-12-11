@@ -1,4 +1,5 @@
-// Tarefas para agente de IA, acompanhadas na mao (src/agente-ia.js): regras, aba Com IA, ficha, etiquetas, registro e copiar.
+// Tarefas para agente de IA, acompanhadas na mao (src/agente-ia.js): regras, etiquetas, folhas de acao, registro e copiar.
+// A aba Com IA e a secao da ficha sao das telas (telas-acoes.js e ficha.js) e sao testadas la.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { carregar, RUIM } from "./apoio-telas.mjs";
@@ -60,47 +61,16 @@ test("Nao e mais com IA: tira o campo e devolve a proximas, mesmo vinda de aguar
 test("a tarefa concluida pelo check comum sai da aba; prazo e estrela seguem valendo", () => {
   const m = com([{ id: "a", ia: IA("com"), lista: "aguardando", prazo: "2030-01-01", hoje: "2030-01-01" }, { id: "b", ia: IA("mandar") }]);
   assert.deepEqual(m.r("(g => [g.mandar.length, g.com.length, g.revisar.length])(iaGrupos(Date.now()))"), [1, 1, 0]);
-  m.r(`alternarConclusao("a", "feita")`);
+  m.r('{ const x = PV.itens.get("a"); x.feitoEm = agora(); Banco.item(x); }');  // o check comum: so feitoEm
   assert.deepEqual(m.r("(g => [g.mandar.length, g.com.length, g.revisar.length])(iaGrupos(Date.now()))"), [1, 0, 0]);
   const it = m.it("a");
   assert.deepEqual([it.prazo, it.hoje, !!it.feitoEm, it.ia.estado], ["2030-01-01", "2030-01-01", true, "com"]);
 });
 
-/* ---------- a aba ---------- */
-test("Acoes: a aba Com IA fica entre Aguardando e Com data, com os tres grupos e seus botoes", () => {
-  const m = com([
-    { id: "a", ia: IA("mandar") },
-    { id: "b", lista: "aguardando", quem: "Claude", ia: IA("com", { link: "https://chat.test/1", desde: Date.now() - 3 * 864e5, ajustes: [{ em: 1, texto: "mais curto" }] }) },
-    { id: "c", ia: IA("revisar") },
-  ]);
-  m.r(`T.sub = "comia"`);
-  const h = m.r("telaAcoes()");
-  assert.ok(h.indexOf("Aguardando") < h.indexOf(">Com IA<") && h.indexOf(">Com IA<") < h.indexOf("Com data"));
-  assert.ok(h.indexOf("Para mandar · ") < h.indexOf("Com o agente · ") && h.indexOf("Com o agente · ") < h.indexOf("Para revisar · "));
-  for (const t of ["Copiar pedido", ">Mandei<", "há 3 dias", "Abrir conversa", "Copiar ajustes", "Ficou pronto", ">Aprovar<", "Pedir ajustes"]) assert.ok(h.includes(t), t);
-  assert.ok(h.includes('data-ajuda="comia"') && h.includes('href="https://chat.test/1"'));
-  for (const [acao, id] of [["ia-mandei", "a"], ["ia-pronto", "b"], ["ia-aprovar", "c"]]) assert.ok(h.includes(`data-acao="${acao}" data-id="${id}"`), acao);
-});
-
-test("Acoes: so os grupos com tarefa aparecem; sem nenhuma, a aba explica", () => {
-  const m = com([{ id: "a", ia: IA("mandar") }]);
-  m.r(`T.sub = "comia"`);
-  let h = m.r("telaAcoes()");
-  assert.ok(h.includes("Para mandar · 1") && !h.includes("Com o agente · ") && !h.includes("Para revisar · "));
-  const v = com([]); v.r(`T.sub = "comia"`);
-  assert.ok(v.r("telaAcoes()").includes("Nenhuma tarefa com agente"));
-});
-
-test("o link so abre se for http ou https; o resto aparece como texto; todo texto passa por esc", () => {
-  const m = com([{ id: "a", lista: "aguardando", ia: IA("com", { agente: RUIM, link: "javascript:alert(1)" }), titulo: RUIM }, { id: "b", lista: "aguardando", ia: IA("com", { link: "HTTP://ok.test/x" }) }]);
-  m.r(`T.sub = "comia"`);
-  const h = m.r("telaAcoes()");
-  assert.ok(!h.includes("javascript:") && !h.includes("<img src=x"));
-  assert.ok(h.includes('href="HTTP://ok.test/x"'));
+test("o link so vale se for http ou https", () => {
+  const m = com([]);
   assert.equal(m.r(`iaLinkSeguro("javascript:x")`), ""); assert.equal(m.r(`iaLinkSeguro("ftp://x")`), "");
-  m.r(`abrirEdicao("a")`);
-  const f = m.html();
-  assert.ok(!f.includes('href="javascript') && f.includes("não é http nem https") && !f.includes("<img src=x"));
+  assert.equal(m.r(`iaLinkSeguro(" HTTP://ok.test/x ")`), "HTTP://ok.test/x");
 });
 
 /* ---------- etiquetas ---------- */
@@ -108,38 +78,6 @@ test("etiquetas: IA mandar, IA com agente, IA revisar, em qualquer lista; conclu
   const m = com([{ id: "a", ia: IA("mandar") }, { id: "b", lista: "aguardando", ia: IA("com", { agente: RUIM }) }, { id: "c", ia: IA("revisar") }, { id: "d", ia: IA("revisar"), feitoEm: 5 }]);
   const e = id => m.r(`etiquetas(PV.itens.get(${J(id)}))`);
   assert.ok(e("a").includes("IA · mandar") && e("c").includes("IA · revisar") && e("b").includes("IA · com ") && !e("b").includes("<img") && !e("d").includes("IA ·"));
-  m.r(`T.sub = "aguardando"`);
-  assert.ok(m.r("telaAcoes()").includes("IA · com "));
-});
-
-/* ---------- ficha ---------- */
-test("ficha: tarefa sem IA oferece marcar; marcar poe o pedido padrao e fecha", async () => {
-  const m = com([{ id: "a", titulo: "Resumir a ata" }]);
-  m.r(`abrirEdicao("a")`);
-  assert.ok(m.html().includes("Marcar para um agente de IA") && m.html().includes('data-ajuda="ia"'));
-  m.preencher({ "e-titulo": "Resumir a ata", "e-nota": "", "e-lista": "proximas", "e-ctx": "", "e-min": "", "e-quem": "", "e-quando": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" });
-  await toque(m, "ia-marcar", { id: "a" });
-  assert.deepEqual([m.it("a").ia.estado, m.it("a").ia.pedido], ["mandar", "Resumir a ata"]);
-});
-
-test("ficha: a secao Agente de IA mostra agente, link, pedido, ajustes e estado, e Nao e mais com IA", async () => {
-  const m = com([{ id: "a", lista: "aguardando", quem: "Claude", ia: IA("com", { link: "https://c.test/1", ajustes: [{ em: 1, texto: "mais curto" }] }) }]);
-  m.r(`abrirEdicao("a")`);
-  const h = m.html();
-  for (const t of ["Agente de IA", "Com o agente", 'id="e-ia-agente"', 'id="e-ia-link"', "Faça isto", "mais curto", "Não é mais com IA", 'href="https://c.test/1"']) assert.ok(h.includes(t), t);
-  m.preencher({ "e-titulo": "Tarefa a", "e-nota": "", "e-lista": "aguardando", "e-ctx": "", "e-min": "", "e-quem": "Claude", "e-quando": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "", "e-ia-agente": "Claude", "e-ia-link": "https://c.test/1", "e-ia-pedido": "Faça isto" });
-  await toque(m, "ia-tirar", { id: "a" });
-  assert.deepEqual([m.it("a").ia == null, m.it("a").lista, m.it("a").quem], [true, "proximas", ""]);
-});
-
-test("ficha: salvar grava so o que ele mexeu na secao e mantem o resto do ia", async () => {
-  const m = com([{ id: "a", lista: "aguardando", quem: "Claude", ia: IA("com", { ajustes: [{ em: 1, texto: "x" }] }) }]);
-  m.r(`abrirEdicao("a")`);
-  m.preencher({ "e-titulo": "Tarefa a", "e-nota": "", "e-lista": "aguardando", "e-ctx": "", "e-min": "", "e-quem": "Claude", "e-quando": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "",
-    "e-ia-agente": "Gemini", "e-ia-link": "https://c.test/2", "e-ia-pedido": "Faça isto" });
-  assert.equal(await m.r(`salvarItem("a")`), true);
-  const it = m.it("a");
-  assert.deepEqual([it.ia.agente, it.ia.link, it.ia.pedido, it.ia.estado, it.ia.ajustes.length, it.quem], ["Gemini", "https://c.test/2", "Faça isto", "com", 1, "Gemini"]);
 });
 
 /* ---------- acoes com folha ---------- */
@@ -233,43 +171,13 @@ test("registro: as cinco frases do agente, sem repetir Foi para Aguardando nem C
   assert.deepEqual(f({ ia: [null, c] }), ["Marcou para um agente de IA", "Mandou para o agente Claude"]);
 });
 
-/* ---------- revisao e ajuda ---------- */
-test("revisao semanal: conta os trabalhos de agente para revisar junto do Aguardando", () => {
-  const m = com([{ id: "a", ia: IA("revisar") }, { id: "b", ia: IA("revisar") }, { id: "c", lista: "aguardando", ia: IA("com") }]);
-  m.r("abrirRevisao()");
-  const h = m.html();
-  assert.ok(h.includes("1 pendência com outra pessoa") && h.includes("2 trabalhos de agente para revisar"));
-  const n = com([{ id: "a", ia: IA("mandar") }]); n.r("abrirRevisao()");
-  assert.ok(!n.html().includes("para revisar"));
-});
+/* ---------- ajuda ---------- */
 test("todo controle novo tem o seu ?", () => {
   const m = com([{ id: "a", ia: IA("mandar") }]);
   for (const k of ["ia", "comia", "importante"]) assert.ok(m.r(`AJUDA.${k}[1].length > 40`), k);
 });
 
 /* ---------- correcoes da revisao final ---------- */
-const CAMPOS = (m, mais = {}) => m.preencher({ "e-titulo": "Tarefa a", "e-nota": "", "e-lista": "proximas", "e-ctx": "", "e-min": "", "e-quem": "", "e-quando": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "", ...mais });
-test("ficha: Marcar para um agente salva antes o que foi digitado", async () => {
-  const m = com([{ id: "a", titulo: "Resumir" }]);
-  m.r(`abrirEdicao("a")`);
-  CAMPOS(m, { "e-titulo": "Resumir a ata inteira", "e-nota": "urgente" });
-  await toque(m, "ia-marcar", { id: "a" });
-  const it = m.it("a");
-  assert.deepEqual([it.titulo, it.nota, it.ia && it.ia.estado], ["Resumir a ata inteira", "urgente", "mandar"]);
-});
-test("ficha: Nao e mais com IA salva antes o que foi digitado", async () => {
-  const m = com([{ id: "a", lista: "aguardando", quem: "Claude", ia: IA("com") }]);
-  m.r(`abrirEdicao("a")`);
-  CAMPOS(m, { "e-titulo": "Outro titulo", "e-lista": "aguardando", "e-quem": "Claude", "e-ia-agente": "Claude", "e-ia-link": "", "e-ia-pedido": "Faça isto" });
-  await toque(m, "ia-tirar", { id: "a" });
-  const it = m.it("a");
-  assert.deepEqual([it.titulo, it.ia == null, it.lista], ["Outro titulo", true, "proximas"]);
-});
-test("ficha: a secao Agente de IA abre recolhida", () => {
-  const m = com([{ id: "a", lista: "aguardando", ia: IA("com") }]);
-  m.r(`abrirEdicao("a")`);
-  assert.ok(m.html().includes('<details class="ia-ficha">') && !m.html().includes('class="ia-ficha" open'));
-});
 test("confirmar nao puxa de volta a tarefa que foi para Um dia em outro aparelho", () => {
   const m = com([{ id: "a", ia: IA("mandar") }]);
   m.r(`abrirFolha({ IA: { id: "a", tipo: "mandei" }, desenhar: () => "" })`);

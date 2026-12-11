@@ -11,6 +11,17 @@ const serie = (mais = {}) => Object.assign({ regra: { tipo: "dia" }, modelo: { t
   inicio: "2026-12-01", ate: null, geradaAte: "2026-12-01" }, mais);
 const meioDia = iso => { const [a, m, d] = iso.split("-").map(Number); return new Date(a, m - 1, d, 12, 0).getTime(); };
 const itens = m => m.r("[...PV.itens.values()].map(i => i.id).sort()");
+/* Os gestos de excluir sao das telas (a ficha e a folha "Excluir uma acao que se repete"). Aqui vale o que eles
+   gravam, como o 3.0 gravava (folhas.js: mandarParaOLixo e excluirDaSerie), para provar as regras da geracao. */
+const paraOLixo = (m, id) => m.r(`{ const x = acharItem(${J(id)}); x.lista = "lixo"; Banco.item(x); }`);
+const excluirDaSerie = (m, id, modo) => m.r(`(() => {
+  const it = acharItem(${J(id)}), s = serieDoItem(it), sid = it.serie.id, sair = o => { o.lista = "lixo"; Banco.item(o); };
+  if (${J(modo)} === "proximas") {
+    const ate = somarDias(it.serie.data, -1);
+    sair(it); lixoDepoisDe(sid, it.serie.data, it.id);
+    Banco.cfg({ ["serie." + sid]: Object.assign(copia(s), { ate: s.ate && s.ate < ate ? s.ate : ate }) });
+  } else { for (const o of ocorrenciasAbertas(sid)) sair(o); Banco.cfg({ ["serie." + sid]: null, ["gerada." + sid]: null }); }
+})()`);
 
 /* ---------- foco 2: o calendario ---------- */
 test("todo mes no dia 31: fevereiro vira 28 (29 no bissexto), abril vira 30, dezembro fica 31", () => {
@@ -109,7 +120,7 @@ test("ate segura a geracao, geradaAte nunca volta, e a ocorrencia excluida nao v
   m.r(`PV.cfg = { "serie.s1": ${J(serie({ geradaAte: "2026-12-08" }))} }`);
   m.r(`gerarOcorrencias(${meioDia("2026-12-09")})`);
   assert.deepEqual(itens(m), ["r-s1-20261209", "r-s1-20261210"]);
-  m.r('mandarParaOLixo("r-s1-20261209")');
+  paraOLixo(m, "r-s1-20261209");
   m.r(`gerarOcorrencias(${meioDia("2026-12-09")})`);
   assert.deepEqual(itens(m), ["r-s1-20261210"], "a excluida nao volta");
 });
@@ -188,7 +199,7 @@ test("PC e celular gerando a mesma ocorrencia dao um item so; a excluida nao vol
   assert.deepEqual([...sb.tabelas.itens.keys()].sort(), ["r-s1-20261209", "r-s1-20261210"]);
   for (const m of [pc, cel]) assert.deepEqual(m.r("[...PV.itens.keys()].sort()"), ["r-s1-20261209", "r-s1-20261210"]);
   // o PC exclui a de hoje
-  pc.r('mandarParaOLixo("r-s1-20261209")');
+  paraOLixo(pc, "r-s1-20261209");
   await assentar(12);
   assert.equal(sb.tabelas.itens.get("r-s1-20261209").dados.lista, "lixo");
   // o celular le o banco de novo, mas ainda gera com a serie velha (geradaAte de ontem)
@@ -213,9 +224,7 @@ async function celularQueDormiu(modo) {
     sb.tabelas.itens.set(id, { id, dono: "u1", lista: "proximas", dados: { id, titulo: "Remédio", lista: "proximas", dia: d, serie: { id: "s1", data: d }, mudado: 1 } });
   }
   const pc = await aparelho(sb), cel = await aparelho(sb);
-  pc.r('abrirEdicao("r-s1-20261210")'); pc.semTrava();
-  pc.r('ACOES_RECORRENCIA["item-lixo"]({ id: "r-s1-20261210" })'); pc.semTrava();
-  pc.r(`ACOES_RECORRENCIA["serie-excluir"]({ id: "r-s1-20261210", v: ${J(modo)} })`);
+  excluirDaSerie(pc, "r-s1-20261210", modo);
   await assentar(20);
   const T11 = meioDia("2026-12-11");
   cel.r("PV.leuEm = agora() - 8 * 3600000");          // a ultima leitura foi ontem a noite
@@ -244,4 +253,42 @@ test("o celular que dormiu: Esta e as proximas feita no outro aparelho nao e des
   cel.r(`PV.cfg = Object.assign({}, PV.cfg, { "serie.s1": ${J(s)} }); gerarOcorrencias(${T11})`);
   await assentar(20);
   assert.equal(sb.tabelas.config.get("u1").dados["serie.s1"].ate, "2026-12-09", "o ate continua");
+});
+
+/* ---------- a etiqueta da serie (vindos de recorrencia-ficha.test.mjs, que saiu na 4.0) ---------- */
+/* uma serie todo dia 10 com tres ocorrencias abertas: 10/11, 10/12 e 10/01; hoje e 10/12/2026 */
+function comSerieDoDia10() {
+  const S1 = serie({ regra: MES(10), modelo: { titulo: "Pagar boleto", nota: "", lista: "proximas", milhas: 250 }, datas: { lembrete: null, prazo: { dias: 0, hora: "" }, dia: null },
+    inicio: "2026-11-10", geradaAte: "2027-01-10" });
+  const ocorrencias = ["2026-11-10", "2026-12-10", "2027-01-10"].map(d => ({ id: `r-s1-${d.replace(/-/g, "")}`, titulo: "Pagar boleto", lista: "proximas", plano: null, escala: null,
+    prazo: d, milhas: 250, serie: { id: "s1", data: d } }));
+  const m = carregar({ agoraEm: new Date(2026, 11, 10, 12, 0).getTime(), itens: ocorrencias });
+  m.r(`PV.cfg = { "serie.s1": ${J(S1)} }`);
+  return m;
+}
+test("a etiqueta de toda ocorrencia aberta tem o texto da regra", () => {
+  const m = comSerieDoDia10();
+  assert.ok(m.r('etiquetas(PV.itens.get("r-s1-20261210"))').includes('<span class="etq">↻ todo dia 10</span>'));
+  m.r('PV.cfg["serie.s1"] = Object.assign({}, PV.cfg["serie.s1"], { regra: { tipo: "semana", dias: [1, 3] } })');
+  assert.ok(m.r('etiquetas(PV.itens.get("r-s1-20261210"))').includes(">↻ seg · qua<"));
+  m.r('PV.cfg["serie.s1"].regra = { tipo: "dia" }');
+  assert.ok(m.r('etiquetas(PV.itens.get("r-s1-20261210"))').includes(">↻ todo dia<"));
+  m.r('PV.itens.get("r-s1-20261210").feitoEm = 5');
+  assert.ok(!m.r('etiquetas(PV.itens.get("r-s1-20261210"))').includes("↻"), "concluida: sem etiqueta");
+  m.r('PV.cfg["serie.s1"] = null');
+  assert.ok(!m.r('etiquetas(PV.itens.get("r-s1-20261110"))').includes("↻"), "serie apagada: sem etiqueta");
+});
+
+test("sem etiqueta na ocorrencia em que a serie acabou", () => {
+  const m = comSerieDoDia10();
+  m.r('PV.cfg["serie.s1"] = Object.assign({}, PV.cfg["serie.s1"], { ate: "2026-12-10" })');
+  assert.ok(!m.r('etiquetas(PV.itens.get("r-s1-20261210"))').includes("↻"), "acabou nesta");
+  assert.ok(m.r('etiquetas(PV.itens.get("r-s1-20261110"))').includes("↻ todo dia 10"), "a de antes continua mostrando");
+});
+
+test("sem etiqueta na ocorrencia anterior quando nenhuma outra vem depois dela", () => {
+  const m = comSerieDoDia10();
+  /* "Esta e as proximas" na de 10/12: ate = 09/12, a de 10/11 fica sendo a ultima da serie */
+  m.r('PV.cfg["serie.s1"] = Object.assign({}, PV.cfg["serie.s1"], { ate: "2026-12-09" })');
+  assert.ok(!m.r('etiquetas(PV.itens.get("r-s1-20261110"))').includes("↻"), "a serie acabou depois dela");
 });
