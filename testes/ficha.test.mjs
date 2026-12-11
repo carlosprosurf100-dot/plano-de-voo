@@ -240,10 +240,27 @@ test("concluir numa tarefa com lembrete passado grava feitoEm; um brinde com Des
   m.r("__desfazer()");
   assert.equal(m.it("a").feitoEm, null);
   // pelo gesto: um brinde so, e chaves desconhecidas nao atrapalham
+  m.semTrava();  // o relogio do teste esta parado: a trava do toque duplo so sai assim
   m.r('__brindes.length = 0; ACOES.concluir({ id: "b", origem: "gesto", outra: 1 })');
   assert.equal(m.r("__brindes.length"), 1);
   assert.deepEqual(m.r("__celebrou").pop().slice(0, 2), [3, "Dia pousado"], "a ultima de hoje pousa o dia");
   assert.equal(m.r("__pousou"), 1);
+});
+
+test("toque duplo na caixa da lista: uma gravacao, a tarefa continua concluida, um brinde; o eco nao conclui a vizinha", () => {
+  const m = comTarefas(tarefa("a"), tarefa("b"));
+  espiar(m);
+  m.semTrava();
+  m.r('ACOES.concluir({ id: "a" }); ACOES.concluir({ id: "a" })');  // a lista nao manda data-para
+  assert.equal(gravados(m, "a").length, 1);
+  assert.equal(m.it("a").feitoEm, AGORA, "o segundo toque nao reabre");
+  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas"]);
+  assert.equal(m.r("__celebrou").length, 1);
+  m.r('ACOES.concluir({ id: "b" })');  // a lista se reordenou: o eco caiu na linha de baixo
+  assert.deepEqual([gravados(m, "b"), m.r("__brindes").length], [[], 1], "nem conclui a vizinha, nem troca o Desfazer");
+  m.semTrava();
+  m.r('ACOES.concluir({ id: "b" })');
+  assert.equal(m.it("b").feitoEm, AGORA, "passado o eco, o toque vale");
 });
 
 test("Concluir da ficha grava o que ele escreveu e fecha; a ficha velha nao reabre o que ja foi feito", async () => {
@@ -255,6 +272,7 @@ test("Concluir da ficha grava o que ele escreveu e fecha; a ficha velha nao reab
   m.semTrava();
   await m.r('ACOES.concluir({ id: "a", para: "feita", fecha: "1" })');
   assert.deepEqual([m.it("a").titulo, m.it("a").feitoEm, m.r("folhaAtual")], ["Pagar o boleto da luz", AGORA, null]);
+  m.semTrava();
   m.r('ACOES.concluir({ id: "b", para: "feita" })');
   assert.equal(m.r("__brindes").pop(), "Já estava concluída.");
   assert.equal(m.it("b").feitoEm, 5);

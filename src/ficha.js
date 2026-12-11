@@ -610,14 +610,13 @@ function fxDepoisDeConcluir(it, { eraDeHoje, desfazer, x, y, texto }) {
   if (mudouSeq) Banco.cfg({ sequencia: seq });
 }
 /* Concluir ou reabrir. para ("feita" ou "aberta"): o que o botao dizia; se a tarefa ja ficou assim em outro aparelho,
-   nada muda. fecha: o Concluir da ficha, que grava antes o que ele escreveu e fecha a ficha. */
+   nada muda. fecha: o Concluir da ficha, que grava antes o que ele escreveu e fecha a ficha.
+   Toque duplo: toda conclusao arma a trava (botoesMudaram) e toda entrada a respeita. Sem ela, o segundo toque reabria
+   a tarefa (a caixa da lista nao manda data-para) ou, com a lista ja reordenada, concluia a de baixo. */
 async function tocouEmConcluir(d, bt) {
-  const id = d && d.id, viva = folhaAtual && folhaAtual.viva;
-  if (!id || (viva && toqueRepetido())) return;
-  if (d.fecha && fxFichaDe(id)) {
-    if (toqueRepetido()) return;
-    if (!(await salvarItem(id))) return;
-  }
+  const id = d && d.id;
+  if (!id || toqueRepetido()) return;
+  if (d.fecha && fxFichaDe(id) && !(await salvarItem(id))) return;
   const it = acharItem(id);
   if (!it) return;
   if (d.para && (d.para === "feita") === !!it.feitoEm) { brinde(it.feitoEm ? "Já estava concluída." : "Já estava aberta."); return; }
@@ -630,7 +629,7 @@ async function tocouEmConcluir(d, bt) {
     Banco.item(it);
     fxDepoisDeConcluir(it, Object.assign({ eraDeHoje, desfazer: () => { const x = acharItem(id) || it; x.feitoEm = null; Banco.item(x); } }, fxOnde(bt)));
   }
-  if (viva) botoesMudaram();
+  botoesMudaram();  // a linha muda de lugar (as feitas vao para o fim): o eco do toque nao vale
   desenhar();
   if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
 }

@@ -427,7 +427,7 @@ textarea.ficha-titulo { min-height: 44px; resize: none; field-sizing: content; f
 .passo-linha.feito .passo-texto .t { text-decoration: line-through; color: var(--tinta-2); }
 .passo-texto { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; background: none; color: inherit; text-align: left; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
 .passo-texto .t { min-width: 0; overflow-wrap: anywhere; }
-.passo-linha .bt { min-height: 40px; padding: 6px 12px; }
+.passo-linha .bt { padding: 6px 12px; }  /* a altura fica a do .bt: 44 px, o alvo de toque minimo */
 .tirar-passo svg { transform: rotate(45deg); }
 .setas { display: flex; }
 .setas .bt-icone[disabled] { opacity: .35; cursor: default; }
