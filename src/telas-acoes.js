@@ -1,1 +1,219 @@
-// telas-acoes.js: aba Acoes e a folha Filtrar (Task 8).
+"use strict";
+/* telas-acoes.js: a aba Acoes, com as listas Todas · Proximas · Aguardando · Um dia · Com IA · Matriz (a escolha mora em
+   T.subs.acoes), a folha Filtrar e as pilulas dos filtros ligados.
+
+   Todas junta as tres listas em secoes; Todas e Proximas tem o Filtrar (horario, data, categoria, lugar, quem faz e, so em
+   Todas, a lista). O estado dos filtros e o do nucleo (T.fHora, T.fData, T.fRota, T.fLista, T.ctx, T.quem) e nao e
+   guardado: ao abrir o app, tudo volta para Tudo. T.quem e o mesmo "Quem faz" do Hoje e da torre. Proximas, Aguardando e
+   Um dia tem a linha rapida; as fichas deslizam (concluir e menu rapido, do gestos.js; quem conclui e o ACOES.concluir).
+   Com IA veio do agente-ia.js (so a parte de tela; as regras ficaram la). A matriz e a do 3.0: o quadrante vem das milhas
+   e do prazo (quadranteDe, fila.js) e soltar noutro quadrante e do arrastar.js (zonas q1..q4). "Com data" nao existe mais:
+   virou a Semana do Hoje.
+   Os nomes do 3.0 ficam (passaNosFiltros, filtrosLigados, filtroQuem, fileiraQuem, telaComIA...); o resto leva ac. */
+
+const AC_SUBS = [["todas", "Todas"], ["proximas", "Próximas"], ["aguardando", "Aguardando"], ["umdia", "Um dia"], ["comia", "Com IA"], ["matriz", "Matriz"]];
+const AC_LISTAS = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["umdia", "Um dia"]];
+/* grupo -> [campo de T, valores aceitos (null: rota ou lugar que exista)] */
+const AC_GRUPOS = { lista: ["fLista", ["proximas", "aguardando", "umdia"]], hora: ["fHora", ["com", "sem"]], data: ["fData", ["com", "sem"]], rota: ["fRota", null], ctx: ["ctx", null], quem: ["quem", ["eu", "ia"]] };
+const AC_QUADRANTES = [["q1", "Faça já", "urgente e importante"], ["q2", "Agende", "importante, sem pressa"], ["q3", "Delegue", "urgente, pouco importante"], ["q4", "Corte", "nem um nem outro"]];
+
+registrarAjuda({
+  acoes: ["Ações", "As suas ações em seis vistas. Todas junta Próximas, Aguardando e Um dia. Cada lista sozinha tem a linha para criar ali mesmo. Com IA acompanha o que está com um agente. Matriz separa as próximas em urgente e importante. As que têm data aparecem no Hoje, em Semana."],
+  "filtro-lista": ["Lista", "Só na aba Todas: escolhe de qual lista mostrar as ações, Próximas, Aguardando ou Um dia. Todas mostra as três, cada uma na sua seção."],
+  "filtro-hora": ["Horário", "Com horário mostra só as ações com lembrete marcado (dia e hora, que toca). Sem horário mostra as outras. Prazo não conta aqui: ele é data, não lembrete."],
+  "filtro-data": ["Data", "Com data mostra as ações que têm lembrete, dia marcado ou prazo. Sem data mostra as que não têm nenhum dos três, boas para escolher o que encaixar no dia."],
+  "filtro-rota": ["Categoria", "Mostra só as ações de uma rota (Trabalho, Saúde…). A rota pode vir da própria ação ou do plano em que ela está. Sem categoria mostra as que não têm rota nenhuma."],
+  "filtro-lugar": ["Lugar", "Mostra só as ações que dá para fazer num lugar, como No carro ou Na rua. Uma ação marcada em vários lugares aparece em cada um. Qualquer mostra todas."],
+  "matriz-q1": ["Faça já", "Urgente e importante: prazo em até 2 dias (ou lembrete de hoje) e 500 milhas. É o que vem primeiro. Arraste para outra caixa para mudar o prazo ou as milhas."],
+  "matriz-q2": ["Agende", "Importante, sem pressa: 500 milhas, prazo longe ou nenhum. É onde mora o que faz diferença; marque um dia para não virar urgente."],
+  "matriz-q3": ["Delegue", "Urgente, pouco importante: prazo perto, mas de 100 ou 250 milhas. Vale pedir a alguém (Aguardando) ou resolver rápido."],
+  "matriz-q4": ["Corte", "Nem urgente nem importante. Vale perguntar se precisa mesmo ser feito, e mandar para Um dia ou para o lixo."],
+});
+
+/* A lista escolhida; uma que nao existe (a Com data do 3.0, num link velho) vale como Todas. */
+const acSubAtual = () => (AC_SUBS.some(([v]) => v === T.subs.acoes) ? T.subs.acoes : "todas");
+/* As abertas que a lista mostra antes dos filtros: Todas junta as tres. */
+const acAbertasDa = sub => (sub === "todas" ? AC_LISTAS.flatMap(([l]) => abertos(l)) : abertos("proximas"));
+
+/* ---------- Quem faz (o filtro e T.quem, o mesmo do Hoje e da torre) ---------- */
+const filtroQuem = (lista, quem = T.quem) => (quem === "ia" ? lista.filter(i => !!iaDe(i)) : quem === "eu" ? lista.filter(i => !iaDe(i)) : lista);
+/* A fileira da folha Filtrar: so aparece se ha tarefa de IA aberta entre as da lista, ou se o filtro ja nao e Tudo. */
+function fileiraQuem(semFiltro, quem = T.quem) {
+  if (!quem && !semFiltro.some(i => !i.feitoEm && iaDe(i))) return "";
+  const p = (q, n) => `<button type="button" class="pilula" data-acao="quem" data-q="${q}" aria-pressed="${quem === q}">${n}</button>`;
+  return campo("Quem faz?", `<div class="trilho" role="group" aria-label="Quem faz">${p("", "Tudo")}${p("eu", "Só eu")}${p("ia", "Com IA")}</div>`, "quemfaz");
+}
+
+/* ---------- os filtros ---------- */
+/* "lista" so existe na aba Todas: nas Proximas o filtro fica guardado, mas nao conta nem esconde. */
+const filtrosDeT = () => ({ hora: T.fHora, data: T.fData, rota: T.fRota, ctx: T.ctx, quem: T.quem, lista: acSubAtual() === "todas" ? T.fLista : "" });
+/* Rota apagada vale como Todas; local apagado, como Qualquer. */
+const acRotaDoFiltro = r => (r === "sem" || rotaPorId(r) ? r : "");
+/* "Com horario" e so o lembrete (quando); "Com data" e quando, dia ou prazo. */
+function passaNosFiltros(i, f) {
+  if (f.lista && i.lista !== f.lista) return false;
+  if (f.hora === "com" && !i.quando) return false;
+  if (f.hora === "sem" && i.quando) return false;
+  const temData = !!(i.quando || i.dia || i.prazo);
+  if (f.data === "com" && !temData) return false;
+  if (f.data === "sem" && temData) return false;
+  const rota = acRotaDoFiltro(f.rota);
+  if (rota === "sem" && rotaDoItem(i)) return false;
+  if (rota && rota !== "sem" && rotaDoItem(i) !== rota) return false;
+  const lugar = ctxVivo(f.ctx);
+  if (lugar && !lugaresVivos(i).includes(lugar)) return false;
+  return filtroQuem([i], f.quem).length > 0;
+}
+/* Os filtros ligados, na ordem da folha: [grupo, texto da pilula]. Filtro apagado nao conta. */
+function filtrosLigados(f = filtrosDeT()) {
+  const l = [], rot = acRotaDoFiltro(f.rota), lugar = ctxVivo(f.ctx), lis = AC_LISTAS.find(([v]) => v === f.lista);
+  if (lis) l.push(["lista", lis[1]]);
+  if (f.hora) l.push(["hora", f.hora === "com" ? "Com horário" : "Sem horário"]);
+  if (f.data) l.push(["data", f.data === "com" ? "Com data" : "Sem data"]);
+  if (rot) l.push(["rota", rot === "sem" ? "Sem categoria" : rotaPorId(rot).nome]);
+  if (lugar) l.push(["ctx", nomeCtx(lugar)]);
+  if (f.quem) l.push(["quem", f.quem === "ia" ? "Com IA" : "Só eu"]);
+  return l;
+}
+/* A tarefa criada pela linha rapida das Proximas some da tela se nao passa nos filtros: diz onde ela foi parar. */
+const escondidaPelosFiltros = it => { if (it && !passaNosFiltros(it, filtrosDeT())) brinde("Criada. Está escondida pelos filtros."); return it; };
+/* Valor desconhecido (ou de rota/local que nao existe mais) volta a Tudo. */
+function mudarFiltro(grupo, v) {
+  if (!Object.prototype.hasOwnProperty.call(AC_GRUPOS, grupo)) return;
+  const [campoDeT, aceitos] = AC_GRUPOS[grupo], valorNovo = String(v == null ? "" : v);
+  const ok = !valorNovo || (aceitos ? aceitos.includes(valorNovo) : grupo === "rota" ? valorNovo === "sem" || !!rotaPorId(valorNovo) : localVivo(valorNovo));
+  T[campoDeT] = ok ? valorNovo : "";
+  acFiltrosMudaram();
+}
+function limparFiltros() { T.fLista = T.fHora = T.fData = T.fRota = T.ctx = T.quem = ""; acFiltrosMudaram(); }
+/* A lista de tras e a folha (se aberta) mudam na hora; o eco do toque nao vale (as pilulas mudam de lugar). */
+function acFiltrosMudaram() {
+  botoesMudaram();
+  if (folhaAtual && folhaAtual.filtros) redesenharFolha("#nenhum");
+  desenhar();
+}
+
+/* ---------- a folha Filtrar ---------- */
+function abrirFiltros() {
+  botoesMudaram();  // ela abre onde estava o botao
+  abrirFolha({ filtros: true, viva: true, desenhar: acDesenharFiltros });
+}
+/* Um grupo: o rotulo com o "?" e uma fileira de pilulas; tocar numa ja filtra a lista atras. */
+const acGrupo = (nome, g, atual, opcoes, chave) => campo(nome, `<div class="trilho" role="group" aria-label="${nome}">${opcoes.map(([v, t]) =>
+  `<button type="button" class="pilula" data-acao="filtro" data-g="${g}" data-v="${esc(v)}" aria-pressed="${atual === v}">${esc(t)}</button>`).join("")}</div>`, chave);
+function acDesenharFiltros() {
+  const sub = acSubAtual(), lugares = locais();
+  return cabecalhoFolha("Filtrar", "filtros") +
+    (sub === "todas" ? acGrupo("Lista", "lista", T.fLista, [["", "Todas"], ...AC_LISTAS], "filtro-lista") : "") +
+    acGrupo("Horário", "hora", T.fHora, [["", "Tudo"], ["com", "Com horário"], ["sem", "Sem horário"]], "filtro-hora") +
+    acGrupo("Data", "data", T.fData, [["", "Tudo"], ["com", "Com data"], ["sem", "Sem data"]], "filtro-data") +
+    acGrupo("Categoria", "rota", acRotaDoFiltro(T.fRota), [["", "Todas"], ...rotas().map(r => [r.id, r.nome]), ["sem", "Sem categoria"]], "filtro-rota") +
+    (lugares.length ? acGrupo("Lugar", "ctx", ctxVivo(T.ctx), [["", "Qualquer"], ...lugares], "filtro-lugar") : "") +
+    fileiraQuem(acAbertasDa(sub)) +
+    rodape('<button type="button" class="bt" data-acao="filtro-limpar">Limpar</button><button type="button" class="bt forte" data-acao="fechar-folha">Pronto</button>');
+}
+
+/* ---------- a tela ---------- */
+function telaAcoes() {
+  const sub = acSubAtual();
+  const trilho = `<nav class="ac-subs" aria-label="Listas de ações">${pilulas(AC_SUBS, sub, "acoes-sub")}${ajuda("acoes")}</nav>`;
+  const corpo = sub === "todas" || sub === "proximas" ? acComFiltros(sub)
+    : sub === "aguardando" ? acAguardando()
+    : sub === "umdia" ? acUmDia()
+    : sub === "comia" ? telaComIA()
+    : acMatriz();
+  return trilho + "\n" + corpo;
+}
+/* Todas e Proximas: o Filtrar no cabecalho, as pilulas ligadas (cada uma tira o seu filtro) e "N de M". */
+function acComFiltros(sub) {
+  const emTodas = sub === "todas", f = filtrosDeT(), ligados = filtrosLigados(f), todas = acAbertasDa(sub), lista = todas.filter(i => passaNosFiltros(i, f));
+  const filtrar = `<div class="ac-filtrar"><button type="button" class="bt${ligados.length ? " forte" : ""}" data-acao="filtrar">${ligados.length ? "Filtrar · " + ligados.length : "Filtrar"}</button>${ajuda("filtros")}</div>`;
+  const pilulasLigadas = ligados.length ? `<div class="trilho filtros-ligados" role="group" aria-label="Filtros ligados">${ligados.map(([g, t]) =>
+    `<button type="button" class="pilula ligada" data-acao="filtro-tirar" data-g="${g}" aria-label="Tirar o filtro ${esc(t)}">${esc(t)}${ICO.mais}</button>`).join("")}` +
+    `<span class="mono n-de-m">${lista.length} de ${plural(todas.length, "ação", "ações")}</span></div>` : "";
+  const vaziaPorFiltro = ligados.length && todas.length && !lista.length;
+  const nada = vaziaPorFiltro ? vazio("Nada por aqui", "Nenhuma ação com esses filtros.", '<button type="button" class="bt" data-acao="filtro-limpar">Limpar filtros</button>')
+    : vazio("Nada por aqui", "Faça a triagem da caixa de entrada ou crie uma ação pelo +.");
+  if (emTodas) {
+    const secoes = AC_LISTAS.map(([l, nome]) => {
+      const d = lista.filter(i => i.lista === l);
+      return d.length ? `<h3 class="rotulo">${nome} (${d.length})</h3>${fichas(d, { modo: l === "umdia" ? "simples" : "normal" })}` : "";
+    }).join("");
+    return secao("Todas as ações", "todas", pilulasLigadas + (lista.length ? secoes : nada), filtrar);
+  }
+  /* as concluidas hoje ficam riscadas embaixo; nao deslizam (deslizar reabriria sem aviso) */
+  const feitas = itensDe("proximas").filter(i => i.feitoEm && passaNosFiltros(i, f));
+  return secao("Próximas ações", "proximas", pilulasLigadas + (lista.length ? fichas(lista) : nada) + linhaRapida("proximas", "Nova próxima ação…") +
+    (feitas.length ? `<h3 class="rotulo">Concluídas hoje</h3>${fichas(feitas, { deslizar: false })}` : ""), filtrar);
+}
+function acAguardando() {
+  const lista = abertos("aguardando");
+  return secao("Aguardando", "aguardando", (lista.length ? fichas(lista) : vazio("Ninguém te deve nada", "O que você delegar ou pedir aparece aqui.")) +
+    linhaRapida("aguardando", "Estou esperando… (de quem?)"));
+}
+/* Um dia nao leva a estrela: a estrela poe em hoje, e o que esta aqui ainda nao tem hora. */
+function acUmDia() {
+  const lista = abertos("umdia");
+  return secao("Um dia, talvez", "umdia", (lista.length ? fichas(lista, { modo: "simples" }) : vazio("Lista vazia", "Guarde aqui as vontades que ainda não têm hora.")) +
+    linhaRapida("umdia", "Um dia eu quero…"));
+}
+
+/* ---------- a matriz ---------- */
+/* O quadrante vem das milhas e do prazo (fila.js); dentro dele, a ordem dos pontos. Cada quadrante e uma zona do
+   arrastar.js (data-solta="q1".."q4"): soltar noutro muda milhas ou prazo (soltarNaMatriz). Um toque abre a ficha. */
+function acMatriz() {
+  const agoraMs = agora(), por = { q1: [], q2: [], q3: [], q4: [] };
+  for (const i of ordenarPorPontos(abertos("proximas"), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
+  const linha = i => `<button type="button" class="linha" data-acao="editar" data-id="${esc(i.id)}" data-arrasta="${esc(i.id)}">${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</button>`;
+  const quad = ([q, titulo, dica]) => `<div class="quad ${q}" data-solta="${q}"><div class="quad-cab"><h3>${titulo}</h3>${ajuda("matriz-" + q)}</div><p class="sub">${dica}</p>` +
+    (por[q].length ? por[q].map(linha).join("") : '<p class="sub apagado">Nenhuma ação</p>') + "</div>";
+  return secao("Urgente × importante", "matriz", `<div class="matriz">${AC_QUADRANTES.map(quad).join("")}</div>` +
+    '<p class="sub">Segure e arraste uma ação para outra caixa para mudar as milhas ou o prazo. Um toque abre a ficha.</p>');
+}
+
+/* ---------- a aba Com IA (veio do agente-ia.js; as regras e as folhas ficaram la) ---------- */
+function iaBotoes(i) {
+  const ia = iaDe(i), id = esc(i.id), b = (acao, rot, forte) => `<button type="button" class="bt${forte ? " forte" : ""}" data-acao="${acao}" data-id="${id}">${rot}</button>`;
+  const link = iaLinkSeguro(ia.link);
+  if (ia.estado === "mandar") return b("ia-copiar", "Copiar pedido") + b("ia-mandei", "Mandei", true);
+  if (ia.estado === "com") return (link ? `<a class="bt" href="${esc(link)}" target="_blank" rel="noopener">Abrir conversa</a>` : "") + (iaUltimoAjuste(i) ? `<button type="button" class="bt" data-acao="ia-copiar" data-id="${id}" data-o="ajustes">Copiar ajustes</button>` : "") + b("ia-pronto", "Ficou pronto", true);
+  return b("ia-ajustes", "Pedir ajustes") + b("ia-aprovar", "Aprovar", true);
+}
+function iaCartao(i) {
+  const ia = iaDe(i);
+  return `<div class="ia-item">${fichaItem(i)}<div class="av-botoes ia-botoes">${ia.estado === "com" ? `<span class="sub">${esc(ia.agente || "agente")} · ${iaDiasCom(i)}</span>` : ""}${iaBotoes(i)}</div></div>`;
+}
+function telaComIA() {
+  const g = iaGrupos(agora());
+  const corpo = IA_ESTADOS.filter(e => g[e].length).map(e => `<h3 class="rotulo">${IA_ROTULO[e]} · ${g[e].length}</h3>${g[e].map(iaCartao).join("")}`).join("");
+  return secao("Com IA", "comia", corpo || vazio("Nenhuma tarefa com agente", "Na triagem, escolha “Para um agente de IA”; ou, na ficha de uma tarefa, a seção Agente de IA."));
+}
+
+/* ---------- linha rapida ---------- */
+function acNovoDaLinha(form, campos) {
+  const el = form && form.querySelector ? form.querySelector('[name="t"]') : null, t = el ? String(el.value || "").trim() : "";
+  if (!t) return null;
+  el.value = "";
+  const it = novoItem(Object.assign({ titulo: t }, campos));
+  Banco.item(it);
+  return it;
+}
+
+registrarTela("acoes", telaAcoes);
+registrarAba("acoes", "Ações", ICO.acoes, 3);
+registrarAcoes({
+  "acoes-sub"(d) { T.subs.acoes = AC_SUBS.some(([v]) => v === d.v) ? d.v : "todas"; desenhar(); },
+  filtrar() { if (!toqueRepetido()) abrirFiltros(); },
+  /* as pilulas da folha: o mesmo valor de novo nao muda nada, entao o eco do toque nao precisa de trava */
+  filtro(d) { mudarFiltro(d.g, d.v); },
+  /* o ✕ tira o filtro e a pilula de baixo sobe para o lugar: o eco do toque tiraria outro */
+  "filtro-tirar"(d) { if (!toqueRepetido()) mudarFiltro(d.g, ""); },
+  "filtro-limpar"() { limparFiltros(); },
+  quem(d) { mudarFiltro("quem", d.q); },
+});
+registrarForms({
+  /* grava o lugar filtrado: a tarefa nova ja nasce dentro do filtro de lugar */
+  proximas(form) { escondidaPelosFiltros(acNovoDaLinha(form, porLugares({ lista: "proximas" }, [ctxVivo(T.ctx)]))); },
+  aguardando(form) { acNovoDaLinha(form, { lista: "aguardando" }); },
+  umdia(form) { acNovoDaLinha(form, { lista: "umdia" }); },
+});
