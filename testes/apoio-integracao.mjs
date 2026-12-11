@@ -23,7 +23,7 @@ export function portao() {
 }
 
 export function supabaseFalso() {
-  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map() };
+  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), processos: new Map() };
   const estado = { chamadas: [], ouvintes: [], leituras: portao(), gravacoes: portao(), foraDoAr: false,
     // gatilhos do banco de verdade: manter_mais_novo + proteger_plano (so para planos)
     gatilhosDePlano: true };

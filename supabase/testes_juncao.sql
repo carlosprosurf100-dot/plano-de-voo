@@ -451,6 +451,38 @@ begin
   where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'historico';
   assert n = 0, 'historico_fora_do_ao_vivo: ' || n;
 
+  -- processos (11/12/2026): como os planos, a gravacao mais velha nao sobrescreve a mais nova (nem pelo
+  -- "cria ou atualiza" do app); o registro anota com o titulo, e o que foi descartado nao anota nada
+  insert into public.processos (id, dono, dados, mudado) values ('teste-pr', d, '{"titulo":"Processo P"}', to_timestamp(2));
+  insert into public.processos as p (id, dono, dados, mudado)
+  values ('teste-pr', d, '{"titulo":"velho"}', to_timestamp(1))
+  on conflict (id) do update set dono = excluded.dono, dados = excluded.dados, mudado = excluded.mudado;
+  select dados into v from public.processos where id = 'teste-pr';
+  assert v ->> 'titulo' = 'Processo P', 'processo_mais_velho: ' || v::text;
+  update public.processos set dados = '{"titulo":"Processo P2"}', mudado = to_timestamp(3) where id = 'teste-pr';
+  select dados into v from public.processos where id = 'teste-pr';
+  assert v ->> 'titulo' = 'Processo P2', 'processo_mais_novo: ' || v::text;
+  delete from public.processos where id = 'teste-pr';
+  select string_agg(acao, ',' order by id), max(id) filter (where acao = 'criou') into caso, a
+    from public.historico where id > marco and tabela = 'processos' and alvo = 'teste-pr';
+  select * into h from public.historico where id = a;
+  assert caso = 'criou,mudou,apagou' and h.titulo = 'Processo P',
+    'historico_processo: ' || coalesce(caso, 'null') || ' ' || coalesce(to_jsonb(h)::text, 'null');
+
+  -- processos_ao_vivo: estao na publicacao, e a exclusao chega aos outros aparelhos
+  select count(*) into n from pg_publication_tables
+  where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'processos';
+  assert n = 1, 'processos_ao_vivo: ' || n;
+  select count(*) into n from pg_class where oid = 'public.processos'::regclass and relreplident = 'f';
+  assert n = 1, 'replica_processos';
+
+  -- processos_estranho_nao_le: so o dono
+  insert into public.processos (id, dono, dados, mudado) values ('teste-pr-dono', d, '{"titulo":"meu"}', to_timestamp(1));
+  perform set_config('request.jwt.claims', json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
+  select count(*) into n from public.processos where id = 'teste-pr-dono';
+  perform set_config('request.jwt.claims', json_build_object('sub', d, 'role', 'authenticated')::text, true);
+  assert n = 0, 'processos_estranho_nao_le: ' || n;
+
   perform set_config('request.headers', '', true);
   raise exception 'TUDO_OK';
 end $$;

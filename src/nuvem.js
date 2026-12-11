@@ -1,7 +1,7 @@
 "use strict";
 /* O banco na nuvem (Supabase). Mesma interface do Banco antigo (que morava dentro do Claude):
-   ligar, item, apagarItem, plano, apagarPlano, cfg, buscarArquivo, existeItem, gravarItem; e as leituras
-   do registro (historico, primeiraVezDoAparelho), que so leem.
+   ligar, item, apagarItem, plano, apagarPlano, processo, apagarProcesso, cfg, buscarArquivo, existeItem,
+   gravarItem; e as leituras do registro (historico, primeiraVezDoAparelho), que so leem.
 
    Regras:
    - tudo o que vem do banco passa por copia(): os dados chegam congelados;
@@ -10,7 +10,7 @@
    - duas mudancas do mesmo item na fila viram uma (vale a mais nova);
    - tarefa nunca e trocada as cegas: o que chega e o que ja esta aqui passam por juntarItem
      (avisos.js), igual ao que o banco faz. Depois de subir, a pagina adota o que o banco guardou;
-   - respostas aos lembretes so se acrescentam; planos e tipos de aviso valem pela gravacao mais nova.
+   - respostas aos lembretes so se acrescentam; planos, processos e tipos de aviso valem pela gravacao mais nova.
      O banco ainda recusa, SEM dar erro, um rascunho por cima de um plano que ja decolou. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
@@ -98,12 +98,12 @@ function criarBanco(cliente, guarda, opcoes) {
   const gravarFila = f => { gravar(CHAVE_FILA, f); PV.pendentes = f.length; };
   const chave = op => op.tabela + ":" + op.id;
   /* o nome do que a operacao mudou, em `toques` (a configuracao nao tem) */
-  const toqueDe = op => ({ itens: "i:" + op.id, planos: "p:" + op.id, tipos_aviso: "t:" + op.id,
+  const toqueDe = op => ({ itens: "i:" + op.id, planos: "p:" + op.id, processos: "pr:" + op.id, tipos_aviso: "t:" + op.id,
     respostas: op.tabela === "respostas" ? "r:" + chaveDoLembrete(op.dados) : "" })[op.tabela];
   const pendente = (tabela, id) => lerFila().some(op => op.tabela === tabela && op.id === id);
 
   function salvarCache() {
-    gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg,
+    gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], cfg: PV.cfg,
       tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => PV.itens.has(x.item)) });
   }
   /* poe na tela uma versao que NAO e mudanca desta pagina (veio do banco, do cache ou da notificacao) */
@@ -129,6 +129,7 @@ function criarBanco(cliente, guarda, opcoes) {
       if (op.tabela === "respostas") { porResposta(op.dados); continue; }
       if (op.tabela === "tipos_aviso") { porTipo(op.id, op.dados); continue; }
       if (op.tabela === "planos") { if (op.apagar) PV.planos.delete(op.id); else PV.planos.set(op.id, copia(op.dados)); continue; }
+      if (op.tabela === "processos") { if (op.apagar) PV.processos.delete(op.id); else PV.processos.set(op.id, copia(op.dados)); continue; }
       if (op.apagar) { PV.itens.delete(op.id); continue; }
       const doBanco = PV.itens.get(op.id);
       adotar(doBanco ? juntarItem(doBanco, op.dados) : copia(op.dados));
@@ -233,7 +234,7 @@ function criarBanco(cliente, guarda, opcoes) {
     }
   }
   function aoVivo(tabela, evento) {
-    const mapa = tabela === "itens" ? PV.itens : PV.planos;
+    const mapa = tabela === "itens" ? PV.itens : tabela === "processos" ? PV.processos : PV.planos;
     if (tabela === "config") {
       if (evento.new) {  // o que este aparelho mudou e ainda nao subiu vale por cima do que chegou
         const op = lerFila().find(o => o.tabela === "config" && o.id === dono);
@@ -248,7 +249,7 @@ function criarBanco(cliente, guarda, opcoes) {
     if (tabela === "tipos_aviso") { if (evento.new && evento.new.dados) { porTipo(id, evento.new.dados); tocar("t:" + id); salvarCache(); avisar(); } return; }
     const naFila = pendente(tabela, id), atual = mapa.get(id);
     if (naFila && (tabela !== "itens" || evento.eventType === "DELETE" || !atual)) return;
-    tocar((tabela === "itens" ? "i:" : "p:") + id);
+    tocar((tabela === "itens" ? "i:" : tabela === "processos" ? "pr:" : "p:") + id);
     if (evento.eventType === "DELETE") { mapa.delete(id); avisar(); return; }
     const novo = copia(evento.new.dados);
     if (tabela === "itens") {
@@ -264,16 +265,17 @@ function criarBanco(cliente, guarda, opcoes) {
   function escutar() {
     if (!cliente.channel) return;
     canal = cliente.channel("plano-de-voo");
-    for (const tabela of ["itens", "planos", "config", "tipos_aviso", "respostas"]) {
+    for (const tabela of ["itens", "planos", "processos", "config", "tipos_aviso", "respostas"]) {
       canal.on("postgres_changes", { event: "*", schema: "public", table: tabela, filter: "dono=eq." + dono }, ev => aoVivo(tabela, ev));
     }
     canal.subscribe();
   }
   async function recarregar() {
     const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
-    const [a, b, c, t, resp, dosPlanos, feitas] = await Promise.all([
+    const [a, b, pr, c, t, resp, dosPlanos, feitas] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
+      cliente.from("processos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("config").select("dados").maybeSingle(),
       cliente.from("tipos_aviso").select("id,dados").limit(300),
       cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").order("em", { ascending: false }).limit(1000),
@@ -281,13 +283,13 @@ function criarBanco(cliente, guarda, opcoes) {
       cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).order("mudado", { ascending: false }).limit(1000),
       cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).order("mudado", { ascending: false }).limit(1000),
     ]);
-    if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
+    if ([a, b, pr, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
       if (!PV.pronto) PV.erro = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
       avisar();
       return false;
     }
-    const aqui = PV.itens, planosDaqui = PV.planos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
+    const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
     PV.itens = new Map();
     for (const l of [...a.data, ...dosPlanos.data, ...feitas.data]) {
       const x = copia(l.dados);
@@ -303,6 +305,13 @@ function criarBanco(cliente, guarda, opcoes) {
       else if (daqui) PV.planos.set(l.id, (daqui.mudado || 0) >= (l.dados.mudado || 0) ? daqui : copia(l.dados));
     }
     for (const [id, p] of planosDaqui) if (mexeu("p:" + id) && !PV.planos.has(id)) PV.planos.set(id, p);
+    PV.processos = new Map();
+    for (const l of pr.data) {
+      const daqui = processosDaqui.get(l.id);
+      if (!mexeu("pr:" + l.id)) PV.processos.set(l.id, copia(l.dados));
+      else if (daqui) PV.processos.set(l.id, (daqui.mudado || 0) >= (l.dados.mudado || 0) ? daqui : copia(l.dados));
+    }
+    for (const [id, p] of processosDaqui) if (mexeu("pr:" + id) && !PV.processos.has(id)) PV.processos.set(id, p);
     PV.cfg = c.data ? copia(c.data.dados) : {};
     PV.tipos = new Map();
     for (const l of t.data) porTipo(l.id, l.dados);
@@ -338,6 +347,7 @@ function criarBanco(cliente, guarda, opcoes) {
         for (const x of guardado.respostas || []) porResposta(x);
         for (const i of guardado.itens) adotar(i);
         PV.planos = new Map(guardado.planos.map(p => [p.id, p]));
+        PV.processos = new Map((guardado.processos || []).map(p => [p.id, p]));  // cache de antes dos processos nao tem a chave
         PV.cfg = guardado.cfg || {};
         aplicarFila();
         PV.pronto = true;
@@ -414,6 +424,13 @@ function criarBanco(cliente, guarda, opcoes) {
       enfileirar({ tabela: "planos", id: p.id, dados: copia(p) });
     },
     apagarPlano(id) { tocar("p:" + id); PV.planos.delete(id); enfileirar({ tabela: "planos", id, apagar: true }); },
+    processo(p) {
+      tocar("pr:" + p.id);
+      p.mudado = depoisDe(Math.max(p.mudado || 0, (PV.processos.get(p.id) || {}).mudado || 0));
+      PV.processos.set(p.id, p);
+      enfileirar({ tabela: "processos", id: p.id, dados: copia(p) });
+    },
+    apagarProcesso(id) { tocar("pr:" + id); PV.processos.delete(id); enfileirar({ tabela: "processos", id, apagar: true }); },
     cfg(parcial) {
       PV.cfg = Object.assign({}, PV.cfg, parcial);
       /* so as chaves que mudaram: o banco junta chave por chave (juntar_cfg) */
@@ -474,7 +491,7 @@ function criarBanco(cliente, guarda, opcoes) {
       retratos.limpar();
       toques.clear();
       primeiras.clear();
-      PV.itens = new Map(); PV.planos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
+      PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
       PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
       avisar();
     },
@@ -508,7 +525,7 @@ function criarBancoLocal() {
   let avisar = () => {};
   const retratos = criarRetratos();
   const gravarLocal = () => {
-    try { localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], cfg: PV.cfg, tipos: [...PV.tipos], respostas: [...PV.respostas] })); } catch (e) { /* sem armazenamento */ }
+    try { localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], cfg: PV.cfg, tipos: [...PV.tipos], respostas: [...PV.respostas] })); } catch (e) { /* sem armazenamento */ }
   };
   return {
     nuvem: false,
@@ -517,9 +534,10 @@ function criarBancoLocal() {
       PV.local = true;
       let salvo = null;
       try { salvo = JSON.parse(localStorage.getItem(CHAVE) || "null"); } catch (e) { salvo = null; }
-      const origem = salvo && (salvo.itens.length || salvo.planos.length) ? salvo : EXEMPLOS();
+      const origem = salvo && (salvo.itens.length || salvo.planos.length || (salvo.processos || []).length) ? salvo : EXEMPLOS();
       PV.itens = new Map(origem.itens.map(i => [i.id, i]));
       PV.planos = new Map(origem.planos.map(p => [p.id, p]));
+      PV.processos = new Map((origem.processos || []).map(p => [p.id, p]));
       PV.cfg = origem.cfg || {};
       PV.tipos = new Map(origem.tipos || []);
       PV.respostas = new Map(origem.respostas || []);
@@ -548,6 +566,8 @@ function criarBancoLocal() {
     },
     plano(p) { completarRota(p); p.mudado = agora(); PV.planos.set(p.id, p); gravarLocal(); },
     apagarPlano(id) { PV.planos.delete(id); gravarLocal(); },
+    processo(p) { p.mudado = agora(); PV.processos.set(p.id, p); gravarLocal(); },
+    apagarProcesso(id) { PV.processos.delete(id); gravarLocal(); },
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
     async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); },
     /* a previa nao tem banco: o Historico e o Registro dizem "com internet" */

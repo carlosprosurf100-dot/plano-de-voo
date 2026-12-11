@@ -18,7 +18,7 @@ from conferir import sql  # noqa: E402
 from criar_projeto import RAIZ  # noqa: E402
 
 PASTA = RAIZ / ".backup"
-CHAVES = {"itens": "id", "planos": "id", "config": "dono", "tipos_aviso": "id", "respostas": "id", "historico": "id"}
+CHAVES = {"itens": "id", "planos": "id", "config": "dono", "tipos_aviso": "id", "respostas": "id", "historico": "id", "processos": "id"}
 
 
 def existentes() -> list[str]:

@@ -19,7 +19,7 @@ from criar_projeto import API, RAIZ, chamar, ler_env  # noqa: E402
 
 env = ler_env()
 REF, URL, ANON = env["SUPABASE_REF"], env["SUPABASE_URL"], env["SUPABASE_ANON"]
-TABELAS = ("itens", "planos", "config", "tipos_aviso", "respostas", "historico")
+TABELAS = ("itens", "planos", "config", "tipos_aviso", "respostas", "historico", "processos")
 SITE = "https://carlosprosurf100-dot.github.io/plano-de-voo/"
 
 MODELO_EMAIL = """<h2>Seu código do Plano de Voo</h2>
