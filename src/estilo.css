@@ -12,8 +12,9 @@
 :root {
   --papel: #eef2f6; --folha: #ffffff; --folha-2: #e3e9ef;
   --tinta: #13233a; --tinta-2: #4f6179; --linha: #d3dce5;
-  /* --ambar escurecido de #b86d00 (4,0:1 no branco) para passar de 4,5:1 no --folha e no --papel */
-  --magenta: #b0126b; --ceu: #1b6aad; --ambar: #9e5d00; --verde: #1c8356; --vermelho: #c0392b;
+  /* --ambar (era #b86d00), --verde (#1c8356) e --vermelho (#c0392b) escurecidos: como texto (etiquetas) passam de
+     4,5:1 no --folha, no --papel (a folha que sobe) e no --folha-2 (a ficha do passo) */
+  --magenta: #b0126b; --ceu: #1b6aad; --ambar: #965800; --verde: #19754d; --vermelho: #ba372a;
   --sobre-cor: #ffffff; --sombra: 0 6px 24px rgba(19, 35, 58, .10); --sombra-leve: 0 1px 3px rgba(19, 35, 58, .08);
   --raio: 14px; --raio-p: 8px; --barra: 62px;
   --titulo: "Barlow Condensed", "Arial Narrow", "Segoe UI", sans-serif;
@@ -146,10 +147,11 @@ img { max-width: 100%; }
 .mini-foto { width: 34px; height: 34px; object-fit: cover; border: 1px solid var(--linha); border-radius: 6px; }
 
 /* ---------- controles ---------- */
-.trilho { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.trilho { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 3px 0 4px; scrollbar-width: none; overscroll-behavior-x: contain; }
 .trilho::-webkit-scrollbar { display: none; }
-.pilula { flex: none; min-height: 38px; padding: 7px 14px; border: 1px solid var(--linha); border-radius: 19px; background: var(--folha); color: var(--tinta-2);
+.pilula { position: relative; flex: none; min-height: 38px; padding: 7px 14px; border: 1px solid var(--linha); border-radius: 19px; background: var(--folha); color: var(--tinta-2);
   font: 600 .86rem/1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+.pilula::after { content: ""; position: absolute; inset: -4px 0; }  /* 38 px no desenho, 44 px no toque (o trilho tem folga para isso) */
 .pilula[aria-pressed="true"], .pilula[aria-selected="true"] { background: var(--tinta); border-color: var(--tinta); color: var(--papel); }
 
 .bt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 16px; border: 1px solid var(--linha); border-radius: var(--raio-p);

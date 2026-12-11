@@ -78,6 +78,15 @@ const primeiraData = i => [i.quando, i.dia && i.dia > diaISO() ? i.dia : null].f
 const agendados = () => [...PV.itens.values()].filter(i => primeiraData(i) && !i.feitoEm && ATIVAS.includes(i.lista))
   .sort((a, b) => primeiraData(a).localeCompare(primeiraData(b)));
 const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_voo").sort((a, b) => b.criado - a.criado);
+/* Arrumacao diaria (a pagina chama uma vez por dia): o que foi concluido ate ontem vai para o arquivo, sem a estrela,
+   o dia e o sapo. A anotacao e o passo concluido nao saem do lugar (o passo continua no plano). */
+function guardarConcluidas() {
+  const corte = inicioDoDia();
+  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia") {
+    Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false });
+    Banco.item(i);
+  }
+}
 
 /* Dados de exemplo: so aparecem no modo local, quando ainda nao ha nada. */
 function EXEMPLOS() {

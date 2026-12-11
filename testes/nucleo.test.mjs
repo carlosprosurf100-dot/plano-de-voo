@@ -48,38 +48,161 @@ test("duas folhas: a de baixo guarda o que tinha escrito e volta quando a de cim
   assert.equal(m.r("__guardou"), 2, "fechar a de cima nao chama o guardar da de baixo; guardarDigitado sim");
 });
 
-test("voltar do Android com folha aberta: o popstate fecha a folha e nao chama history.back de novo", () => {
+test("voltar do Android com folha aberta: fecha a folha de cima, sem chamar history.back de novo", async () => {
   const m = carregar();
-  abrir(m);
-  m.disparar("popstate", { state: { pv: 0 } });
+  abrir(m, "baixo"); abrir(m, "cima");
+  m.voltar();
+  assert.equal(m.r("pilhaDeFolhas.length"), 1);
+  assert.match(m.html(), /baixo/);
+  m.voltar();
   assert.deepEqual([m.r("pilhaDeFolhas.length"), m.r("folhaAtual")], [0, null]);
-  assert.deepEqual(m.historia(), [["push", { pv: 1 }]], "sem back: o navegador ja voltou");
-  // sem estado (a entrada da aba) tambem fecha
-  abrir(m);
-  m.disparar("popstate", { state: null });
+  await m.esperar();
+  assert.deepEqual(m.historia().filter(h => h[0] === "back" || h[0] === "go"), [], "o navegador ja voltou");
+  assert.equal(m.entradas().atual, 0);
+});
+
+test("o eco do proprio history.back chega depois e nao fecha a folha de baixo", async () => {
+  const m = carregar();
+  abrir(m, "baixo"); abrir(m, "cima");
+  m.r("fecharFolha()");
+  assert.deepEqual(m.historia().at(-1), ["back"]);
+  await m.esperar();
+  assert.equal(m.r("pilhaDeFolhas.length"), 1);
+  assert.match(m.html(), /baixo/);
+  assert.equal(m.entradas().atual, 1, "a entrada da folha de baixo");
+  m.voltar();
   assert.equal(m.r("pilhaDeFolhas.length"), 0);
 });
 
-test("o eco do proprio history.back nao fecha a folha de baixo", () => {
+test("o visor marca o historico do jeito dele: voltar do visor nao fecha a folha; estado sem pv vale como a pagina", async () => {
   const m = carregar();
-  abrir(m, "baixo"); abrir(m, "cima");
-  m.r("fecharFolha()");                         // chama history.back(); o navegador avisa com pv 1
-  m.disparar("popstate", { state: { pv: 1 } });
-  assert.equal(m.r("pilhaDeFolhas.length"), 1);
-  assert.match(m.html(), /baixo/);
-  // o visor marca o historico do jeito dele: voltar dali nao fecha folha nenhuma
+  abrir(m, "ficha");
+  m.r('history.pushState({ visor: 1 }, "")');  // o visor.js abre por cima da ficha
+  m.voltar();
+  assert.equal(m.r("pilhaDeFolhas.length"), 1, "fechou so o visor");
+  m.voltar();
+  assert.equal(m.r("pilhaDeFolhas.length"), 0);
+  abrir(m, "outra");
   m.disparar("popstate", { state: { visor: 1 } });
-  assert.equal(m.r("pilhaDeFolhas.length"), 0, "estado sem pv vale como a pagina sem folha");
+  assert.equal(m.r("pilhaDeFolhas.length"), 0);
 });
 
-test("fecharTodasAsFolhas fecha a pilha e volta o historico de uma vez", () => {
+test("fecharTodasAsFolhas fecha a pilha e volta o historico de uma vez; o eco nao fecha nada", async () => {
   const m = carregar();
   abrir(m, "a"); abrir(m, "b"); abrir(m, "c");
   m.r("fecharTodasAsFolhas()");
   assert.deepEqual([m.r("pilhaDeFolhas.length"), m.r("folhaAtual")], [0, null]);
   assert.deepEqual(m.historia().at(-1), ["go", -3]);
-  m.disparar("popstate", { state: null });
+  await m.esperar();
+  assert.deepEqual([m.r("pilhaDeFolhas.length"), m.entradas().atual], [0, 0]);
+});
+
+/* ---------- a volta e assincrona: o que vem logo depois de fechar nao pode ser desfeito pelo eco dela ---------- */
+const telas = m => m.r('registrarTela("acoes", () => "<p>acoes</p>"); registrarTela("hoje", () => "<p>hoje</p>"); navegar("acoes")');
+
+test("fechar e abrir outra na mesma hora: a nova fica, e o pushState dela sai depois do eco", async () => {
+  const m = carregar();
+  abrir(m, "a");
+  m.r('fecharFolha(); abrirFolha({ desenhar: () => "<p>b</p>" })');
+  assert.deepEqual(m.historia(), [["push", { pv: 1 }], ["back"]], "o pushState da nova espera a volta chegar");
+  await m.esperar();
+  assert.equal(m.r("pilhaDeFolhas.length"), 1);
+  assert.match(m.html(), /<p>b<\/p>/);
+  assert.deepEqual(m.historia().filter(h => h[0] !== "replace"), [["push", { pv: 1 }], ["back"], ["push", { pv: 1 }]], "(o replace e o endereco acertado para a aba)");
+  const { lista, atual } = m.entradas();
+  assert.deepEqual([atual, lista[atual].estado], [1, { pv: 1 }]);
+  m.voltar();
+  assert.equal(m.r("pilhaDeFolhas.length"), 0, "e o voltar do Android fecha a nova");
+});
+
+test("fechar duas de uma vez e abrir outra: as duas voltas sao engolidas e a nova fica na altura certa", async () => {
+  const m = carregar();
+  abrir(m, "a"); abrir(m, "b");
+  m.r('fecharFolha(); fecharFolha(); abrirFolha({ desenhar: () => "<p>c</p>" })');
+  await m.esperar();
+  assert.equal(m.r("pilhaDeFolhas.length"), 1);
+  assert.match(m.html(), /<p>c<\/p>/);
+  const { lista, atual } = m.entradas();
+  assert.deepEqual([atual, lista[atual].estado], [1, { pv: 1 }]);
+});
+
+test("fechar, abrir e fechar de novo antes do eco: o pushState que esperava e esquecido, sem volta a mais", async () => {
+  const m = carregar();
+  abrir(m, "a");
+  m.r('fecharFolha(); abrirFolha({ desenhar: () => "<p>b</p>" }); fecharFolha()');
+  assert.equal(m.historia().filter(h => h[0] === "back").length, 1);
+  await m.esperar();
+  assert.deepEqual([m.r("pilhaDeFolhas.length"), m.entradas().atual], [0, 0]);
+  assert.equal(m.historia().filter(h => h[0] === "push").length, 1);
+});
+
+test("fechar e trocar de aba na mesma hora: a aba nova fica e o endereco acompanha", async () => {
+  const m = carregar();
+  telas(m);
+  abrir(m, "ficha");
+  m.r('fecharFolha(); navegar("hoje")');
+  await m.esperar();
+  assert.deepEqual([m.r("T.rota"), m.r("location.hash"), m.r("pilhaDeFolhas.length")], ["hoje", "#hoje", 0]);
+  assert.match(m.r('document.getElementById("palco").innerHTML'), /<p>hoje<\/p>/);
+  const { lista, atual } = m.entradas();
+  assert.deepEqual([atual, lista[0].hash], [0, "#hoje"]);
+});
+
+test("trocar de aba com a folha aberta e depois fechar: o hashchange da volta e engolido e o endereco fica na aba", async () => {
+  const m = carregar();
+  telas(m);
+  abrir(m, "ficha");
+  m.r('navegar("hoje")');  // a entrada da ficha passa a dizer #hoje; a de baixo ainda diz #acoes
+  m.r("fecharFolha()");
+  m.r('location.hash = "#acoes"');  // um hashchange que chega antes do popstate da volta: e da volta, nao troca de aba
+  m.disparar("hashchange", {});
+  assert.equal(m.r("T.rota"), "hoje");
+  await m.esperar();
+  assert.deepEqual([m.r("T.rota"), m.r("location.hash"), m.entradas().lista[0].hash], ["hoje", "#hoje", "#hoje"]);
+});
+
+test("trocar de aba com a folha aberta e voltar pelo Android: a folha fecha e a aba fica", async () => {
+  const m = carregar();
+  telas(m);
+  abrir(m, "ficha");
+  m.r('navegar("hoje")');
+  m.voltar();  // a entrada de baixo ainda diz #acoes
+  await m.esperar();
+  assert.deepEqual([m.r("T.rota"), m.r("location.hash"), m.r("pilhaDeFolhas.length")], ["hoje", "#hoje", 0]);
+});
+
+test("fecharTodasAsFolhas e trocar de aba (o data-fecha): a aba nova fica", async () => {
+  const m = carregar();
+  telas(m);
+  abrir(m, "a"); abrir(m, "b");
+  m.r('fecharTodasAsFolhas(); navegar("hoje")');
+  await m.esperar();
+  assert.deepEqual([m.r("T.rota"), m.r("location.hash"), m.r("pilhaDeFolhas.length"), m.entradas().atual], ["hoje", "#hoje", 0, 0]);
+});
+
+test("confirmar com uma funcao que abre outra folha: a folha nova fica aberta", async () => {
+  const m = carregar();
+  m.r('confirmar("Seguir?", "Sim", () => abrirFolha({ desenhar: () => "<p>depois</p>" }))');
+  m.semTrava();
+  m.r('ACOES["confirmar-ok"]({})');
+  await m.esperar();
+  assert.equal(m.r("pilhaDeFolhas.length"), 1);
+  assert.match(m.html(), /depois/);
+  const { lista, atual } = m.entradas();
+  assert.deepEqual([atual, lista[atual].estado], [1, { pv: 1 }]);
+  m.voltar();
   assert.equal(m.r("pilhaDeFolhas.length"), 0);
+});
+
+test("o endereco trocado a mao (ou um link) troca de aba; o #item= abre a tarefa", async () => {
+  const m = carregar({ itens: [{ id: "a", lista: "proximas" }] });
+  telas(m);
+  m.r('location.hash = "#hoje"');
+  m.disparar("hashchange", {});
+  assert.equal(m.r("T.rota"), "hoje");
+  m.r('var __abriu = []; abrirEdicao = id => __abriu.push(id); location.hash = "#item=a"');
+  m.disparar("hashchange", {});
+  assert.deepEqual([m.r("__abriu"), m.r("location.hash")], [["a"], "#hoje"]);
 });
 
 test("navegar muda a rota e o sub da aba; sem sub, o da aba fica", () => {

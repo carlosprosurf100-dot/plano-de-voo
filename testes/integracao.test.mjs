@@ -1,6 +1,6 @@
 // A pagina inteira (nuvem.js de verdade) contra um Supabase de mentira com a rede lenta: recargas que cruzam com
-// envios, e relogios diferentes entre aparelhos. Veio da revisao de 01/12/2026. Os dois casos que passavam pelo
-// assistente (a escala guardada e o rascunho novo durante a recarga) voltam com o assistente.js reescrito.
+// envios, e relogios diferentes entre aparelhos. Veio da revisao de 01/12/2026. O rascunho e as escalas sao gravados
+// direto (o que o assistente gravava); o que o assistente mostra durante a recarga e testado com o assistente.js.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assentar, carregar, portao } from "./apoio-integracao.mjs";
@@ -23,6 +23,39 @@ async function recargaCruzada(m) {
   await recarga;
   await assentar();
 }
+
+/* o que o assistente gravava: o rascunho e cada escala nova na frente */
+const rascunho = (m, id, destino) => m.r(`Banco.plano(novoPlano({ id: ${JSON.stringify(id)}, destino: ${JSON.stringify(destino)}, estado: "rascunho", rasc: { passo: 2, textos: { escala: "" } } }))`);
+const escala = (m, id, nome) => m.r(`{ const p = copia(PV.planos.get(${JSON.stringify(id)})); p.escalas.unshift({ id: novoId(), nome: ${JSON.stringify(nome)}, feita: false }); Banco.plano(p); }`);
+
+test("recarga cruzada com o envio: a escala ja guardada continua na tela e no banco", async () => {
+  const m = carregar();
+  await m.r("Banco.ligar(aoMudarDados)");
+  rascunho(m, "R", "Abrir uma loja");
+  escala(m, "R", "Escala A");
+  await assentar();
+  m.sb.estado.gravacoes.fechar();
+  m.r('Banco.item(novoItem({ id: "tarefa", titulo: "t", lista: "proximas" }))');  // em transito
+  escala(m, "R", "Escala B");                                                     // na fila, atras dela
+  await recargaCruzada(m);
+  assert.deepEqual(nomes(m.pl("R")), ["Escala B", "Escala A"]);
+  escala(m, "R", "Escala C");
+  await assentar(12);
+  assert.deepEqual(nomes(m.sb.tabelas.planos.get("R").dados), ["Escala C", "Escala B", "Escala A"]);
+});
+
+test("recarga cruzada com o envio: o rascunho novo nao some, e o que ele escreve depois vale", async () => {
+  const m = carregar();
+  await m.r("Banco.ligar(aoMudarDados)");
+  m.sb.estado.gravacoes.fechar();
+  m.r('Banco.item(novoItem({ id: "tarefa", titulo: "t", lista: "proximas" }))');  // em transito
+  rascunho(m, "N", "Plano novo");                                                 // criado com a tarefa ainda subindo
+  await recargaCruzada(m);
+  assert.deepEqual([!!m.pl("N"), m.pl("N") && m.pl("N").estado, m.r("__brindes")], [true, "rascunho", []]);
+  m.r('{ const p = copia(PV.planos.get("N")); p.rasc.textos.escala = "ainda escrevendo"; Banco.plano(p); }');
+  await assentar(12);
+  assert.deepEqual([m.pl("N").rasc.textos.escala, m.sb.tabelas.planos.get("N").dados.rasc.textos.escala], ["ainda escrevendo", "ainda escrevendo"]);
+});
 
 test("recarga cruzada com o envio: plano e tarefa apagados nao voltam; resposta e tipo novos continuam", async () => {
   const m = carregar(), t = Date.now() - 60000, passou = "2020-01-01T10:00";

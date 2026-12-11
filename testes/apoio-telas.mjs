@@ -23,14 +23,39 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
   const documento = { body: elemento(), documentElement: elemento(), activeElement: null, createElement: elemento, getElementById: id => els[id] || (els[id] = elemento()),
     querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [], addEventListener() {} };
   const janela = { innerWidth: 390, innerHeight: 800, scrollTo() {}, addEventListener: (tipo, fn) => { (ouvintes[tipo] = ouvintes[tipo] || []).push(fn); } };
-  /* o historico do navegador: so anota (pushState, replaceState, back, go); o voltar de verdade e o disparar("popstate") */
-  const historico = { state: null,
-    pushState(estado) { historico.state = estado; historia.push(["push", estado]); },
-    replaceState(estado) { historico.state = estado; historia.push(["replace", estado]); },
-    back() { historia.push(["back"]); }, go(n) { historia.push(["go", n]); } };
+  const avisar = (tipo, evento) => { for (const fn of ouvintes[tipo] || []) fn(evento); };
   /* um relogio de folha ou de brinde nao segura o processo do teste */
   const espera = (fn, ms) => { const t = setTimeout(fn, ms); if (t && t.unref) t.unref(); return t; };
-  const ctx = vm.createContext({ console, Date, setTimeout: espera, clearTimeout, document: documento, window: janela, history: historico, location: { hash: "", href: "" }, performance: { now: () => 0 } });
+  /* O historico do navegador, como o Edge faz (conferido no Edge escondido): uma lista de entradas { estado, hash } e
+     a atual. back e go sao assincronos: entram numa fila e a volta acontece num tique depois, a partir da entrada
+     atual de entao (duas voltas seguidas voltam duas entradas), avisando com popstate. O pushState feito enquanto
+     uma volta espera so entra depois dela; o replaceState reescreve a entrada atual na hora. Se o endereco mudou,
+     o hashchange vem num tique depois do popstate. historia() anota cada chamada. */
+  const local = { hash: "", href: "" }, entradas = [{ estado: null, hash: "" }], fila = [];
+  let atual = 0;
+  const hashDe = url => (url == null ? local.hash : String(url).includes("#") ? String(url).slice(String(url).indexOf("#")) : "");
+  function irPara(n) {
+    const alvo = atual + n;
+    if (alvo < 0 || alvo >= entradas.length) return;
+    const antes = local.hash;
+    atual = alvo;
+    local.hash = entradas[atual].hash;
+    avisar("popstate", { state: entradas[atual].estado });
+    if (local.hash !== antes) espera(() => avisar("hashchange", { newURL: "pagina" + entradas[alvo].hash }), 0);
+  }
+  function andarNaFila() { const op = fila.shift(); if (op) op(); if (fila.length) espera(andarNaFila, 0); }
+  const naFila = (op, volta) => { if (fila.length || volta) { fila.push(op); if (fila.length === 1) espera(andarNaFila, 0); } else op(); };
+  const historico = {
+    get state() { return entradas[atual].estado; },
+    pushState(estado, _, url) {
+      historia.push(["push", estado]);
+      naFila(() => { entradas.splice(atual + 1); entradas.push({ estado, hash: hashDe(url) }); atual++; local.hash = entradas[atual].hash; });
+    },
+    replaceState(estado, _, url) { historia.push(["replace", estado]); entradas[atual] = { estado, hash: hashDe(url) }; local.hash = entradas[atual].hash; },
+    back() { historia.push(["back"]); naFila(() => irPara(-1), true); },
+    go(n) { historia.push(["go", n]); naFila(() => irPara(n), true); },
+  };
+  const ctx = vm.createContext({ console, Date, setTimeout: espera, clearTimeout, URLSearchParams, document: documento, window: janela, history: historico, location: local, performance: { now: () => 0 } });
   if (agoraEm != null) vm.runInContext(`var __agora = ${Number(agoraEm)}; const __Data = Date;
     Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
@@ -63,8 +88,14 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
     pr: id => r(`PV.processos.get(${JSON.stringify(id)})`),
     /* o que o historico do navegador recebeu: ["push", estado], ["replace", estado], ["back"], ["go", n] */
     historia: () => JSON.parse(JSON.stringify(historia)),
-    /* um evento da janela, como o navegador mandaria (o popstate do voltar do Android, por exemplo) */
-    disparar(tipo, evento = {}) { if (tipo === "popstate") historico.state = evento.state === undefined ? null : evento.state; for (const fn of ouvintes[tipo] || []) fn(evento); },
+    /* as entradas do historico agora ({ estado, hash }) e qual e a atual */
+    entradas: () => ({ lista: JSON.parse(JSON.stringify(entradas)), atual }),
+    /* o voltar do Android (ou do navegador): uma entrada para tras, com o popstate na hora */
+    voltar: () => irPara(-1),
+    /* deixa correr os tiques em que o navegador entrega popstate e hashchange */
+    esperar: (ms = 5) => new Promise(ok => setTimeout(ok, ms)),
+    /* um evento solto da janela, como o navegador mandaria */
+    disparar(tipo, evento = {}) { avisar(tipo, evento); },
     /* o que esta escrito na folha aberta agora */
     preencher(valores) {
       for (const k of Object.keys(campos)) delete campos[k];

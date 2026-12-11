@@ -97,9 +97,68 @@ function navegar(rota, sub) {
   T.rota = rota;
   if (sub) T.subs[rota] = sub;
   if (rota !== "planos") { T.planoAberto = null; T.processoAberto = null; }
-  if (location.hash !== "#" + rota && !noHistorico(() => history.replaceState(history.state, "", "#" + rota))) location.hash = rota;
+  if (location.hash !== "#" + rota && !escreverNoHistorico(() => history.replaceState(history.state, "", "#" + rota))) location.hash = rota;
   desenhar();
   if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
+}
+
+/* ---------- o historico do navegador ---------- */
+/* history.back e history.go sao assincronos: o popstate deles chega depois, quando o codigo que fechou a folha ja
+   abriu outra ou trocou de aba. Por isso cada volta nossa e contada ate o popstate dela chegar; nesse meio tempo,
+   o que se escreveria no historico (pushState da folha nova, replaceState da aba) espera e sai na ordem quando a
+   ultima volta chega. O popstate e o hashchange que essas voltas causam sao consumidos, sem fechar folha nem
+   trocar de aba: quando a ultima chega, o endereco volta a dizer a aba da tela, e um hashchange atrasado le esse
+   endereco e nao faz nada. Se o navegador nao responder em 1,5 s, o que esperava sai assim mesmo. */
+let voltasNoAr = 0, relogioDasVoltas = 0;
+const escritasEmEspera = [];  // { fazer(), folha? }: a folha cujo pushState espera (fechar a folha cancela o dela)
+/* O historico pode faltar (pagina num quadro sem permissao): sem ele, a folha fecha so pelo X. */
+function noHistorico(fazer) { try { fazer(); return true; } catch (e) { return false; } }
+function escreverNoHistorico(fazer, folha) {
+  if (!voltasNoAr) return noHistorico(fazer);
+  escritasEmEspera.push({ fazer, folha });
+  return true;
+}
+function voltarNoHistorico(passos) {
+  if (!noHistorico(() => (passos === 1 ? history.back() : history.go(-passos)))) return;
+  voltasNoAr++;
+  clearTimeout(relogioDasVoltas);
+  relogioDasVoltas = setTimeout(terminarVoltas, 1500);
+}
+/* A folha fechou antes de o pushState dela sair: nao ha entrada para voltar, so a escrita a esquecer. */
+function esquecerEscritaDa(f) {
+  const k = escritasEmEspera.findIndex(e => e.folha === f);
+  if (k < 0) return false;
+  escritasEmEspera.splice(k, 1);
+  return true;
+}
+function terminarVoltas() {
+  clearTimeout(relogioDasVoltas);
+  voltasNoAr = 0;
+  for (const e of escritasEmEspera.splice(0)) noHistorico(e.fazer);
+  acertarEndereco();
+}
+/* o endereco mostra a aba que esta na tela, mesmo depois de voltar para uma entrada antiga */
+function acertarEndereco() { if (location.hash !== "#" + T.rota) noHistorico(() => history.replaceState(history.state, "", "#" + T.rota)); }
+/* popstate: o eco de uma volta nossa so e contado; o resto e o voltar do Android ou do navegador */
+function historicoVoltou(ev) {
+  if (voltasNoAr) {
+    if (--voltasNoAr === 0) terminarVoltas();
+    return;
+  }
+  folhaVoltou(ev);
+  acertarEndereco();
+}
+/* hashchange: com uma volta nossa no ar, e dela (o endereco e acertado quando ela chegar); o link #item= abre a
+   tarefa; outra aba no endereco (link ou digitada) troca de aba */
+function enderecoMudou() {
+  if (voltasNoAr) return;
+  if (lerItemDoEndereco()) return;
+  const r = location.hash.slice(1);
+  if (TELAS[r] && r !== T.rota) navegar(r);
+}
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("popstate", historicoVoltou);
+  window.addEventListener("hashchange", enderecoMudou);
 }
 
 /* ---------- folhas em pilha ---------- */
@@ -107,14 +166,13 @@ function navegar(rota, sub) {
    dela), aoFechar?(), viva? (redesenha quando os dados mudam), ...o estado dela }. */
 const pilhaDeFolhas = [];
 let folhaAtual = null;  // a folha de cima, ou null
-/* O historico pode faltar (pagina num quadro sem permissao): sem ele, a folha fecha so pelo X. */
-function noHistorico(fazer) { try { fazer(); return true; } catch (e) { return false; } }
 function abrirFolha(f) {
   if (f === folhaAtual) return redesenharFolha();
   guardarDigitado();  // a de baixo sai da tela: o que estava escrito nela vai para o estado dela
   pilhaDeFolhas.push(f);
   folhaAtual = f;
-  f.empilhou = noHistorico(() => history.pushState({ pv: pilhaDeFolhas.length }, ""));
+  /* o pv e a altura dela na pilha quando o pushState sai (pode esperar uma volta chegar) */
+  f.empilhou = escreverNoHistorico(() => history.pushState({ pv: pilhaDeFolhas.indexOf(f) + 1 }, ""), f);
   redesenharFolha();
   marcarMais(true);
 }
@@ -147,7 +205,7 @@ function tirarDoTopo(peloVoltar) {
   folhaAtual = pilhaDeFolhas[pilhaDeFolhas.length - 1] || null;
   if (folhaAtual) redesenharFolha("#nenhum");  // a de baixo volta como estava, sem pular o teclado
   else { const veu = document.getElementById("veu"); if (veu) veu.remove(); marcarMais(false); }
-  if (!peloVoltar && f.empilhou) noHistorico(() => history.back());
+  if (!peloVoltar && f.empilhou && !esquecerEscritaDa(f)) voltarNoHistorico(1);
   if (f.aoFechar) f.aoFechar();
   return f;
 }
@@ -159,16 +217,18 @@ function fecharFolha() {
 function fecharTodasAsFolhas() {
   if (!pilhaDeFolhas.length) return;
   guardarDigitado();
-  const fechadas = pilhaDeFolhas.splice(0).reverse(), marcadas = fechadas.filter(f => f.empilhou).length;
+  const fechadas = pilhaDeFolhas.splice(0).reverse();
+  let marcadas = 0;
+  for (const f of fechadas) if (f.empilhou && !esquecerEscritaDa(f)) marcadas++;
   folhaAtual = null;
   const veu = document.getElementById("veu"); if (veu) veu.remove();
   marcarMais(false);
-  if (marcadas) noHistorico(() => history.go(-marcadas));
+  if (marcadas) voltarNoHistorico(marcadas);
   for (const f of fechadas) if (f.aoFechar) f.aoFechar();
   desenhar();
 }
-/* O voltar do Android ou do navegador: fecha as folhas acima da entrada do historico onde ele chegou. O eco do
-   history.back de fecharFolha chega com pv igual ao tamanho da pilha e nao fecha nada. */
+/* O voltar do Android ou do navegador: fecha as folhas acima da entrada do historico onde ele chegou (um estado sem
+   pv, como o do visor, vale como a pagina sem folha). */
 function folhaVoltou(ev) {
   const pv = Number((ev && ev.state && ev.state.pv) || 0);
   let sobram = pilhaDeFolhas.length - pv;
@@ -176,7 +236,6 @@ function folhaVoltou(ev) {
   while (sobram-- > 0) tirarDoTopo(true);
   desenhar();
 }
-if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("popstate", folhaVoltou);
 /* a folha volta a mostrar o comeco dela (a missao nova da torre, por exemplo) */
 const folhaNoTopo = () => { const f = document.getElementById("folha"); if (f) f.scrollTop = 0; };
 const ROTULO_DO_MAIS = "Novo: tirar da cabeça";

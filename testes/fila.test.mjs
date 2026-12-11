@@ -432,3 +432,27 @@ test("Com data: o dia e o lembrete aparecem uma vez, pelo primeiro; o que passou
     { id: "dia-passou", dia: "2026-12-10" }, { id: "feita", dia: "2026-12-20", feitoEm: 5 }, { id: "passo", dia: "2026-12-20", lista: "passo" }, { id: "vencida", quando: "2026-12-01T10:00" }]);
   assert.deepEqual(r("agendados()").map(i => i.id), ["vencida", "dia-antes", "hora-antes", "so-dia"]);
 });
+
+/* ---------- arrumacao diaria (guardarConcluidas, em dados.js): vindos de dia.test.mjs e telas-planos.test.mjs ---------- */
+const comBanco = r => r("var __gravou = []; var Banco = { item: it => __gravou.push(copia(it)) }");
+test("arrumacao diaria: a concluida de ontem vai para o arquivo sem hoje, dia e sapo; passo concluido fica no plano", () => {
+  const { r } = mundo();
+  const ontem = new Date(2026, 11, 9, 10, 0).getTime();
+  comItens(r, [{ id: "a", feitoEm: ontem, hoje: "2026-12-09", dia: "2026-12-09", sapo: true, plano: "p" }, { id: "s", lista: "passo", feitoEm: ontem, plano: "p" },
+    { id: "agora", feitoEm: new Date(2026, 11, 10, 9, 0).getTime() }, { id: "nota", lista: "referencia", feitoEm: ontem }]);
+  comBanco(r);
+  r("guardarConcluidas()");
+  assert.deepEqual(r('(({ lista, hoje, dia, sapo }) => [lista, hoje, dia, sapo])(PV.itens.get("a"))'), ["feito", null, null, false]);
+  assert.deepEqual([r('PV.itens.get("s").lista'), r('PV.itens.get("agora").lista'), r('PV.itens.get("nota").lista')], ["passo", "proximas", "referencia"]);
+  assert.deepEqual(r("__gravou.map(i => i.id)"), ["a"], "so a que saiu e gravada");
+});
+
+test("defeito 6: a tarefa do plano concluida anteontem vai para o arquivo e o progresso do plano nao volta", () => {
+  const { r } = mundo();
+  r('PV.planos.set("p", novoPlano({ id: "p", destino: "Plano P", escalas: [{ id: "e1", nome: "Escala e1", feita: false }, { id: "e2", nome: "Escala e2", feita: false }] }))');
+  comItens(r, [{ id: "t", plano: "p", escala: "e1", feitoEm: new Date(2026, 11, 8, 12, 0).getTime() }, { id: "s", lista: "passo", plano: "p", escala: "e1" }]);
+  comBanco(r);
+  const antes = r('progressoDoPlano(PV.planos.get("p"))');
+  r("guardarConcluidas()");
+  assert.deepEqual([r('PV.itens.get("t").lista'), r('progressoDoPlano(PV.planos.get("p"))')], ["feito", antes]);
+});

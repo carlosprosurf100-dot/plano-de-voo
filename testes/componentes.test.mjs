@@ -98,6 +98,13 @@ test("etiquetas: a hora leva a faixa de faixaDoHorario (da aba Hoje) so enquanto
   assert.match(m.r('etiquetas(PV.itens.get("b"))'), /class="etq ceu">hoje 12:30</);
 });
 
+/* vindo de hangar.test.mjs (o nomeCtx morava no telas.js; as frases de lugar do registro.js usam) */
+test("nomeCtx: o nome do local pelo id; local apagado ou desconhecido, vazio", () => {
+  const m = carregar();
+  m.r('PV.cfg = { "local.rua": null }');
+  assert.deepEqual(m.r('[nomeCtx("carro"), nomeCtx("rua"), nomeCtx("zzz")]'), ["No carro", "", ""]);
+});
+
 test("etiquetas: anexos contam; sem nada, vazio", () => {
   const m = carregar({ itens: [tarefa("a", { anexos: [{ caminho: "u/a.webm", tipo: "audio/webm", nome: "Gravação" }, { caminho: "u/b.pdf", tipo: "application/pdf", nome: "b.pdf" }] }), tarefa("b")] });
   assert.match(m.r('etiquetas(PV.itens.get("a"))'), /<span class="etq"><svg[\s\S]*?<\/svg>2 anexos<\/span>/);

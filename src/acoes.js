@@ -6,15 +6,7 @@
 
 let varreuEm = "", lugarAquecido = false;
 
-/* ---------- arrumacao diaria ---------- */
-/* Uma vez por dia: o que foi concluido ate ontem vai para o arquivo. O passo concluido fica no plano. */
-function guardarConcluidas() {
-  const corte = inicioDoDia();
-  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia") {
-    Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false });
-    Banco.item(i);
-  }
-}
+/* ---------- arrumacao diaria (a regra, guardarConcluidas, mora no dados.js) ---------- */
 function varrer() {
   const dia = diaISO(); if (varreuEm === dia || !PV.pronto) return; varreuEm = dia;
   guardarConcluidas();
@@ -73,8 +65,8 @@ document.addEventListener("keydown", ev => {
   if ((ev.key === "+" || ev.key === "n") && typeof abrirCaptura === "function") { ev.preventDefault(); abrirCaptura(); }
   else if (ev.key === "/" && ACOES.busca) { ev.preventDefault(); ACOES.busca({}); }
 });
-window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); });  // as folhas o nucleo fecha sozinho
-window.addEventListener("hashchange", () => { if (lerItemDoEndereco()) return; const r = location.hash.slice(1); if (TELAS[r] && r !== T.rota) navegar(r); });
+/* as folhas e o endereco (popstate e hashchange) o nucleo cuida sozinho; aqui, so o visor */
+window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); });
 
 /* ---------- partida ---------- */
 (function iniciar() {
