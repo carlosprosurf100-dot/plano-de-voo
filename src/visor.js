@@ -29,7 +29,7 @@ function abrirVisor(ids, k) {
     el.id = "visor";
     el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Foto");
     document.body.appendChild(el);
-    ligarGestos(el);
+    ligarGestosDoVisor(el);
     try { history.pushState({ visor: 1 }, "", location.href); } catch (e) { /* sem historico: fecha so pelo X */ }
   }
   V.ids = ids.slice();
@@ -76,7 +76,7 @@ function zoomEm(escala, cx, cy, el) {
   V.escala = nova;
   aplicarZoom(el);
 }
-function ligarGestos(el) {
+function ligarGestosDoVisor(el) {
   el.addEventListener("pointerdown", ev => {
     const palco = ev.target.closest && ev.target.closest(".visor-palco"); if (!palco) return;
     V.dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });

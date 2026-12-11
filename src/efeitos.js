@@ -1,1 +1,101 @@
-// efeitos.js: efeitos: confete, vibracao, som, contador rolando e celebrar(nivel) (Task 3).
+// efeitos.js: confete, vibracao, som, contador rolando e celebrar(nivel). Nada aqui grava no Banco.
+const EF_CONFETES = [60, 120, 200, 320, 500];
+const EF_VIBRACAO = [[10], [15, 40, 15], [20, 40, 20, 40, 20], [30, 50, 30, 50, 30], [40, 60, 40, 60, 40, 60, 40]];
+const EF_CORES = ["--magenta", "--ceu", "--ambar", "--verde"];
+let efAudio = null, efConfete = null;
+
+const efNivel = n => Math.max(1, Math.min(5, Math.round(Number(n)) || 1));
+const confetesDoNivel = n => EF_CONFETES[efNivel(n) - 1];
+function reduzMovimento() {
+  try { return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; }
+}
+const efCfg = () => (PV.cfg && PV.cfg.celebracao) || {};
+
+function vibrar(padrao) {
+  try { if (typeof navigator !== "undefined" && navigator && typeof navigator.vibrate === "function" && efCfg().vibra !== false) navigator.vibrate(padrao); } catch (e) { /* aparelho sem vibracao */ }
+}
+
+/* Duas notas curtas; o AudioContext nasce na primeira vez. So toca se o som estiver ligado nos ajustes. */
+function som(tipo) {
+  if (efCfg().som !== true) return;
+  try {
+    const Ctx = typeof AudioContext !== "undefined" ? AudioContext : (typeof webkitAudioContext !== "undefined" ? webkitAudioContext : null);
+    if (!Ctx) return;
+    if (!efAudio) efAudio = new Ctx();
+    const notas = tipo === "plano" ? [523, 784] : [440, 660], t0 = efAudio.currentTime;
+    notas.forEach((hz, k) => {
+      const osc = efAudio.createOscillator(), ganho = efAudio.createGain(), ini = t0 + k * 0.12;
+      osc.frequency.value = hz;
+      ganho.gain.setValueAtTime(0.0001, ini);
+      ganho.gain.exponentialRampToValueAtTime(0.12, ini + 0.02);
+      ganho.gain.exponentialRampToValueAtTime(0.0001, ini + 0.18);
+      osc.connect(ganho); ganho.connect(efAudio.destination);
+      osc.start(ini); osc.stop(ini + 0.2);
+    });
+  } catch (e) { /* sem audio: a celebracao segue sem som */ }
+}
+
+/* O confete: uma passada no canvas fixo, de 1,2 s, saindo de (x, y). */
+function confete(quantos, x, y) {
+  const tela = document.getElementById("confete");
+  if (!tela || !tela.getContext) return;
+  const largura = tela.width = window.innerWidth, altura = tela.height = window.innerHeight, pincel = tela.getContext("2d");
+  if (!pincel) return;
+  const css = typeof getComputedStyle === "function" ? getComputedStyle(document.documentElement) : null;
+  const cores = EF_CORES.map((v, k) => (css && css.getPropertyValue(v).trim()) || ["#b0126b", "#1b6aad", "#965800", "#19754d"][k]);
+  const ox = x == null ? largura / 2 : x, oy = y == null ? altura * 0.6 : y;
+  const bolas = Array.from({ length: quantos }, () => {
+    const ang = Math.random() * Math.PI * 2, vel = 2 + Math.random() * 7;
+    return { x: ox, y: oy, vx: Math.cos(ang) * vel, vy: Math.sin(ang) * vel - 4, r: 2 + Math.random() * 3, cor: cores[Math.floor(Math.random() * cores.length)] };
+  });
+  const dur = 1200, ini = performance.now();
+  tela.classList.add("ativo");
+  efConfete = ini;
+  const quadro = agora => {
+    if (efConfete !== ini) return;  // outra celebracao tomou o canvas
+    const t = agora - ini;
+    pincel.clearRect(0, 0, largura, altura);
+    if (t >= dur) { tela.classList.remove("ativo"); return; }
+    pincel.globalAlpha = 1 - t / dur;
+    for (const b of bolas) { b.x += b.vx; b.y += b.vy; b.vy += 0.25; b.vx *= 0.99; pincel.fillStyle = b.cor; pincel.fillRect(b.x, b.y, b.r * 1.6, b.r); }
+    requestAnimationFrame(quadro);
+  };
+  requestAnimationFrame(quadro);
+}
+
+/* nivel 1 a 5: confete proporcional, vibracao do nivel e som se ligado; { texto } sobe como "+250" */
+function celebrar(nivel, { x, y, texto } = {}) {
+  const n = efNivel(nivel);
+  vibrar(EF_VIBRACAO[n - 1]);
+  som(n >= 5 ? "plano" : "feito");
+  if (reduzMovimento()) return;
+  try { confete(confetesDoNivel(n), x, y); } catch (e) { /* sem canvas: fica sem confete */ }
+  if (texto) {
+    const el = document.createElement("div");
+    el.className = "milhas-voa";
+    el.textContent = texto;
+    el.style.left = (x == null ? window.innerWidth / 2 : x) + "px";
+    el.style.top = (y == null ? window.innerHeight * 0.6 : y) + "px";
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 900);
+  }
+}
+
+/* O numero sobe de `de` a `para` em `ms`. Com movimento reduzido, so o valor final. */
+function contadorRolando(el, de, para, ms = 600) {
+  if (!el) return;
+  if (reduzMovimento() || typeof requestAnimationFrame !== "function") { el.textContent = String(para); return; }
+  const ini = performance.now();
+  const passo = agora => {
+    const f = Math.min(1, (agora - ini) / ms);
+    el.textContent = String(Math.round(de + (para - de) * (1 - Math.pow(1 - f, 3))));
+    if (f < 1) requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+}
+
+/* O aviao encosta na pista do dia: a classe pousou no ceu. */
+function pousarAviao() {
+  const ceu = document.querySelector(".ceu-do-dia");
+  if (ceu) ceu.classList.add("pousou");
+}

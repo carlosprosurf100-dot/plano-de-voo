@@ -358,3 +358,9 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   #confete, .milhas-voa { display: none !important; }
 }
+
+/* ---------- deslizar a ficha: direita conclui (verde), esquerda abre o "Mais" (cinza) ---------- */
+.ficha.deslizando { position: relative; z-index: 1; background: var(--folha); will-change: transform; }
+.fundo-deslizar { position: absolute; border-radius: var(--raio); display: flex; align-items: center; padding: 0 20px; font: 600 .95rem/1 var(--titulo); color: #fff; background: var(--folha-2); }
+.fundo-deslizar[data-lado="direita"] { background: var(--verde); justify-content: flex-start; }
+.fundo-deslizar[data-lado="esquerda"] { background: var(--tinta-2); justify-content: flex-end; }
