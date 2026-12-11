@@ -27,18 +27,33 @@ test("atualizarSequencia: dia seguinte soma, mesmo dia fica, buraco volta a 1", 
   assert.deepEqual({ ...atualizarSequencia({ sequencia: { dia: "2026-11-30", dias: 2 } }, "2026-12-01") }, { dia: "2026-12-01", dias: 3 }, "vira o mes");
 });
 
-test("milhasDoDia soma as milhas das feitas hoje; ultimaDoDia so quando nada de hoje resta e algo foi feito", () => {
-  const { milhasDoDia, ultimaDoDia } = puro();
-  const hoje = "2026-12-11";
+test("milhasDoDia soma as milhas das feitas hoje (sem milhas vale 250)", () => {
+  const { milhasDoDia } = puro(), hoje = "2026-12-11";
   const itens = [{ id: "a", milhas: 500, feitoEm: dia(hoje) }, { id: "b", milhas: 100, feitoEm: dia(hoje, 8) }, { id: "c", feitoEm: dia("2026-12-10") }, { id: "d", milhas: 500 }];
   assert.equal(milhasDoDia(itens, hoje), 600);
-  assert.equal(milhasDoDia([{ id: "x", feitoEm: dia(hoje) }], hoje), 250, "sem milhas vale 250");
-  assert.equal(ultimaDoDia(itens, hoje), true);
-  assert.equal(ultimaDoDia(itens.concat({ id: "e", hoje: hoje }), hoje), false, "estrela de hoje aberta");
-  assert.equal(ultimaDoDia(itens.concat({ id: "f", dia: hoje }), hoje), false, "dia marcado hoje aberto");
-  assert.equal(ultimaDoDia(itens.concat({ id: "g", quando: hoje + "T15:00" }), hoje), false, "lembrete de hoje aberto");
-  assert.equal(ultimaDoDia([{ id: "z", feitoEm: dia("2026-12-10") }], hoje), false, "nada feito hoje");
-  assert.equal(ultimaDoDia([], hoje), false);
+  assert.equal(milhasDoDia([{ id: "x", feitoEm: dia(hoje) }], hoje), 250);
+});
+
+/* ultimaDoDia usa a regra real de "de hoje" (ehDeHojeEm, dados.js): conferida contra ehDeHoje */
+test("ultimaDoDia: so quando nada de hoje resta e algo foi feito; a mesma regra da tela Hoje", () => {
+  const hoje = "2026-12-11", m = carregar({ agoraEm: dia(hoje, 10) });
+  const feita = { id: "a", lista: "proximas", feitoEm: dia(hoje, 9) };
+  const ult = extra => {
+    const lista = [feita, ...extra].map(i => ({ lista: "proximas", ...i }));
+    const r = m.r(`(() => { const l = ${JSON.stringify(lista)}.map(novoItem); return [ultimaDoDia(l, ${JSON.stringify(hoje)}), l.filter(i => !i.feitoEm && ehDeHoje(i)).length]; })()`);
+    assert.equal(r[0], r[1] === 0, "ultimaDoDia concorda com a lista de Hoje");
+    return r[0];
+  };
+  assert.equal(ult([]), true);
+  assert.equal(ult([{ id: "e", hoje }]), false, "estrela de hoje aberta");
+  assert.equal(ult([{ id: "f", dia: hoje }]), false, "dia marcado hoje aberto");
+  assert.equal(ult([{ id: "g", dia: "2026-12-10" }]), false, "dia que ja passou puxa");
+  assert.equal(ult([{ id: "p", prazo: "2026-12-09" }]), false, "prazo vencido conta como aberta");
+  assert.equal(ult([{ id: "q", hoje: "2026-12-05", quando: "2026-12-14T09:00" }]), true, "estrela velha cancelada por lembrete futuro");
+  assert.equal(ult([{ id: "r", hoje, lista: "referencia" }]), true, "referencia nao conta");
+  assert.equal(ult([{ id: "s", prazo: "2026-12-20" }]), true, "prazo futuro nao conta");
+  assert.equal(m.r(`ultimaDoDia([{ id: "z", feitoEm: ${dia("2026-12-10")}, lista: "proximas" }], "${hoje}")`), false, "nada feito hoje");
+  assert.equal(m.r(`ultimaDoDia([], "${hoje}")`), false);
 });
 
 test("celebracao.js dentro da pagina inteira usa a milhasDe de verdade", () => {

@@ -32,15 +32,14 @@ test("ligarGestos liga uma vez so por raiz", () => {
   m.r("ligarGestos(null)");
 });
 
-test("concluir pelo gesto chama ACOES.concluir com o id e brinda com desfazer", () => {
+test("concluir pelo gesto chama ACOES.concluir com id e origem, e nao brinda (o brinde e da acao)", () => {
   const m = carregar({ itens: [{ id: "a", lista: "proximas", titulo: "Tarefa A" }] });
-  m.r(`var __c = []; ACOES.concluir = a => { __c.push(a.id); }; var __m = []; ACOES["menu-rapido"] = a => { __m.push(a.id); };`);
+  m.r(`var __c = []; ACOES.concluir = a => { __c.push(a.id + ":" + a.origem); }; var __m = []; ACOES["menu-rapido"] = a => { __m.push(a.id); };`);
   m.r(`executarGesto("direita", "a")`);
-  assert.deepEqual(m.r("__c"), ["a"]);
-  assert.equal(m.r("__brindes.length"), 1);
-  assert.equal(typeof m.r("__desfazer"), "function");
+  assert.deepEqual(m.r("__c"), ["a:gesto"]);
+  assert.equal(m.r("__brindes.length"), 0);
   m.r(`executarGesto("esquerda", "a")`);
   assert.deepEqual(m.r("__m"), ["a"]);
   m.r(`delete ACOES.concluir; executarGesto("direita", "a")`);  // acao ainda inexistente: nao quebra
-  assert.deepEqual(m.r("__c"), ["a"]);
+  assert.deepEqual(m.r("__c"), ["a:gesto"]);
 });

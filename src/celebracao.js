@@ -5,8 +5,8 @@ const celDiaDe = ms => { const d = new Date(ms), z = n => String(n).padStart(2, 
 const celDiasEntre = (a, b) => { const f = s => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((f(b) - f(a)) / 864e5); };
 const celMilhas = i => (typeof milhasDe === "function" ? milhasDe(i) : 250);
 const celFeitaHoje = (i, hojeISO) => !!i.feitoEm && celDiaDe(i.feitoEm) === hojeISO;
-/* Aberta e dela hoje: a estrela de hoje, o dia marcado ou o lembrete de hoje. */
-const celDeHoje = (i, hojeISO) => !i.feitoEm && (!!i.hoje && (i.hoje === true || String(i.hoje) <= hojeISO) || i.dia === hojeISO || String(i.quando || "").startsWith(hojeISO));
+/* Aberta e de hoje pela regra do app (ehDeHojeEm, dados.js): estrela, dia, prazo que chegou, lembrete adiado. */
+const celDeHoje = (i, hojeISO) => !i.feitoEm && ehDeHojeEm(i, hojeISO);
 
 /* A sequencia de dias seguidos com algo feito: dia seguinte soma, o mesmo dia fica, buraco volta a 1. */
 function atualizarSequencia(cfg, hojeISO) {

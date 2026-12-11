@@ -11,13 +11,10 @@ function decidirGesto(dx, dy, dt, { limiar = GES_LIMIAR, trava = GES_TRAVA } = {
   return null;
 }
 
-/* Direita conclui (com Desfazer, que e concluir de novo: a acao alterna); esquerda abre o menu rapido. */
+/* Direita conclui: a acao `concluir` e dona do brinde, do desfazer e da celebracao. Esquerda abre o menu rapido. */
 function executarGesto(gesto, id) {
   if (gesto === "direita") {
-    if (typeof ACOES.concluir !== "function") return;
-    const item = acharItem(id), feita = !!(item && item.feitoEm);
-    ACOES.concluir({ id });
-    brinde(feita ? "Reaberta." : "Concluída.", () => { if (typeof ACOES.concluir === "function") ACOES.concluir({ id }); });
+    if (typeof ACOES.concluir === "function") ACOES.concluir({ id, origem: "gesto" });
   } else if (gesto === "esquerda" || gesto === "segurar") {
     if (typeof ACOES["menu-rapido"] === "function") ACOES["menu-rapido"]({ id });
   }
