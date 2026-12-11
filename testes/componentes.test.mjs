@@ -92,6 +92,8 @@ test("etiquetas: as do 3.0 continuam (dia de antes, dia marcado, prazo, visto, p
 
 test("etiquetas: a hora leva a faixa de faixaDoHorario (da aba Hoje) so enquanto a tarefa esta aberta", () => {
   const m = carregar({ agoraEm: new Date(2026, 11, 10, 12, 0).getTime(), itens: [tarefa("a", { quando: "2026-12-10T12:30" }), tarefa("b", { quando: "2026-12-10T12:30", feitoEm: 1 })] });
+  assert.match(m.r('etiquetas(PV.itens.get("a"))'), /class="etq ceu hora-breve">hoje 12:30 · em 30 min</, "a faixa da aba Hoje (telas-hoje.js)");
+  m.r("faixaDoHorario = undefined");
   assert.match(m.r('etiquetas(PV.itens.get("a"))'), /class="etq ceu">hoje 12:30</, "sem a aba Hoje carregada, sem faixa");
   m.r('var faixaDoHorario = () => ({ classe: "hora-breve", texto: "em 30 min" })');
   assert.match(m.r('etiquetas(PV.itens.get("a"))'), /class="etq ceu hora-breve">hoje 12:30 · em 30 min</);

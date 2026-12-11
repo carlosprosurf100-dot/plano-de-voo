@@ -1,0 +1,563 @@
+// A aba Hoje (src/telas-hoje.js): os segmentos Hoje · Amanha · Semana, o ceu do dia, o cartao Agora, as faixas,
+// a linha do tempo dos blocos e as folhas da torre, do Montar o dia e do congestionamento. As regras do 3.0
+// (paraHoje, secoesDoHoje, faixaDoHorario, marcaDosHorarios) vem com os mesmos nomes e as mesmas assercoes.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { carregar, RUIM, PLANO } from "./apoio-telas.mjs";
+
+const J = JSON.stringify;
+const AGORA = new Date(2026, 11, 10, 12, 0).getTime();  // quinta, 10/12/2026, meio-dia
+const HOJE = "2026-12-10", AMANHA = "2026-12-11";
+/* uma tarefa de hoje (estrela de hoje), solta de plano */
+const tarefa = (id, mais = {}) => Object.assign({ id, titulo: id, lista: "proximas", plano: null, escala: null, hoje: HOJE }, mais);
+const com = (its, agoraEm = AGORA) => carregar({ agoraEm, itens: its });
+const tela = m => m.r("telaHoje()");
+const ids = m => m.r("paraHoje().map(i => i.id)");
+const as = (m, hh, mm, ss = 0) => m.r(`__agora = new Date(2026, 11, 10, ${hh}, ${mm}, ${ss}).getTime()`);
+const faixa = (m, q) => m.r(`faixaDoHorario(${J(q)}, Date.now())`);
+const acao = (m, nome, d = {}) => { m.semTrava(); return m.r(`ACOES[${J(nome)}](${J(d)})`); };
+const gravados = (m, id) => m.r(`__gravou.filter(g => g[0] === "item" && g[1].id === ${J(id)}).map(g => g[1])`);
+const timer = m => m.r("__cfg.filter(c => 'timer' in c).map(c => c.timer)").pop();
+/* o pedaco da tela entre duas marcas (o cartao Agora, uma secao) */
+const trecho = (h, de, ate) => { const a = h.indexOf(de); return a < 0 ? "" : h.slice(a, ate ? h.indexOf(ate, a + 1) : undefined); };
+const cartao = h => trecho(h, 'class="cartao agora-cartao"', "</section>");
+
+/* ---------- a regra do Hoje (paraHoje), do 3.0 ---------- */
+test("Hoje: Vence hoje no topo, depois sapo, soltas pelos pontos e com hora pelo relogio; feitas no fim", () => {
+  const m = com([
+    tarefa("prazoOntem", { hoje: null, prazo: "2026-12-09" }),
+    tarefa("solta"),
+    tarefa("soltaG", { milhas: 500 }),
+    tarefa("sapo", { sapo: true }),
+    tarefa("as15", { quando: "2026-12-10T15:00" }),
+    tarefa("feita", { feitoEm: new Date(2026, 11, 10, 9, 0).getTime() }),
+  ]);
+  assert.deepEqual(ids(m), ["prazoOntem", "sapo", "soltaG", "solta", "as15", "feita"]);
+});
+
+/* 09/12/2026: o lembrete adiado para amanha nao saia do Hoje. A estrela de hoje manda (regra fixa, Agenda.paraHoje no Java). */
+test("Hoje: lembrete de amanha com estrela velha ou de amanha fica de fora; com a estrela de hoje, aparece", () => {
+  const m = com([
+    tarefa("estrelaVelha", { hoje: "2026-12-08", quando: "2026-12-11T21:00" }),
+    tarefa("estrelaAmanha", { hoje: AMANHA, quando: "2026-12-11T21:00" }),
+    tarefa("adiada", { hoje: AMANHA, dia: HOJE, quando: "2026-12-11T21:00" }),
+    tarefa("estrelaDeHoje", { hoje: HOJE, quando: "2026-12-11T21:00" }),
+  ]);
+  assert.deepEqual(ids(m), ["estrelaDeHoje"]);
+  const listas = trecho(tela(m), 'data-secao="');
+  for (const id of ["estrelaVelha", "estrelaAmanha", "adiada"]) assert.ok(!listas.includes(`data-id="${id}"`), id);
+  assert.ok(listas.includes('data-id="estrelaDeHoje"'));
+});
+
+/* ---------- o sinal do horario e a marca do relogio, do 3.0 ---------- */
+test("sinal do horário: neutro, âmbar, laranja e vermelho, com as fronteiras de 60 e 15 min", () => {
+  const m = com([]);
+  assert.deepEqual(faixa(m, "2026-12-10T13:01"), { classe: "", texto: "" });
+  assert.deepEqual(faixa(m, "2026-12-10T13:00"), { classe: "hora-breve", texto: "em 60 min" });
+  assert.deepEqual(faixa(m, "2026-12-10T12:16"), { classe: "hora-breve", texto: "em 16 min" });
+  assert.deepEqual(faixa(m, "2026-12-10T12:15"), { classe: "hora-perto", texto: "em 15 min" });
+  assert.deepEqual(faixa(m, "2026-12-10T12:00"), { classe: "hora-atrasada", texto: "agora" });
+  assert.deepEqual(faixa(m, "2026-12-10T11:40"), { classe: "hora-atrasada", texto: "há 20 min" });
+  assert.deepEqual(faixa(m, "2026-12-10T09:00"), { classe: "hora-atrasada", texto: "há 3 h" });
+  assert.deepEqual(faixa(m, "2026-12-08T09:00"), { classe: "hora-atrasada", texto: "" });
+  assert.deepEqual(faixa(m, "2026-12-10"), { classe: "", texto: "" });
+  as(m, 12, 0, 30);
+  assert.deepEqual(faixa(m, "2026-12-10T12:01"), { classe: "hora-perto", texto: "em 1 min" });
+  /* a etiqueta da ficha leva o sinal (componentes.js le faixaDoHorario) */
+  m.r(`PV.itens.set("a", novoItem(${J(tarefa("a", { quando: "2026-12-10T12:30" }))}))`);
+  assert.match(m.r('etiquetas(PV.itens.get("a"))'), /class="etq ceu hora-breve">hoje 12:30 · em 30 min</);
+});
+
+test("a marca dos horários muda só quando algum sinal muda, e quando o relógio cruza o limite de um bloco", () => {
+  const m = com([tarefa("a", { quando: "2026-12-10T13:00" }), tarefa("solta")]);
+  as(m, 12, 20);
+  const m1 = m.r("marcaDosHorarios()");
+  as(m, 12, 20, 30);
+  assert.equal(m.r("marcaDosHorarios()"), m1);
+  as(m, 12, 46);
+  assert.match(m.r("marcaDosHorarios()"), /hora-perto/);
+  const b = com([tarefa("t", { bloco: { dia: HOJE, id: "h0900" } })]);
+  as(b, 11, 59);
+  const antes = b.r("marcaDosHorarios()");
+  as(b, 11, 59, 30);
+  assert.equal(b.r("marcaDosHorarios()"), antes, "dentro do mesmo minuto nada muda");
+  as(b, 12, 0);
+  assert.notEqual(b.r("marcaDosHorarios()"), antes, "as 12:00 o bloco acaba (estado e faixa mudam)");
+});
+
+/* ---------- o relogio de 30 s ---------- */
+test("o relógio de 30 s redesenha o Hoje só quando a marca muda, e para fora do Hoje", () => {
+  const m = com([tarefa("a", { quando: "2026-12-10T13:00" })]);
+  m.r('document.visibilityState = "visible"');
+  tela(m);
+  assert.equal(m.r("!!hjRelogio"), true, "o Hoje desenhado liga o relogio");
+  const desenhos = () => m.r("__desenhou");
+  const d0 = desenhos();
+  as(m, 12, 0, 20);
+  m.r("hjConferirHorarios()");
+  assert.equal(desenhos(), d0, "nada mudou: nao redesenha");
+  as(m, 12, 46);
+  m.r("hjConferirHorarios()");
+  assert.equal(desenhos(), d0 + 1, "a faixa da hora mudou: redesenha uma vez");
+  as(m, 12, 50);
+  m.r('abrirQuando("a")');
+  const d1 = desenhos();
+  m.r("hjConferirHorarios()");
+  assert.equal(desenhos(), d1, "com uma folha aberta, espera");
+  m.r('fecharFolha(); T.rota = "entrada"; hjRelogio = 0');
+  const d2 = desenhos();
+  m.r("hjConferirHorarios()");
+  assert.equal(desenhos(), d2);
+  assert.equal(m.r("!!hjRelogio"), false, "fora do Hoje o relogio nao se reagenda");
+});
+
+/* ---------- Hoje em blocos ---------- */
+const itensBlocos = () => [
+  tarefa("vence", { hoje: null, prazo: HOJE }),
+  tarefa("solta"),
+  tarefa("as13", { quando: "2026-12-10T13:00" }),
+  tarefa("noBloco", { bloco: { dia: HOJE, id: "h1430" } }),
+  tarefa("as18", { quando: "2026-12-10T18:00" }),
+  tarefa("ontem", { hoje: null, quando: "2026-12-09T18:00" }),
+  tarefa("feita", { feitoEm: new Date(2026, 11, 10, 9, 0).getTime() }),
+];
+const secoes = m => m.r("(() => { const s = secoesDoHoje(Date.now()); return s && { vence: s.vence.map(i => i.id), qualquer: s.qualquer.map(i => i.id), feitas: s.feitas.map(i => i.id), blocos: s.blocos.map(b => ({ id: b.bloco.id, estado: b.estado, itens: b.itens.map(i => i.id) })) }; })()");
+
+test("hoje em blocos: Vence hoje, a linha do tempo dos blocos pelo relógio, Qualquer hora e Feitas, nessa ordem", () => {
+  const m = com(itensBlocos());
+  const s = secoes(m);
+  assert.deepEqual(s.vence, ["vence"]);
+  assert.deepEqual(s.qualquer, ["solta", "ontem", "as18"], "sem hora primeiro; depois por hora: o atrasado de ontem antes das 18:00");
+  assert.deepEqual(s.blocos.map(b => b.id), ["h0700", "h0900", "h1200", "h1430", "h1630"]);
+  assert.deepEqual(s.blocos.map(b => b.itens), [[], [], ["as13"], ["noBloco"], []]);
+  assert.deepEqual(s.blocos.map(b => b.estado), ["passou", "passou", "agora", "depois", "depois"]);
+  assert.deepEqual(s.feitas, ["feita"]);
+  const h = tela(m), pos = k => h.indexOf(`data-secao="${k}"`);
+  const ordem = ["vence", "h0700", "h0900", "h1200", "h1430", "h1630", "qualquer", "feitas"].map(pos);
+  assert.ok(ordem.every(p => p > 0) && ordem.every((p, k) => !k || p > ordem[k - 1]), "secoes na ordem: " + ordem);
+  assert.match(h, /Escola e almoço/);
+  /* a linha rapida mora em Qualquer hora, que tambem recebe a tarefa arrastada */
+  assert.match(trecho(h, 'data-secao="qualquer"', 'data-secao="feitas"'), /data-solta="bloco:"[\s\S]*data-form="hoje"/);
+  assert.match(h, /data-secao="h1200" data-solta="bloco:h1200"/);
+  assert.match(trecho(h, 'data-secao="h1200"', 'data-secao="h1430"'), /data-arrasta="as13"/, "a tarefa do bloco pode ser arrastada para outro");
+});
+
+test("cada aberta aparece uma vez só; o Vence hoje que tem bloco leva o nome do bloco", () => {
+  const m = com([...itensBlocos(), tarefa("vence2", { hoje: null, prazo: HOJE, quando: "2026-12-10T10:00" }), tarefa("noBloco2", { bloco: { dia: HOJE, id: "h0900" } })]);
+  const s = secoes(m), todos = [...s.vence, ...s.qualquer, ...s.blocos.flatMap(b => b.itens)];
+  assert.equal(new Set(todos).size, todos.length);
+  assert.deepEqual([...todos].sort(), m.r("paraHoje().filter(i => !i.feitoEm).map(i => i.id)").sort());
+  assert.ok(tela(m).includes('<span class="etq">Rotina e agenda do trabalho</span>'));
+});
+
+test("linha do tempo: o bloco em andamento leva a marca agora, os passados aparecem esmaecidos, o vazio é uma linha fina", () => {
+  const m = com([...itensBlocos(), tarefa("manha", { bloco: { dia: HOJE, id: "h0900" } })]);
+  const h = tela(m);
+  assert.equal((h.match(/class="marca-agora"/g) || []).length, 1);
+  assert.match(trecho(h, 'data-secao="h1200"', 'data-secao="h1430"'), /marca-agora/);
+  assert.match(h, /class="tl-bloco passou" data-secao="h0900"/, "passado com tarefa: esmaecido, mas lista a tarefa");
+  assert.match(trecho(h, 'data-secao="h0900"', 'data-secao="h1200"'), /data-id="manha"/);
+  assert.match(h, /class="tl-bloco fino passou" data-secao="h0700"/);
+  assert.match(h, /class="tl-bloco fino depois" data-secao="h1630"/);
+  assert.doesNotMatch(trecho(h, 'data-secao="h1630"', 'data-secao="qualquer"'), /class="ficha/);
+});
+
+test("dia sem grade: Vence hoje, Para hoje com a linha rápida e Feitas, sem linha do tempo", () => {
+  const m = com([tarefa("a", { hoje: "2026-12-12" }), tarefa("b", { hoje: "2026-12-12", quando: "2026-12-12T15:00" })]);
+  m.r("__agora = new Date(2026, 11, 12, 12, 0).getTime()");
+  assert.equal(m.r("secoesDoHoje(Date.now())"), null);
+  const h = tela(m);
+  assert.match(h, /<h2>Para hoje<\/h2>/);
+  assert.match(trecho(h, 'data-secao="parahoje"'), /data-id="a"[\s\S]*data-id="b"[\s\S]*data-form="hoje"/);
+  assert.doesNotMatch(h, /Blocos do dia|tl-bloco|Qualquer hora/);
+});
+
+test("Feitas fica recolhida, com quantas e as milhas do dia", () => {
+  const m = com([tarefa("a"), tarefa("f1", { feitoEm: AGORA - 60000, milhas: 500 }), tarefa("f2", { feitoEm: AGORA - 120000 })]);
+  const h = trecho(tela(m), 'data-secao="feitas"');
+  assert.match(h, /<details class="dobra" id="hj-feitas">/, "fechada por padrao");
+  assert.match(h, /2 · \+750 milhas/);
+  assert.match(h, /data-ajuda="feitashoje"/);
+});
+
+test("a linha rápida cria uma tarefa para hoje", () => {
+  const m = com([]);
+  m.r('var __campo = { value: "  Comprar pão  " }; FORMS.hoje({ querySelector: () => __campo })');
+  const nova = m.r("__gravou.map(g => g[1]).pop()");
+  assert.equal(nova.titulo, "Comprar pão");
+  assert.equal(nova.lista, "proximas");
+  assert.equal(nova.hoje, HOJE);
+  assert.equal(m.r("__campo.value"), "");
+  m.r('__campo.value = "   "; FORMS.hoje({ querySelector: () => __campo })');
+  assert.equal(m.r("__gravou.length"), 1, "vazio nao cria");
+});
+
+/* ---------- o ceu do dia ---------- */
+test("céu do dia: madrugada, manhã, tarde e noite pela hora; às 22h é noite", () => {
+  const m = com([tarefa("a"), tarefa("b", { feitoEm: AGORA - 60000 })]);
+  const em = (hh, mm = 0) => m.r(`ceuDoDia(new Date(2026, 11, 10, ${hh}, ${mm}).getTime())`);
+  assert.equal(em(22), "noite");
+  assert.deepEqual([em(0), em(5, 59), em(6), em(11, 59), em(12), em(17, 59), em(18), em(23, 59)],
+    ["madrugada", "madrugada", "manha", "manha", "tarde", "tarde", "noite", "noite"]);
+  as(m, 22, 0);
+  const h = tela(m);
+  assert.match(h, /<header class="ceu-do-dia noite"/);
+  assert.match(h, /quinta, 10 de dezembro/);
+  assert.match(h, /1 de 2/);
+  assert.match(h, /class="aviao"/);
+});
+
+test("céu do dia: os três contadores Entrada · Para hoje · Aguardando", () => {
+  const m = com([tarefa("a"), tarefa("b"), tarefa("e", { lista: "entrada", hoje: null }), tarefa("w", { lista: "aguardando", hoje: null })]);
+  const h = trecho(tela(m), "ceu-contadores", "</header>");
+  assert.match(h, /data-ir="entrada"><b class="mono alerta">1<\/b><span>Entrada<\/span>/);
+  assert.match(h, /<b class="mono">2<\/b><span>Para hoje<\/span>/);
+  assert.match(h, /data-ir="acoes" data-sub="aguardando"><b class="mono">1<\/b><span>Aguardando<\/span>/);
+});
+
+test("concluir a última de hoje pousa o avião, e o céu fica pousado", () => {
+  const m = com([tarefa("a"), tarefa("b"), tarefa("f", { feitoEm: AGORA - 60000 })]);
+  m.r("var __pousou = 0; pousarAviao = () => { __pousou++; }");
+  assert.doesNotMatch(tela(m), /pousou/);
+  acao(m, "concluir", { id: "a" });
+  assert.equal(m.r("__pousou"), 0, "ainda resta uma");
+  acao(m, "concluir", { id: "b" });
+  assert.equal(m.r("__pousou"), 1);
+  const h = tela(m);
+  assert.match(h, /<header class="ceu-do-dia tarde pousou"/);
+  assert.match(h, /Dia pousado/);
+});
+
+/* ---------- o concluir da lista: o da ficha, mais a saida animada ---------- */
+test("concluir pela lista do Hoje (toque ou gesto) e o da ficha: uma gravação, um brinde, uma celebração", async () => {
+  for (const via of ['ACOES.concluir({ id: "a" })', 'ACOES.concluir({ id: "a", origem: "gesto" })', 'executarGesto("direita", "a")']) {
+    const m = com([tarefa("a"), tarefa("b")]);
+    m.r("var __cel = 0; celebrar = () => { __cel++; }");
+    tela(m);
+    m.semTrava();
+    await m.r(via);
+    assert.equal(gravados(m, "a").length, 1, via);
+    assert.ok(gravados(m, "a")[0].feitoEm, via);
+    assert.equal(m.r("__brindes.length"), 1, via);
+    assert.match(m.r("__brindes[0]"), /\+250 milhas/);
+    assert.equal(m.r("__cel"), 1, via);
+  }
+});
+
+/* ---------- o cartao Agora e a torre ---------- */
+test("missaoAgora: o que vence agora vem antes do sapo; depois o sapo e os pontos", () => {
+  const m = com([tarefa("sapo", { sapo: true }), tarefa("solta", { hoje: null }), tarefa("venceu", { hoje: null, prazo: "2026-12-09" }),
+    tarefa("lembrete", { hoje: null, quando: "2026-12-10T11:00" })]);
+  const r = m.r('(() => { const x = missaoAgora("", 0, ""); return [x.missao.id, x.fila.map(i => i.id)]; })()');
+  assert.equal(r[0], "venceu");
+  assert.deepEqual(r[1], ["lembrete", "sapo", "solta"]);
+});
+
+test("missaoAgora: com um lugar, fica de fora a tarefa de outro lugar; o tempo e o Quem faz também filtram", () => {
+  const m = com([tarefa("pc", { contexto: "pc" }), tarefa("carro", { contexto: "carro" }), tarefa("livre"), tarefa("longa", { minutos: 45 }),
+    tarefa("ia", { ia: { estado: "com", agente: "Claude", pedido: "x" } })]);
+  const todas = (ctx, min, quem) => m.r(`(() => { const x = missaoAgora(${J(ctx)}, ${min}, ${J(quem)}); return x.missao ? [x.missao, ...x.fila].map(i => i.id).sort() : []; })()`);
+  assert.deepEqual(todas("carro", 0, ""), ["carro", "ia", "livre", "longa"]);
+  assert.deepEqual(todas("", 15, ""), ["carro", "ia", "livre", "pc"]);
+  assert.deepEqual(todas("", 0, "ia"), ["ia"]);
+  assert.deepEqual(todas("", 0, "eu"), ["carro", "livre", "longa", "pc"]);
+  assert.deepEqual(todas("lugar-apagado", 0, ""), ["carro", "ia", "livre", "longa", "pc"], "lugar apagado vale como qualquer lugar");
+});
+
+test("cartão Agora: a missão, os dois seletores com rótulo, Fazer agora · Trocar · Adiar; sem tarefa, Pista livre", () => {
+  const m = com([tarefa("a", { prazo: "2026-12-09" }), tarefa("b")]);
+  const c = cartao(tela(m));
+  assert.match(c, /data-ajuda="agora-cartao"/);
+  assert.match(c, /<label class="rotulo" for="agora-ctx">Onde estou<\/label>/);
+  assert.match(c, /<label class="rotulo" for="agora-min">Quanto tempo<\/label>/);
+  assert.match(c, /class="ficha[^"]*" data-id="a"/);
+  assert.match(c, /data-acao="agora-fazer" data-id="a"/);
+  assert.match(c, /data-acao="agora-trocar"/);
+  assert.match(c, /data-acao="agora-adiar" data-id="a"/);
+  /* escolher o lugar e o tempo no cartao vale para a sessao */
+  m.r('hjEscolheuNoCartao({ id: "agora-min", value: "15" }); hjEscolheuNoCartao({ id: "agora-ctx", value: "carro" })');
+  assert.deepEqual(m.r("[T.torre.ctx, T.torre.min]"), ["carro", 15]);
+  assert.match(cartao(tela(m)), /<option value="carro" selected>/);
+  m.r('hjEscolheuNoCartao({ id: "agora-min", value: "999" })');
+  assert.equal(m.r("T.torre.min"), 0, "tempo fora da lista volta a Sem limite");
+  const vazio = com([]);
+  assert.match(cartao(tela(vazio)), /Pista livre/);
+  assert.doesNotMatch(cartao(tela(vazio)), /agora-fazer/);
+});
+
+test("Fazer agora: põe em hoje, liga o timer (minutos ou 25, até o tempo escolhido) e abre a folha Agora", () => {
+  const m = com([tarefa("a", { hoje: null, minutos: 40 })]);
+  acao(m, "agora-fazer", { id: "a" });
+  assert.equal(m.it("a").hoje, HOJE);
+  assert.deepEqual(timer(m), { fim: AGORA + 40 * 60000, minutos: 40, titulo: "a", item: "a", sub: null });
+  assert.equal(m.r("!!(folhaAtual && folhaAtual.A && folhaAtual.id === 'a')"), true, "a folha Agora aberta");
+  const limite = com([tarefa("b", { minutos: 40 })]);
+  limite.r("T.torre.min = 15");
+  acao(limite, "agora-fazer", { id: "b" });
+  assert.equal(timer(limite).minutos, 15);
+  assert.equal(gravados(limite, "b").length, 0, "ja era de hoje: nada a gravar");
+  const sem = com([tarefa("c")]);
+  acao(sem, "agora-fazer", { id: "c" });
+  assert.equal(timer(sem).minutos, 25);
+  /* toque duplo: o segundo toque nao liga outro timer */
+  sem.r("__cfg.length = 0");
+  sem.r('ACOES["agora-fazer"]({ id: "c" })');
+  assert.equal(timer(sem), undefined);
+});
+
+test("Trocar abre a torre com as 5 seguintes; escolher uma da fila a faz missão, no cartão também", () => {
+  const m = com(["a", "b", "c", "d", "e", "f", "g"].map(id => tarefa(id)));
+  assert.match(cartao(tela(m)), /data-acao="agora-fazer" data-id="a"/);
+  acao(m, "agora-trocar");
+  let h = m.html();
+  assert.match(h, /<h2>Torre de controle<\/h2>/);
+  assert.equal((h.match(/data-acao="torre-fila"/g) || []).length, 5);
+  assert.match(h, /data-acao="torre-mais"/);
+  acao(m, "torre-mais");
+  assert.equal((m.html().match(/data-acao="torre-fila"/g) || []).length, 6);
+  acao(m, "torre-fila", { id: "d" });
+  h = m.html();
+  assert.match(trecho(h, "Sua missão agora"), /data-id="d"/);
+  assert.match(cartao(tela(m)), /data-acao="agora-fazer" data-id="d"/);
+  /* mudar o lugar ou o tempo volta para a regra da torre */
+  acao(m, "torre-local", { c: "carro" });
+  assert.equal(m.r("T.torre.ctx"), "carro");
+  assert.match(cartao(tela(m)), /data-acao="agora-fazer" data-id="a"/);
+  acao(m, "torre-min", { min: "30" });
+  assert.equal(m.r("T.torre.min"), 30);
+  assert.match(m.html(), /data-acao="torre-min" data-min="30" aria-pressed="true"/);
+  /* Fazer agora pela torre: fecha a torre e abre a Agora */
+  acao(m, "torre-ir", { id: "a" });
+  assert.equal(m.r("pilhaDeFolhas.length"), 1);
+  assert.equal(m.r("folhaAtual.id"), "a");
+});
+
+test("Adiar no cartão abre a folha Quando", () => {
+  const m = com([tarefa("a")]);
+  acao(m, "agora-adiar", { id: "a" });
+  assert.match(m.html(), /<h2>Quando<\/h2>/);
+});
+
+test("Quem faz aparece só quando há tarefa de IA, e filtra o Hoje e o cartão", () => {
+  const m = com([tarefa("eu1"), tarefa("ia1", { ia: { estado: "com", agente: "Claude", pedido: "x" } })]);
+  m.r('PV.itens.get("ia1").ia = null');
+  assert.doesNotMatch(tela(m), /data-acao="hj-quem"/);
+  m.r('PV.itens.get("ia1").ia = { estado: "com", agente: "Claude", pedido: "x" }');
+  const h = tela(m);
+  assert.match(h, /data-acao="hj-quem" data-q="" aria-pressed="true">Tudo/);
+  assert.match(h, /data-ajuda="quemfaz"/);
+  acao(m, "hj-quem", { q: "ia" });
+  assert.equal(m.r("T.quem"), "ia");
+  const so = tela(m), listas = trecho(so, 'data-secao="');
+  assert.ok(listas.includes('data-id="ia1"') && !listas.includes('data-id="eu1"'));
+  assert.match(cartao(so), /data-id="ia1"/);
+  acao(m, "hj-quem", { q: "qualquer coisa" });
+  assert.equal(m.r("T.quem"), "");
+});
+
+/* ---------- as faixas ---------- */
+test("faixa da entrada envelhecendo: itens esperando decisão há 2 dias ou mais", () => {
+  const anteontem = new Date(2026, 11, 8, 15, 0).getTime();
+  const m = com([tarefa("a", { lista: "entrada", hoje: null, criado: anteontem }), tarefa("b", { lista: "entrada", hoje: null, criado: anteontem }),
+    tarefa("c", { lista: "entrada", hoje: null, criado: AGORA - 3600000 })]);
+  const h = tela(m);
+  assert.match(h, /2 itens esperam decisão há 2 dias/);
+  assert.match(trecho(h, "esperam decisão", "</div>"), /data-ajuda="entradavelha"[\s\S]*data-acao="triar"/);
+  m.r('PV.itens.get("a").lista = "proximas"');
+  assert.match(tela(m), /1 item espera decisão há 2 dias/);
+  m.r('PV.itens.get("b").lista = "proximas"');
+  assert.doesNotMatch(tela(m), /espera(m)? decisão há/);
+});
+
+test("faixa de fim de bloco: até 3 tarefas resolvidas ali, com Passar e Ver todas", () => {
+  const m = com([tarefa("t", { bloco: { dia: HOJE, id: "h0900" } })]);
+  let h = tela(m);
+  assert.match(h, /Rotina e agenda do trabalho terminou com 1 tarefa aberta/);
+  assert.ok(h.includes('data-acao="fim-mover" data-id="t" data-para="proximo"') && h.includes(">Próximo bloco<"));
+  assert.ok(h.includes('data-acao="fim-dh" data-id="t"') && h.includes('data-acao="fim-mover" data-id="t" data-para="qualquer"'));
+  assert.ok(!h.includes("bloco-passar") && !h.includes("bloco-ver") && !h.includes('data-form="fim-marcar"'));
+  assert.match(h, /data-ajuda="fimdebloco"/);
+  const mais = l => l.map((id, k) => `PV.itens.set("${id}", novoItem({ id: "${id}", titulo: "${id}", lista: "proximas", hoje: "${HOJE}", criado: ${k + 2}, bloco: { dia: "${HOJE}", id: "h0900" } }));`).join(" ");
+  m.r(mais(["u", "v"]));
+  h = tela(m);
+  assert.ok(h.includes('data-acao="bloco-passar" data-dia="2026-12-10" data-id="h0900"') && h.includes("Passar as 3 para Escola e almoço"));
+  assert.ok(!h.includes("bloco-ver"));
+  m.r(mais(["w"]));
+  h = tela(m);
+  assert.equal((h.match(/data-acao="fim-dh"/g) || []).length, 3);
+  assert.ok(h.includes('data-acao="bloco-ver" data-dia="2026-12-10" data-id="h0900"') && h.includes("Ver todas as 4"));
+  m.r('linhaFimAberta = "u"');
+  assert.equal((tela(m).match(/data-form="fim-marcar"/g) || []).length, 1);
+  m.r('for (const id of ["t", "u", "v", "w"]) PV.itens.get(id).feitoEm = Date.now()');
+  assert.doesNotMatch(tela(m), /terminou com/);
+});
+
+const naoConfirmada = (id, mais = {}) => tarefa(id, Object.assign({ quando: "2026-12-10T11:00", alarme: "lembrete" }, mais));
+test("faixa das não confirmadas: Feito · Adiar · Horário · Visto", () => {
+  const m = com([naoConfirmada("a")]);
+  m.r("var __resp = []; Banco.resposta = r => { __resp.push(r); }; var __parou = []; pararNoAparelho = k => { __parou.push(k); }");
+  let h = trecho(tela(m), "nao-confirmadas", "</section>");
+  assert.match(h, /<h2>Não confirmada<\/h2>/);
+  assert.match(h, /data-ajuda="naoconfirmada"/);
+  for (const [acaoNome, rotulo] of [["hj-aviso-resp", "Feito"], ["hj-aviso-adiar", "Adiar"], ["hj-aviso-horario", "Horário"], ["hj-aviso-resp", "Visto"]])
+    assert.match(h, new RegExp(`data-acao="${acaoNome}" data-id="a"[^>]*>${rotulo}<`), rotulo);
+  /* Adiar mostra as opcoes no lugar; 10 min grava a hora nova como adiada e cala o aparelho */
+  acao(m, "hj-aviso-adiar", { id: "a" });
+  h = trecho(tela(m), "nao-confirmadas", "</section>");
+  for (const t of ["10 min", "1 hora", "Amanhã", "Horário"]) assert.match(h, new RegExp(`>${t}<`), t);
+  acao(m, "hj-aviso-resp", { id: "a", r: "adiado", o: "10" });
+  assert.equal(m.it("a").quando, "2026-12-10T12:10");
+  assert.deepEqual(m.r("__parou"), ["a@2026-12-10T11:00"]);
+  assert.equal(m.r("__brindes").pop(), "Adiada para hoje 12:10.");
+  /* Visto: grava a resposta e a tarefa continua aberta */
+  const v = com([naoConfirmada("b")]);
+  v.r("var __resp = []; Banco.resposta = r => { __resp.push(r); }");
+  acao(v, "hj-aviso-resp", { id: "b", r: "visto" });
+  assert.deepEqual(v.r("__resp"), [{ item: "b", quando: "2026-12-10T11:00", resposta: "visto" }]);
+  assert.equal(v.it("b").feitoEm, null);
+  /* Feito conclui pela ficha (um brinde com as milhas); Horario abre a folha Quando */
+  const f = com([naoConfirmada("c"), naoConfirmada("d")]);
+  acao(f, "hj-aviso-resp", { id: "c", r: "feito" });
+  assert.ok(f.it("c").feitoEm);
+  assert.match(f.r("__brindes").pop(), /\+250 milhas/);
+  acao(f, "hj-aviso-horario", { id: "d" });
+  assert.match(f.html(), /<h2>Quando<\/h2>/);
+  /* resposta ou opcao desconhecida nao faz nada */
+  acao(f, "hj-aviso-resp", { id: "d", r: "adiado", o: "999" });
+  assert.equal(f.it("d").quando, "2026-12-10T11:00");
+  /* a linha da Task 10, quando existir, desenha cada uma */
+  f.r('var blocoNaoConfirmada = i => "<p>LINHA-T10 " + i.id + "</p>"');
+  assert.match(tela(f), /LINHA-T10 d/);
+});
+
+test("faixas da vez da escala, do congestionamento e da revisão atrasada", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [PLANO], itens: [{ id: "x", titulo: "Passo x" }] });
+  let h = tela(m);
+  assert.match(h, /<h2>Próxima escala dos voos<\/h2>/);
+  assert.match(h, /data-acao="vez-abrir" data-id="p"/);
+  assert.match(h, /Faz mais de uma semana desde a última revisão semanal[\s\S]*data-acao="revisao"/);
+  m.r(`Banco.cfg({ revisao: { ultima: ${AGORA - 864e5} } })`);
+  assert.doesNotMatch(tela(m), /última revisão semanal/);
+  const quatro = ["a", "b", "c", "d"].map((id, k) => tarefa(id, { hoje: null, minutos: 90, prazo: AMANHA, criado: k + 1 }));
+  const c = com(quatro);
+  h = tela(c);
+  assert.ok(h.includes('<div class="aviso congest"><button type="button" class="abre" data-acao="congestionamento">Congestionamento: 6h de tarefas com prazo até amanhã, e você tem 4h livres até lá</button><button type="button" class="ajuda" data-ajuda="congestionamento"'));
+  c.r('PV.itens.get("a").feitoEm = Date.now(); PV.itens.get("b").feitoEm = Date.now()');
+  assert.doesNotMatch(tela(c), /aviso congest/);
+});
+
+test("folha do congestionamento: adiar o prazo, delegar e desistir, refeita a cada saída", () => {
+  const quatro = ["a", "b", "c", "d"].map((id, k) => tarefa(id, { hoje: null, minutos: 90, prazo: AMANHA, criado: k + 1 }));
+  const m = com(quatro);
+  acao(m, "congestionamento");
+  let h = m.html();
+  assert.match(h, /<h2>Congestionamento<\/h2>/);
+  assert.equal((h.match(/data-acao="hj-cg-painel" data-id="[a-d]" data-modo="adiar"/g) || []).length, 4);
+  acao(m, "hj-cg-painel", { id: "a", modo: "adiar" });
+  assert.match(m.html(), /<label class="rotulo" for="cg-data">Novo prazo<\/label>/);
+  m.preencher({ "cg-data": "2026-12-30" });
+  acao(m, "hj-cg-adiar", { id: "a" });
+  assert.equal(m.it("a").prazo, "2026-12-30");
+  acao(m, "hj-cg-painel", { id: "b", modo: "delegar" });
+  m.preencher({ "cg-quem": "" });
+  acao(m, "hj-cg-delegar", { id: "b" });
+  assert.equal(m.r("__brindes").pop(), "Escreva de quem você espera.");
+  m.preencher({ "cg-quem": "Ana" });
+  acao(m, "hj-cg-delegar", { id: "b" });
+  assert.deepEqual([m.it("b").lista, m.it("b").quem], ["aguardando", "Ana"]);
+  /* a conta fechou: a folha some com Pista livre */
+  assert.equal(m.r("folhaAtual"), null);
+  assert.equal(m.r("__brindes").pop(), "Pista livre.");
+});
+
+test("ajustes do celular aparecem quando o app pede (guardado: sem o celular, nada)", () => {
+  const m = com([tarefa("a")]);
+  assert.doesNotMatch(tela(m), /Para os lembretes tocarem/);
+  m.r("Nativo.P = {}; Nativo.estado = { notificacoes: false, alarmesExatos: true, bateriaLivre: true }");
+  assert.match(tela(m), /Para os lembretes tocarem com o app fechado/);
+});
+
+test("Rotina: ‹nome› aparece só quando vale uma rotina com período, e os blocos são os dela", () => {
+  const m = com([tarefa("a", { quando: "2026-12-10T13:30" })]);
+  assert.doesNotMatch(tela(m), /Rotina:/);
+  const praia = [{ inicio: "13:00", fim: "15:00", nome: "Praia", tipo: "tarefas", contextos: [] }];
+  m.r(`PV.cfg = { "rotina.f": { nome: "Férias <b>", de: "2026-12-08", ate: "2026-12-31", dias: { "4": ${J(praia)} } } }`);
+  const h = tela(m);
+  assert.ok(h.includes('<p class="rotina-hoje">Rotina: Férias &lt;b&gt;</p>'));
+  assert.match(h, /data-secao="h1300"[\s\S]*Praia/);
+});
+
+/* ---------- Montar o dia, revisao e os segmentos ---------- */
+test("Montar o dia 1-3-5: a estrela põe e tira de hoje, SAPO marca o sapo (e põe em hoje)", () => {
+  const m = com([tarefa("g", { hoje: null, minutos: 90 }), tarefa("p", { hoje: null, minutos: 10 }), tarefa("md", { hoje: null })]);
+  acao(m, "dia135");
+  const h = m.html();
+  assert.match(h, /<h2>Montar o dia<\/h2>/);
+  assert.match(h, /1 grande[\s\S]*data-id="g"[\s\S]*3 médias[\s\S]*data-id="md"[\s\S]*5 pequenas[\s\S]*data-id="p"/);
+  acao(m, "dia-alternar", { id: "g" });
+  assert.equal(m.it("g").hoje, HOJE);
+  assert.match(m.html(), /data-acao="dia-alternar" data-id="g" aria-pressed="true"/);
+  acao(m, "dia-alternar", { id: "g" });
+  assert.equal(m.it("g").hoje, null);
+  acao(m, "dia-sapo", { id: "p" });
+  assert.deepEqual([m.it("p").sapo, m.it("p").hoje], [true, HOJE]);
+  assert.match(m.html(), /data-acao="dia-sapo" data-id="p" aria-pressed="true"/);
+  /* toque duplo: o segundo toque nao desfaz o primeiro */
+  m.r('ACOES["dia-alternar"]({ id: "md" }); ACOES["dia-alternar"]({ id: "md" })');
+  assert.equal(m.it("md").hoje, null, "o primeiro toque esta travado logo depois de outro");
+  m.semTrava();
+  m.r('ACOES["dia-alternar"]({ id: "md" }); ACOES["dia-alternar"]({ id: "md" })');
+  assert.equal(m.it("md").hoje, HOJE);
+});
+
+test("revisão: abre a revisão guiada quando ela existir; antes disso, avisa", () => {
+  const m = com([tarefa("a")]);
+  acao(m, "revisao");
+  assert.equal(m.r("__brindes").pop(), "Revisão guiada chega em breve.");
+  m.r("var __rev = 0; var revAbrir = () => { __rev++; }");
+  acao(m, "revisao");
+  assert.equal(m.r("__rev"), 1);
+});
+
+test("segmentos Hoje · Amanhã · Semana: data-seg troca T.subs.hoje; sem a Task 7, um vazio", () => {
+  const m = com([tarefa("a")]);
+  const h = tela(m);
+  for (const s of ["hoje", "amanha", "semana"]) assert.match(h, new RegExp(`data-acao="seg" data-seg="${s}" aria-pressed="${s === "hoje"}"`));
+  assert.match(h, /data-ajuda="segmentos"/);
+  acao(m, "seg", { seg: "amanha" });
+  assert.equal(m.r("T.subs.hoje"), "amanha");
+  let a = tela(m);
+  assert.match(a, /class="vazio"/);
+  assert.doesNotMatch(a, /ceu-do-dia/);
+  assert.match(a, /data-seg="amanha" aria-pressed="true"/);
+  m.r('var semTelaAmanha = () => "<p>AMANHA-T7</p>"; var semTelaSemana = () => "<p>SEMANA-T7</p>"');
+  assert.match(tela(m), /AMANHA-T7/);
+  acao(m, "seg", { seg: "semana" });
+  assert.match(tela(m), /SEMANA-T7/);
+  acao(m, "seg", { seg: "nada" });
+  assert.equal(m.r("T.subs.hoje"), "hoje");
+  assert.equal(m.r('ABAS.find(a => a.rota === "hoje").ordem'), 1);
+  assert.equal(m.r('typeof TELAS.hoje'), "function");
+});
+
+/* ---------- todo texto do usuario escapado ---------- */
+test("conteúdo do usuário escapado: listas, cartão, faixas, torre, Montar o dia e congestionamento", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [Object.assign({}, PLANO, { destino: RUIM })], itens: [
+    { id: "x", titulo: RUIM },
+    tarefa("a", { titulo: RUIM, prazo: "2026-12-09" }),
+    tarefa("b", { titulo: RUIM, bloco: { dia: HOJE, id: "h0900" } }),
+    tarefa("c", { titulo: RUIM, quando: "2026-12-10T11:00", alarme: "lembrete" }),
+    tarefa("d", { titulo: RUIM, feitoEm: AGORA - 60000 }),
+    tarefa("e", { titulo: RUIM, lista: "entrada", hoje: null, criado: AGORA - 5 * 864e5 }),
+    ...["f", "g", "h", "i"].map(id => tarefa(id, { titulo: RUIM, hoje: null, minutos: 90, prazo: AMANHA })),
+  ] });
+  m.r(`PV.cfg = { "rotina.r": { nome: ${J(RUIM)}, de: "2026-12-01", ate: "2026-12-31", dias: { "4": [{ inicio: "07:00", fim: "12:00", nome: ${J(RUIM)}, tipo: "tarefas", contextos: [] }] } } }`);
+  const h = tela(m);
+  assert.ok(h.includes("&quot;&gt;&lt;img"), "o titulo aparece, escapado");
+  assert.ok(!h.includes("<img src=x"), "Hoje");
+  for (const abrir of ["abrirTorre()", "abrirDia135()", "abrirCongestionamento()"]) {
+    m.r("fecharTodasAsFolhas()");
+    m.r(abrir);
+    assert.ok(!m.html().includes("<img src=x"), abrir);
+  }
+});

@@ -443,3 +443,86 @@ textarea.ficha-titulo { min-height: 44px; resize: none; field-sizing: content; f
 .fim-linha { display: flex; flex-direction: column; gap: 8px; }
 .fim-titulo { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
 .fim-dh { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- aba Hoje (telas-hoje.js) ---------- */
+/* segmentos Hoje · Amanha · Semana */
+.segmentos-linha { display: flex; align-items: center; gap: 8px; }
+.segmentos { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--raio); background: var(--folha-2); }
+.segmento { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; border-radius: 10px; background: none; color: var(--tinta-2); display: flex; align-items: center; justify-content: center; gap: 6px;
+  font: 600 .95rem/1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; }
+.segmento svg { width: 18px; height: 18px; flex: none; }
+.segmento > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.segmento[aria-pressed="true"] { background: var(--folha); color: var(--magenta); box-shadow: var(--sombra-leve); }
+@media (max-width: 379px) { .segmento svg { display: none; } }  /* no celular estreito o nome inteiro vale mais que o icone */
+/* o ceu do dia: data e placar, a pista com o aviao, os tres contadores (fichas claras sobre qualquer ceu) */
+.ceu-do-dia { display: flex; flex-direction: column; gap: 10px; }
+.ceu-cab { display: flex; align-items: center; gap: 8px; }
+.ceu-data { flex: 1; min-width: 0; font: 600 1.35rem/1.1 var(--titulo); letter-spacing: .02em; overflow-wrap: anywhere; }
+.ceu-data::first-letter { text-transform: uppercase; }
+.ceu-placar, .ceu-n { background: color-mix(in srgb, var(--folha) 90%, transparent); color: var(--tinta); }
+.ceu-placar { flex: none; padding: 4px 7px; border-radius: 6px; font-size: 12px; line-height: 1; }
+.ceu-voo { position: relative; height: 34px; }
+.ceu-voo .pista { position: absolute; left: 6px; right: 6px; top: 50%; border-top: 2px dashed color-mix(in srgb, currentColor 55%, transparent); }
+.ceu-do-dia .aviao { color: currentColor; }
+.ceu-contadores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ceu-n { min-width: 0; min-height: 52px; padding: 6px 2px; border: 0; border-radius: var(--raio-p); display: grid; place-items: center; align-content: center; gap: 3px; text-align: center; }
+.ceu-n b { font-size: 1.3rem; font-weight: 400; line-height: 1; }
+.ceu-n b.alerta { color: var(--magenta); }
+.ceu-n span { max-width: 100%; font: 600 max(12px, .72rem)/1.1 var(--titulo); letter-spacing: .03em; text-transform: uppercase; color: var(--tinta-2); overflow-wrap: anywhere; }
+button.ceu-n:hover { background: var(--folha); }
+/* o cartao Agora */
+.agora-cartao { display: flex; flex-direction: column; gap: 10px; border-top: 3px solid var(--magenta); }
+.agora-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.agora-filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.agora-filtros select { padding-left: 8px; padding-right: 4px; }
+.agora-cartao .ficha, .dia-linha { box-shadow: none; border: 1px solid var(--linha); }
+.agora-cartao .ficha.sapo, .dia-linha.sapo { box-shadow: inset 4px 0 0 var(--verde); }
+.agora-botoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.agora-botoes .bt { min-width: 0; padding: 10px 8px; }
+.agora-botoes .bt.forte { grid-column: 1 / -1; }
+@media (min-width: 560px) { .agora-botoes { grid-template-columns: 2fr 1fr 1fr; } .agora-botoes .bt.forte { grid-column: auto; } }
+.fila-torre { display: flex; flex-direction: column; gap: 4px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); color: inherit; text-align: left; }
+.fila-torre .titulo { overflow-wrap: anywhere; }
+.fila-torre .meta, .cg-item .meta, .nc-linha .meta { display: flex; flex-wrap: wrap; gap: 4px; }
+/* as faixas: o cabecalho em cima, as linhas (cartoes) embaixo */
+.aviso.faixa { flex-direction: column; align-items: stretch; }
+.faixa-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.faixa-cab h2 { font-size: 1.05rem; }
+.aviso .abre { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.nc-linha, .vez-linha, .cg-item { display: flex; flex-direction: column; gap: 8px; }
+.vez-txt { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.vez-txt small, .rotina-hoje { color: var(--tinta-2); font-size: .95rem; }
+.cg-item .titulo { font-weight: 600; overflow-wrap: anywhere; }
+.cg-item .trilho { flex-wrap: wrap; overflow: visible; }
+.cg-painel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.hj-quem { display: flex; flex-direction: column; gap: 4px; }
+.hj-ferramentas { display: flex; align-items: center; gap: 8px; }
+/* a linha do tempo dos blocos: a hora a esquerda, o traco e o ponto; o bloco de agora em magenta; o vazio, uma linha fina */
+.tl { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.tl-bloco { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 0 10px; }
+.tl-hora { padding-top: 13px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; line-height: 1; color: var(--tinta); }
+.tl-hora small { font-size: 12px; color: var(--tinta-2); }
+.tl-corpo { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 0 14px 14px; border-left: 2px solid var(--linha); }
+.tl-corpo::before { content: ""; position: absolute; left: -7px; top: 14px; width: 12px; height: 12px; border: 2px solid var(--linha); border-radius: 50%; background: var(--papel); }
+.tl-nome { min-height: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 600 1.05rem/1.2 var(--titulo); letter-spacing: .02em; overflow-wrap: anywhere; }
+.tl-bloco.agora .tl-corpo { border-left-color: var(--magenta); }
+.tl-bloco.agora .tl-corpo::before { border-color: var(--magenta); background: var(--magenta); }
+.tl-bloco.passou .tl-nome, .tl-bloco.passou .tl-hora { color: var(--tinta-2); }
+.tl-bloco.fino .tl-hora { padding-top: 7px; }
+.tl-bloco.fino .tl-corpo { padding-bottom: 4px; }
+.tl-bloco.fino .tl-corpo::before { left: -5px; top: 10px; width: 8px; height: 8px; }
+.tl-bloco.fino .tl-nome { min-height: 28px; font: 400 .92rem/1.2 var(--texto); letter-spacing: 0; color: var(--tinta-2); }
+.marca-agora { padding: 2px 6px; border-radius: 6px; background: var(--magenta); color: var(--sobre-cor); font: 400 12px/1.2 var(--mono); letter-spacing: 0; }
+/* Montar o dia 1-3-5 */
+.dia-linha .caixa svg { width: 22px; height: 22px; }
+.dia-linha .caixa[aria-pressed="true"] { color: var(--magenta); }
+.dia-linha .caixa[aria-pressed="true"] svg { fill: currentColor; }
+.dia-sapo { align-self: center; min-width: 58px; min-height: 44px; margin-right: 6px; padding: 0 8px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: none; color: var(--tinta-2);
+  font: 400 12px/1 var(--mono); }
+.dia-sapo[aria-pressed="true"] { border-color: var(--verde); background: var(--verde); color: var(--sobre-cor); }
+.dia-bloco { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dia-grade { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: .85rem; }
+.dia-conta { font-size: 12px; color: var(--tinta-2); }
+/* a linha concluida sai: o fantasma dela desliza e o envoltorio encolhe (o .saindo, mais o vao da lista) */
+.hj-saindo { pointer-events: none; transition: max-height .26s ease-in, margin-bottom .26s ease-in; }
+.hj-saindo.saindo { margin-bottom: -8px; }
