@@ -137,7 +137,7 @@ test("agendar: so o dia vira dia; dia e hora viram lembrete; sem dia nao grava",
   assert.deepEqual([m.it("b").lista, m.it("b").quando, m.it("b").dia], ["proximas", "2026-12-21T09:30", null]);
 });
 
-test("para um agente de IA: o pedido vai para o Claude e o item fica aguardando", () => {
+test("para um agente de IA: aguardando o Claude, ainda para mandar (a linha oferece Copiar pedido)", () => {
   const m = caixa("a", "b");
   m.r('triar("ia", "a")');
   assert.match(m.html(), /<textarea id="t-pedido"[^>]*>Item a<\/textarea>/);
@@ -145,7 +145,25 @@ test("para um agente de IA: o pedido vai para o Claude e o item fica aguardando"
   m.semTrava();
   m.r('ACOES["tri-ok"]({})');
   const a = m.it("a");
-  assert.deepEqual([a.lista, a.quem, a.ia.agente, a.ia.pedido, a.ia.estado], ["aguardando", "Claude", "Claude", "Resumir o contrato", "com"]);
+  assert.deepEqual([a.lista, a.quem, a.ia.agente, a.ia.pedido, a.ia.estado], ["aguardando", "Claude", "Claude", "Resumir o contrato", "mandar"]);
+  assert.ok(m.r('iaAberta(PV.itens.get("a"))'), "continua na aba Com IA");
+  assert.match(m.r('iaBotoes(PV.itens.get("a"))'), /data-acao="ia-copiar"/, "o pedido pode sair do app");
+});
+
+test("triar com o id de outro item nao leva para ele o titulo do cartao que esta na tela", () => {
+  const m = caixa("a", "b", "c");
+  m.r("abrirTriagem()");
+  m.preencher({ "t-titulo": "Ligar para a Ana" });  // o cartao de a, editado e nao gravado
+  m.r('triar("umdia", "c")');
+  assert.deepEqual([m.it("c").titulo, m.it("c").lista], ["Item c", "umdia"]);
+  assert.equal(m.it("a").titulo, "Item a");
+  m.preencher({ "t-titulo": "Ligar para a Ana" });
+  m.r('triar("esperar", "b")');
+  assert.match(m.html(), /id="t-titulo"[^>]*>Item b<\/textarea>/, "o passo 2 mostra o titulo do item escolhido");
+  m.preencher({ "t-quem": "Ana" });
+  m.semTrava();
+  m.r('ACOES["tri-mais"]({})');
+  assert.deepEqual([m.it("b").titulo, m.it("b").lista, m.it("b").quem], ["Item b", "aguardando", "Ana"]);
 });
 
 test("virar plano: sem a tela de planos ainda, guarda como proxima e avisa", () => {

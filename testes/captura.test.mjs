@@ -151,6 +151,19 @@ test("anexos: imagem vai para C.fotos, o resto para C.anexos; o que chega depois
   assert.match(m.r("__brindes.at(-1)"), /50 MB/);
 });
 
+test("colar: so o print sozinho vira anexo; texto que vem com imagem (Excel, Word) cola como texto", () => {
+  const m = carregar();
+  m.r('var __sobe = []; Cap.fotos = { upload: async b => { __sobe.push(b.name); return { id: "dono/" + b.name }; } }; navegar("entrada")');
+  const colar = tipos => m.r(`(() => { let barrou = 0; capColou({ clipboardData: { types: ${J(tipos)}, files: [{ name: "copia.png", type: "image/png", size: 10 }] },
+    preventDefault() { barrou++; } }); return barrou; })()`);
+  assert.equal(colar(["text/plain", "text/html", "Files"]), 0, "a celula copiada do Excel traz uma imagem junto: o texto passa");
+  assert.deepEqual(m.r("__sobe"), []);
+  assert.equal(colar(["Files"]), 1, "o print sozinho vira anexo");
+  assert.deepEqual(m.r("__sobe"), ["copia.png"]);
+  m.r('T.rota = "hoje"');
+  assert.equal(colar(["Files"]), 0, "fora da captura, colar nao anexa nada");
+});
+
 test("anexar sem conta avisa; tirar um anexo da captura", () => {
   const m = carregar();
   m.r('capAnexar({ name: "a.png", type: "image/png", size: 1 })');

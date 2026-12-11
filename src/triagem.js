@@ -162,7 +162,11 @@ function triAplicar(it, Tr, passo, parcial) {
     const onde = contextosVivos(Tr.ctxs);
     if (onde.length) porLugares(it, onde);
   } else if (passo === "ia") {
-    iaMarcar(it, { agente: "Claude", pedido: temCampo("#t-pedido") ? valor("#t-pedido") : Tr.pedido, mandado: true });  // "com o agente": fica em Aguardando, de Claude
+    /* "para mandar": a linha da aba Com IA oferece Copiar pedido e Mandei (nada fora do app le o quem). Fica em
+       Aguardando, de Claude, ate ele marcar Mandei. */
+    iaMarcar(it, { agente: "Claude", pedido: temCampo("#t-pedido") ? valor("#t-pedido") : Tr.pedido });
+    it.lista = "aguardando";
+    it.quem = "Claude";
   } else return false;
   return true;
 }
@@ -170,9 +174,9 @@ function triAplicar(it, Tr, passo, parcial) {
    Abre a triagem se ela nao estiver aberta. */
 function triar(opcao, id) {
   const Tr = triEstado() || abrirTriagem(id);
+  triGuardar(Tr);  // o titulo da tela e do cartao da vez: lido ANTES de trocar de item (triAlvo zera o titulo ao trocar)
   const it = triAlvo(Tr, id);
   if (!it) return;
-  triGuardar(Tr);
   if (TRI_PASSO2[opcao]) {
     Tr.passo = opcao;
     if (opcao === "ia") Tr.pedido = iaPedidoPadrao({ titulo: triTitulo(Tr, it), nota: it.nota });
@@ -211,9 +215,9 @@ function triar(opcao, id) {
 function triConfirmar() {
   const Tr = triEstado();
   if (!Tr || Tr.passo === "raiz") return;
+  triGuardar(Tr);
   const it = triAlvo(Tr);
   if (!it) return;
-  triGuardar(Tr);
   if (!triAplicar(it, Tr, Tr.passo, false)) return;
   triAplicarTitulo(Tr, it);
   triGravar(Tr, it);
@@ -222,9 +226,9 @@ function triConfirmar() {
 function triMais() {
   const Tr = triEstado();
   if (!Tr) return;
+  triGuardar(Tr);
   const it = triAlvo(Tr);
   if (!it) return;
-  triGuardar(Tr);
   let mudou = triAplicarTitulo(Tr, it);
   if (Tr.passo !== "raiz") { if (!triAplicar(it, Tr, Tr.passo, true)) return; mudou = true; }
   triDeixarCom(Tr, it, mudou);

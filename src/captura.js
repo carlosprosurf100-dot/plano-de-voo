@@ -318,11 +318,15 @@ if (typeof document !== "undefined" && document.addEventListener) {
     for (const a of [...(el.files || [])]) fn(a);
     el.value = "";
   });
-  document.addEventListener("paste", ev => {
-    const naCaptura = folhaAtual ? !!folhaAtual.captura : T.rota === "entrada";
-    const arquivos = naCaptura && ev.clipboardData ? [...(ev.clipboardData.files || [])] : [];
-    if (!arquivos.length) return;
-    ev.preventDefault();
-    arquivos.forEach(capAnexar);
-  });
+  document.addEventListener("paste", capColou);
+}
+/* So o print sozinho vira anexo. Excel, Word e OneNote poem uma imagem da copia junto com o texto: quando ha
+   texto na area de transferencia, quem cola e o campo, e nada sobe. */
+function capColou(ev) {
+  const naCaptura = folhaAtual ? !!folhaAtual.captura : T.rota === "entrada", dados = ev && ev.clipboardData;
+  if (!naCaptura || !dados || [...(dados.types || [])].includes("text/plain")) return;
+  const arquivos = [...(dados.files || [])];
+  if (!arquivos.length) return;
+  ev.preventDefault();
+  arquivos.forEach(capAnexar);
 }
