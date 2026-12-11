@@ -526,3 +526,32 @@ button.ceu-n:hover { background: var(--folha); }
 /* a linha concluida sai: o fantasma dela desliza e o envoltorio encolhe (o .saindo, mais o vao da lista) */
 .hj-saindo { pointer-events: none; transition: max-height .26s ease-in, margin-bottom .26s ease-in; }
 .hj-saindo.saindo { margin-bottom: -8px; }
+/* Amanha e Semana (telas-semana.js) */
+.sem-cab { display: flex; flex-direction: column; gap: 6px; }
+.sem-data { margin: 0; font: 600 1.35rem/1.2 var(--titulo); }
+.sem-data::first-letter { text-transform: uppercase; }
+.sem-cab .meta, .sem-resumo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* a semana: sete linhas no celular (cada dia e um botao largo), sete colunas a partir de 700 px */
+.sem-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.sem-dia { min-width: 0; min-height: 56px; padding: 10px 12px; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 10px; text-align: left;
+  border: 1.5px solid var(--linha); border-radius: var(--raio); background: var(--folha); color: var(--tinta); font: inherit; box-shadow: var(--sombra); cursor: pointer; }
+.sem-dia.hoje { border-color: var(--magenta); }
+.sem-dia.lotado { border-color: var(--ambar); }
+.sem-nome { display: flex; flex-direction: column; gap: 2px; text-transform: uppercase; }
+.sem-nome b { font: 600 1.1rem/1 var(--titulo); letter-spacing: .06em; }
+.sem-nome small { font: 400 12px/1 var(--mono); color: var(--tinta-2); }
+.sem-meio { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sem-n { font-size: .92rem; overflow-wrap: anywhere; }
+.sem-barra { display: block; height: 6px; border-radius: 3px; background: var(--folha-2); overflow: hidden; }
+.sem-barra i { display: block; height: 100%; border-radius: 3px; background: var(--ceu); }
+.sem-dia.lotado .sem-barra i { background: var(--ambar); }
+.sem-dia .etq { white-space: nowrap; justify-self: end; }
+.sem-tarefa { display: flex; flex-direction: column; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--linha); }
+.sem-lista { display: flex; flex-direction: column; gap: 10px; }
+.sem-acoes { display: flex; justify-content: flex-end; }
+.sem-pilulas { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 6px; }
+@media (min-width: 700px) {
+  .sem-grade { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .sem-dia { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 8px; padding: 10px 8px; min-height: 132px; }
+  .sem-dia .etq { justify-self: start; white-space: normal; }
+}
