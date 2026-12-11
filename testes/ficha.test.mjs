@@ -1,0 +1,422 @@
+// A Ficha da tarefa (src/ficha.js): folha cheia com 6 secoes recolhiveis, rodape Salvar · Concluir · ⋯, salvar so o
+// que mudou (a ficha aberta e velha), os passos (Dividir), concluir com um brinde so, repetir e excluir da serie.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { carregar, RUIM } from "./apoio-telas.mjs";
+
+const J = JSON.stringify;
+const AGORA = new Date(2026, 11, 10, 12, 0).getTime();  // quinta, 10/12/2026, meio-dia
+const HOJE = "2026-12-10", AMANHA = "2026-12-11";
+const tarefa = (id, mais = {}) => Object.assign({ id, titulo: "Pagar boleto", lista: "proximas", plano: null, escala: null }, mais);
+const comTarefas = (...its) => carregar({ agoraEm: AGORA, itens: its });
+const gravados = (m, id) => m.r(`__gravou.filter(g => g[0] === "item" && g[1].id === ${J(id)}).map(g => g[1])`);
+const ultimo = (m, id) => gravados(m, id).pop();
+const espiar = m => m.r(`var __celebrou = []; celebrar = (n, o) => { __celebrou.push([n, (o && o.texto) || "", __gravou.length]); };
+  var __pousou = 0; pousarAviao = () => { __pousou++; };`);
+/* os dados de exemplo, como a previa mostra */
+function comExemplos() {
+  const m = carregar({ agoraEm: AGORA });
+  m.r("{ const X = EXEMPLOS(); for (const i of X.itens) PV.itens.set(i.id, i); for (const p of X.planos) PV.planos.set(p.id, p); PV.cfg = Object.assign({}, PV.cfg, X.cfg); }");
+  return m;
+}
+
+/* ---------- o desenho ---------- */
+test("a ficha abre em folha cheia, com as 6 secoes recolhiveis e o rodape Salvar · Concluir · ⋯", () => {
+  const m = comTarefas(tarefa("a"));
+  m.r('abrirEdicao("a")');
+  assert.equal(m.r("folhaAtual.cheia"), true);
+  assert.equal(m.r("folhaAtual.id"), "a");
+  const h = m.html();
+  for (const t of ["Quando", "Onde e quanto", "Passos", "Ligações", "Fotos e anexos", "Histórico"]) assert.match(h, new RegExp(`<span class="dobra-titulo">${t}`), t);
+  assert.equal((h.match(/<details class="dobra"/g) || []).length, 6);
+  assert.doesNotMatch(h, /<details class="dobra"[^>]* open>/, "sem conteudo, todas fechadas");
+  assert.match(h, /<div class="rodape entre"><button type="button" class="bt-icone" data-acao="ficha-mais" data-id="a" aria-label="Mais opções">/);
+  assert.match(h, /data-acao="concluir" data-id="a" data-para="feita" data-fecha="1">Concluir</);
+  assert.match(h, /data-acao="salvar-item" data-id="a">Salvar</);
+  for (const id of ["e-titulo", "e-nota", "e-lista", "e-dia", "e-quando", "e-prazo", "e-prazo-hora", "e-min", "e-quem", "e-plano", "e-sub-novo"]) assert.match(h, new RegExp(`id="${id}"`), id);
+  assert.match(h, /<label class="rotulo" for="e-lista">Lista<\/label>/, "select com rotulo visivel");
+  assert.ok(!/\p{Extended_Pictographic}/u.test(h), "sem emoji");
+  for (const [, k] of h.matchAll(/data-ajuda="([^"]+)"/g)) assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}]) && AJUDA[${J(k)}][1].length > 40`), "o ? " + k);
+});
+
+test("so abre a secao que tem conteudo: com dia e plano, Quando e Ligacoes", () => {
+  const m = comExemplos();
+  m.r('abrirEdicao("ex-8")');
+  const h = m.html();
+  assert.match(h, /id="fx-quando-ex-8" open>/);
+  assert.match(h, /id="fx-ligacoes-ex-8" open>/);
+  for (const s of ["onde", "passos", "anexos", "hist"]) assert.doesNotMatch(h, new RegExp(`id="fx-${s}-ex-8" open>`), s);
+  assert.match(h, /<option value="ex-plano\|ex-e1" selected>/, "plano e escala num campo so");
+  m.r('fecharFolha(); abrirEdicao("ex-4")');  // dois passos, um feito
+  assert.match(m.html(), /id="fx-passos-ex-4" open><summary><span class="dobra-titulo">Passos <span class="conta" id="e-passos-conta">1\/2<\/span>/);
+});
+
+test("o texto do usuario e escapado no titulo, na nota e no passo", () => {
+  const m = comTarefas(tarefa("a", { titulo: RUIM, nota: "nota " + RUIM, quem: RUIM, subtarefas: [{ id: "s1", texto: RUIM, feito: null }] }));
+  m.r('abrirEdicao("a")');
+  const h = m.html();
+  assert.ok(!h.includes("<img src=x"), "nada de tag do usuario");
+  assert.ok((h.match(/&quot;&gt;&lt;img src=x onerror=1&gt;/g) || []).length >= 4, "titulo, nota, quem e passo");
+  m.semTrava();
+  m.r('ACOES["sub-editar"]({ id: "a", sub: "s1" })');
+  assert.match(m.html(), /<h2>Passo<\/h2>/);
+  assert.ok(!m.html().includes("<img src=x"));
+});
+
+/* ---------- salvar: so o que mudou ---------- */
+test("ficha aberta e velha: mudar so o titulo guarda a nota e o prazo que outro aparelho mudou", async () => {
+  const m = comExemplos();
+  const dia = m.it("ex-8").dia;
+  m.r('abrirEdicao("ex-8")');
+  // o outro aparelho grava enquanto a ficha esta aberta: chega um objeto novo
+  m.r('PV.itens.set("ex-8", Object.assign(copia(PV.itens.get("ex-8")), { nota: "medidas no WhatsApp", prazo: "2026-12-20" }))');
+  m.preencher({ "e-titulo": "Exemplo: enviar as medidas hoje", "e-nota": "" });
+  assert.equal(await m.r('salvarItem("ex-8")'), true);
+  const g = ultimo(m, "ex-8");
+  assert.deepEqual([g.titulo, g.nota, g.prazo], ["Exemplo: enviar as medidas hoje", "medidas no WhatsApp", "2026-12-20"]);
+  assert.deepEqual([g.plano, g.escala, g.dia, g.lista], ["ex-plano", "ex-e1", dia, "proximas"]);
+  assert.equal(m.r("folhaAtual"), null, "salvar fecha a ficha");
+});
+
+test("salvar com Fazer no dia futuro desmarca Hoje; sem mexer no dia, a estrela fica", async () => {
+  let m = comTarefas(tarefa("a", { hoje: HOJE }));
+  m.r('abrirEdicao("a")');
+  assert.match(m.html(), /data-acao="ficha-hoje" aria-pressed="true"/);
+  m.preencher({ "e-dia": "2026-12-15" });
+  await m.r('salvarItem("a")');
+  let g = ultimo(m, "a");
+  assert.deepEqual([g.hoje, g.dia], [null, "2026-12-15"]);
+  // a estrela de hoje com um dia futuro que ja estava la: salvar outra coisa nao a tira
+  m = comTarefas(tarefa("b", { hoje: HOJE, dia: "2026-12-15" }));
+  m.r('abrirEdicao("b")');
+  m.preencher({ "e-dia": "2026-12-15", "e-titulo": "Pagar o boleto" });
+  await m.r('salvarItem("b")');
+  g = ultimo(m, "b");
+  assert.deepEqual([g.titulo, g.hoje, g.dia], ["Pagar o boleto", HOJE, "2026-12-15"]);
+});
+
+test("Bloco: Amanha e um bloco gravam { bloco: { dia, id }, hoje: dia, dia }; escolher o dia nao grava", async () => {
+  const m = comTarefas(tarefa("a"));
+  m.r('abrirEdicao("a")');
+  let h = m.html();
+  assert.match(h, /data-acao="ficha-bloco-dia" data-v="hoje" aria-pressed="true">Hoje</);
+  assert.match(h, /data-acao="ficha-bloco-dia" data-v="amanha" aria-pressed="false">Amanhã</);
+  assert.match(h, /data-acao="ficha-bloco-dia" data-v="outro" aria-pressed="false">Outro dia</);
+  assert.match(h, /data-acao="ficha-bloco" data-v="" aria-pressed="true">Qualquer hora</);
+  m.r('ACOES["ficha-bloco-dia"]({ v: "amanha" })');
+  assert.equal(m.r("__gravou.length"), 0, "trocar o dia do bloco nao grava nada");
+  m.r('ACOES["ficha-bloco"]({ v: "h0900" })');
+  h = m.html();
+  assert.match(h, /data-acao="ficha-bloco" data-v="h0900" aria-pressed="true">09:00 Rotina e agenda do trabalho</);
+  assert.match(h, /id="e-dia" value="2026-12-11"/, "o bloco de amanha poe o dia");
+  assert.match(h, /data-acao="ficha-hoje" aria-pressed="false"/, "e tira a estrela de hoje");
+  await m.r('salvarItem("a")');
+  const g = ultimo(m, "a");
+  assert.deepEqual([g.bloco, g.hoje, g.dia], [{ dia: AMANHA, id: "h0900" }, AMANHA, AMANHA]);
+});
+
+test("Bloco de hoje poe a estrela; Qualquer hora tira; sem mexer, nada de bloco", async () => {
+  let m = comTarefas(tarefa("a"));
+  m.r('abrirEdicao("a"); ACOES["ficha-bloco"]({ v: "h1430" })');
+  assert.match(m.html(), /data-acao="ficha-hoje" aria-pressed="true"/);
+  await m.r('salvarItem("a")');
+  assert.deepEqual([ultimo(m, "a").bloco, ultimo(m, "a").hoje], [{ dia: HOJE, id: "h1430" }, HOJE]);
+  m = comTarefas(tarefa("a", { hoje: HOJE, bloco: { dia: HOJE, id: "h1430" } }));
+  m.r('abrirEdicao("a"); ACOES["ficha-bloco"]({ v: "" })');
+  await m.r('salvarItem("a")');
+  assert.equal(ultimo(m, "a").bloco, null);
+  m = comTarefas(tarefa("a"));
+  m.r('abrirEdicao("a")');
+  await m.r('salvarItem("a")');
+  assert.equal("bloco" in ultimo(m, "a"), false);
+});
+
+test("Onde e quanto: lugares, milhas, rota, subcategoria nova e sapo vao pelo estado da ficha", async () => {
+  const m = comTarefas(tarefa("a"), tarefa("velho", { sapo: true, hoje: HOJE }));
+  m.r('abrirEdicao("a")');
+  m.r('ACOES["ficha-ctx"]({ v: "pc" }); ACOES["ficha-ctx"]({ v: "celular" }); ACOES["ficha-milhas"]({ v: "500" }); ACOES["ficha-rota"]({ v: "saude" })');
+  let h = m.html();
+  assert.match(h, /data-acao="ficha-milhas" data-v="500" aria-pressed="true">500</);
+  assert.match(h, /data-acao="ficha-rota" data-v="saude" aria-pressed="true">Saúde</);
+  m.r('ACOES["ficha-sub"]({ v: "__nova" })');
+  assert.match(m.html(), /id="e-sub-nome"/);
+  m.preencher({ "e-sub-nome": "Exames" });
+  m.semTrava();
+  m.r('ACOES["ficha-sub-nova"]({})');
+  const sub = m.r('PV.cfg["rota.saude"].subs[0]');
+  assert.equal(sub.nome, "Exames");
+  m.r('ACOES["ficha-sapo"]({})');
+  await m.r('salvarItem("a")');
+  const g = ultimo(m, "a");
+  assert.deepEqual([g.contexto, g.contextos, g.milhas, g.rota, g.sub, g.sapo, g.hoje], ["pc", ["pc", "celular"], 500, "saude", sub.id, true, HOJE]);
+  assert.equal(ultimo(m, "velho").sapo, false, "um sapo so");
+});
+
+test("lista, minutos, quem e plano: so quando mudam; passo sem plano vira proxima acao", async () => {
+  const m = comExemplos();
+  m.r('abrirEdicao("ex-8")');
+  m.preencher({ "e-min": "30", "e-quem": "Ana", "e-plano": "ex-plano|ex-e2", "e-lista": "aguardando" });
+  await m.r('salvarItem("ex-8")');
+  let g = ultimo(m, "ex-8");
+  assert.deepEqual([g.minutos, g.quem, g.plano, g.escala, g.lista], [30, "Ana", "ex-plano", "ex-e2", "aguardando"]);
+  m.r('abrirEdicao("ex-9")');  // um passo
+  assert.doesNotMatch(m.html(), /id="fx-quando-ex-9"|id="fx-passos-ex-9"/, "passo nao tem datas nem passos");
+  m.preencher({ "e-plano": "" });
+  await m.r('salvarItem("ex-9")');
+  g = ultimo(m, "ex-9");
+  assert.deepEqual([g.lista, g.plano], ["proximas", null]);
+  assert.equal(m.r("__brindes").pop(), "Sem plano, o passo virou próxima ação.");
+});
+
+/* ---------- Passos (Dividir) ---------- */
+test("sub-add cria o passo e limpa o campo; marcar um passo celebra 1; marcar o ultimo conclui e celebra 2", () => {
+  const m = comTarefas(tarefa("a"), tarefa("b", { hoje: HOJE }));  // b continua aberta hoje: a nao e a ultima do dia
+  espiar(m);
+  m.r('abrirEdicao("a")');
+  for (const t of ["ligar", "pagar"]) { m.preencher({ "e-sub-novo": t }); m.semTrava(); m.r('ACOES["sub-add"]({ id: "a" })'); }
+  const subs = m.it("a").subtarefas;
+  assert.deepEqual(subs.map(s => [s.texto, s.feito]), [["ligar", null], ["pagar", null]]);
+  assert.equal(m.campos["#e-sub-novo"].value, "", "o campo fica pronto para o proximo");
+  m.semTrava();
+  m.r(`ACOES["sub-marcar"]({ id: "a", sub: ${J(subs[0].id)}, feito: "1" })`);
+  assert.deepEqual(m.r("__celebrou").map(c => c[0]), [1]);
+  assert.equal(m.it("a").feitoEm, null);
+  m.semTrava();
+  m.r(`ACOES["sub-marcar"]({ id: "a", sub: ${J(subs[1].id)}, feito: "1" })`);
+  assert.equal(m.it("a").feitoEm, AGORA);
+  const c = m.r("__celebrou");
+  assert.deepEqual(c.map(x => x[0]), [1, 2]);
+  assert.equal(m.r(`__gravou[${c[1][2] - 1}][1].feitoEm`), AGORA, "a celebracao vem depois de gravar");
+  assert.equal(m.r("__brindes").pop(), "Todos os passos feitos · +250 milhas");
+  m.r("__desfazer()");
+  assert.equal(m.it("a").feitoEm, null);
+  assert.equal(m.it("a").subtarefas[1].feito, null, "o Desfazer desmarca so o ultimo");
+});
+
+test("o formulario do Dividir: Enter cria o proximo passo e o campo continua pronto", () => {
+  const m = comTarefas(tarefa("a"));
+  m.r('abrirEdicao("a")');
+  assert.match(m.html(), /<form class="rapido passo-novo" data-form="passo-novo"/);
+  m.preencher({ "e-sub-novo": "separar a planilha" });
+  m.r('var __foco = 0; Object.assign(document.querySelector("#folha #e-sub-novo"), { focus() { __foco++; } })');
+  assert.equal(m.r('FORMS["passo-novo"]({})'), "folha", "nao redesenha a pagina inteira");
+  assert.deepEqual(m.it("a").subtarefas.map(s => s.texto), ["separar a planilha"]);
+  assert.deepEqual([m.campos["#e-sub-novo"].value, m.r("__foco")], ["", 1]);
+});
+
+test("os passos: abrir, salvar texto e detalhes, Feito no ultimo conclui; Mudar ordem com setas", () => {
+  const m = comTarefas(tarefa("a", { subtarefas: [{ id: "s1", texto: "ligar", feito: null }, { id: "s2", texto: "pagar", feito: null }] }), tarefa("b", { hoje: HOJE }));
+  espiar(m);
+  m.r('abrirEdicao("a")');
+  assert.match(m.html(), /data-acao="passos-ordem" data-id="a"[^>]*>Mudar ordem</);
+  m.semTrava(); m.r('ACOES["passos-ordem"]({ id: "a" })');
+  m.semTrava(); m.r('ACOES["sub-mover"]({ id: "a", sub: "s2", dir: "-1" })');
+  assert.deepEqual(m.it("a").subtarefas.map(s => s.id), ["s2", "s1"]);
+  m.semTrava(); m.r('ACOES["sub-editar"]({ id: "a", sub: "s1" })');
+  assert.match(m.html(), /id="p-texto"[^>]*value="ligar"/);
+  m.preencher({ "p-texto": "ligar no banco", "p-nota": "0800 https://banco.exemplo/x" });
+  m.semTrava(); m.r('ACOES["passo-salvar"]({})');
+  let s1 = m.it("a").subtarefas.find(s => s.id === "s1");
+  assert.deepEqual([s1.texto, s1.nota], ["ligar no banco", "0800 https://banco.exemplo/x"]);
+  assert.equal(m.r("folhaAtual.id"), "a", "a ficha volta");
+  m.semTrava(); m.r('ACOES["sub-marcar"]({ id: "a", sub: "s2", feito: "1" })');
+  m.semTrava(); m.r('ACOES["sub-editar"]({ id: "a", sub: "s1" })');
+  assert.match(m.html(), /href="https:\/\/banco.exemplo\/x"/, "o link dos detalhes vira botao");
+  m.preencher({ "p-texto": "ligar no banco", "p-nota": "0800 https://banco.exemplo/x" });
+  m.semTrava(); m.r('ACOES["passo-feito"]({ feito: "1" })');
+  assert.equal(m.it("a").feitoEm, AGORA);
+  assert.deepEqual(m.r("__celebrou").map(c => c[0]), [1, 2]);
+});
+
+/* ---------- concluir: um brinde so, celebracao depois de gravar ---------- */
+test("concluir numa tarefa com lembrete passado grava feitoEm; um brinde com Desfazer; celebra 2 e conta a sequencia", () => {
+  const m = comTarefas(tarefa("a", { quando: "2026-12-10T09:00" }), tarefa("b", { hoje: HOJE }));
+  espiar(m);
+  m.r('ACOES.concluir({ id: "a" })');
+  assert.equal(ultimo(m, "a").feitoEm, AGORA);
+  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas"]);
+  assert.deepEqual(m.r("__celebrou").map(c => [c[0], c[1]]), [[2, "+250 milhas"]]);
+  assert.deepEqual(m.r("__cfg").pop(), { sequencia: { dia: HOJE, dias: 1 } });
+  m.r("__desfazer()");
+  assert.equal(m.it("a").feitoEm, null);
+  // pelo gesto: um brinde so, e chaves desconhecidas nao atrapalham
+  m.r('__brindes.length = 0; ACOES.concluir({ id: "b", origem: "gesto", outra: 1 })');
+  assert.equal(m.r("__brindes.length"), 1);
+  assert.deepEqual(m.r("__celebrou").pop().slice(0, 2), [3, "Dia pousado"], "a ultima de hoje pousa o dia");
+  assert.equal(m.r("__pousou"), 1);
+});
+
+test("Concluir da ficha grava o que ele escreveu e fecha; a ficha velha nao reabre o que ja foi feito", async () => {
+  const m = comTarefas(tarefa("a"), tarefa("b", { feitoEm: 5 }));
+  m.r('abrirEdicao("a")');
+  m.preencher({ "e-titulo": "Pagar o boleto da luz" });
+  await m.r('ACOES.concluir({ id: "a", para: "feita", fecha: "1" })');
+  assert.equal(m.it("a").feitoEm, null, "o segundo toque de quem abriu a ficha nao conclui");
+  m.semTrava();
+  await m.r('ACOES.concluir({ id: "a", para: "feita", fecha: "1" })');
+  assert.deepEqual([m.it("a").titulo, m.it("a").feitoEm, m.r("folhaAtual")], ["Pagar o boleto da luz", AGORA, null]);
+  m.r('ACOES.concluir({ id: "b", para: "feita" })');
+  assert.equal(m.r("__brindes").pop(), "Já estava concluída.");
+  assert.equal(m.it("b").feitoEm, 5);
+});
+
+test("estrela e sapo: alternarHoje tira o dia de hoje junto; alternarSapo deixa um sapo so e poe em hoje", () => {
+  const m = comTarefas(tarefa("a", { hoje: HOJE, dia: HOJE, bloco: { dia: HOJE, id: "h0900" } }), tarefa("b"), tarefa("c", { sapo: true }));
+  m.r('ACOES.hoje({ id: "a" })');
+  assert.deepEqual([m.it("a").hoje, m.it("a").dia, m.it("a").bloco], [null, null, null]);
+  assert.equal(m.r("__brindes").pop(), "Saiu de hoje, e o dia marcado foi tirado.");
+  m.r('ACOES.hoje({ id: "b" })');
+  assert.equal(m.it("b").hoje, HOJE);
+  m.r('alternarSapo("b")');
+  assert.deepEqual([m.it("b").sapo, m.it("c").sapo], [true, false]);
+  m.r('var x = { hoje: null }; porEmHoje(x)');
+  assert.equal(m.r("x.hoje"), HOJE);
+});
+
+/* ---------- o ⋯, o lixo e o virar ---------- */
+test("⋯ mostra Virar anotacao e Lixo; Virar processo so com procVirar; Virar anotacao salva como anotacao", async () => {
+  const m = comTarefas(tarefa("a", { hoje: HOJE }));
+  m.r('abrirEdicao("a")');
+  m.semTrava(); m.r('ACOES["ficha-mais"]({ id: "a" })');
+  let h = m.html();
+  assert.match(h, /<h2>Mais opções<\/h2>/);
+  assert.match(h, /data-acao="virar-anotacao" data-id="a"/);
+  assert.match(h, /data-acao="lixo-ficha" data-id="a"/);
+  assert.doesNotMatch(h, /virar-processo/, "sem a parte de processos, sem a opcao");
+  m.r('fecharFolha(); var __proc = []; var procVirar = id => __proc.push(id)');
+  m.semTrava(); m.r('ACOES["ficha-mais"]({ id: "a" })');
+  assert.match(m.html(), /data-acao="virar-processo" data-id="a"/);
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES["virar-anotacao"]({ id: "a" })');
+  const g = ultimo(m, "a");
+  assert.deepEqual([g.lista, g.hoje], ["referencia", null]);
+  assert.equal(m.r("folhaAtual"), null);
+});
+
+test("Lixo: sem serie vai direto, com Desfazer; na lixeira, apaga de vez", () => {
+  const m = comTarefas(tarefa("a"), tarefa("z", { lista: "lixo" }));
+  m.r('abrirEdicao("a")');
+  m.semTrava(); m.r('ACOES["lixo-ficha"]({ id: "a" })');
+  assert.deepEqual([ultimo(m, "a").lista, m.r("folhaAtual"), m.r("__brindes").pop()], ["lixo", null, "Foi para o lixo."]);
+  m.r("__desfazer()");
+  assert.equal(m.it("a").lista, "proximas");
+  m.r('PV.arquivo = [{ id: "z", titulo: "Velho", lista: "lixo" }]; abrirEdicao("z")');
+  m.semTrava(); m.r('ACOES["lixo-ficha"]({ id: "z" })');
+  assert.deepEqual(m.r('__gravou.filter(g => g[0] === "apagarItem").map(g => g[1])'), ["z"]);
+  assert.equal(m.r("__brindes").pop(), "Apagado de vez.");
+});
+
+test("Virar tarefa: o passo abre a folha Virar tarefa; a anotacao vai para Proximas acoes", async () => {
+  const m = comExemplos();
+  m.r('abrirEdicao("ex-9")');
+  m.semTrava(); m.r('ACOES["ficha-mais"]({ id: "ex-9" })');
+  assert.match(m.html(), /data-acao="ficha-virar-tarefa" data-id="ex-9"/);
+  m.semTrava(); await m.r('ACOES["ficha-virar-tarefa"]({ id: "ex-9" })');
+  assert.match(m.html(), /<h2>Virar tarefa<\/h2>/);
+  m.r('fecharTodasAsFolhas(); abrirEdicao("ex-anot")');
+  assert.doesNotMatch(m.html(), /id="fx-quando-ex-anot"|data-acao="concluir"/, "anotacao: sem datas, sem concluir");
+  m.semTrava(); await m.r('ACOES["ficha-virar-tarefa"]({ id: "ex-anot" })');
+  assert.deepEqual([m.it("ex-anot").lista, m.it("ex-anot").rota], ["proximas", "saude"]);
+});
+
+/* ---------- Repetir na ficha ---------- */
+const S1 = () => ({ regra: { tipo: "mes", diaDoMes: 10 }, modelo: { titulo: "Pagar boleto", nota: "", lista: "proximas", milhas: 250 },
+  datas: { lembrete: null, prazo: { dias: 0, hora: "" }, dia: null }, inicio: "2026-11-10", ate: null, geradaAte: "2027-01-10" });
+function comSerie() {
+  const its = ["2026-11-10", "2026-12-10", "2027-01-10"].map(d => tarefa(`r-s1-${d.replace(/-/g, "")}`, { prazo: d, milhas: 250, serie: { id: "s1", data: d } }));
+  const m = comTarefas(...its);
+  m.r(`PV.cfg = { "serie.s1": ${J(S1())} }`);
+  return m;
+}
+test("Repetir: so em Proximas e Aguardando; Todo mes comeca no dia da ancora e salvar cria a serie", async () => {
+  const m = comTarefas(tarefa("a", { prazo: "2026-12-10" }), tarefa("b", { lista: "umdia" }), tarefa("c", { lista: "aguardando" }));
+  for (const [id, tem] of [["a", true], ["b", false], ["c", true]]) { m.r(`abrirEdicao(${J(id)})`); assert.equal(/id="e-repetir"/.test(m.html()), tem, id); m.r("fecharFolha()"); }
+  m.r('abrirEdicao("a")');
+  assert.match(m.html(), /data-acao="ficha-repetir" data-v="" aria-pressed="true">Não</);
+  m.r('ACOES["ficha-repetir"]({ v: "mes" })');
+  assert.match(m.html(), /id="e-rep-dia"[^>]*value="10"/);
+  await m.r('salvarItem("a")');
+  const a = m.it("a"), sid = a.serie.id;
+  assert.deepEqual(a.serie, { id: sid, data: "2026-12-10" });
+  assert.deepEqual(m.r(`PV.cfg["serie.${sid}"].regra`), { tipo: "mes", diaDoMes: 10 });
+  assert.equal(m.it(`r-${sid}-20270110`).prazo, "2027-01-10", "a proxima ja nasce");
+});
+
+test("Toda semana sem dia recusa e nao grava nada", async () => {
+  const m = comTarefas(tarefa("a", { dia: "2026-12-08" }));
+  m.r('abrirEdicao("a"); ACOES["ficha-repetir"]({ v: "semana" })');
+  assert.match(m.html(), /data-acao="ficha-repetir-dia" data-v="2" aria-pressed="true">Ter</);
+  m.r('ACOES["ficha-repetir-dia"]({ v: "2" })');
+  assert.equal(await m.r('salvarItem("a")'), false);
+  assert.deepEqual([m.r("__brindes").pop(), gravados(m, "a")], ["Escolha pelo menos um dia da semana.", []]);
+});
+
+test("ocorrencia: mudar o titulo pergunta; Só esta muda so ela; Esta e as proximas muda o modelo e as seguintes", async () => {
+  const m = comSerie();
+  m.r('abrirEdicao("r-s1-20261210")');
+  m.preencher({ "e-titulo": "Pagar boleto da luz" });
+  assert.equal(await m.r('salvarItem("r-s1-20261210")'), false);
+  assert.deepEqual(gravados(m, "r-s1-20261210"), [], "nada antes da resposta");
+  assert.match(m.html(), /Mudar só esta ou esta e as próximas\?/);
+  assert.match(m.html(), /data-acao="serie-salvar" data-id="r-s1-20261210" data-v="esta"/);
+  m.semTrava(); m.r('ACOES["serie-salvar"]({ id: "r-s1-20261210", v: "esta" })');
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual([m.it("r-s1-20261210").titulo, m.it("r-s1-20270110").titulo, m.r('PV.cfg["serie.s1"].modelo.titulo')], ["Pagar boleto da luz", "Pagar boleto", "Pagar boleto"]);
+  m.r('abrirEdicao("r-s1-20261210")');
+  m.preencher({ "e-titulo": "Pagar a conta de luz" });
+  await m.r('salvarItem("r-s1-20261210")');
+  m.semTrava(); m.r('ACOES["serie-salvar"]({ id: "r-s1-20261210", v: "proximas" })');
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual([m.it("r-s1-20270110").titulo, m.it("r-s1-20261110").titulo, m.r('PV.cfg["serie.s1"].modelo.titulo')], ["Pagar a conta de luz", "Pagar boleto", "Pagar a conta de luz"]);
+});
+
+test("Lixo de uma ocorrencia abre Excluir; Cancelar volta para a ficha; Todas tira as abertas e apaga a serie, com Desfazer", () => {
+  const m = comSerie();
+  m.r('abrirEdicao("r-s1-20261210")');
+  m.semTrava(); m.r('ACOES["lixo-ficha"]({ id: "r-s1-20261210" })');
+  assert.match(m.html(), /<h2>Excluir uma ação que se repete<\/h2>/);
+  for (const v of ["esta", "proximas", "todas"]) assert.match(m.html(), new RegExp(`data-acao="serie-excluir" data-id="r-s1-20261210" data-v="${v}"`), v);
+  assert.equal(m.r('__gravou.filter(g => g[0] === "item").length'), 0);
+  m.r("fecharFolha()");
+  assert.equal(m.r("!!folhaAtual.E && folhaAtual.id"), "r-s1-20261210", "Cancelar: a ficha continua ali");
+  m.semTrava(); m.r('ACOES["lixo-ficha"]({ id: "r-s1-20261210" })');
+  m.r('ACOES["serie-excluir"]({ id: "r-s1-20261210", v: "todas" })');  // o mesmo dedo: nao escolhe
+  assert.match(m.html(), /Excluir uma ação que se repete/);
+  m.semTrava(); m.r('ACOES["serie-excluir"]({ id: "r-s1-20261210", v: "todas" })');
+  assert.equal(m.r("folhaAtual"), null);
+  assert.deepEqual([...["20261110", "20261210", "20270110"]].map(d => ultimo(m, "r-s1-" + d).lista), ["lixo", "lixo", "lixo"]);
+  assert.equal(m.r('PV.cfg["serie.s1"]'), null);
+  m.r("__desfazer()");
+  assert.deepEqual(m.r('PV.cfg["serie.s1"].regra'), { tipo: "mes", diaDoMes: 10 });
+  assert.equal(m.it("r-s1-20261210").lista, "proximas");
+});
+
+/* ---------- historico e anexos ---------- */
+test("Historico: busca as linhas do item so quando ele pede, e mostra as frases do registro", async () => {
+  const m = comTarefas(tarefa("a"));
+  m.r(`__resposta = [{ id: 2, tabela: "itens", alvo: "a", acao: "mudou", em: new Date(${AGORA} - 600000).toISOString(), aparelho: "abc", titulo: "Pagar boleto",
+    campos: { prazo: [null, "2026-12-20"] }, origem: "site" }]`);
+  m.r('abrirEdicao("a")');
+  assert.deepEqual(m.r("__hist"), [], "fechado nao busca nada");
+  assert.match(m.html(), /data-acao="ficha-hist" data-id="a"/);
+  await m.r('ACOES["ficha-hist"]({ id: "a" })');
+  assert.deepEqual(m.r("__hist"), [{ tabela: "itens", alvo: "a", limite: 50 }]);
+  assert.match(m.el("e-hist").innerHTML, /prazo/i);
+  m.r("__resposta = null");
+  m.r('fecharFolha(); abrirEdicao("a")');
+  await m.r('ACOES["ficha-hist"]({ id: "a" })');
+  assert.match(m.el("e-hist").innerHTML, /internet/);
+});
+
+test("Fotos e anexos: tirar so vale ao salvar e nao derruba a foto que chegou por outro aparelho", async () => {
+  const m = comTarefas(tarefa("a", { fotos: ["u/f1.png", "u/f2.png"], anexos: [{ caminho: "u/doc.pdf", tipo: "application/pdf", nome: "doc.pdf" }] }));
+  m.r('abrirEdicao("a")');
+  assert.match(m.html(), /id="fx-anexos-a" open>/);
+  assert.match(m.html(), /Abrir doc.pdf/);
+  m.r('ACOES["ficha-tirar"]({ k: "0" }); ACOES["ficha-tirar"]({ k: "1" })');  // a f1 e, depois de andar, o pdf
+  m.r('PV.itens.get("a").fotos.push("u/f3.png")');  // chegou de outro aparelho
+  await m.r('salvarItem("a")');
+  const g = ultimo(m, "a");
+  assert.deepEqual([g.fotos, g.anexos], [["u/f2.png", "u/f3.png"], []]);
+});

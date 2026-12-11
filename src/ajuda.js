@@ -155,6 +155,9 @@ const ICO = {
   gravar: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5" fill="currentColor"/>'),
   anexo: svg('<path d="M20 11.5l-7.8 7.8a5 5 0 01-7.1-7.1L13 4.4a3.3 3.3 0 014.7 4.7l-7.8 7.8a1.7 1.7 0 01-2.4-2.4L15 7.1"/>'),
   copiar: svg('<rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/>'),
+  opcoes: svg('<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>'),
+  subir: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  descer: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'),
   aviao: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12c0 .8-.9 1.4-2 1.4h-5.2L9.6 21H7.4l2.4-7.6H5.6L4 15.6H2.4L3.3 12l-.9-3.6H4l1.6 2.2h4.2L7.4 3h2.2l5.2 7.6H20c1.1 0 2 .6 2 1.4z"/></svg>',
 };
 const ajuda = chave => `<button type="button" class="ajuda" data-ajuda="${chave}" title="${esc(AJUDA[chave] ? AJUDA[chave][1] : "")}" aria-label="O que é isto?">?</button>`;

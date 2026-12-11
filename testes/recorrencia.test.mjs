@@ -292,3 +292,128 @@ test("sem etiqueta na ocorrencia anterior quando nenhuma outra vem depois dela",
   m.r('PV.cfg["serie.s1"] = Object.assign({}, PV.cfg["serie.s1"], { ate: "2026-12-09" })');
   assert.ok(!m.r('etiquetas(PV.itens.get("r-s1-20261110"))').includes("↻"), "a serie acabou depois dela");
 });
+
+/* ---------- criar e mudar a regra (vindos de recorrencia-ficha/-excluir.test.mjs, que sairam na 4.0) ----------
+   As regras que a ficha chama antes de gravar a tarefa. A tela (o campo Repetir, a pergunta, a folha Excluir) e
+   testada em ficha.test.mjs; aqui, so o que cada regra grava. */
+const AGORA_10 = new Date(2026, 11, 10, 12, 0).getTime();  // quinta, 10/12/2026
+const tarefaDe = (id, mais = {}) => Object.assign({ id, titulo: "Pagar boleto", lista: "proximas", plano: null, escala: null }, mais);
+/* cria a serie a partir da tarefa (o que a ficha faz ao salvar) e roda o "depois" (gerar so a serie nova) */
+const criar = (m, id, regra) => m.r(`(() => { const it = PV.itens.get(${J(id)}), depois = criarSerieDoItem(it, ${J(regra)}); Banco.item(it); depois(); return it.serie; })()`);
+
+test("a regra limpa: semana sem dia e dia do mes fora de 1 a 31 nao valem; caiNaRegra no fim do mes", () => {
+  const m = carregar();
+  assert.deepEqual(m.r('regraValida({ tipo: "semana", dias: [3, "1", 1, 9, -1] })'), { tipo: "semana", dias: [1, 3] });
+  for (const ruim of ['{ tipo: "semana", dias: [] }', '{ tipo: "mes", diaDoMes: 0 }', '{ tipo: "mes", diaDoMes: 32 }', '{ tipo: "ano" }', "null"]) assert.equal(m.r(`regraValida(${ruim})`), null, ruim);
+  assert.equal(m.r('mesmaRegra({ tipo: "semana", dias: [3, 1] }, { tipo: "semana", dias: [1, 3] })'), true);
+  assert.equal(m.r('mesmaRegra({ tipo: "dia" }, null)'), false);
+  assert.equal(m.r('caiNaRegra({ tipo: "mes", diaDoMes: 31 }, "2027-04-30")'), true, "31 em abril e o 30");
+  assert.equal(m.r('caiNaRegra({ tipo: "mes", diaDoMes: 31 }, "2027-04-29")'), false);
+  assert.equal(m.r('caiNaRegra({ tipo: "semana", dias: [4] }, "2026-12-10")'), true);
+});
+
+test("criar a serie: Todo mes dia 10 numa tarefa com prazo em 10/12 vira a de 10/12 e a de 10/01 ja nasce", () => {
+  const m = carregar({ agoraEm: AGORA_10, itens: [tarefaDe("a", { prazo: "2026-12-10", nota: "codigo de barras", minutos: 10, rota: "saude", contexto: "pc", contextos: ["pc", "rua"] })] });
+  const serie = criar(m, "a", MES(10)), sid = serie.id;
+  assert.deepEqual(serie, { id: sid, data: "2026-12-10" });
+  const s = m.r(`PV.cfg["serie.${sid}"]`);
+  assert.deepEqual([s.regra, s.inicio, s.ate, s.geradaAte], [MES(10), "2026-12-10", null, "2026-12-10"]);
+  assert.deepEqual(s.datas, { lembrete: null, prazo: { dias: 0, hora: "" }, dia: null });
+  assert.deepEqual([s.modelo.titulo, s.modelo.nota, s.modelo.lista, s.modelo.minutos, s.modelo.rota, s.modelo.contextos], ["Pagar boleto", "codigo de barras", "proximas", 10, "saude", ["pc", "rua"]]);
+  const jan = m.it(`r-${sid}-20270110`);
+  assert.deepEqual([jan.prazo, jan.nota, jan.contexto, jan.serie], ["2027-01-10", "codigo de barras", "pc", { id: sid, data: "2027-01-10" }]);
+  assert.equal(m.r(`PV.cfg["gerada.${sid}"]`), "2027-01-10");
+});
+
+test("criar a serie: a data que cai na regra e a ancora (lembrete 2 dias antes); toda semana comeca na data da regra", () => {
+  let m = carregar({ agoraEm: AGORA_10, itens: [tarefaDe("a", { quando: "2026-12-08T09:00", prazo: "2026-12-10" })] });
+  let sid = criar(m, "a", MES(10)).id;
+  assert.deepEqual(m.r(`PV.cfg["serie.${sid}"].datas`), { lembrete: { dias: -2, hora: "09:00" }, prazo: { dias: 0, hora: "" }, dia: null });
+  assert.deepEqual([m.it(`r-${sid}-20270110`).quando, m.it(`r-${sid}-20270110`).prazo], ["2027-01-08T09:00", "2027-01-10"]);
+  // a terca 08/12 nao e seg nem qua: a tarefa fica como a de quarta 09/12, e a proxima e a segunda 14/12
+  m = carregar({ agoraEm: AGORA_10, itens: [tarefaDe("a", { dia: "2026-12-08" })] });
+  const s = criar(m, "a", SEG_QUA);
+  assert.equal(s.data, "2026-12-09");
+  assert.equal(m.it(`r-${s.id}-20261214`).dia, "2026-12-14");
+  assert.deepEqual(m.r(`inicioDaSerie(${J(SEG_QUA)}, { dia: "2026-12-09" })`), { ancora: "2026-12-09", data: "2026-12-09" });
+});
+
+test("criar a serie numa tarefa antiga comeca de hoje; sem nenhuma data, a tarefa ganha o dia da primeira", () => {
+  let m = carregar({ agoraEm: AGORA_10, itens: [tarefaDe("a", { dia: "2026-09-01" })] });
+  const sid = criar(m, "a", { tipo: "dia" }).id;
+  assert.deepEqual([m.it("a").serie.data, m.r(`PV.cfg["serie.${sid}"].geradaAte`)], ["2026-09-01", "2026-12-09"]);
+  assert.deepEqual(m.r("[...PV.itens.keys()].sort()"), ["a", `r-${sid}-20261210`, `r-${sid}-20261211`], "so a de hoje e a de amanha");
+  assert.equal(m.r('geradaAteDaFicha("2026-12-20")'), "2026-12-20");
+  m = carregar({ agoraEm: new Date(2026, 11, 9, 12, 0).getTime(), itens: [tarefaDe("a")] });
+  const s = criar(m, "a", MES(10));
+  assert.deepEqual([s.data, m.it("a").dia], ["2026-12-10", "2026-12-10"]);
+  assert.deepEqual(m.r(`PV.cfg["serie.${s.id}"].datas`), { lembrete: null, prazo: null, dia: null });
+});
+
+/* uma serie todo dia 10 com tres ocorrencias abertas: 10/11, 10/12 e 10/01 */
+const S10 = () => serie({ regra: MES(10), modelo: { titulo: "Pagar boleto", nota: "", lista: "proximas", milhas: 250 }, datas: { lembrete: null, prazo: { dias: 0, hora: "" }, dia: null },
+  inicio: "2026-11-10", geradaAte: "2027-01-10" });
+function tresOcorrencias(mudar = {}) {
+  const its = ["2026-11-10", "2026-12-10", "2027-01-10"].map(d => tarefaDe(`r-s1-${d.replace(/-/g, "")}`, Object.assign({ prazo: d, milhas: 250, serie: { id: "s1", data: d } }, mudar[d] || {})));
+  const m = carregar({ agoraEm: AGORA_10, itens: its });
+  m.r(`PV.cfg = { "serie.s1": ${J(S10())} }`);
+  return m;
+}
+const mudarRegra = (m, id, regra, conteudo = []) => m.r(`(() => { const it = PV.itens.get(${J(id)}), depois = mudarRegraDaOcorrencia(it, serieDoItem(it), ${J(regra)}, ${J(conteudo)});
+  Banco.item(it); if (depois) depois(); return it.serie || null; })()`);
+
+test("mudar a regra numa ocorrencia: a velha acaba nesta, as abertas depois vao para o lixo e nasce a nova com o modelo da velha", () => {
+  const m = tresOcorrencias();
+  const s = mudarRegra(m, "r-s1-20261210", { tipo: "semana", dias: [4] });
+  assert.equal(m.r('PV.cfg["serie.s1"].ate'), "2026-12-10");
+  assert.ok(!m.r('PV.itens.has("r-s1-20270110")'));
+  assert.equal(m.r('__gravou.filter(g => g[1].id === "r-s1-20270110").pop()[1].lista'), "lixo");
+  assert.equal(m.it("r-s1-20261110").lista, "proximas", "a de antes fica");
+  const nova = m.r(`PV.cfg["serie.${s.id}"]`);
+  assert.notEqual(s.id, "s1");
+  assert.deepEqual([s.data, nova.inicio, nova.ate, nova.regra], ["2026-12-10", "2026-12-10", null, { tipo: "semana", dias: [4] }]);
+  assert.deepEqual([nova.modelo, nova.datas], [S10().modelo, S10().datas]);
+  assert.equal(m.it(`r-${s.id}-20261217`).prazo, "2026-12-17");
+});
+
+test("mudar a regra numa ocorrencia adiada usa o dia planejado; Nao acaba a serie e a tarefa vira comum", () => {
+  let m = tresOcorrencias({ "2026-12-10": { prazo: "2026-12-15" } });
+  const s = mudarRegra(m, "r-s1-20261210", { tipo: "dia" });
+  assert.deepEqual([m.r('PV.cfg["serie.s1"].ate'), s.data, m.it("r-s1-20261210").prazo], ["2026-12-10", "2026-12-10", "2026-12-15"]);
+  assert.equal(m.it(`r-${s.id}-20261211`).prazo, "2026-12-11");
+  m = tresOcorrencias();
+  assert.equal(mudarRegra(m, "r-s1-20261210", null), null);
+  assert.equal(m.r('PV.cfg["serie.s1"].ate'), "2026-12-10");
+  assert.equal(m.it("r-s1-20261210").serie, undefined);
+  assert.ok(!m.r('PV.itens.has("r-s1-20270110")'));
+  assert.equal(m.r(`gerarOcorrencias(${new Date(2027, 2, 1, 12).getTime()})`), 0, "nada mais nasce");
+});
+
+test("Esta e as proximas: o modelo e as abertas depois desta recebem os campos; as de antes e as datas ficam", () => {
+  const m = tresOcorrencias({ "2026-11-10": { prazo: "2026-12-20" } });  // a de novembro adiada para depois desta
+  m.r('{ const it = PV.itens.get("r-s1-20261210"); Object.assign(it, { titulo: "Pagar a luz", rota: "saude" }); aplicarNasProximas(it, ["titulo", "rota"]); }');
+  const modelo = m.r('PV.cfg["serie.s1"].modelo');
+  assert.deepEqual([modelo.titulo, modelo.rota, modelo.milhas], ["Pagar a luz", "saude", 250]);
+  assert.deepEqual([m.it("r-s1-20270110").titulo, m.it("r-s1-20270110").rota, m.it("r-s1-20270110").prazo], ["Pagar a luz", "saude", "2027-01-10"]);
+  assert.deepEqual([m.it("r-s1-20261110").titulo, m.it("r-s1-20261110").rota], ["Pagar boleto", undefined], "o dia planejado manda, nao o adiado");
+  assert.deepEqual(m.r('copiarDoItem({}, { contexto: "pc", contextos: ["pc", "rua"], quem: null }, ["lugares", "quem"])'), { contextos: ["pc", "rua"], contexto: "pc", quem: null });
+});
+
+test("lixoDepoisDe usa o dia planejado e nunca toca a concluida nem a excecao", () => {
+  const m = tresOcorrencias({ "2026-12-10": { prazo: "2027-01-15" }, "2027-01-10": { feitoEm: 1 } });
+  const sairam = m.r('lixoDepoisDe("s1", "2026-11-10", "r-s1-20261210").map(([o, l]) => [o.id, l])');
+  assert.deepEqual(sairam, []);
+  assert.deepEqual(m.r('lixoDepoisDe("s1", "2026-11-09").map(([o, l]) => [o.id, l])'), [["r-s1-20261110", "proximas"], ["r-s1-20261210", "proximas"]]);
+});
+
+test("anotacao ou passo que veio de uma ocorrencia age como item comum; o modelo guarda Aguardando", () => {
+  const m = tresOcorrencias();
+  m.r('paraAnotacao(PV.itens.get("r-s1-20261210")); Object.assign(PV.itens.get("r-s1-20261110"), { lista: "passo", plano: "p" })');
+  for (const id of ["r-s1-20261210", "r-s1-20261110"]) {
+    assert.equal(m.r(`serieDoItem(PV.itens.get(${J(id)}))`), null, id);
+    assert.ok(!m.r(`etiquetas(PV.itens.get(${J(id)}))`).includes("↻"), id);
+  }
+  assert.equal(m.r('ehOcorrencia(Object.assign({}, PV.itens.get("r-s1-20270110"), { lista: "feito" }))'), true, "a concluida continua da serie");
+  assert.equal(m.r('modeloDe({ titulo: "x", lista: "aguardando", quem: "Ana" }).lista'), "aguardando");
+  assert.equal(m.r('modeloDe({ titulo: "x", lista: "umdia" }).lista'), "proximas");
+});

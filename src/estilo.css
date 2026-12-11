@@ -403,3 +403,43 @@ textarea.tri-titulo { min-height: 44px; resize: none; field-sizing: content; fon
 .fundo-deslizar { position: absolute; border-radius: var(--raio); display: flex; align-items: center; padding: 0 20px; font: 600 .95rem/1 var(--titulo); color: #fff; background: var(--folha-2); }
 .fundo-deslizar[data-lado="direita"] { background: var(--verde); justify-content: flex-start; }
 .fundo-deslizar[data-lado="esquerda"] { background: var(--tinta-2); justify-content: flex-end; }
+
+/* ---------- a ficha da tarefa e as folhas da tarefa (ficha.js, folhas-tarefa.js) ---------- */
+.ficha-corpo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+textarea.ficha-titulo { min-height: 44px; resize: none; field-sizing: content; font: 600 1.35rem/1.25 var(--titulo); letter-spacing: .01em; overflow-wrap: anywhere; }
+.escolhas { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* a pilula com icone (a estrela do Fazer hoje): o icone do tamanho do texto, cheio quando marcada */
+.pilula > svg { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+.pilula[aria-pressed="true"] > svg { fill: currentColor; }
+.serie-pergunta { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--magenta); }
+/* os passos: caixa de marcar (o mesmo check da ficha de lista), o texto que abre o passo e o tirar (ou as setas) */
+.passos { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.passos-lista { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.passos-ordem { display: flex; align-items: center; gap: 8px; }
+.passo-linha { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; min-height: 48px; padding-right: 4px;
+  background: var(--folha); border: 1px solid var(--linha); border-radius: var(--raio-p); }
+.passo-linha .caixa { width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--tinta-2); display: grid; place-items: center; }
+.passo-linha .check { width: 22px; height: 22px; fill: none; stroke-width: 2; }
+.passo-linha .check circle { stroke: currentColor; transition: fill .3s ease-out, stroke .3s ease-out; }
+.passo-linha .check path { stroke: var(--sobre-cor); stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset .3s ease-out; }
+.passo-linha.feito .check circle { fill: var(--verde); stroke: var(--verde); }
+.passo-linha.feito .check path { stroke-dashoffset: 0; }
+.passo-linha.feito .passo-texto .t { text-decoration: line-through; color: var(--tinta-2); }
+.passo-texto { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; background: none; color: inherit; text-align: left; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.passo-texto .t { min-width: 0; overflow-wrap: anywhere; }
+.passo-linha .bt { min-height: 40px; padding: 6px 12px; }
+.tirar-passo svg { transform: rotate(45deg); }
+.setas { display: flex; }
+.setas .bt-icone[disabled] { opacity: .35; cursor: default; }
+.passo-detalhes { display: flex; flex-direction: column; gap: 8px; }
+.passo-nota { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* o historico do item */
+.hist-lista { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.hist-lista li { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid var(--linha); overflow-wrap: anywhere; }
+/* o timer de foco e a linha do fim de bloco */
+.cronometro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-left: 4px solid var(--magenta); }
+.cron-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cronometro .t { font-size: 1.8rem; line-height: 1; }
+.fim-linha { display: flex; flex-direction: column; gap: 8px; }
+.fim-titulo { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; text-align: left; font-weight: 600; overflow-wrap: anywhere; }
+.fim-dh { display: flex; flex-direction: column; gap: 8px; }
