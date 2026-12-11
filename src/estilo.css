@@ -352,6 +352,45 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; }
 .ia-ficha summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
 .ia-ficha textarea { min-height: 80px; }
 
+/* ---------- captura (o +), a aba Entrada e a triagem ---------- */
+.tipos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tipos button { min-width: 0; min-height: 64px; padding: 8px 4px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); color: var(--tinta-2);
+  display: grid; place-items: center; align-content: center; gap: 4px; font: 600 max(12px, .72rem)/1.15 var(--titulo); letter-spacing: .04em; text-transform: uppercase;
+  text-align: center; overflow-wrap: anywhere; }
+.tipos button svg { width: 22px; height: 22px; }
+.tipos button[aria-pressed="true"] { border-color: var(--magenta); color: var(--magenta); box-shadow: inset 0 0 0 1px var(--magenta); }
+.tipos.minutos button .mono { font-size: 1.3rem; color: var(--tinta); }
+.rodape.entre { justify-content: space-between; align-items: center; }
+.rodape .lado { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+.midia { display: flex; align-items: center; gap: 4px; min-height: 44px; }
+.bt-icone.ouvindo, .bt-icone.ouvindo:hover { background: var(--magenta); color: var(--sobre-cor); }
+.ent-captura { display: flex; flex-direction: column; gap: 10px; }
+.ent-captura textarea { min-height: 88px; font-size: 1.1rem; }
+.ent-linha { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ent-triar { align-self: flex-start; }
+.tri-conta { flex: none; font-size: .9rem; color: var(--tinta-2); }
+.tri-cartao { display: flex; flex-direction: column; gap: 10px; }
+.tri-fotos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.tri-fotos .ver-foto { padding: 0; border: 0; border-radius: var(--raio-p); background: none; cursor: zoom-in; }
+.tri-fotos .ver-foto.grande { flex: 1 1 100%; }
+.tri-foto { display: block; width: 100%; max-height: 42vh; object-fit: contain; border-radius: var(--raio-p); background: var(--folha-2); }
+/* o titulo inteiro a vista (o que veio do ditado costuma ser longo): o campo cresce com o texto onde o navegador sabe */
+textarea.tri-titulo { min-height: 44px; resize: none; field-sizing: content; font: 600 1.3rem/1.25 var(--titulo); letter-spacing: .01em; overflow-wrap: anywhere;
+  border-color: transparent; background: var(--folha-2); }
+.tri-nota { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--tinta-2); }
+.tri-pergunta { display: flex; align-items: center; gap: 8px; min-height: 44px; }  /* a altura do toque do "?" */
+.tri-colunas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tri-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.escolha { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 52px; padding: 8px 10px; border: 1px solid var(--linha); border-radius: var(--raio-p);
+  background: var(--folha); color: var(--tinta); text-align: left; }
+.escolha:hover { border-color: var(--tinta-2); }
+.escolha > span { min-width: 0; display: grid; gap: 2px; }
+.escolha svg { width: 20px; height: 20px; flex: none; color: var(--ceu); }
+.escolha b { font: 600 1rem/1.15 var(--titulo); letter-spacing: .02em; overflow-wrap: anywhere; }
+.escolha small { font-size: max(12px, .78rem); line-height: 1.25; color: var(--tinta-2); overflow-wrap: anywhere; }
+.escolha.perigo svg, .escolha.perigo b { color: var(--vermelho); }
+.tri-passo { display: flex; flex-direction: column; gap: 12px; }
+
 /* ---------- movimento reduzido: so o estado final ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
