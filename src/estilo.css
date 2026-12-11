@@ -678,3 +678,52 @@ button.ceu-n:hover { background: var(--folha); }
 .seta svg { width: 16px; height: 16px; }
 .det { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-left: 3px solid var(--magenta); border-radius: 0 var(--raio-p) var(--raio-p) 0; background: var(--folha); }
 .linha-passo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; overflow-wrap: anywhere; }
+
+/* ---------- o Hangar (hangar.js) ---------- */
+.hg { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.hg-rotas { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.hg-rota-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.hg-grupo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hg-grupo > h3 { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.hg-grupo > h3 .conta { font: 400 12px/1 var(--mono); letter-spacing: 0; }
+.hg-voos { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hg-titulo { overflow-wrap: anywhere; }
+/* o equilibrio: uma barra por rota, do tamanho das milhas da semana (a maior enche o trilho) */
+.hg-eq { display: flex; flex-direction: column; gap: 8px; }
+.eq-linha { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 26px; }
+.eq-nome { overflow-wrap: anywhere; font-size: .95rem; }
+.eq-trilho { display: block; height: 10px; border-radius: 5px; background: var(--folha-2); overflow: hidden; }
+.eq-trilho i { display: block; height: 100%; border-radius: 5px; background: var(--ceu); transform-origin: left center; transform: scaleX(var(--eq, 0)); }
+/* a grade: um cartao por bloco; o aviso de rotinas que se cruzam */
+.bloco-grade { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); }
+.aviso-rotina { color: var(--ambar); font-size: .92rem; }
+
+/* ---------- tipos de aviso (telas-avisos.js) ---------- */
+.campo-alarme { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.av-resumo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.escolha.parada { border-style: dashed; cursor: default; }
+.escolha.parada:hover { border-color: var(--linha); }
+.av-total { font-size: .95rem; }
+.av-titulo { min-height: 44px; }  /* a linha do titulo com o "?": o toque de 44 px do "?" cabe nela */
+/* o desenho da sequencia: rola de lado dentro da caixa quando ha muitos avisos, nunca a folha */
+.av-grafico { overflow-x: auto; padding: 10px 8px 4px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); overscroll-behavior-x: contain; }
+.av-seq { display: block; }
+.av-seq text { font: 400 12px var(--mono); fill: var(--tinta-2); text-anchor: middle; }
+.av-chao { stroke: var(--linha); stroke-width: 1; }
+.av-col.bipar rect, .av-amostra.bipar rect { fill: var(--ceu); }
+.av-col.furar rect, .av-amostra.furar rect { fill: var(--magenta); }
+.av-col.vibrar rect, .av-amostra.vibrar rect { fill: none; stroke: var(--tinta-2); stroke-width: 2; stroke-dasharray: 3 2; }
+.av-legenda { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .88rem; }
+.av-legenda > span { display: inline-flex; align-items: center; gap: 6px; }
+.av-amostra { flex: none; }
+/* as faixas do ajuste rapido: o rotulo e o valor na mesma linha */
+.av-faixas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 14px; }
+.av-valor { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.av-valor b { font: 400 .9rem/1.2 var(--mono); letter-spacing: 0; color: var(--tinta); white-space: nowrap; text-transform: none; }
+/* aviso por aviso: numero, espera, jeito, bipes e tirar */
+.av-linhas { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.av-linha { display: grid; grid-template-columns: 28px 56px minmax(0, 1fr) 52px 44px; align-items: center; gap: 4px; }
+.av-linha > b { font: 600 .95rem/1 var(--titulo); text-align: center; }
+.av-linha input, .av-linha select { padding: 8px 4px; font-size: .92rem; }
+.av-linha .bt { width: 44px; padding: 0; }
+.av-cab { min-height: 0; font-size: max(12px, .78rem); color: var(--tinta-2); }

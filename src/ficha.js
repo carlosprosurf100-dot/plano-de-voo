@@ -13,7 +13,7 @@
    do nivel (tarefa 2; a ultima de hoje 3, com o aviao pousando) e a sequencia de dias. O gesto de deslizar chama a
    mesma acao. As folhas pequenas da tarefa (Agora, Quando, Tempo!, Fim de bloco, menu rapido) moram em folhas-tarefa.js.
 
-   De outras partes, chamadas so quando existem: campoTipoDeAviso (Task 10; ate la, um <select> dos tipos), procVirar
+   O campo do tipo de aviso e o campoTipoDeAviso (telas-avisos.js). De outras partes, chamadas so quando existem: procVirar
    (Virar processo), virarPlano ou abrirAssistente (Virar plano), abrirVirarTarefa (folhas-tarefa.js). */
 
 const FX_SO_NESTA = "__so";  // a sequencia de avisos feita so para esta tarefa (um objeto em it.alarme)
@@ -151,15 +151,8 @@ function fxCampoBloco(E) {
     <div class="trilho" role="group" aria-label="Bloco">${pil("", "Qualquer hora")}${(bs || []).map(b => pil(b.id, `${b.inicio} ${b.nome}`)).join("")}</div>
     ${dia && !bs ? '<p class="sub">Nesse dia não há blocos na grade.</p>' : ""}</div>`;
 }
-/* O tipo de aviso: o campo da Task 10 quando existir; ate la, os tipos num <select>. */
-function fxCampoAlarme(it, E) {
-  if (typeof campoTipoDeAviso === "function") return campoTipoDeAviso(Object.assign({}, it, { alarme: E.alarme }));
-  const tipos = todosOsTipos(PV.tipos), so = !!E.alarme && typeof E.alarme === "object";
-  const atual = so ? FX_SO_NESTA : String(E.alarme);
-  const opcao = (v, nome) => `<option value="${esc(v)}"${v === atual ? " selected" : ""}>${esc(nome)}</option>`;
-  const extra = so ? opcao(FX_SO_NESTA, "Só nesta tarefa") : Object.prototype.hasOwnProperty.call(tipos, atual) ? "" : opcao(atual, (tipos.lembrete || {}).nome || "Lembrete");
-  return campo("Tipo de aviso", `<select id="e-alarme">${Object.entries(tipos).map(([id, p]) => opcao(id, p.nome || id)).join("")}${extra}</select>`, "tipoaviso");
-}
+/* O tipo de aviso: o campo do telas-avisos.js (o <select id="e-alarme"> que o fxGuardar le, com "So nesta tarefa…"). */
+function fxCampoAlarme(it, E) { return campoTipoDeAviso(Object.assign({}, it, { alarme: E.alarme }), "e"); }
 function fxCampoRepetir(E) {
   const R = E.rep, pil = (acao, v, rot, on) => `<button type="button" class="pilula" data-acao="${acao}" data-v="${v}" aria-pressed="${on}">${rot}</button>`;
   return `<div class="campo" id="e-repetir"><div class="rotulo-linha"><span class="rotulo">Repetir</span>${ajuda("repetir")}</div>

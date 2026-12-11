@@ -394,7 +394,9 @@ test("faixa de fim de bloco: até 3 tarefas resolvidas ali, com Passar e Ver tod
 
 const naoConfirmada = (id, mais = {}) => tarefa(id, Object.assign({ quando: "2026-12-10T11:00", alarme: "lembrete" }, mais));
 test("faixa das não confirmadas: Feito · Adiar · Horário · Visto", () => {
+  /* a linha de reserva da faixa: sem a do telas-avisos.js (que tem os testes dela no telas-avisos.test) */
   const m = com([naoConfirmada("a")]);
+  m.r("blocoNaoConfirmada = undefined");
   m.r("var __resp = []; Banco.resposta = r => { __resp.push(r); }; var __parou = []; pararNoAparelho = k => { __parou.push(k); }");
   let h = trecho(tela(m), "nao-confirmadas", "</section>");
   assert.match(h, /<h2>Não confirmada<\/h2>/);

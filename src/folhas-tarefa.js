@@ -309,15 +309,16 @@ function abrirVirarTarefa(id) {
   botoesMudaram();
   const VT = { id, dia: "", hora: "", alarme: "lembrete" };
   const escolha = (modo, ico, titulo, sub) => `<button type="button" class="escolha" data-acao="vt" data-modo="${modo}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
-  abrirFolha({ VT, guardar() { if (temCampo("#vt-dia")) { VT.dia = valor("#vt-dia"); VT.hora = valor("#vt-hora"); if (temCampo("#vt-alarme")) VT.alarme = valor("#vt-alarme"); } },
+  /* o "So nesta tarefa…" do campo nao e um tipo: a sequencia (um objeto) vem do editor, por cima desta folha */
+  const lerAlarme = () => { const a = valor("#vt-alarme"); if (a !== FX_SO_NESTA) VT.alarme = a; };
+  abrirFolha({ VT, guardar() { if (temCampo("#vt-dia")) { VT.dia = valor("#vt-dia"); VT.hora = valor("#vt-hora"); if (temCampo("#vt-alarme")) lerAlarme(); } },
     desenhar() {
-      const tipos = todosOsTipos(PV.tipos);
       return cabecalhoFolha("Virar tarefa", "virartarefa") + `<p class="pergunta">${esc((acharItem(id) || it).titulo)}</p>
         <div class="escolhas">${escolha("sem", ICO.acoes, "Sem data", "Vai para Próximas ações")}${escolha("hoje", ICO.hoje, "Para hoje", "Entra em Hoje, sem tocar")}</div>
         <form class="col" data-form="vt-data" autocomplete="off"><div class="linha2">${campo("Dia", `<input type="date" id="vt-dia" min="${diaISO()}" value="${esc(VT.dia)}">`)}
           ${campo("Hora (opcional)", `<input type="time" id="vt-hora" value="${esc(VT.hora)}">`)}</div>
-          ${campo("Tipo de aviso (com hora)", `<select id="vt-alarme">${Object.entries(tipos).map(([k, p]) => `<option value="${esc(k)}"${k === VT.alarme ? " selected" : ""}>${esc(p.nome || k)}</option>`).join("")}</select>`, "tipoaviso")}
-          <p class="sub">Só o dia: entra em Hoje nessa data, sem tocar. Com hora, toca.</p>
+          ${campoTipoDeAviso({ alarme: VT.alarme }, "vt")}
+          <p class="sub">Só o dia: entra em Hoje nessa data, sem tocar. Com hora, toca com o tipo de aviso escolhido.</p>
           <div class="rodape"><button class="bt forte" type="submit">Virar tarefa com data</button></div></form>`;
     } });
 }
