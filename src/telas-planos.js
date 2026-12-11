@@ -5,7 +5,8 @@
 
    - Voos: os rascunhos, os voos no ar em cartoes (ceu mini, progresso, a proxima acao aberta) com os que chegam neles
      recuados embaixo (a arvore de convergencia) e os pousados, recolhidos. Destinos: os destinos finais por rota.
-     Processos e Hangar sao das Tasks 11 e 10 (telaProcessos, telaHangar): antes de existirem, um vazio.
+     Processos e Hangar sao das Tasks 11 e 10 (telaProcessos, telaHangar): antes de existirem, um vazio. Entrar no Hangar
+     pede o arquivo do equilibrio (hgPedirArquivo).
    - A tela do plano: o mapa animado (voo.js), as escalas numa linha do tempo vertical com os passos e as tarefas de cada
      uma e o destino no fim, Mudar ordem, tempestades com o plano B, o diario, de onde veio, onde chega, a vez, pousar
      (com a celebracao grande) e apagar (devolve os itens). Marcar a ultima escala pergunta se ja e para pousar.
@@ -588,7 +589,11 @@ function plLerLinha(form) {
   return t;
 }
 const ACOES_PLANOS = {
-  "planos-sub"(d) { T.subs.planos = PL_SUBS.some(([v]) => v === d.v) ? d.v : "voos"; T.planoAberto = null; T.ordenar = null; desenhar(); },
+  "planos-sub"(d) {
+    T.subs.planos = PL_SUBS.some(([v]) => v === d.v) ? d.v : "voos"; T.planoAberto = null; T.ordenar = null;
+    if (T.subs.planos === "hangar" && typeof hgPedirArquivo === "function") hgPedirArquivo();  // o arquivo do equilibrio: ao entrar, nunca ao desenhar
+    desenhar();
+  },
   "abrir-plano"(d) { if (!toqueRepetido()) abrirPlano(d.id); },
   "fechar-plano"() { plFecharPlano(); },
   "editar-plano"() { const p = planoAberto(); if (p && !toqueRepetido()) abrirEdicaoDoPlano(p); },

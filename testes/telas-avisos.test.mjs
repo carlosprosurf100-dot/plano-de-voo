@@ -129,7 +129,7 @@ test("'So nesta tarefa': abre o editor por cima da ficha com a copia do tipo; sa
 test("Virar tarefa: o campo e o do tipo de aviso, e 'So nesta tarefa' vale para a tarefa que nasce", () => {
   const m = com({ planos: [{ id: "p", escalas: [{ id: "e1", nome: "E1", feita: false }] }], itens: [{ id: "s", titulo: "Pedir amostras" }] });
   m.semTrava(); m.r('ACOES["virar-tarefa"]({ id: "s" })');
-  assert.match(m.html(), /<div id="vt-campo-alarme" class="campo-alarme">/);
+  assert.match(m.html(), /<div id="vt-campo-alarme" class="campo-alarme" hidden>/, "sem hora, o tipo fica escondido");
   assert.match(m.html(), /<select id="vt-alarme" data-av-campo="vt">[\s\S]*value="lembrete" selected/);
   m.preencher({ "vt-dia": "2026-12-12", "vt-hora": "09:00", "vt-alarme": "__so" });
   muda(m, { avCampo: "vt" }, "__so");
@@ -140,10 +140,63 @@ test("Virar tarefa: o campo e o do tipo de aviso, e 'So nesta tarefa' vale para 
   acao(m, "av-salvar");
   assert.equal(m.r("typeof folhaAtual.VT.alarme"), "object");
   assert.match(m.html(), /id="vt-hora" value="09:00"/, "a hora digitada continua");
+  assert.match(m.html(), /<div id="vt-campo-alarme" class="campo-alarme">/, "com a hora, o tipo aparece");
   m.preencher({ "vt-dia": "2026-12-12", "vt-hora": "09:00", "vt-alarme": "__so" });
   m.semTrava(); m.r('FORMS["vt-data"]()');
   const t = gravados(m, "s").pop();
   assert.deepEqual([t.lista, t.quando, typeof t.alarme, t.alarme.passos.length], ["proximas", "2026-12-12T09:00", "object", 1]);
+});
+
+test("Virar tarefa: sem hora, o tipo de aviso fica escondido; escrever a hora mostra, apagar esconde", () => {
+  const m = com({ planos: [{ id: "p", escalas: [{ id: "e1", nome: "E1", feita: false }] }], itens: [{ id: "s", titulo: "Ler o contrato" }] });
+  m.semTrava(); m.r('ACOES["virar-tarefa"]({ id: "s" })');
+  assert.match(m.html(), /<div id="vt-campo-alarme" class="campo-alarme" hidden>/);
+  const caixa = 'document.getElementById("vt-campo-alarme").hidden';
+  m.preencher({ "vt-dia": "2030-02-01", "vt-hora": "09:00" });
+  m.r('mudouNoAviso({ id: "vt-hora", dataset: {}, value: "09:00" }, "input")');
+  assert.equal(m.r(caixa), false, "com hora, ele aparece");
+  m.preencher({ "vt-dia": "2030-02-01", "vt-hora": "" });
+  m.r('mudouNoAviso({ id: "vt-hora", dataset: {}, value: "" }, "change")');
+  assert.equal(m.r(caixa), true, "sem hora de novo, some");
+  assert.equal(m.r("avDoAviso({ id: 'vt-hora', dataset: {}, closest: () => ({}) })"), true, "o ouvinte da pagina escuta a hora do Virar tarefa");
+  m.r('folhaAtual.VT.hora = "09:00"; redesenharFolha()');
+  assert.match(m.html(), /<div id="vt-campo-alarme" class="campo-alarme">/, "redesenhada com hora, aparece");
+  /* a hora digitada vale: virou lembrete com o tipo escolhido */
+  m.preencher({ "vt-dia": "2030-02-01", "vt-hora": "09:00", "vt-alarme": "lembrete" });
+  m.semTrava(); m.r('FORMS["vt-data"]()');
+  const t = gravados(m, "s").pop();
+  assert.deepEqual([t.quando, t.alarme], ["2030-02-01T09:00", "lembrete"]);
+});
+
+/* ---------- a ficha: datas e tipo ao salvar (do 3.0) ---------- */
+test("mudar a data ou o tipo na ficha vale; apagar a data tambem", async () => {
+  const m = com({ itens: [tarefa("a")] });
+  m.r('abrirEdicao("a")');
+  muda(m, { avCampo: "e" }, "lembrete");
+  m.preencher({ "e-quando": "2099-05-05T08:00", "e-alarme": "lembrete" });
+  await m.r('salvarItem("a")');
+  let it = gravados(m, "a").pop();
+  assert.equal(it.quando, "2099-05-05T08:00");
+  assert.equal(it.alarme, "lembrete");
+  const n = com({ itens: [tarefa("a")] });
+  n.r('abrirEdicao("a")');
+  n.preencher({ "e-quando": "" });
+  await n.r('salvarItem("a")');
+  it = gravados(n, "a").pop();
+  assert.equal(it.quando, null, "apagar a data apaga o lembrete");
+});
+
+test("tarefa antiga so com a data (sem hora) nao perde a data ao salvar o titulo, e nao ganha tipo de aviso", async () => {
+  const m = com({ itens: [tarefa("a", { quando: "2099-05-05", alarme: undefined })] });
+  m.r('abrirEdicao("a")');
+  assert.match(m.html(), /value="2099-05-05T09:00"/);
+  assert.match(m.html(), /value="um" selected/, "o campo mostra Um aviso so");
+  m.preencher({ "e-titulo": "x", "e-quando": "2099-05-05T09:00", "e-alarme": "um" });
+  await m.r('salvarItem("a")');
+  const it = gravados(m, "a").pop();
+  assert.equal(it.titulo, "x");
+  assert.equal(it.quando, "2099-05-05");
+  assert.equal("alarme" in it, false, "lembrete que ja existia continua com um aviso so");
 });
 
 /* ---------- a linha da nao confirmada (a faixa e do Hoje) ---------- */

@@ -695,6 +695,7 @@ button.ceu-n:hover { background: var(--folha); }
 .eq-trilho { display: block; height: 10px; border-radius: 5px; background: var(--folha-2); overflow: hidden; }
 .eq-trilho i { display: block; height: 100%; border-radius: 5px; background: var(--ceu); transform-origin: left center; transform: scaleX(var(--eq, 0)); }
 /* a grade: um cartao por bloco; o aviso de rotinas que se cruzam */
+.hg-parcial { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .bloco-grade { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); }
 .aviso-rotina { color: var(--ambar); font-size: .92rem; }
 

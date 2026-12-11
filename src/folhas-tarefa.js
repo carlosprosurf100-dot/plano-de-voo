@@ -317,7 +317,7 @@ function abrirVirarTarefa(id) {
         <div class="escolhas">${escolha("sem", ICO.acoes, "Sem data", "Vai para Próximas ações")}${escolha("hoje", ICO.hoje, "Para hoje", "Entra em Hoje, sem tocar")}</div>
         <form class="col" data-form="vt-data" autocomplete="off"><div class="linha2">${campo("Dia", `<input type="date" id="vt-dia" min="${diaISO()}" value="${esc(VT.dia)}">`)}
           ${campo("Hora (opcional)", `<input type="time" id="vt-hora" value="${esc(VT.hora)}">`)}</div>
-          ${campoTipoDeAviso({ alarme: VT.alarme }, "vt")}
+          ${campoTipoDeAviso({ alarme: VT.alarme }, "vt", !VT.hora)}
           <p class="sub">Só o dia: entra em Hoje nessa data, sem tocar. Com hora, toca com o tipo de aviso escolhido.</p>
           <div class="rodape"><button class="bt forte" type="submit">Virar tarefa com data</button></div></form>`;
     } });

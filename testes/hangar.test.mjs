@@ -121,12 +121,47 @@ test("equilibrio das rotas: as milhas feitas nos ultimos 7 dias, rota por rota (
   emOrdemNaTela(h, ["Trabalho", ">100<", "Saúde", ">750<", "Sem rota", ">250<", "Destinos finais sem voo andando: 0"]);
 });
 
-test("hangar: pede o arquivo (concluidos e lixo) uma vez so, para o equilibrio contar a semana inteira", async () => {
-  const m = carregar();
-  m.r('var __pediu = 0; Banco.buscarArquivo = () => { __pediu++; return Promise.resolve(); }');
+const toque = (m, nome, dados = {}) => { m.semTrava(); return m.r(`ACOES[${J(nome)}](${J(dados)})`); };
+const equilibrioDaTela = m => trecho(m.r("telaHangar()"), "Equilíbrio das rotas");
+test("equilibrio: o arquivo (concluidos e lixo) e pedido ao entrar no Hangar, nunca ao desenhar, e uma vez so", async () => {
+  const m = carregar({ agoraEm: AGORA });
+  const feitaNoArquivo = solto("t", { rota: "trabalho", milhas: 100, lista: "feito", feitoEm: AGORA - 864e5 });
+  m.r(`var __pediu = 0; Banco.buscarArquivo = () => { __pediu++; PV.arquivo = [${J(feitaNoArquivo)}]; return Promise.resolve(); }`);
   m.r("telaHangar(); telaHangar()");
-  await m.esperar();
+  assert.equal(m.r("__pediu"), 0, "desenhar a tela nao vai a rede");
+  assert.match(equilibrioDaTela(m), /Sem o arquivo dos concluídos[\s\S]*data-acao="hg-arquivo"/, "sem o arquivo, a conta diz que e parcial");
+  toque(m, "planos-sub", { v: "hangar" });
   assert.equal(m.r("__pediu"), 1);
+  assert.match(equilibrioDaTela(m), /Buscando os concluídos/);
+  await m.esperar();
+  const h = equilibrioDaTela(m);
+  assert.ok(!h.includes("Sem o arquivo") && !h.includes("Buscando"), "chegou: a conta e inteira");
+  emOrdemNaTela(h, ["Trabalho", ">100<"]);
+  toque(m, "planos-sub", { v: "voos" }); toque(m, "planos-sub", { v: "hangar" }); toque(m, "hg-arquivo");
+  assert.equal(m.r("__pediu"), 1, "ja chegou: nao pede de novo");
+});
+
+test("equilibrio sem internet: o arquivo nao chega, a conta avisa, o erro nao sobe para o topo e o proximo pedido tenta de novo", async () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r('var __pediu = 0; Banco.buscarArquivo = () => { __pediu++; PV.erro = "Não consegui abrir o arquivo agora (sem conexão?)."; return Promise.resolve(); }');
+  toque(m, "planos-sub", { v: "hangar" });
+  await m.esperar();
+  assert.equal(m.r("PV.erro"), "", "o Hangar nao poe o erro do arquivo no topo de toda aba");
+  assert.ok(!m.r('T.rota = "planos"; telaAtual()').includes("Não consegui abrir o arquivo"));
+  assert.match(equilibrioDaTela(m), /Sem o arquivo dos concluídos: a conta mostra só o que está neste aparelho\.[\s\S]*data-acao="hg-arquivo">Buscar os concluídos/);
+  toque(m, "hg-arquivo");
+  assert.equal(m.r("__pediu"), 2, "o botao tenta de novo");
+  await m.esperar();
+  m.r('PV.erro = "Outro erro, de antes"; Banco.buscarArquivo = () => { __pediu++; return Promise.reject(new Error("sem rede")); }');
+  toque(m, "hg-arquivo");
+  await m.esperar();
+  assert.equal(m.r("__pediu"), 3);
+  assert.equal(m.r("PV.erro"), "Outro erro, de antes", "um erro que ja estava la continua");
+  assert.match(equilibrioDaTela(m), /data-acao="hg-arquivo"/, "falhou de novo: o botao continua");
+  m.r("Banco.buscarArquivo = () => { throw new Error('quebrou'); }");
+  assert.doesNotThrow(() => toque(m, "hg-arquivo"));
+  await m.esperar();
+  assert.match(equilibrioDaTela(m), /data-acao="hg-arquivo"/);
 });
 
 /* ---------- a folha da rota ---------- */
@@ -809,7 +844,7 @@ test("Hangar: as acoes e os formularios estao registrados com os nomes do 3.0, e
   for (const k of m.r("Object.keys(ACOES_HANGAR)")) assert.equal(m.r(`ACOES[${J(k)}] === ACOES_HANGAR[${J(k)}]`), true, k);
   for (const k of m.r("Object.keys(FORMS_HANGAR)")) assert.equal(m.r(`FORMS[${J(k)}] === FORMS_HANGAR[${J(k)}]`), true, k);
   for (const k of ["grade-abrir", "locais-abrir", "locais-remover", "locais-novo", "grade-dia", "grade-rotina", "grade-rotina-nova", "grade-rotina-apagar", "grade-rotina-manter",
-    "grade-bloco", "grade-remover", "grade-ctx", "grade-copia-dia", "grade-copiar", "hangar-rota", "hangar-rota-apagar", "hangar-sub-nova", "hangar-sub-apagar", "passos-parados"])
+    "grade-bloco", "grade-remover", "grade-ctx", "grade-copia-dia", "grade-copiar", "hangar-rota", "hangar-rota-apagar", "hangar-sub-nova", "hangar-sub-apagar", "passos-parados", "hg-rotina", "hg-arquivo"])
     assert.equal(m.r(`typeof ACOES_HANGAR[${J(k)}]`), "function", k);
   for (const k of ["grade-salvar", "locais-salvar", "hangar-rota-salvar", "hangar-nova-rota"]) assert.equal(m.r(`typeof FORMS_HANGAR[${J(k)}]`), "function", k);
   m.r(`PV.cfg = { "rotina.f": ${J({ nome: "Férias", de: "2026-12-08", ate: "2027-01-31", dias: {} })} }`);

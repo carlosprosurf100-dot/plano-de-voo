@@ -43,11 +43,18 @@ function campoTipo(prefixo, alarme) {
   return campo("Tipo de aviso", `<select id="${p}-alarme" data-av-campo="${p}">${Object.entries(tipos).map(([id, t]) => opcao(id, t.nome)).join("")}${opcao(SO_NESTA, "Só nesta tarefa…")}</select>`, "tipoaviso") +
     `<p class="sub av-resumo"><span>${esc(resumoDoPlano(plano))}</span>${so ? '<button type="button" class="bt leve" data-acao="av-mudar-so">Mudar</button>' : ""}</p>`;
 }
-const caixaTipo = (prefixo, alarme) => `<div id="${esc(prefixo)}-campo-alarme" class="campo-alarme">${campoTipo(prefixo, alarme)}</div>`;
-/* O campo inteiro para a folha de it: prefixo "e" (ficha) ou "vt" (Virar tarefa); sem ele, o da folha aberta. */
-function campoTipoDeAviso(it, prefixo) {
+const caixaTipo = (prefixo, alarme, escondida) => `<div id="${esc(prefixo)}-campo-alarme" class="campo-alarme"${escondida ? " hidden" : ""}>${campoTipo(prefixo, alarme)}</div>`;
+/* O campo inteiro para a folha de it: prefixo "e" (ficha) ou "vt" (Virar tarefa); sem ele, o da folha aberta. escondida: o
+   Virar tarefa sem hora (o tipo so faz sentido com hora; acertarCampoTipo mostra quando a hora e escrita). */
+function campoTipoDeAviso(it, prefixo, escondida) {
   const onde = prefixo || (ondeFicaOAlarme() || { prefixo: "e" }).prefixo;
-  return caixaTipo(onde, it ? it.alarme : undefined);
+  return caixaTipo(onde, it ? it.alarme : undefined, escondida);
+}
+/* No Virar tarefa, o tipo so faz sentido com hora: aparece quando a hora e escrita e some quando ela e apagada. (Na ficha,
+   o campo so e desenhado com o lembrete, e ela se refaz quando ele muda.) */
+function acertarCampoTipo() {
+  const el = folhaAtual && folhaAtual.VT ? document.getElementById("vt-campo-alarme") : null;
+  if (el) el.hidden = !valor("#vt-hora");
 }
 /* Escolheu um tipo: so o campo se refaz (o resumo muda), sem redesenhar a folha (que perderia o digitado). */
 function refazerCampoTipo() {
@@ -186,6 +193,7 @@ function redesenharEditor(foco) { guardarNomeDoTipo(); redesenharFolha(foco || "
 /* Os ouvintes da pagina (no fim deste arquivo) chamam em "input" e "change", so para os campos dos avisos. */
 function mudouNoAviso(el, evento) {
   const d = el.dataset || {};
+  if (el.id === "vt-hora") return acertarCampoTipo();
   if (d.avCampo !== undefined) {
     const f = ondeFicaOAlarme();
     if (evento !== "change" || !f) return;
@@ -218,8 +226,8 @@ function mudouNoAviso(el, evento) {
   Av.erro = "";
   redesenharEditor(foco);
 }
-/* So os campos dos avisos, dentro da folha: o campo do tipo (data-av-campo) e os do editor (id av-...). */
-const avDoAviso = el => !!(el && el.dataset && (el.dataset.avCampo !== undefined || /^av-/.test(el.id || "")) && el.closest && el.closest("#folha"));
+/* So os campos dos avisos, dentro da folha: o campo do tipo (data-av-campo), os do editor (id av-...) e a hora do Virar tarefa. */
+const avDoAviso = el => !!(el && el.dataset && (el.dataset.avCampo !== undefined || /^av-/.test(el.id || "") || el.id === "vt-hora") && el.closest && el.closest("#folha"));
 
 const ACOES_AVISOS = {
   "aviso-resp"(d) {

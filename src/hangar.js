@@ -16,9 +16,11 @@ const PESOS_DA_ROTA = [[1, "Baixo"], [2, "Normal"], [3, "Alto"]];
 const LISTAS_DO_HANGAR = ["entrada", "proximas", "aguardando", "umdia"];
 const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const TIPOS_DE_BLOCO = [["rotina", "Rotina"], ["agenda", "Agenda"], ["tarefas", "Tarefas"]];
-let hgArquivoPedido = false;  // o arquivo (concluidos e lixo) e pedido uma vez, na primeira vez que o Hangar aparece
+/* o arquivo (concluidos e lixo), que o equilibrio precisa: "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok" */
+let hgArquivo = "nao";
 
 registrarAjuda({
+  equilibrio: ["Equilíbrio das rotas", "Soma as milhas das tarefas que você concluiu nos últimos 7 dias, rota por rota. Mostra onde você andou e qual rota ficou parada. Também conta os destinos finais sem nenhum voo andando. Sem internet, a conta fica só com o que está neste aparelho; Buscar os concluídos tenta de novo."],
   hangar: ["Hangar", "Mostra tudo o que está aberto, rota por rota: os destinos finais com os voos que chegam neles, os voos sem destino final e as tarefas soltas por subcategoria. Toque no nome da rota para recolher e em Editar para mudar nome, peso e subcategorias."],
   ferramentas: ["Ferramentas", "O que molda o seu dia: a grade de slots (o dia típico em blocos), as rotinas com período (as férias, por exemplo), os locais onde dá para fazer cada tarefa e os passos parados, que nada mais vai lembrar."],
   novarota: ["Nova rota", "Uma área nova da vida, como Estudos ou Casa. Ela nasce com peso Normal, depois das outras, e passa a aparecer aqui, na ficha da tarefa e nos destinos finais."],
@@ -68,12 +70,24 @@ function hgFerramentas() {
     ${linha("locais-abrir", ICO.local, "Locais", nLocais ? plural(nLocais, "lugar onde dá para fazer", "lugares onde dá para fazer") : "Nenhum: toda tarefa vale em qualquer lugar")}
     ${linha("passos-parados", ICO.relogio, "Passos parados", parados ? plural(parados, "passo parado", "passos parados") : "Nenhum passo parado")}</div>`);
 }
-/* O arquivo (concluidos e lixo) nao fica na memoria: o equilibrio precisa dele. Pede uma vez, sem esperar, e refaz o
-   Hangar quando chegar, se ele ainda estiver na tela. */
+/* O arquivo (concluidos e lixo) nao fica na memoria, e o equilibrio precisa dele. E pedido ao entrar no Hangar (a pilula,
+   no telas-planos.js) e pelo botao do aviso do equilibrio, nunca ao desenhar a tela. Sem esperar: o Hangar se refaz quando
+   ele chega (ou falha), se ainda estiver na tela. Chegou = o banco trocou PV.arquivo. Na falha, o banco poe o motivo em
+   PV.erro, que apareceria no topo de toda aba por um arquivo que ele nem abriu: aqui a falha so vira o aviso do
+   equilibrio, e o proximo pedido tenta de novo. */
 function hgPedirArquivo() {
-  if (hgArquivoPedido || !Banco.buscarArquivo) return;
-  hgArquivoPedido = true;
-  Promise.resolve(Banco.buscarArquivo()).then(() => { if (T.rota === "planos" && T.subs.planos === "hangar" && !T.planoAberto) desenhar(); }).catch(() => {});
+  if (hgArquivo !== "nao" || !Banco.buscarArquivo) return;
+  hgArquivo = "pedindo";
+  const arquivoAntes = PV.arquivo, erroAntes = PV.erro;
+  const fim = () => {
+    const chegou = PV.arquivo !== arquivoAntes;
+    if (!chegou && PV.erro !== erroAntes) PV.erro = erroAntes;
+    hgArquivo = chegou ? "ok" : "nao";
+    if (T.rota === "planos" && T.subs.planos === "hangar" && !T.planoAberto) desenhar();
+  };
+  let pedido;
+  try { pedido = Promise.resolve(Banco.buscarArquivo()); } catch (e) { pedido = Promise.reject(e); }
+  pedido.then(fim, fim);
 }
 /* Milhas das tarefas concluidas nos ultimos 7 dias, rota por rota (as listas e o arquivo, sem o lixo). Sem rota vem por
    ultimo, so quando tem milhas. A revisao semanal usa a mesma conta. */
@@ -91,12 +105,14 @@ function equilibrioDasRotas(agoraMs = agora()) {
 function hgEquilibrio() {
   const linhas = equilibrioDasRotas(), maior = Math.max(1, ...linhas.map(x => x.milhas));
   const parados = planosVivos().filter(p => p.final && semAndamento(p)).length;
-  return secao("Equilíbrio das rotas", "equilibrio", `<div class="cartao hg-eq"><p class="sub">Milhas feitas nos últimos 7 dias</p>${linhas.map(x =>
+  /* sem o arquivo, a conta e so do que esta na memoria: diz isso, e o botao pede de novo */
+  const parcial = hgArquivo === "ok" ? "" : hgArquivo === "pedindo" ? '<p class="sub hg-parcial">Buscando os concluídos dos últimos dias…</p>'
+    : '<div class="hg-parcial"><p class="sub">Sem o arquivo dos concluídos: a conta mostra só o que está neste aparelho.</p><button type="button" class="bt" data-acao="hg-arquivo">Buscar os concluídos</button></div>';
+  return secao("Equilíbrio das rotas", "equilibrio", `<div class="cartao hg-eq"><p class="sub">Milhas feitas nos últimos 7 dias</p>${parcial}${linhas.map(x =>
     `<div class="eq-linha"><span class="eq-nome">${esc(x.nome)}</span><span class="eq-trilho" aria-hidden="true"><i style="--eq:${(x.milhas / maior).toFixed(3)}"></i></span><b class="mono">${x.milhas}</b></div>`).join("")}
     <p class="sub">Destinos finais sem voo andando: ${parados}</p></div>`);
 }
 function telaHangar() {
-  hgPedirArquivo();
   const nova = campo("Nova rota", `<form class="rapido" data-form="hangar-nova-rota" autocomplete="off"><input type="text" id="hg-nova" name="n" placeholder="Ex.: Estudos" enterkeyhint="done"><button class="bt" type="submit">Criar</button></form>`, "novarota");
   return `<div class="hg">${hgFerramentas()}${blocoItensSemPlano()}
     ${secao("Rotas", "hangar", `${nova}<div class="hg-rotas">${rotas().map(blocoDaRota).join("")}${blocoDaRota(null)}</div>`)}
@@ -516,6 +532,7 @@ const ACOES_HANGAR = {
     });
   },
   "passos-parados"() { if (!toqueRepetido()) abrirPassosParados(); },
+  "hg-arquivo"() { if (toqueRepetido()) return; hgPedirArquivo(); botoesMudaram(); desenhar(); },
 };
 const FORMS_HANGAR = {
   "grade-salvar": salvarGrade,
