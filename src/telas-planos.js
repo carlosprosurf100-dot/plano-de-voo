@@ -313,13 +313,19 @@ function plLigarMapaDepois() {
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(plLigarMapa);
   else setTimeout(plLigarMapa, 0);
 }
+/* Cada desenho da tela troca o canvas, e o mapa e ligado de novo. O aviao parte de onde o mapa anterior o deixou (no meio
+   do voo, se ainda voava): assim o voo da "Escala concluida" segue inteiro mesmo com dois desenhos seguidos (concluir
+   desenha, o banco confirma e desenha de novo). Sem mapa anterior deste plano, parte do progresso ja mostrado
+   (plProgAnterior): o avanco feito fora da tela do plano voa uma vez, quando ele abre o plano. */
 function plLigarMapa() {
+  const antes = plMapa && typeof plMapa.posicao === "function" ? plMapa.posicao() : null;
   if (plMapa) { plMapa.parar(); plMapa = null; }
   const tela = document.getElementById("mapa"), p = T.rota === "planos" && T.planoAberto ? PV.planos.get(T.planoAberto) : null;
   if (!tela || typeof tela.getContext !== "function" || !p || p.estado === "rascunho") return;
   const irParaEscala = id => { const el = document.getElementById("escala-" + id); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "center" }); };
+  const de = antes && antes.plano === p.id && typeof antes.pos === "number" ? antes.pos : plProgAnterior.has(p.id) ? plProgAnterior.get(p.id) : 0;
   plMapa = ligarMapa(tela, irParaEscala, abrirPlano);
-  plMapa.atualizar(p, plProgAnterior.has(p.id) ? plProgAnterior.get(p.id) : 0);
+  plMapa.atualizar(p, de);
   plProgAnterior.set(p.id, progressoDoPlano(p));
 }
 

@@ -245,6 +245,34 @@ test("o mapa: o canvas tem nome, e ligar o mapa sem canvas de verdade nao quebra
   assert.doesNotThrow(() => m.r("plLigarMapa()"));
 });
 
+/* O mapa e ligado de novo a cada desenho (o canvas e trocado). Antes, cada religada partia do progresso ja gravado, e um
+   segundo desenho logo depois do concluir (o banco confirmando) cortava o voo da "Escala concluida". Agora o aviao parte
+   de onde o mapa anterior o deixou: o voo aparece inteiro, uma vez por avanco de verdade. */
+test("o mapa: o voo da escala concluida sobrevive a desenhos seguidos e aparece uma vez por avanco", () => {
+  const m = carregar({ planos: [PLANO] });
+  m.r(`var __voos = []; document.getElementById("mapa").getContext = () => ({});
+    ligarMapa = () => { const M = { pos: 0, alvo: 0, plano: null, atualizar(p, de) { M.plano = p.id; M.alvo = progressoDoPlano(p); M.pos = de; __voos.push([de, M.alvo]); },
+      parar() {}, posicao: () => ({ plano: M.plano, pos: M.pos }), pousar() { M.pos = M.alvo; } }; __mapa = M; return M; };
+    var __mapa = null; T.rota = "planos"; T.planoAberto = "p";`);
+  const ligar = () => m.r("plLigarMapa()");
+  ligar();
+  assert.deepEqual(m.r("__voos"), [[0, 0]]);
+  m.r('PV.planos.get("p").escalas[0].feita = true');
+  const meio = m.r('progressoDoPlano(PV.planos.get("p"))');
+  assert.ok(meio > 0);
+  ligar(); ligar(); ligar();  // concluir desenha, o banco confirma e desenha de novo, um dado ao vivo chega
+  assert.deepEqual(m.r("__voos").slice(1), [[0, meio], [0, meio], [0, meio]], "o voo continua de onde estava, ate o alvo");
+  m.r("__mapa.pousar()");  // o aviao chegou
+  ligar();
+  assert.deepEqual(m.r("__voos").at(-1), [meio, meio], "chegou: o desenho seguinte nao voa de novo");
+  m.r('navegar("hoje"); T.rota = "planos"; T.planoAberto = "p"; __mapa = null; plMapa = null');  // saiu e voltou
+  ligar();
+  assert.deepEqual(m.r("__voos").at(-1), [meio, meio], "voltar ao plano nao repete o voo");
+  m.r('PV.planos.get("p").escalas[1].feita = true; plMapa = null');  // concluida fora da tela do plano
+  ligar();
+  assert.deepEqual(m.r("__voos").at(-1), [meio, m.r('progressoDoPlano(PV.planos.get("p"))')], "o avanco feito fora voa quando ele abre o plano");
+});
+
 /* ---------- concluir escala e pousar ---------- */
 test("concluir escala: direto quando nada falta; senao, confirma com nomes e numeros e muda so o plano; celebra 3 depois de gravar", () => {
   const m = carregar({ planos: [Object.assign({}, PLANO, { escalas: [esc("e1"), esc("e2"), esc("e3")] }), { id: "v", destino: "Fornecedor", chega: [{ plano: "p", escala: "e1" }] }], itens: [{ id: "s" }, { id: "t", lista: "proximas" }] });
@@ -533,6 +561,17 @@ test("Hoje: Falta montar abre o rascunho no assistente", () => {
   assert.match(m.r("blocoDaVez()"), /data-acao="voo-abrir" data-id="r1"/);
   toque(m, "voo-abrir", { id: "r1" });
   assert.equal(m.r("folhaAtual.W.p.id"), "r1");
+});
+
+/* As tres assercoes do 3.0 ("Falta montar para cada rascunho esperado, uma vez; so voos em voo nao mostra nada"). */
+test("Hoje: Falta montar para cada rascunho esperado, uma vez; so voos em voo nao mostra nada", () => {
+  const m = carregar({ planos: [PLANO, { id: "q", escalas: [esc("q1")] }, { id: "r1", destino: "Rascunho um", estado: "rascunho", chega: [{ plano: "p", escala: "e1" }, { plano: "q", escala: "q1" }] },
+    { id: "r2", destino: "Rascunho dois", estado: "rascunho", chega: [{ plano: "p", escala: "e1" }] }, { id: "longe", destino: "De outra escala", estado: "rascunho", chega: [{ plano: "p", escala: "e2" }] }], itens: [{ id: "s" }] });
+  const h = m.r("blocoDaVez()");
+  assert.equal(h.split("Falta montar").length - 1, 2, "r1 espera em dois planos e aparece uma vez so");
+  assert.ok(h.includes("Rascunho um") && h.includes("Rascunho dois") && !h.includes("De outra escala") && !h.includes("virar tarefa"));
+  m.r('PV.planos.get("r1").estado = "em_voo"; PV.planos.get("r2").estado = "em_voo"');
+  assert.equal(m.r("blocoDaVez()"), "");
 });
 
 /* ---------- ligacoes e circulo ---------- */

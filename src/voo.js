@@ -198,6 +198,8 @@ function ligarMapa(canvas, aoTocarEscala, aoTocarPlano) {
       if (parado) desenhar(performance.now());
     },
     parar() { vivo = false; window.removeEventListener("resize", aoRedimensionar); },
+    /* onde o aviao esta agora (no meio do voo, entre o de partida e o alvo) e de que plano */
+    posicao() { return { plano: plano ? plano.id : null, pos }; },
   };
 }
 
