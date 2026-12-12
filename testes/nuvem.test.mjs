@@ -1349,3 +1349,63 @@ test("modo local: processo grava, volta ao abrir e se apaga", async () => {
   r(`L.apagarProcesso("pr1")`);
   assert.deepEqual([r("PV.processos.size"), JSON.parse(guarda.getItem("plano-de-voo:v1")).processos.length], [0, 0]);
 });
+
+/* Arquivo sem tipo (o navegador nao reconheceu): sobe como application/octet-stream com a extensao dele, limpa; antes ele
+   virava image/png e o caminho terminava em .png (um PDF que abria como imagem quebrada). A imagem com tipo, como sempre. */
+test("upload: sem tipo, application/octet-stream e a extensao do proprio arquivo (limpa, senao bin); com tipo, como sempre", async () => {
+  const sb = supabaseFalso(), subiu = [];
+  sb.storage = { from: () => ({ upload: async (caminho, blob, opcoes) => { subiu.push([caminho, opcoes.contentType]); return { data: {}, error: null }; } }) };
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  for (const arq of [{ type: "", name: "Contrato Final.PDF" }, { type: "", name: "backup.tar.gz" }, { type: "", name: "sem-extensao" }, { type: "", name: "x.<i>m+g" },
+    { type: "", name: "x.$$$" }, { type: "" }, { type: "image/jpeg", name: "foto.heic" }, { type: "image/png" }, { type: "application/pdf", name: "a.pdf" }]) await B.fotos.upload(arq);
+  assert.deepEqual(subiu.map(([c, t]) => [/^u1\/[a-z0-9]+(\..*)$/.exec(c)[1], t]), [
+    [".pdf", "application/octet-stream"], [".gz", "application/octet-stream"], [".bin", "application/octet-stream"], [".img", "application/octet-stream"],
+    [".bin", "application/octet-stream"], [".bin", "application/octet-stream"], [".jpg", "image/jpeg"], [".png", "image/png"], [".pdf", "application/pdf"]]);
+});
+
+/* A tabela processos ainda nao existe no banco (ou a leitura dela falhou): o resto da leitura vale, os processos ficam
+   como estavam, e o app nao diz "Sem conexao". */
+test("processos: erro ao ler a tabela nao derruba a leitura; o resto chega e os processos de antes ficam", async t => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  sb.tabelas.processos.set("p1", linhaProcesso("p1", { titulo: "Antes" }));
+  const avisos = t.mock.method(console, "warn", () => {});
+  const original = sb.from;
+  let falhar = false;
+  sb.from = nome => {
+    const q = original.call(sb, nome);
+    if (nome === "processos" && falhar) q.then = (ok, erro) => Promise.resolve({ data: null, error: { message: 'relation "processos" does not exist' } }).then(ok, erro);
+    return q;
+  };
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(PV.processos.get("p1").titulo, "Antes");
+  falhar = true;
+  sb.tabelas.itens.set("b", linhaItem("b"));
+  assert.equal(await B.atualizar(), true, "a leitura deu certo");
+  assert.deepEqual([[...PV.itens.keys()].sort(), PV.processos.get("p1").titulo, PV.erro, B.dadosFrescos()], [["a", "b"], "Antes", "", true]);
+  assert.equal(avisos.mock.callCount(), 1, "o erro fica anotado no console");
+  const novo = carregar(sb);  // aberto do zero, sem nada guardado: abre sem processos
+  await novo.B.ligar(() => {});
+  assert.deepEqual([novo.PV.pronto, novo.PV.processos.size, novo.PV.erro, [...novo.PV.itens.keys()].sort()], [true, 0, "", ["a", "b"]]);
+});
+
+/* Sair da conta: nada do dono anterior fica na memoria da pagina (o arquivo de concluidos e lixo, o e-mail, o erro, a
+   conta da fila e os enderecos assinados das fotos). */
+test("sair da conta limpa tambem o arquivo, o e-mail, o erro, a conta da fila e os enderecos das fotos", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("v", linhaItem("v", { lista: "feito" }));
+  let assinou = 0;
+  sb.storage = { from: () => ({ createSignedUrl: async c => { assinou++; return { data: { signedUrl: "https://x/" + c }, error: null }; } }) };
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  await B.buscarArquivo();
+  await B.fotos.url("u1/a.png");
+  Object.assign(PV, { erro: "algum erro", pendentes: 3 });
+  assert.deepEqual([PV.arquivo.length, PV.email, assinou], [1, "c@x.com", 1]);
+  await B.sair();
+  assert.deepEqual([PV.arquivo.length, PV.email, PV.erro, PV.pendentes], [0, "", "", 0]);
+  await B.fotos.url("u1/a.png");
+  assert.equal(assinou, 2, "o endereco assinado do dono anterior nao e reaproveitado");
+});

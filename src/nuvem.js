@@ -283,7 +283,8 @@ function criarBanco(cliente, guarda, opcoes) {
       cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).order("mudado", { ascending: false }).limit(1000),
       cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).order("mudado", { ascending: false }).limit(1000),
     ]);
-    if ([a, b, pr, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
+    /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
+    if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
       if (!PV.pronto) PV.erro = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
       avisar();
@@ -305,13 +306,16 @@ function criarBanco(cliente, guarda, opcoes) {
       else if (daqui) PV.planos.set(l.id, (daqui.mudado || 0) >= (l.dados.mudado || 0) ? daqui : copia(l.dados));
     }
     for (const [id, p] of planosDaqui) if (mexeu("p:" + id) && !PV.planos.has(id)) PV.planos.set(id, p);
-    PV.processos = new Map();
-    for (const l of pr.data) {
-      const daqui = processosDaqui.get(l.id);
-      if (!mexeu("pr:" + l.id)) PV.processos.set(l.id, copia(l.dados));
-      else if (daqui) PV.processos.set(l.id, (daqui.mudado || 0) >= (l.dados.mudado || 0) ? daqui : copia(l.dados));
+    if (pr.error) console.warn("Plano de Voo: nao consegui ler os processos; ficam os que ja estavam na tela.", pr.error.message || pr.error);
+    else {
+      PV.processos = new Map();
+      for (const l of pr.data) {
+        const daqui = processosDaqui.get(l.id);
+        if (!mexeu("pr:" + l.id)) PV.processos.set(l.id, copia(l.dados));
+        else if (daqui) PV.processos.set(l.id, (daqui.mudado || 0) >= (l.dados.mudado || 0) ? daqui : copia(l.dados));
+      }
+      for (const [id, p] of processosDaqui) if (mexeu("pr:" + id) && !PV.processos.has(id)) PV.processos.set(id, p);
     }
-    for (const [id, p] of processosDaqui) if (mexeu("pr:" + id) && !PV.processos.has(id)) PV.processos.set(id, p);
     PV.cfg = c.data ? copia(c.data.dados) : {};
     PV.tipos = new Map();
     for (const l of t.data) porTipo(l.id, l.dados);
@@ -493,12 +497,19 @@ function criarBanco(cliente, guarda, opcoes) {
       primeiras.clear();
       PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
       PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
+      PV.arquivo = []; PV.email = ""; PV.erro = ""; PV.pendentes = 0;  // nada do dono anterior fica na memoria da pagina
+      URLS_DE_FOTO.clear();
       avisar();
     },
     /* ---- fotos (bucket privado "fotos", pasta do dono) ---- */
     fotos: {
+      /* Sem tipo (o navegador nao reconheceu o arquivo): application/octet-stream e a extensao do proprio arquivo, so letras
+         e numeros (senao bin), como o app Android faz. Com tipo, a extensao vem do tipo. */
       async upload(blob) {
-        const tipo = blob.type || "image/png", ext = (tipo.split("/")[1] || "png").replace("jpeg", "jpg").replace("+xml", "");
+        const proprio = String(blob.type || ""), tipo = proprio || "application/octet-stream";
+        const doNome = (/\.([^./\\]+)$/.exec(String(blob.name || "")) || [])[1] || "";
+        const ext = proprio ? (proprio.split("/")[1] || "bin").replace("jpeg", "jpg").replace("+xml", "")
+          : doNome.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8) || "bin";
         const caminho = `${dono}/${novoId()}.${ext}`;
         const r = await cliente.storage.from("fotos").upload(caminho, blob, { contentType: tipo, upsert: false });
         if (r.error) throw r.error;
