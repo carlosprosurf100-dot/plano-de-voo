@@ -348,13 +348,13 @@ test("ficha: Virar processo salva, junta e abre o processo; na Ligacoes, o botao
 
 /* ---------- o gravador ---------- */
 function comGravador(m, { tipos = ["audio/webm;codecs=opus", "audio/mp4"], falhaUpload = false } = {}) {
-  m.r(`var __tracks = [], __subiu = [], __rec = null;
+  m.r(`var __tracks = [], __subiu = [], __rec = null, __falha = ${falhaUpload};
     var Blob = class { constructor(partes, o) { this.size = partes.length; this.type = o.type; } };
     var navigator = { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { __tracks.push("parou"); } }] }) } };
     var MediaRecorder = class { constructor(s, o) { this.mimeType = o.mimeType; this.state = "inactive"; __rec = this; }
       static isTypeSupported(t) { return ${J(tipos)}.includes(t); }
       start() { this.state = "recording"; } stop() { this.state = "inactive"; this.ondataavailable({ data: { size: 9 } }); this.onstop(); } };
-    Cap.fotos = { upload: async b => { if (${falhaUpload}) throw new Error("x"); __subiu.push(b.type); return { id: "dono/gravacao." + b.type.split("/")[1] }; } };`);
+    Cap.fotos = { upload: async b => { if (__falha) throw new Error("x"); __subiu.push(b.type); return { id: "dono/gravacao." + b.type.split("/")[1] }; } };`);
 }
 test("procGravarAudio: webm/opus; parar solta o microfone, sobe o audio e grava na hora o acontecimento com ele", async () => {
   const m = carregar({ agoraEm: AGORA, processos: [proc("a", { titulo: "Reclamação" })] });
@@ -401,8 +401,59 @@ test("procGravarAudio: sem webm usa audio/mp4; sem nenhum dos dois, explica; upl
   await m3.r("procGravarAudio()");
   await m3.r("procGravarAudio()");
   await m3.esperar();
-  assert.match(m3.r("__brindes.at(-1)"), /Não consegui enviar/);
+  assert.equal(m3.r("__brindes.at(-1)"), "A gravação ficou guardada aqui. Vou tentar de novo quando a internet voltar.");
   assert.deepEqual([m3.r('procRascunho("a").anexos.length'), m3.pr("a").eventos.length, gravados(m3, "processo").length], [0, 0, 0]);
+});
+
+/* Internet fraca na hora de parar: a gravacao nao pode se perder. O audio fica no rascunho do processo, aparece como
+   "Gravacao nao enviada" com Tentar enviar de novo, e sobe sozinho quando a internet volta. */
+test("gravacao que nao subiu fica guardada no rascunho; Tentar enviar de novo e a internet que volta a mandam uma vez so", async () => {
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a", { titulo: "Reclamação" })] });
+  comGravador(m, { falhaUpload: true });
+  abrir(m, "a");
+  await m.r("procGravarAudio()");
+  m.r("__agora += 65000");
+  await m.r("procGravarAudio()");
+  await m.esperar();
+  const R = 'procRascunho("a")';
+  assert.deepEqual(m.r(`${R}.gravacoes.map(g => [g.nome, g.tipo, g.blob.type, g.duracao])`), [["Gravação 11/12/2026 12:00", "audio/webm", "audio/webm", "01:05"]]);
+  assert.deepEqual([m.pr("a").eventos.length, m.r("__brindes").filter(b => /Não consegui/.test(b)).length], [0, 0], "um aviso so: o que diz que ficou guardada");
+  const h = m.r("telaPlanos()"), gid = m.r(`${R}.gravacoes[0].id`);
+  assert.match(h, /<b>Gravação não enviada<\/b><small>Gravação 11\/12\/2026 12:00 · 01:05<\/small>/);
+  assert.match(h, new RegExp(`<button type="button" class="bt" data-acao="proc-reenviar" data-g="${gid}">Tentar enviar de novo</button><button type="button" class="ajuda" data-ajuda="procreenviar"`));
+  assert.ok(m.r("AJUDA.procreenviar[1].length > 0"));
+  // ainda sem internet: continua guardada e diz isso
+  toque(m, "proc-reenviar", { g: gid });
+  await m.esperar();
+  assert.deepEqual([m.r(`${R}.gravacoes.length`), m.r("__brindes.at(-1)")], [1, "Ainda sem internet. A gravação continua guardada aqui."]);
+  // a internet voltou: sobe sozinha, vira acontecimento (com a hora em que comecou) e sai do rascunho
+  m.r("__falha = false");
+  m.disparar("online");
+  await m.esperar();
+  const ev = m.pr("a").eventos;
+  assert.deepEqual([ev.length, ev[0].texto, ev[0].t, ev[0].anexos], [1, "Gravação de 01:05", AGORA,
+    [{ caminho: "dono/gravacao.webm", tipo: "audio/webm", nome: "Gravação 11/12/2026 12:00" }]]);
+  assert.deepEqual([m.r(`${R}.gravacoes.length`), m.r("__brindes.at(-1)")], [0, "Gravação guardada em “Reclamação”."]);
+  assert.doesNotMatch(m.r("telaPlanos()"), /Gravação não enviada/);
+  m.disparar("online");
+  toque(m, "proc-reenviar", { g: gid });
+  await m.esperar();
+  assert.equal(m.pr("a").eventos.length, 1, "nada sobe duas vezes");
+});
+
+test("Tentar enviar de novo: dois toques seguidos mandam uma vez so", async () => {
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a")] });
+  comGravador(m, { falhaUpload: true });
+  abrir(m, "a");
+  await m.r("procGravarAudio()");
+  await m.r("procGravarAudio()");
+  await m.esperar();
+  m.r("__falha = false; __subiu.length = 0");
+  const gid = m.r('procRascunho("a").gravacoes[0].id');
+  toque(m, "proc-reenviar", { g: gid });
+  toque(m, "proc-reenviar", { g: gid });
+  await m.esperar();
+  assert.deepEqual([m.r("__subiu.length"), m.pr("a").eventos.length, m.r('procRascunho("a").gravacoes.length')], [1, 1, 0]);
 });
 
 test("sair da tela do processo para a gravacao (Processos, outra aba, outro processo, outra sub, um plano) e o audio vai para o processo dela", async () => {

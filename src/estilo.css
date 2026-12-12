@@ -769,6 +769,9 @@ button.ceu-n:hover { background: var(--folha); }
 .proc-botoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .proc-botoes > .bt.forte { margin-left: auto; }
 .proc-sem-gravar { display: flex; align-items: center; gap: 8px; }
+/* a gravacao que nao subiu: fica guardada ate a internet voltar */
+.pg-txt { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.pg-txt small { color: var(--tinta-2); font-size: .9rem; }
 .bt.gravando { color: var(--vermelho); border-color: var(--vermelho); }
 .bt.gravando svg { animation: proc-pulso 1.2s ease-in-out infinite; }
 @keyframes proc-pulso { 50% { opacity: .35; } }

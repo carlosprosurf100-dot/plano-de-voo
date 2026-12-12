@@ -14,7 +14,9 @@
      mesma folha (procAbrirNovo), que, com um item, mostra tambem os processos abertos para juntar.
    - Gravar: MediaRecorder (audio/webm;codecs=opus, senao audio/mp4); sem microfone na pagina, um texto explica o
      Compartilhar do celular. Parar solta o microfone, sobe o audio (Cap.fotos, o balde das fotos, que e o Banco.fotos) e
-     grava na hora um acontecimento com ele. Sair da tela do processo para a gravacao (procPararGravacao).
+     grava na hora um acontecimento com ele. Sair da tela do processo para a gravacao (procPararGravacao). Se o audio nao
+     sobe (sem internet, internet fraca), ele fica no rascunho do processo (gravacoes) como "Gravacao nao enviada", com
+     Tentar enviar de novo, e sobe sozinho quando a internet volta (o evento online). Fica so na memoria da pagina.
    - Toda gravacao parte do processo vivo (procMudar le de novo PV.processos e grava uma copia). Botao que grava tem a
      trava do toque duplo; o efeito (brinde, celebracao) vem depois da gravacao. */
 
@@ -23,7 +25,7 @@ const PROC_TIPOS_DE_AUDIO = ["audio/webm;codecs=opus", "audio/mp4"];
 const PROC_SEM_GRAVADOR = "Este aparelho não deixa gravar aqui. Grave no celular e use o Compartilhar para mandar o áudio para a Caixa de entrada.";
 /* os campos da tela que vao para o rascunho enquanto ele digita */
 const PROC_CAMPOS = new Map([["proc-ev-t", "texto"], ["proc-acao-t", "acao"], ["proc-pr-codigo", "codigo"], ["proc-pr-desc", "descricao"]]);
-const procRascunhos = new Map();  // id do processo -> { texto, acao, esperar, codigo, descricao, anexos, enviando }
+const procRascunhos = new Map();  // id do processo -> { texto, acao, esperar, codigo, descricao, anexos, enviando, gravacoes }
 let procGravacao = null;          // a gravacao em andamento: { processoId, tipo, pedacos, inicio, stream, rec, relogio, fim }
 
 registrarAjuda({
@@ -32,12 +34,13 @@ registrarAjuda({
   prazoresposta: ["Prazo de resposta", "O dia em que prometeram responder. Não toca: a etiqueta fica âmbar quando faltam 2 dias ou menos e vermelha quando o dia passa, para você saber a hora de cobrar."],
   comquem: ["Com quem", "A empresa, o órgão ou a pessoa do outro lado. A ação criada como espera vai para Aguardando com esse nome."],
   juntarprocesso: ["Juntar a um processo", "O texto do item vira um acontecimento do processo, com as fotos e os anexos, e o item sai da lista onde estava. Escolha um processo aberto ou crie um novo."],
+  procreenviar: ["Gravação não enviada", "A gravação não conseguiu subir (sem internet ou internet fraca) e ficou guardada neste aparelho. Quando a internet voltar, ela sobe sozinha e vira um acontecimento do processo; Tentar enviar de novo manda agora. Ela fica guardada enquanto o app estiver aberto: não feche o app antes de ela subir."],
 });
 
 /* ---------- pequenas pecas ---------- */
 function procRascunho(id) {
   let R = procRascunhos.get(id);
-  if (!R) { R = { texto: "", acao: "", esperar: false, codigo: "", descricao: "", anexos: [], enviando: 0 }; procRascunhos.set(id, R); }
+  if (!R) { R = { texto: "", acao: "", esperar: false, codigo: "", descricao: "", anexos: [], enviando: 0, gravacoes: [] }; procRascunhos.set(id, R); }
   return R;
 }
 const procCampoDaTela = id => document.querySelector("#" + id);
@@ -156,12 +159,17 @@ function procBotaoGravar(p) {
   return (G ? `<button type="button" class="bt gravando" data-acao="proc-gravar">${ICO.gravar}Parar <span class="mono" id="proc-grav-tempo">${procTempo(G)}</span></button>`
     : `<button type="button" class="bt" data-acao="proc-gravar">${ICO.gravar}Gravar</button>`) + ajuda("gravar");
 }
+/* As gravacoes que nao subiram: cada uma com Tentar enviar de novo (enquanto sobe, o botao espera). */
+function procGravacoesGuardadas(R) {
+  return R.gravacoes.map(g => `<div class="aviso proc-guardada" role="status"><span class="pg-txt"><b>Gravação não enviada</b><small>${esc(g.nome)} · ${esc(g.duracao)}</small></span>
+    <span class="av-botoes"><button type="button" class="bt" data-acao="proc-reenviar" data-g="${esc(g.id)}"${g.enviando ? " disabled" : ""}>${g.enviando ? "Enviando…" : "Tentar enviar de novo"}</button>${ajuda("procreenviar")}</span></div>`).join("");
+}
 function procBlocoEventos(p) {
   const R = procRascunho(p.id), eventos = (p.eventos || []).filter(Boolean).slice().sort((a, b) => (Number(b.t) || 0) - (Number(a.t) || 0));
   const enviando = R.enviando ? `<p class="sub" role="status">Enviando ${plural(R.enviando, "arquivo", "arquivos")}…</p>` : "";
   const anexar = Cap.fotos ? `<button type="button" class="bt" data-acao="proc-anexar">${ICO.anexo}Anexar</button>${ajuda("anexos")}` : "";
   const gravar = procPodeGravar() ? procBotaoGravar(p) : `<p class="sub proc-sem-gravar">Gravar: use o Compartilhar do celular ${ajuda("gravar")}</p>`;
-  const novo = `<form class="proc-form proc-novo-ev" data-form="proc-evento" autocomplete="off">
+  const novo = procGravacoesGuardadas(R) + `<form class="proc-form proc-novo-ev" data-form="proc-evento" autocomplete="off">
     ${campo("Novo acontecimento", `<textarea id="proc-ev-t" name="t" rows="3" placeholder="O que aconteceu? Ligação, resposta, visita…">${esc(R.texto)}</textarea>`)}
     ${blocoAnexos(R.anexos, "proc-tirar")}${enviando}
     <div class="proc-botoes">${anexar}${gravar}<button class="bt forte" type="submit">Anotar</button></div></form>`;
@@ -270,8 +278,9 @@ function procPilulasDeRota(rota, sub) {
 
 /* ---------- anexar e gravar ---------- */
 const procMostrar = id => { if (T.rota === "planos" && T.processoAberto === id) desenhar(); };
-/* Sobe um arquivo para o balde das fotos, mostrando "Enviando" na tela do processo. Devolve o caminho, ou null. */
-async function procEnviar(id, arquivo, nome) {
+/* Sobe um arquivo para o balde das fotos, mostrando "Enviando" na tela do processo. Devolve o caminho, ou null.
+   calado: quem chamou da o aviso da falha de envio (a gravacao, que fica guardada para depois). */
+async function procEnviar(id, arquivo, nome, { calado = false } = {}) {
   if (!Cap.fotos) { brinde("Entre na sua conta para anexar arquivos."); return null; }
   if (Number(arquivo.size) > LIMITE_DO_ANEXO) { brinde(`“${nome}” passa de 50 MB, o limite de cada arquivo.`); return null; }
   const R = procRascunho(id);
@@ -281,7 +290,7 @@ async function procEnviar(id, arquivo, nome) {
   try { caminho = (await Cap.fotos.upload(arquivo)).id; } catch (e) { /* avisa abaixo */ }
   R.enviando = Math.max(0, R.enviando - 1);
   procMostrar(id);
-  if (!caminho) brinde(`Não consegui enviar “${nome}”. Confira a internet e tente de novo.`);
+  if (!caminho && !calado) brinde(`Não consegui enviar “${nome}”. Confira a internet e tente de novo.`);
   return caminho;
 }
 /* O arquivo escolhido vai para o rascunho do acontecimento (ele escreve o texto e toca em Anotar). */
@@ -360,18 +369,49 @@ async function procGravacaoParou(G) {
   const tipo = G.tipo.split(";")[0], audio = new Blob(G.pedacos, { type: tipo }), nome = "Gravação " + procDataHora(G.inicio);
   procMostrar(G.processoId);
   if (!audio.size) return brinde("A gravação saiu vazia. Tente de novo.");
-  const caminho = await procEnviar(G.processoId, audio, nome);
-  if (!caminho) return;
-  const anexo = { caminho, tipo, nome }, texto = "Gravação de " + procTempo(G, G.fimEm);
-  if (!PV.processos.has(G.processoId)) {
+  const duracao = procTempo(G, G.fimEm), caminho = await procEnviar(G.processoId, audio, nome, { calado: true });
+  if (caminho) return procGuardarGravacao(G.processoId, { caminho, tipo, nome, duracao, inicio: G.inicio });
+  if (!Cap.fotos || Number(audio.size) > LIMITE_DO_ANEXO) return;  // procEnviar ja disse o porque; tentar de novo nao ajudaria
+  procRascunho(G.processoId).gravacoes.push({ id: novoId(), blob: audio, tipo, nome, duracao, inicio: G.inicio, enviando: false });
+  procMostrar(G.processoId);
+  brinde("A gravação ficou guardada aqui. Vou tentar de novo quando a internet voltar.");
+}
+/* O audio que subiu vira um acontecimento do processo, com a hora em que a gravacao comecou. Se o processo sumiu nesse
+   meio tempo, vira um item da Caixa de entrada. */
+function procGuardarGravacao(processoId, { caminho, tipo, nome, duracao, inicio }) {
+  const anexo = { caminho, tipo, nome }, texto = "Gravação de " + duracao;
+  if (!PV.processos.has(processoId)) {
     Banco.item(novoItem({ titulo: nome, lista: "entrada", anexos: [anexo] }));
     desenhar();
     return brinde("O processo não existe mais: a gravação foi para a Caixa de entrada.");
   }
-  const p = procMudar(G.processoId, x => (procAdicionarEvento(x, { texto, anexos: [anexo], t: G.inicio }) ? undefined : false));
+  const p = procMudar(processoId, x => (procAdicionarEvento(x, { texto, anexos: [anexo], t: inicio }) ? undefined : false));
   if (!p) return;
   desenhar();
   brinde(`Gravação guardada em “${p.titulo || "Processo"}”.`);
+}
+/* Manda de novo uma gravacao guardada (o botao, ou a internet que voltou). Uma de cada vez: a que ja esta subindo
+   espera. Devolve true se subiu. calado: a volta da internet tenta sem avisar quando ainda falha. */
+async function procReenviar(processoId, gid, { calado = false } = {}) {
+  const R = procRascunhos.get(processoId), g = R && R.gravacoes.find(x => x.id === gid);
+  if (!g || g.enviando) return false;
+  g.enviando = true;
+  procMostrar(processoId);
+  const caminho = await procEnviar(processoId, g.blob, g.nome, { calado: true });
+  g.enviando = false;
+  if (!caminho) {
+    procMostrar(processoId);
+    if (!calado) brinde("Ainda sem internet. A gravação continua guardada aqui.");
+    return false;
+  }
+  R.gravacoes = R.gravacoes.filter(x => x !== g);
+  procGuardarGravacao(processoId, { caminho, tipo: g.tipo, nome: g.nome, duracao: g.duracao, inicio: g.inicio });
+  return true;
+}
+/* A internet voltou: as gravacoes guardadas de todos os processos sobem, uma por vez. */
+async function procReenviarGuardadas() {
+  if (PV.precisaEntrar || !Cap.fotos) return;
+  for (const [id, R] of [...procRascunhos]) for (const g of R.gravacoes.slice()) await procReenviar(id, g.id, { calado: true });
 }
 
 /* ---------- os toques ---------- */
@@ -494,6 +534,13 @@ const PROC_ACOES = {
     botoesMudaram();
     desenhar();
   },
+  "proc-reenviar"(d) {
+    const id = T.processoAberto;
+    if (!id || !d.g || toqueRepetido()) return;
+    procLerRascunho(id);
+    botoesMudaram();  // o botao vira "Enviando…": o segundo toque nao manda de novo
+    procReenviar(id, d.g);
+  },
   "proc-gravar"() {
     if (toqueRepetido()) return;
     if (T.processoAberto) procLerRascunho(T.processoAberto);
@@ -580,3 +627,4 @@ if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("input", procDigitou);
   document.addEventListener("change", procDigitou);
 }
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("online", () => { procReenviarGuardadas(); });
