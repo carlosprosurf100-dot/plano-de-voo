@@ -33,6 +33,10 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
      o hashchange vem num tique depois do popstate. historia() anota cada chamada. */
   const local = { hash: "", href: "" }, entradas = [{ estado: null, hash: "" }], fila = [];
   let atual = 0;
+  /* Cada tique do navegador (a volta da fila, o hashchange) e contado ate rodar: assentar() espera o contador zerar.
+     O tique que agenda outro (o hashchange que abre a tarefa e manda o go(-2)) conta o novo antes de descontar o seu. */
+  let tiquesNoAr = 0;
+  const tique = fn => { tiquesNoAr++; espera(() => { try { fn(); } finally { tiquesNoAr--; } }, 0); };
   const hashDe = url => (url == null ? local.hash : String(url).includes("#") ? String(url).slice(String(url).indexOf("#")) : "");
   function irPara(n) {
     const alvo = atual + n;
@@ -41,10 +45,10 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
     atual = alvo;
     local.hash = entradas[atual].hash;
     avisar("popstate", { state: entradas[atual].estado });
-    if (local.hash !== antes) espera(() => avisar("hashchange", { newURL: "pagina" + entradas[alvo].hash }), 0);
+    if (local.hash !== antes) tique(() => avisar("hashchange", { newURL: "pagina" + entradas[alvo].hash }));
   }
-  function andarNaFila() { const op = fila.shift(); if (op) op(); if (fila.length) espera(andarNaFila, 0); }
-  const naFila = (op, volta) => { if (fila.length || volta) { fila.push(op); if (fila.length === 1) espera(andarNaFila, 0); } else op(); };
+  function andarNaFila() { const op = fila.shift(); if (op) op(); if (fila.length) tique(andarNaFila); }
+  const naFila = (op, volta) => { if (fila.length || volta) { fila.push(op); if (fila.length === 1) tique(andarNaFila); } else op(); };
   const historico = {
     get state() { return entradas[atual].estado; },
     pushState(estado, _, url) {
@@ -98,10 +102,17 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
     seguirLink(hash) {
       entradas.splice(atual + 1); entradas.push({ estado: null, hash }); atual++; local.hash = hash;
       avisar("popstate", { state: null });
-      espera(() => avisar("hashchange", { newURL: "pagina" + hash }), 0);
+      tique(() => avisar("hashchange", { newURL: "pagina" + hash }));
     },
     /* deixa correr os tiques em que o navegador entrega popstate e hashchange */
     esperar: (ms = 5) => new Promise(ok => setTimeout(ok, ms)),
+    /* deixa correr os tiques do navegador ate nao sobrar nenhum, por mais que eles se encadeiem (um tique que agenda
+       outro). Nao conta tempo: com o processo ocupado, esperar(ms) podia acabar entre dois tiques da cadeia. Os
+       relogios da pagina (o resgate de 1,5 s, o brinde) nao sao tiques: ficam para quem os esperar. */
+    async assentar() {
+      for (let k = 0; tiquesNoAr && k < 1000; k++) await new Promise(ok => setTimeout(ok, 0));
+      if (tiquesNoAr) throw new Error("o historico nao assentou: " + tiquesNoAr + " tiques ainda no ar");
+    },
     /* um evento solto da janela, como o navegador mandaria */
     disparar(tipo, evento = {}) { avisar(tipo, evento); },
     /* o que esta escrito na folha aberta agora */

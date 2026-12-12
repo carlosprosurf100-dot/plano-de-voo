@@ -213,7 +213,9 @@ test("link #item= por cima de uma folha: abre a tarefa no lugar dela, e cada vol
   await m.esperar();
   m.seguirLink("#item=a");
   assert.equal(m.r("folhaAtual && folhaAtual.id"), "b", "o popstate do link nao e o voltar: a folha fica ate o link ser lido");
-  await m.esperar(20);
+  /* dois tiques em cadeia (o hashchange do link, depois o go(-2) que ele manda): esperar um tempo fixo falhava com o
+     processo ocupado, entre um tique e outro */
+  await m.assentar();
   assert.deepEqual([m.r("folhaAtual && folhaAtual.id"), m.r("pilhaDeFolhas.length"), m.r("location.hash")], ["a", 1, "#acoes"]);
   const { lista, atual } = m.entradas();
   assert.deepEqual([atual, lista[atual].estado], [1, { pv: 1 }], "a entrada do link saiu junto com a folha de baixo");
