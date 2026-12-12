@@ -1,11 +1,16 @@
 # Plano de Voo
 
 Organizador pessoal no método GTD (caixa de entrada, hoje, próximas ações, planos de trás para
-frente, um plano dentro do outro), com os mesmos dados no site, no app Android e no PC. Um usuário só.
+frente, um plano dentro do outro, processos que você acompanha), com os mesmos dados no site, no app
+Android e no PC. Um usuário só.
+
+A versão 4.0 ("cabine nova") trocou as telas e manteve o banco, as regras, o app Android e o Ditado. São
+cinco abas (Hoje · Entrada · Ações · Planos · Memória), a busca em tudo e os Ajustes no cabeçalho, e o "+"
+para capturar de qualquer tela. Para voltar ao 3.0, veja [Voltar para o 3.0](#voltar-para-o-30).
 
 - **Site:** https://carlosprosurf100-dot.github.io/plano-de-voo/
 - **App Android:** a mesma página dentro do Capacitor, com lembretes, avisos insistentes, atalhos,
-  widget e o ícone "Caixa de entrada" (que também recebe o Compartilhar).
+  widget e o ícone "Caixa de entrada" (que também recebe o Compartilhar: imagem, áudio, PDF, qualquer arquivo).
 - **PC:** o Ditado (outro projeto, fora deste repositório) grava direto no banco e mostra os avisos
   no botão "+" (sininho ou sirene, sem som).
 - **Banco:** Supabase. Cada linha tem dono (RLS); login por código de e-mail; cadastro fechado.
@@ -18,18 +23,26 @@ frente, um plano dentro do outro), com os mesmos dados no site, no app Android e
 
 1. Edite os arquivos em `src/`.
 2. `node --test "testes/*.test.mjs"` (com o padrão entre aspas, e não só a pasta).
-3. `python montar.py` gera `dist/` (site e prévia) e `dist-app/` (o que vai dentro do app). Para
-   conferir: `node --check dist/app.js` e abra `dist/previa.html` (modo local, com exemplos).
-   No Edge escondido, só com os exemplos: `python testes/navegador/caminho.py` faz o caminho inteiro,
-   com cliques de verdade; `python testes/navegador/ver.py conferir` passa por todas as telas em três
-   larguras (e `ver.py fotos 390 plano,hoje` fotografa).
-4. Site: `python publicar_site.py` (publica o que está em `dist/`).
-5. App:
-   - aumente o `versionCode` em `app/android/app/build.gradle`;
+3. `python montar.py` gera `dist/` (site e prévia) e `dist-app/` (o que vai dentro do app), com as fontes
+   em `fontes/`. Ele recusa nome repetido e roda `node --check dist/app.js` no fim. Para ver: abra
+   `dist/previa.html` (modo local, com exemplos).
+4. No Edge escondido, só com os exemplos (rode o `montar.py` antes, eles leem `dist/`):
+   - `python testes/navegador/caminho.py`: o caminho inteiro com cliques de verdade (capturar, triar,
+     fazer, concluir, processo, matriz, blocos, links);
+   - `python testes/navegador/ver.py conferir` e `... conferir dark`: todas as cenas em 360, 390 e 880 px,
+     procurando erro, rolagem de lado, botão cortado, alvo menor que 44 px e contraste baixo;
+   - `python testes/navegador/ver.py contraste`: os textos em âmbar e os do céu do Hoje, nos dois temas;
+   - `python testes/navegador/ver.py fotos 390 hoje,ficha`: uma foto por cena e todas lado a lado.
+5. Site: `python publicar_site.py` (publica o que está em `dist/`).
+6. App:
+   - aumente o `versionCode` em `app/android/app/build.gradle` (a 4.0 é o 23);
    - em `app`: `npx cap sync android`;
-   - em `app/android`, com o `JAVA_HOME` no JDK 21: `./gradlew.bat testDebugUnitTest assembleRelease --no-daemon`
-     (sem `--no-daemon`, um arquivo de teste pode ficar preso e falhar sem rodar nada);
-   - o APK sai em `app/build/outputs/apk/release/`.
+   - em `app/android`, com o `JAVA_HOME` no JDK 21:
+     `./gradlew.bat --init-script %LOCALAPPDATA%/pv-android/fora-do-onedrive.gradle testDebugUnitTest assembleRelease --no-daemon`.
+     O `--init-script` (fora do repositório) monta fora do OneDrive, que trava os arquivos temporários; sem
+     `--no-daemon`, um arquivo de teste pode ficar preso e falhar sem rodar nada;
+   - o APK sai em `%LOCALAPPDATA%/pv-android/build/_app/outputs/apk/release/`. Um APK velho pode estar em
+     `app/android/app/build/` (de antes desse jeito de montar): confira a data e a versão antes de enviar.
 
 ### Mudar o banco
 
@@ -43,41 +56,84 @@ o banco as recusaria de vez.
    dados. `--aplicar` também regrava a configuração do login.
 4. `python supabase/copiar_banco.py --comparar ARQUIVO` mostra se algo da cópia mudou.
 
+As tabelas são `itens`, `planos`, `processos`, `config`, `tipos_aviso`, `respostas` e `historico`; o
+`copiar_banco.py` e o `conferir.py` conhecem todas.
+
 ## Onde está cada coisa
+
+### A página (`src/`, na ordem do `montar.py`)
+
+O `montar.py` junta os `.js` num script só, nesta ordem: primeiro as regras, depois o núcleo e as telas,
+por fim a partida (`acoes.js`).
 
 | Arquivo | O que tem |
 |---|---|
-| `src/dados.js` | Modelo (item, plano), as três datas (`hoje`, `dia`, `quando`), exemplos |
-| `src/avisos.js` | Regras dos avisos: tipos, marcas, juntar versões, adiar, o que pode parar |
-| `src/planos.js` | Regras dos planos, sem tela nem banco: progresso, vez da escala, círculos, decolar, item ↔ plano, passo ↔ tarefa |
-| `src/tipos-padrao.json` | Tipos de aviso de fábrica: **um arquivo só**, usado pela página e pelo app; o Ditado tem uma cópia |
-| `src/nuvem.js` | Banco na nuvem: fila sem internet, ao vivo, cache; e o banco local da prévia |
-| `src/nativo.js` | Ponte com o app Android: alarmes, avisos tocando, respostas, links; e o `#item=<id>` com que o aviso do PC (Ditado) abre a tarefa no site |
-| `src/rotas.js` | Rotas (áreas da vida): de fábrica, trocadas ou apagadas pelo `cfg`; herança pela cadeia "chega"; milhas |
-| `src/fila.js` | Prazo, urgência, `pontosDeDecolagem`, ordem, quadrante da matriz e regras de soltar |
-| `src/grade.js` | Grade semanal de horários livres, tempo livre e congestionamento; id e dono de cada bloco (`noBloco`), mover tarefa de bloco, blocos que terminam |
-| `src/subtarefas.js` | Regras puras dos passos de uma tarefa (`subtarefas` no `dados` do item): marcar, tirar, editar, mudar a ordem, fotos e `nota` de cada passo; a folha do Passo mora em `src/folhas.js` |
-| `src/recorrencia.js` | Ações que se repetem (todo dia, dias da semana, todo mês): regras do calendário, datas de cada ocorrência e a geração (`gerarOcorrencias`). A série mora em `cfg["serie.<id>"]`; cada ocorrência é um item comum com `serie: { id, data }` e id `r-<série>-AAAAMMDD`, criado só por `Banco.criarItem`. O gerador só grava o avanço em `cfg["gerada.<id>"]`, nunca a série, e na nuvem só gera logo depois de ler o banco |
-| `src/agora.js` | Folhas Agora, Quando, Fim de bloco e Tempo! |
-| `src/hangar.js` | Hangar (árvore por rota e subcategoria), folhas de rota e subcategoria, editor da grade, folha do congestionamento |
-| `src/arrastar.js` | Arrastar com eventos de ponteiro, para a matriz e o "Mudar ordem" |
-| `src/telas.js`, `src/folhas.js` | Telas e painéis (o "+", ficha, triagem, revisão…) |
-| `src/agente-ia.js` | Tarefas para agente de IA (campo `ia` no item, sem lista nova): regras, aba Com IA, seção da ficha, copiar pedido |
-| `src/anotacoes.js` | Regras das anotações (`paraAnotacao`), árvore do Arquivo por pasta e `ACOES_ANOTACOES` |
+| `src/config.js` | Endereço do banco e a chave **pública** (anon). Quem protege os dados é a RLS |
+| `src/dados.js` | Modelo (item, plano), as três datas (`hoje`, `dia`, `quando`), o que é de hoje, guardar as concluídas, os exemplos da prévia |
+| `src/avisos.js` | Regras dos avisos: tipos, marcas, juntar versões, adiar, não confirmadas, o que pode parar |
+| `src/planos.js` | Regras dos planos, sem tela nem banco: progresso, vez da escala, círculos, decolar, item ↔ plano, passo ↔ tarefa, passos sem plano |
+| `src/rotas.js` | Rotas (áreas da vida): de fábrica, trocadas ou apagadas pelo `cfg`; herança pela cadeia "chega"; milhas; `semAcento` |
+| `src/fila.js` | Prazo, urgência, `pontosDeDecolagem`, a ordem da torre (`ordenarParaATorre`), quadrante da matriz e regras de soltar |
+| `src/grade.js` | Grade semanal de blocos, rotinas com período, tempo livre e congestionamento; id e dono de cada bloco (`noBloco`), fim de bloco |
+| `src/subtarefas.js` | Regras puras dos passos de uma tarefa (`subtarefas` no item): marcar, tirar, editar, mudar a ordem, fotos e `nota` de cada passo. A folha do passo mora em `ficha.js` |
+| `src/recorrencia.js` | Ações que se repetem (todo dia, dias da semana, todo mês). A série mora em `cfg["serie.<id>"]`; cada ocorrência é um item comum com `serie: { id, data }` e id `r-<série>-AAAAMMDD`, criado só por `Banco.criarItem`. O gerador só grava o avanço em `cfg["gerada.<id>"]` e, na nuvem, só gera logo depois de ler o banco |
+| `src/anotacoes.js` | Regras das anotações (`paraAnotacao`, a pasta de cada uma, a árvore de pastas) |
 | `src/registro.js` | Regras puras do registro: rótulos de origem e frases de cada mudança |
-| `src/telas-registro.js` | Tela Registro do Arquivo, bloco Histórico da ficha e o "Como era" |
-| `src/lugar.js` | Lugar de cada mudança (posição em segundo plano), id do aparelho e recado das escritas |
-| `src/telas-planos.js` | Tela do plano, listas, virar tarefa, chegou a vez, ligar e apagar planos |
-| `src/assistente.js` | Assistente (rascunho salvo, um plano dentro do outro) e decolagem |
-| `src/telas-avisos.js` | Tipos de aviso (lista e editor), campo na tarefa e bloco "Não confirmada" |
-| `src/acoes.js` | Desenho da tela, toques, partida |
-| `src/entrar.js` | Tela de entrar e fotos |
-| `src/visor.js` | Foto em tela cheia, com zoom. Entra no histórico: o voltar do Android fecha o visor sem ouvir o botão |
-| `src/ajuda.js` | Todos os textos do "?" e os ícones |
-| `src/voo.js`, `src/estilo.css` | Mapa animado e visual |
-| `src/programa.js` | Lembretes com a página aberta e restos do antigo programa do Claude |
+| `src/agente-ia.js` | Tarefas para um agente de IA (campo `ia` no item, sem lista nova): regras, seção da ficha, copiar pedido, Mandei |
+| `src/celebracao.js` | Regras puras das celebrações: nível de cada conclusão, sequência de dias (`cfg.sequencia`), milhas do dia, a última do dia |
+| `src/processos.js` | Regras puras dos processos: criar, estados, protocolos, acontecimentos, ação ligada, prazo de resposta |
+| `src/semana.js` | Regras puras de Amanhã e Semana: o que cai em cada dia, a carga contra o tempo livre, mover para um dia |
+| `src/busca.js` | Buscar em tudo (a lupa e a tecla `/`): a busca pura e a folha. As ações entram no registro pelo `acoes.js` |
+| `src/ajuda.js` | Os textos do "?" de fora das telas e os ícones (`ICO`, SVG) |
+| `src/nucleo.js` | O núcleo: o estado da tela `T`, o registro (`registrarTela`, `registrarAcoes`...), `desenhar` com a transição de tela, `navegar`, a pilha de folhas presa ao histórico, brinde, confirmar, campos da folha e a trava do toque duplo |
+| `src/componentes.js` | As peças de tela: ficha da lista, etiquetas, pílulas, campo com "?", seção recolhível, vazio, esqueleto, anel, cabeçalho e rodapé de folha, linha rápida, anexos |
+| `src/efeitos.js` | Confete, vibração, som (de fábrica desligado), contador rolando, `celebrar(nivel)` e o avião pousando. `prefers-reduced-motion` desliga tudo |
+| `src/gestos.js` | Deslizar (direita conclui, esquerda abre o menu rápido) e segurar, com o eixo travado nos primeiros 10 px |
+| `src/voo.js` | O mapa animado do plano (rota, escalas, convergência, nuvens, tempestades) |
+| `src/captura.js` | O "+": a folha de captura com os 8 tipos, o despejo mental ("N itens ou 1?"), microfone, foto e arquivo, colar print |
+| `src/triagem.js` | A triagem em cartões: "É uma ação?" e o passo 2 só com o essencial; Mais detalhes abre a ficha |
+| `src/telas-entrada.js` | A aba Entrada: o campo "Tirar da cabeça" e a lista do que espera decisão, com origem e idade |
+| `src/ficha.js` | A ficha da tarefa: seis seções recolhíveis (Quando, Onde e quanto, Passos, Ligações, Fotos e anexos, Histórico), salvar só o que mudou, concluir, repetir e excluir da série, os passos, o ⋯ (virar plano, anotação ou processo, abrir o plano que nasceu dela, lixo) |
+| `src/folhas-tarefa.js` | As folhas pequenas da tarefa: Agora (2 min, definir tempo, dividir), o timer e Tempo!, Quando, Fim de bloco, menu rápido, Virar tarefa |
+| `src/telas-hoje.js` | A aba Hoje: céu do dia, cartão Agora e a torre, as faixas (fim de bloco, não confirmadas, a vez da escala, congestionamento, ajustes do celular, revisão atrasada, entrada envelhecendo), Montar o dia 1-3-5, Quem faz, Vence hoje, blocos, Qualquer hora e Feitas |
+| `src/telas-semana.js` | Os segmentos Amanhã e Semana da aba Hoje, a folha de um dia e Sem dia |
+| `src/telas-acoes.js` | A aba Ações: Todas, Próximas, Aguardando, Um dia, Com IA e Matriz, com a folha Filtrar |
+| `src/telas-planos.js` | A aba Planos (Voos, Destinos, Processos, Hangar), a tela do plano e as folhas dela |
+| `src/assistente.js` | O assistente de trás para frente (rascunho salvo, um plano dentro do outro, 4 passos) e a decolagem |
+| `src/hangar.js` | O Hangar: rotas (nome, peso, subcategorias), locais, grade por dia, rotinas, horas livres sem grade, equilíbrio, passos parados, sem plano |
+| `src/telas-avisos.js` | Tipos de aviso (lista e editor rápido e avançado, testar), o campo na tarefa ("Só nesta tarefa") e a linha da não confirmada |
+| `src/telas-processos.js` | Os processos: lista por estado, tela do processo (protocolos, linha do tempo, anexos, gravar áudio com `MediaRecorder`, próxima ação, resolver, arquivar), juntar da triagem e virar processo |
+| `src/telas-memoria.js` | A aba Memória: Anotações (pastas, busca, nova), Concluídos (por dia, com as milhas) e Lixo (restaurar, esvaziar) |
+| `src/telas-registro.js` | O Registro da Memória (tudo o que aconteceu, lugar, Como era) e a última linha do Histórico da ficha |
+| `src/revisao.js` | A revisão semanal guiada em 9 passos, que continua de onde parou |
+| `src/ajustes.js` | A folha Ajustes: tema, tipos de aviso, ajustes do celular, lugar no registro, celebrações, revisão, exemplos, conta (sair), versão |
+| `src/voz.js` | A ponte do Ditado (`#voz-texto`, `#voz-anotar`) e o aviso de lembrete com a página aberta |
+| `src/nativo.js` | Ponte com o app Android: alarmes, avisos tocando, respostas, links `planodevoo://`; e o `#item=<id>` com que o aviso do PC (Ditado) abre a tarefa no site |
+| `src/lugar.js` | Lugar de cada mudança, id do aparelho e o recado das escritas (`x-pv-*`) |
+| `src/nuvem.js` | Banco na nuvem: fila sem internet, ao vivo, cache, `processos`, fotos e anexos; e o banco local da prévia |
+| `src/entrar.js` | A tela de entrar (e-mail e código) e as fotos que vêm do banco |
+| `src/visor.js` | Foto em tela cheia, com zoom. Entra no histórico: o voltar do Android fecha o visor |
+| `src/arrastar.js` | Arrastar com eventos de ponteiro: matriz, blocos do Hoje e de Amanhã, Mudar ordem do plano e dos passos |
+| `src/acoes.js` | A partida da página e os ouvintes globais (clique, envio de formulário, teclas) que levam ao registro |
+| `src/pagina.html` | A casca: cabeçalho, palco, barra de abas, o "+", o confete e os campos escondidos do Ditado |
+| `src/estilo.css` | O visual: as cores em variáveis (claro e escuro), as fontes de `vendor/fontes/`, alvos de 44 px |
+| `src/tipos-padrao.json` | Tipos de aviso de fábrica: **um arquivo só**, usado pela página e pelo app; o Ditado tem uma cópia |
+| `vendor/` | A biblioteca do Supabase e as fontes (Barlow, Barlow Condensed, IBM Plex Mono), embutidas no app |
 | `supabase/` | Esquema, provas e cópia de segurança |
 | `app/android/` | App Android (veja abaixo) |
+
+### Os testes (`testes/`)
+
+| Arquivo | O que prova |
+|---|---|
+| `apoio-telas.mjs` | O apoio dos testes de tela: carrega `src/` na ordem do `montar.py`, sem navegador, com um banco de mentira e um histórico que se comporta como o do Edge (voltar e avançar assíncronos). `esperar(ms)` deixa o tempo correr; `assentar()` espera o histórico terminar |
+| `apoio-integracao.mjs` | A página inteira com o `nuvem.js` de verdade contra um Supabase de mentira, cujas respostas podem ficar seguradas (pedido em trânsito) |
+| `avisos`, `fila`, `grade`, `planos`, `rotas`, `subtarefas`, `recorrencia`, `registro`, `lugar`, `celebracao`, `processos`, `semana`, `gestos`, `busca` `.test.mjs` | As regras puras |
+| `nuvem`, `integracao` `.test.mjs` | Fila sem internet, ao vivo, cache e a leitura que cruza com um envio |
+| `nucleo`, `componentes`, `voo`, `partida`, `nativo`, `visor` `.test.mjs` | A pilha de folhas e o histórico, as peças, o mapa, a partida e o Ditado, o app Android, o visor |
+| `captura`, `triagem`, `ficha`, `passos`, `folhas-tarefa`, `hoje`, `acoes`, `ia`, `anotacoes`, `assistente`, `telas-planos`, `hangar`, `telas-avisos`, `telas-processos`, `telas-memoria`, `telas-registro`, `revisao`, `ajustes` `.test.mjs` | Cada tela e cada folha |
+| `navegador/ver.py` | Conferência e fotos de todas as cenas no Edge escondido |
+| `navegador/caminho.py` | O caminho inteiro com cliques de verdade no Edge escondido |
 
 ### App Android (`app/android/app/src/main/java/br/carlos/planodevoo/`)
 
@@ -92,20 +148,29 @@ o banco as recusaria de vez.
 | `FimDeBlocoWorker` | Trabalho único e urgente que, quando um bloco termina, busca os dados, conta as tarefas abertas e avisa uma vez (sem rede, usa a foto que a página deixou) |
 | `Nuvem`, `PlanoPlugin` | Login e banco; ponte com a página |
 | `Recado` | Cabeçalhos `x-pv-origem` e `x-pv-aparelho` que o Java manda em cada escrita (o Java nunca manda lugar) |
-| `EntradaActivity` | Ícone "Caixa de entrada" e Compartilhar |
+| `EntradaActivity` | Ícone "Caixa de entrada" e Compartilhar: qualquer tipo de arquivo; imagem até 15 MB vai para `fotos`, o resto até 50 MB para `anexos` |
+| `MainActivity`, `PlanoWidget`, `CapturaTile` | A página, o widget e o botão "+ Plano de Voo" da barra de notificações |
 
-## Planos, passos e rascunhos
+## Planos, processos, passos e rascunhos
 
-- **Passo** (`lista: "passo"`) e **item guardado num plano** (`lista: "origem"`, com `antes` para voltar)
-  são itens fora de `ATIVAS`: não tocam nem entram nas listas. Virar tarefa só muda a lista.
+- **Passo** (`lista: "passo"`) e **item guardado** (`lista: "origem"`, com `antes` para voltar) são itens
+  fora de `ATIVAS`: não tocam nem entram nas listas. Virar tarefa só muda a lista. O item guardado pode
+  ser de um plano (`plano`) ou de um processo (`processo`).
 - **Quem chega guarda a ligação** (`chega: [{plano, escala}]`; `escala: null` = destino). Escala apagada
   vale como destino ou "sem escala", sem regravar nada. **Toda conta que anda pelos planos guarda por
   onde já passou**: dois aparelhos sem internet podem gravar um círculo.
 - **O assistente edita uma cópia** (`W.p`) de um plano `rascunho` e só grava se algo mudou desde a última
   gravação (`W.base`). Leia os campos **antes** de mexer. O banco recusa, **sem dar erro**, um rascunho
   por cima de um plano que já decolou; por isso, a página lê o plano depois de enviar um rascunho.
+- **Processo** mora na tabela `processos` (um por linha, `dados` em jsonb: título, com quem, estado
+  `andamento` | `esperando` | `resolvido` | `arquivado`, rota, prazo de resposta, `protocolos` e `eventos`
+  com `anexos`). A tarefa ligada guarda o id no campo `processo`; nenhuma lista nova.
+- **Anexos:** imagens continuam em `fotos` (caminhos); o resto (áudio, PDF, qualquer arquivo) vai em
+  `anexos: [{ caminho, tipo, nome }]`, no item e nos acontecimentos do processo. Tudo no mesmo bucket
+  privado `fotos`, na pasta do dono, até 50 MB por arquivo.
 - **Datas:** `hoje` é a estrela, `dia` é um dia marcado (não toca) e `quando` tem hora (toca). As
   estimativas (`data` do plano e da escala) só aparecem no plano. Nunca grave `quando` só com o dia.
+  Amanhã e Semana são só leituras dessas datas: nenhum campo novo.
 - **Anotação** é `lista: "referencia"` e nunca guarda `hoje`, `dia`, `quando`, `prazo` nem `plano`
   (`paraAnotacao` limpa tudo isso, e também `sapo` e `bloco`).
 - **Folha aberta é velha:** outro aparelho pode ter mudado o item. Busque-o de novo e grave **só o que
@@ -126,17 +191,38 @@ o banco as recusaria de vez.
   - contar o que é para hoje: `paraHoje` (JS) e `Agenda.paraHoje` (Java), ambos com `prazo`, que não puxa
     o que está em Um dia (`prazoPuxaParaHoje`);
   - pertencer a um bloco: `noBloco` (JS) e `Agenda.noBloco` (Java).
+- **Nenhuma lista nova.** O Java e o Ditado leem as cinco listas (`entrada`, `proximas`, `aguardando`,
+  `umdia`, `referencia`). O que é novo vira campo solto no item (`processo`, `anexos`) ou chave do `cfg`
+  (`tema`, `sequencia`, `celebracao`), que o 3.0 ignora e preserva.
+- **A pilha de folhas é do núcleo.** `abrirFolha(f)` empilha a folha e marca o histórico
+  (`pushState({ pv: n })`); `folhaAtual` é a de cima; `fecharFolha()` fecha a de cima e volta a entrada
+  que ela marcou; `fecharTodasAsFolhas()` fecha todas com um `history.go(-n)` só (dois `history.back()`
+  seguidos o Chromium junta numa volta). **O voltar do Android fecha a folha de cima**, não sai do app.
+- **Ninguém mexe no `history` direto:** só `escreverNoHistorico(fn)` (pushState e replaceState) e
+  `voltarNoHistorico(n)` (back e go). Eles contam as voltas que ainda não chegaram: o eco de uma volta não
+  fecha a folha que abriu logo depois, e o que se escreveria espera a volta chegar. (O visor marca a
+  própria entrada ao abrir e a tira pelo `voltarNoHistorico`.) As abas usam `replaceState("#rota")` e
+  não empilham nada.
+- **Cada tela registra o que faz no próprio arquivo:** `registrarTela("rota", fn)` (o HTML da aba),
+  `registrarAba(rota, nome, ícone, ordem)`, `registrarAcoes({ nome(dataset, botão) })` (o `data-acao` do
+  botão), `registrarForms({ nome(form) })` (o `data-form`; devolver `"folha"` evita redesenhar a página),
+  `registrarAjuda({ chave: [título, texto] })` (o "?") e `registrarEntrada("rota", fn)` (o que a aba busca
+  ao entrar, nunca ao desenhar). **O registro junta por cima, sem aviso:** ação nova leva o prefixo do
+  arquivo (`hj-`, `sem-`, `proc-`…) para não apagar a de outro.
 - **Links de ação e blocos.** O link de uma tarefa pode levar `acao` (`agora`, `quando`, `fim-timer`),
   `q` (o `quando` do lembrete, para só marcar `visto` se ainda for o mesmo) e `calar` (silenciar o aviso
   no aparelho antes de a página abrir). O id de um bloco vem sempre do `inicio` (`"h" + HHMM`, 12:00 vira
-  `h1200`) e nunca é gravado na grade: a grade salva pelo app 1.5, sem `id`, continua valendo.
+  `h1200`) e nunca é gravado na grade: a grade salva pelo app 1.5, sem `id`, continua valendo. Os nomes que
+  o `nativo.js` chama (`abrirEdicao`, `abrirAgora`, `abrirQuando`, `abrirTempo`, `abrirFimDeBloco`,
+  `abrirCaptura`, `navegar`, `fecharFolha`) não mudam de nome nem de assinatura.
 - **`cfg` junta por chave (`juntar_cfg`):** a página manda só as chaves que mudou; rotas e grade ficam
   uma chave cada.
 - **Estado gravado antes de tocar**, com `commit()` (não `apply()`): o app pode morrer logo em seguida.
 - **No app, o login é do Android** (`Nuvem.java`). A página pede o token; se os dois renovassem, um
   deslogaria o outro.
-- **Nada de rede ou de espera na linha da tela** (página, Android e Ditado). Nem o envio de uma foto
-  segura o salvar: ela entra no item quando terminar de subir.
+- **Nada de rede ou de espera na linha da tela** (página, Android e Ditado). O desenho nunca busca nada:
+  quem busca é o toque ou o `registrarEntrada`. Nem o envio de uma foto segura o salvar: ela entra no item
+  quando terminar de subir. **Nenhum efeito segura um toque:** a celebração roda depois de gravar.
 - **Uma leitura pode cruzar com um envio.** O que muda na página, e o que acaba de sair da fila, passa
   por `tocar()`; sem isso, a leitura que já tinha começado traz a versão antiga de volta. Os testes
   ficam em `testes/integracao.test.mjs`.
@@ -150,6 +236,25 @@ o banco as recusaria de vez.
 - **`mudado` sempre aumenta** (`depoisDe`): com o relógio de outro aparelho adiantado, o banco
   recusaria a mudança sem avisar.
 - O que vem do banco passa por `copia()`: os dados chegam congelados.
-- Todo texto do usuário passa por `esc()`; todo controle novo tem "?" em `src/ajuda.js`.
-- Tabela nova: RLS por dono, nada para `anon`. Função nova: só de gatilho, com execução revogada.
+- Todo texto do usuário passa por `esc()`; todo controle novo tem "?" (`registrarAjuda`); alvo de toque
+  com pelo menos 44 px; contraste de 4,5:1 nos dois temas (o `ver.py conferir` mede).
+- Tabela nova: RLS por dono, nada para `anon`, ao vivo, `manter_mais_novo` e `anotar_historico`. Função
+  nova: só de gatilho, com execução revogada.
 - `nativo.js` vem antes de `nuvem.js` na ordem do `montar.py`.
+
+## Voltar para o 3.0
+
+O 3.0 abre o mesmo banco: os campos novos (`processo`, `anexos`, `cfg.tema`, `cfg.sequencia`,
+`cfg.celebracao`) ele ignora e preserva, porque grava o item inteiro, e a tabela `processos` ele nem vê.
+Voltar não perde dado. O que some da tela é o que só o 4.0 mostra (processos e anexos que não são foto);
+o item guardado num processo aparece no 3.0 entre os itens sem plano.
+
+- **Código:** a marca git `v3.0-antes-do-novo` (o `dist/` dela já é o site 3.0 montado).
+- **Site:** numa cópia à parte, `git worktree add ../plano-de-voo-3.0 v3.0-antes-do-novo`, e lá
+  `python publicar_site.py`.
+- **App:** `Plano de Voo 3.0.apk`, na Área de Trabalho. O Android não instala uma versão mais velha por
+  cima (o 3.0 é o `versionCode` 22; o 4.0, o 23): abra o 4.0 com internet para a fila subir, desinstale
+  e instale o 3.0. Os dados vêm do banco; entre de novo com o código do e-mail.
+- **Dados:** as cópias em `.backup/` (fora do git). A de antes do 4.0 é `banco-2026-12-11-005955.json`
+  (199 itens, 8 planos), com as fotos em `fotos-2026-12-11/` (40 arquivos). Elas servem para conferir
+  (`copiar_banco.py --comparar ARQUIVO`); não há script que regrave o banco a partir delas.
