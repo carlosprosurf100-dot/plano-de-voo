@@ -26,7 +26,7 @@ registrarAjuda({
   fquando: ["Quando", "A estrela de hoje, o dia marcado (não toca), o lembrete com dia e hora (toca, com o tipo de aviso), o prazo, o bloco da grade e a repetição. A seção abre sozinha quando a tarefa tem alguma data."],
   fonde: ["Onde e quanto", "Onde dá para fazer (vários lugares), quantos minutos leva, quantas milhas vale (100, 250 ou 500), a rota e a subcategoria, e se é o sapo do dia."],
   fligacoes: ["Ligações", "A que plano de voo e escala a tarefa pertence, o processo que ela acompanha, o agente de IA que a faz e de quem você está esperando algo."],
-  maisficha: ["Mais opções", "Virar plano abre o assistente com esta tarefa como destino. Virar anotação guarda como material de consulta, sem data. Virar processo junta a um caso que você acompanha. Lixo manda para o lixo, com Desfazer; na lixeira, apaga de vez."],
+  maisficha: ["Mais opções", "Virar plano abre o assistente com esta tarefa como destino; se um plano em voo já nasceu dela, Abrir o plano de voo leva até ele. Virar anotação guarda como material de consulta, sem data. Virar processo junta a um caso que você acompanha. Lixo manda para o lixo, com Desfazer; na lixeira, apaga de vez."],
 });
 
 /* ---------- o estado da tela ---------- */
@@ -723,6 +723,9 @@ function fxExcluirDaSerie(id, modo) {
 /* ---------- o ⋯ da ficha ---------- */
 const fxPodeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo") && it.lista !== "referencia" &&
   (typeof virarPlano === "function" || typeof abrirAssistente === "function");
+/* O plano em voo que nasceu deste item (do 3.0): no lugar de Virar plano, o ⋯ o abre. O item pode estar guardado no
+   plano (origem) ou ter ficado na lista dele (espera alguem, data no futuro, anotacao). Rascunho continua em Virar plano. */
+const fxPlanoQueNasceuDe = id => [...PV.planos.values()].find(p => p.estado === "em_voo" && p.origem === id) || null;
 function fxAbrirMais(id) {
   if (!acharItem(id)) return;
   botoesMudaram();
@@ -733,9 +736,10 @@ function fxDesenharMais(id) {
   if (!it) return cab + vazio("Não está mais aqui", "Este item foi apagado em outro aparelho.");
   const L = it.lista, i = esc(id), op = (acao, ico, titulo, sub, perigo) =>
     `<button type="button" class="escolha${perigo ? " perigo" : ""}" data-acao="${acao}" data-id="${i}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
-  const ops = [];
+  const ops = [], voo = fxPlanoQueNasceuDe(id);
   if ((L === "passo" && !it.feitoEm) || L === "referencia") ops.push(op("ficha-virar-tarefa", ICO.acoes, "Virar tarefa", L === "passo" ? "Entra nas suas listas, ligada ao plano" : "Vai para Próximas ações, na mesma pasta"));
-  if (fxPodeVirarPlano(it)) ops.push(op("virar-plano", ICO.planos, "Virar plano", "Tem vários passos: abre o assistente"));
+  if (voo) ops.push(op("ficha-abrir-plano", ICO.planos, "Abrir o plano de voo", `Nasceu daqui: ${esc(String(voo.destino || "").slice(0, 40))}`));
+  else if (fxPodeVirarPlano(it)) ops.push(op("virar-plano", ICO.planos, "Virar plano", "Tem vários passos: abre o assistente"));
   if (ATIVAS.includes(L) && L !== "referencia") ops.push(op("virar-anotacao", ICO.arquivo, "Virar anotação", "Material de consulta, sem data"));
   if (typeof procVirar === "function" && L !== "referencia" && L !== "lixo") ops.push(op("virar-processo", ICO.processo, "Virar processo", "Juntar a um caso que você acompanha"));
   if (L === "lixo" || L === "feito") ops.push(op("restaurar", ICO.voltar, "Restaurar", "Volta para Próximas ações"));
@@ -926,6 +930,13 @@ registrarAcoes({
   async "virar-processo"(d) {
     fxSairDoMenu(d.id);
     if (typeof procVirar === "function" && (await salvarItem(d.id))) procVirar(d.id);
+  },
+  /* o ⋯ do item de onde um plano em voo nasceu: salva o que ele mudou na ficha e abre a tela do plano */
+  async "ficha-abrir-plano"(d) {
+    fxSairDoMenu(d.id);
+    const p = fxPlanoQueNasceuDe(d.id);
+    if (!p || typeof abrirPlano !== "function") return;
+    if (await salvarItem(d.id)) abrirPlano(p.id);
   },
   /* Ligacoes: salva o que ele mudou na ficha e abre a tela do processo (telas-processos.js) */
   async "ficha-abrir-processo"(d) {

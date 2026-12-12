@@ -313,6 +313,31 @@ test("⋯ mostra Virar anotacao e Lixo; Virar processo so com procVirar; Virar a
   assert.equal(m.r("folhaAtual"), null);
 });
 
+/* do 3.0: o item de onde um plano em voo nasceu abre o plano, e nao vira outro plano */
+test("⋯ do item que virou plano em voo: Abrir o plano de voo no lugar de Virar plano; o rascunho continua em Virar plano", async () => {
+  const m = carregar({ agoraEm: AGORA,
+    planos: [{ id: "p", destino: "Viagem", estado: "em_voo", origem: "o" }, { id: "q", destino: RUIM, estado: "em_voo", origem: "w" },
+      { id: "r", destino: "Rascunho", estado: "rascunho", origem: "d" }],
+    itens: [tarefa("o", { lista: "origem", plano: "p" }), tarefa("w", { lista: "aguardando", plano: "q", quem: "Ana" }),
+      tarefa("n", { lista: "referencia", plano: "p" }), tarefa("d")] });
+  const mais = id => { m.r(`fecharTodasAsFolhas(); abrirEdicao(${J(id)})`); m.semTrava(); m.r(`ACOES["ficha-mais"]({ id: ${J(id)} })`); return m.html(); };
+  for (const id of ["o", "w"]) {
+    const h = mais(id);
+    assert.match(h, new RegExp(`data-acao="ficha-abrir-plano" data-id="${id}"`), id + ": abre o plano que nasceu dele");
+    assert.match(h, /Abrir o plano de voo/);
+    assert.doesNotMatch(h, /data-acao="virar-plano"/, id + ": nao nasce um segundo plano do mesmo item");
+    assert.ok(!h.includes("<img"), "o nome do plano passa por esc");
+  }
+  assert.doesNotMatch(mais("n"), /ficha-abrir-plano/, "so o item de origem do plano");
+  const h = mais("d");
+  assert.match(h, /data-acao="virar-plano" data-id="d"/, "com o plano ainda em rascunho, Virar plano continua o rascunho");
+  assert.doesNotMatch(h, /ficha-abrir-plano/);
+  mais("w");
+  m.preencher({});
+  await m.r('ACOES["ficha-abrir-plano"]({ id: "w" })');
+  assert.deepEqual([m.r("T.rota"), m.r("T.planoAberto"), m.r("pilhaDeFolhas.length")], ["planos", "q", 0]);
+});
+
 test("Lixo: sem serie vai direto, com Desfazer; na lixeira, apaga de vez", () => {
   const m = comTarefas(tarefa("a"), tarefa("z", { lista: "lixo" }));
   m.r('abrirEdicao("a")');
