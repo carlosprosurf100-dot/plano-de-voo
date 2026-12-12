@@ -245,13 +245,19 @@ function abrirPedido(ped) {
   else abrirEdicao(ped.id);
 }
 /* A tarefa do link abre no lugar da folha de cima. O link #item= seguido com a pagina aberta empilhou a entrada dele
-   (sem o pv da folha) por cima da folha: ela sai junto, senao sobraria um voltar que nao fecha nada. O link do app
-   (planodevoo://) nao empilha nada: a entrada atual e a da folha, e so ela volta. Com uma volta nossa no ar o
-   historico ainda nao diz onde esta: nada a mais (o #item= nem chega aqui nessa hora, o enderecoMudou espera). */
+   (sem o pv da folha) por cima da folha: ela sai junto com a da folha, num passo so (history.go(-2), como o
+   fecharTodasAsFolhas). Dois history.back() seguidos o Chromium nao garante como duas voltas, e a que sobrasse viraria
+   um voltar morto depois. O link do app (planodevoo://) nao empilha nada: a entrada atual e a da folha, e o fecharFolha
+   volta so ela. Com uma volta nossa no ar o historico ainda nao diz onde esta, entao nada a mais (e o #item= nem chega
+   aqui nessa hora: o enderecoMudou volta sem ler o endereco). */
 function fecharFolhaDoPedido() {
-  const porCima = !voltasNoAr && !!folhaAtual.empilhou && !(history.state && history.state.pv === pilhaDeFolhas.length);
-  fecharFolha();
-  if (porCima) voltarNoHistorico(1);
+  const f = folhaAtual;
+  const porCima = !voltasNoAr && !!f.empilhou && !(history.state && history.state.pv === pilhaDeFolhas.length);
+  if (!porCima) return fecharFolha();
+  voltarNoHistorico(esquecerEscritaDa(f) ? 1 : 2);  // antes do aoFechar dela, como no tirarDoTopo
+  tirarDoTopo(true);
+  desenhar();
+  if (!folhaAtual && typeof abrirTempoPendente === "function") abrirTempoPendente();  // como no fecharFolha
 }
 function lerItemDoEndereco() {
   const ped = pedidoDoEndereco(location.hash);

@@ -217,6 +217,9 @@ test("link #item= por cima de uma folha: abre a tarefa no lugar dela, e cada vol
   assert.deepEqual([m.r("folhaAtual && folhaAtual.id"), m.r("pilhaDeFolhas.length"), m.r("location.hash")], ["a", 1, "#acoes"]);
   const { lista, atual } = m.entradas();
   assert.deepEqual([atual, lista[atual].estado], [1, { pv: 1 }], "a entrada do link saiu junto com a folha de baixo");
+  /* um passo so: o Chromium (Edge, WebView do Android) junta dois history.back() seguidos numa volta de uma entrada */
+  assert.deepEqual(m.historia().filter(h => h[0] === "back" || h[0] === "go"), [["go", -2]]);
+  assert.equal(m.r("voltasNoAr"), 0, "a volta chegou: nada esperando o resgate de 1,5 s");
   m.voltar();
   assert.equal(m.r("pilhaDeFolhas.length"), 0, "o primeiro voltar ja fecha a tarefa");
   assert.equal(m.entradas().atual, 0);
