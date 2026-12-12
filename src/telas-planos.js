@@ -385,7 +385,7 @@ function pousarAgora(id) {
   const p = PV.planos.get(id);
   if (!p || p.estado !== "em_voo") return desenhar();
   if (!mudarPlano(id, x => { x.estado = "pousou"; x.diario = (x.diario || []).concat({ t: agora(), texto: "Pouso confirmado." }); })) return;
-  celebrar(NIVEIS.plano, { texto: "POUSOU" });
+  celebrar(NIVEIS.plano, { texto: "POUSOU", carimbo: true });
   const onde = ondeChega(p).filter(o => o.plano.estado === "em_voo"), o = onde[0];
   const faltam = o ? planosQueChegam(o.plano.id, o.escala ? o.escala.id : null).filter(q => q.estado !== "pousou") : [];
   const nome = o && (o.escala ? o.escala.nome : o.plano.destino);

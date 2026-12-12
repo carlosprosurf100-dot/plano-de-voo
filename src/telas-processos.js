@@ -242,7 +242,7 @@ function procDepoisDeJuntar(PN, p) {
   const vazia = PN.lista === "entrada" && !abertos("entrada").length;
   fecharFolha();
   if (PN.abrir) abrirProcesso(p.id);
-  if (vazia) celebrar(NIVEIS.entrada, { texto: "Caixa vazia, mente limpa" });
+  if (vazia) celebrar(NIVEIS.entrada, { texto: "Caixa vazia, mente limpa", aviao: true });
   brinde(PN.itemId ? `Juntado ao processo “${p.titulo}”.` : "Processo criado.");
 }
 
@@ -423,7 +423,7 @@ function procResolverComRetorno(id) {
   botoesMudaram();
   if (!procMudar(id, x => (procAberto(x) ? void procResolver(x, agora()) : false))) { desenhar(); return false; }
   desenhar();
-  celebrar(NIVEIS.processo, { texto: "RESOLVIDO" });
+  celebrar(NIVEIS.processo, { texto: "RESOLVIDO", carimbo: true });
   const n = procAcoesAbertas(p).length;
   brinde(n ? `Processo resolvido. ${plural(n, "ação ligada continua aberta", "ações ligadas continuam abertas")}.` : "Processo resolvido. Fica guardado em Resolvidos.");
   return true;

@@ -132,7 +132,7 @@ function triGravar(Tr, it, texto, desfazer) {
   botoesMudaram();
   const vazia = !triFila().length;
   redesenharFolha("#nenhum");
-  if (vazia) celebrar(NIVEIS.entrada, { texto: "Caixa vazia, mente limpa" });
+  if (vazia) celebrar(NIVEIS.entrada, { texto: "Caixa vazia, mente limpa", aviao: true });
   if (texto) brinde(texto, desfazer);
 }
 /* A triagem segue sem decidir este item (ele ficou com outra parte: a ficha, o processo, o assistente). */
@@ -232,7 +232,7 @@ function triMais() {
   let mudou = triAplicarTitulo(Tr, it);
   if (Tr.passo !== "raiz") { if (!triAplicar(it, Tr, Tr.passo, true)) return; mudou = true; }
   triDeixarCom(Tr, it, mudou);
-  if (mudou && !triFila().length) celebrar(NIVEIS.entrada, { texto: "Caixa vazia, mente limpa" });
+  if (mudou && !triFila().length) celebrar(NIVEIS.entrada, { texto: "Caixa vazia, mente limpa", aviao: true });
   if (typeof abrirEdicao === "function") abrirEdicao(it.id);
   else brinde("A ficha completa chega em breve; a triagem seguiu para o próximo item.");
 }

@@ -111,3 +111,40 @@ test("com movimento reduzido: celebrar nao desenha confete e contadorRolando esc
   m.r("contadorRolando(__el, 0, 500, 600)");
   assert.equal(m.r("__el.textContent"), "500");
 });
+
+/* O confete anda pelo tempo que passou, nao por quadro: no S25 (120 Hz) ele corria o dobro. */
+test("confete: a fisica anda pelo tempo; a 120 Hz cai igual a 60 Hz, e um salto grande anda no maximo 50 ms", () => {
+  const m = carregar();
+  const voo = hz => m.r(`(() => { const b = { x: 0, y: 0, vx: 3, vy: -6 }, dt = 1000 / ${hz}; for (let k = 0; k < 0.6 * ${hz}; k++) passoDoConfete(b, dt); return b; })()`);
+  const a = voo(60), b = voo(120);
+  assert.ok(Math.abs(a.y - b.y) < 0.01, `y: ${a.y} a 60 Hz, ${b.y} a 120 Hz`);
+  assert.ok(Math.abs(a.x - b.x) < 0.5, `x: ${a.x} a 60 Hz, ${b.x} a 120 Hz`);
+  assert.ok(a.y < 0 && a.x > 10, "subiu e andou de lado");
+  const salto = m.r("(() => { const b = { x: 0, y: 0, vx: 1, vy: 0 }; passoDoConfete(b, 5000); return b; })()");
+  assert.equal(salto.x, 3, "5 s valem como 50 ms (3 quadros de 60 Hz)");
+});
+
+/* POUSOU e RESOLVIDO saem como carimbo; a caixa vazia, com o aviao subindo. O desenho e do estilo.css. */
+test("celebrar: carimbo (POUSOU, RESOLVIDO) e o aviao que decola (caixa vazia), nos lugares certos", () => {
+  const m = carregar({ planos: [{ id: "p", destino: "P", escalas: [] }], processos: [{ id: "pr", titulo: "Pr", estado: "andamento", eventos: [], protocolos: [] }],
+    itens: [{ id: "e", titulo: "Entrada", lista: "entrada", plano: null, escala: null }] });
+  m.r(`var __criados = []; { const criar = document.createElement; document.createElement = t => { const e = criar(t); __criados.push(e); return e; }; }`);
+  const voou = () => m.r("(() => { const e = __criados.filter(x => /milhas-voa/.test(x.className)).pop(); return { classe: e.className, texto: e.textContent, html: e.innerHTML }; })()");
+  m.r('celebrar(5, { texto: "POUSOU", carimbo: true })');
+  assert.deepEqual(voou(), { classe: "milhas-voa carimbo", texto: "POUSOU", html: "" });
+  m.r('celebrar(3, { texto: "Caixa vazia, mente limpa", aviao: true })');
+  const d = voou();
+  assert.equal(d.classe, "milhas-voa decola");
+  assert.equal(d.html, `<span class="decola-aviao" aria-hidden="true">${m.r("ICO.aviao")}</span><span>Caixa vazia, mente limpa</span>`);
+  m.r('celebrar(2, { texto: "+250 milhas" })');
+  assert.deepEqual(voou(), { classe: "milhas-voa", texto: "+250 milhas", html: "" });
+  // quem celebra pede o efeito certo
+  m.r("var __pedidos = []; celebrar = (n, o) => { __pedidos.push(o || {}); }");
+  m.r('PV.planos.get("p").estado = "em_voo"; pousarAgora("p"); procResolverComRetorno("pr"); abrirTriagem(); triar("lixo", "e")');
+  m.r('procDepoisDeJuntar({ lista: "entrada", abrir: false, itemId: "x" }, { id: "pr", titulo: "Pr" })');
+  assert.deepEqual(m.r("__pedidos.map(o => [o.texto, !!o.carimbo, !!o.aviao])"),
+    [["POUSOU", true, false], ["RESOLVIDO", true, false], ["Caixa vazia, mente limpa", false, true], ["Caixa vazia, mente limpa", false, true]]);
+  const css = readFileSync(new URL("../src/estilo.css", import.meta.url), "utf8");
+  for (const regra of [".milhas-voa.carimbo", "@keyframes carimbo", ".milhas-voa.decola", ".decola-aviao", "@keyframes decola-aviao"]) assert.ok(css.includes(regra), regra);
+  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*?#confete, \.milhas-voa \{ display: none !important; \}/, "movimento reduzido: nada disso aparece");
+});

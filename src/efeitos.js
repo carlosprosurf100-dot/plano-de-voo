@@ -37,6 +37,17 @@ function som(tipo) {
   } catch (e) { /* sem audio: a celebracao segue sem som */ }
 }
 
+/* Um passo da fisica de um confete, pelo tempo que passou (dt, em ms): os numeros sao os de um quadro de 60 Hz, e a 120 Hz
+   (o S25) cada quadro anda meio passo; sem isso o confete corria o dobro no celular. A queda e a conta exata da gravidade
+   (y anda vy*k + g*k*k/2), entao 60 e 120 Hz caem igual. Um dt grande (a aba que volta do fundo) anda no maximo 50 ms. */
+const EF_QUADRO = 1000 / 60;
+function passoDoConfete(b, dt) {
+  const k = Math.max(0, Math.min(Number(dt) || 0, 50)) / EF_QUADRO;
+  b.x += b.vx * k;
+  b.y += (b.vy + 0.125 * k) * k;
+  b.vy += 0.25 * k;
+  b.vx *= Math.pow(0.99, k);
+}
 /* O confete: uma passada no canvas fixo, de 1,2 s, saindo de (x, y). */
 function confete(quantos, x, y) {
   const tela = document.getElementById("confete");
@@ -51,22 +62,26 @@ function confete(quantos, x, y) {
     return { x: ox, y: oy, vx: Math.cos(ang) * vel, vy: Math.sin(ang) * vel - 4, r: 2 + Math.random() * 3, cor: cores[Math.floor(Math.random() * cores.length)] };
   });
   const dur = 1200, ini = performance.now();
+  let anterior = ini;
   tela.classList.add("ativo");
   efConfete = ini;
   const quadro = agora => {
     if (efConfete !== ini) return;  // outra celebracao tomou o canvas
-    const t = agora - ini;
+    const t = agora - ini, dt = agora - anterior;
+    anterior = agora;
     pincel.clearRect(0, 0, largura, altura);
     if (t >= dur) { tela.classList.remove("ativo"); return; }
     pincel.globalAlpha = 1 - t / dur;
-    for (const b of bolas) { b.x += b.vx; b.y += b.vy; b.vy += 0.25; b.vx *= 0.99; pincel.fillStyle = b.cor; pincel.fillRect(b.x, b.y, b.r * 1.6, b.r); }
+    for (const b of bolas) { passoDoConfete(b, dt); pincel.fillStyle = b.cor; pincel.fillRect(b.x, b.y, b.r * 1.6, b.r); }
     requestAnimationFrame(quadro);
   };
   requestAnimationFrame(quadro);
 }
 
-/* nivel 1 a 5: confete proporcional, vibracao do nivel e som se ligado; { texto } sobe como "+250" */
-function celebrar(nivel, { x, y, texto } = {}) {
+/* nivel 1 a 5: confete proporcional, vibracao do nivel e som se ligado; { texto } sobe como "+250".
+   carimbo: o texto vira um carimbo (borda, inclinado, entra grande e assenta, depois some): POUSOU e RESOLVIDO.
+   aviao: o aviao sobe junto com o texto e some (a caixa de entrada esvaziada). O desenho e todo do estilo.css. */
+function celebrar(nivel, { x, y, texto, carimbo = false, aviao = false } = {}) {
   const n = efNivel(nivel);
   vibrar(EF_VIBRACAO[n - 1]);
   som(n >= 5 ? "plano" : "feito");
@@ -74,12 +89,13 @@ function celebrar(nivel, { x, y, texto } = {}) {
   try { confete(confetesDoNivel(n), x, y); } catch (e) { /* sem canvas: fica sem confete */ }
   if (texto) {
     const el = document.createElement("div");
-    el.className = "milhas-voa";
-    el.textContent = texto;
+    el.className = "milhas-voa" + (carimbo ? " carimbo" : "") + (aviao ? " decola" : "");
+    if (aviao) el.innerHTML = `<span class="decola-aviao" aria-hidden="true">${ICO.aviao}</span><span>${esc(texto)}</span>`;
+    else el.textContent = texto;
     el.style.left = (x == null ? window.innerWidth / 2 : x) + "px";
-    el.style.top = (y == null ? window.innerHeight * 0.6 : y) + "px";
+    el.style.top = (y == null ? window.innerHeight * (carimbo ? 0.45 : 0.6) : y) + "px";
     document.body.appendChild(el);
-    setTimeout(() => el.remove(), 900);
+    setTimeout(() => el.remove(), carimbo || aviao ? 1700 : 900);
   }
 }
 

@@ -316,6 +316,26 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 #confete.ativo { display: block; }
 .milhas-voa { position: fixed; z-index: 96; pointer-events: none; font: 600 1.1rem/1 var(--titulo); color: var(--magenta); animation: milhas-voa .9s ease-out forwards; }
 @keyframes milhas-voa { to { opacity: 0; transform: translateY(-40px); } }
+/* o carimbo (POUSOU, RESOLVIDO): entra grande e inclinado, assenta como um carimbo e some */
+.milhas-voa.carimbo { padding: 6px 14px; border: 3px solid currentColor; border-radius: 8px; background: color-mix(in srgb, var(--papel) 88%, transparent);
+  font: 700 clamp(1.6rem, 7vw, 2.4rem)/1 var(--titulo); letter-spacing: .12em; text-transform: uppercase; white-space: nowrap;
+  animation: carimbo 1.6s cubic-bezier(.2, .8, .2, 1) forwards; }
+@keyframes carimbo {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-14deg) scale(2.2); }
+  14% { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(.94); }
+  22%, 75% { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(-8deg) scale(1); }
+}
+/* a caixa de entrada esvaziada: o aviao decola e some, o texto sobe atras dele */
+.milhas-voa.decola { display: flex; flex-direction: column; align-items: center; gap: 6px; white-space: nowrap; animation: decola-texto 1.6s ease-out forwards; }
+.decola-aviao { display: block; width: 34px; height: 34px; animation: decola-aviao 1.3s ease-in forwards; }
+.decola-aviao svg { display: block; width: 100%; height: 100%; transform: rotate(-35deg); }
+@keyframes decola-aviao { to { opacity: 0; transform: translate(80px, -120px) scale(.6); } }
+@keyframes decola-texto {
+  0% { opacity: 0; transform: translate(-50%, 10px); }
+  15%, 70% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -30px); }
+}
 
 /* ---------- visor de foto (visor.js) ---------- */
 #visor { position: fixed; inset: 0; z-index: 70; background: rgba(4, 8, 16, .94); color: #fff; }
