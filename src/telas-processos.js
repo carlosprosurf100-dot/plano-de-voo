@@ -375,6 +375,30 @@ async function procGravacaoParou(G) {
 }
 
 /* ---------- os toques ---------- */
+/* Resolver e arquivar com o retorno: a tela do processo e a revisao semanal (revisao.js) usam os mesmos. Devolvem true se
+   gravaram. Resolver grava primeiro; so depois a celebracao (nivel 4) e um brinde so. Arquivar tem Desfazer. */
+function procResolverComRetorno(id) {
+  const p = PV.processos.get(id);
+  if (!p || !procAberto(p)) return false;
+  botoesMudaram();
+  if (!procMudar(id, x => (procAberto(x) ? void procResolver(x, agora()) : false))) { desenhar(); return false; }
+  desenhar();
+  celebrar(NIVEIS.processo, { texto: "RESOLVIDO" });
+  const n = procAcoesAbertas(p).length;
+  brinde(n ? `Processo resolvido. ${plural(n, "ação ligada continua aberta", "ações ligadas continuam abertas")}.` : "Processo resolvido. Fica guardado em Resolvidos.");
+  return true;
+}
+function procArquivarComRetorno(id) {
+  const p = PV.processos.get(id);
+  if (!p || p.estado === "arquivado") return false;
+  const antes = p.estado;
+  botoesMudaram();
+  if (!procMudar(id, x => (x.estado === "arquivado" ? false : void procArquivar(x)))) { desenhar(); return false; }
+  desenhar();
+  brinde("Processo arquivado.", () => procMudar(id, x => (x.estado === "arquivado" ? void (x.estado = antes) : false)));
+  return true;
+}
+
 const PROC_ACOES = {
   "proc-abrir"(d) { if (d.id && !toqueRepetido()) abrirProcesso(d.id); },
   "proc-fechar"() { procFechar(); },
@@ -475,27 +499,17 @@ const PROC_ACOES = {
     if (T.processoAberto) procLerRascunho(T.processoAberto);
     procGravarAudio();
   },
-  /* grava primeiro; so depois a celebracao (nivel 4) e um brinde so */
   "proc-resolver"() {
     const p = procAtual();
     if (!p || !procAberto(p) || toqueRepetido()) return;
     procLerRascunho(p.id);
-    botoesMudaram();
-    if (!procMudar(p.id, x => (procAberto(x) ? void procResolver(x, agora()) : false))) return desenhar();
-    desenhar();
-    celebrar(NIVEIS.processo, { texto: "RESOLVIDO" });
-    const n = procAcoesAbertas(p).length;
-    brinde(n ? `Processo resolvido. ${plural(n, "ação ligada continua aberta", "ações ligadas continuam abertas")}.` : "Processo resolvido. Fica guardado em Resolvidos.");
+    procResolverComRetorno(p.id);
   },
   "proc-arquivar"() {
     const p = procAtual();
     if (!p || p.estado === "arquivado" || toqueRepetido()) return;
-    const antes = p.estado;
     procLerRascunho(p.id);
-    botoesMudaram();
-    if (!procMudar(p.id, x => (x.estado === "arquivado" ? false : void procArquivar(x)))) return desenhar();
-    desenhar();
-    brinde("Processo arquivado.", () => procMudar(p.id, x => (x.estado === "arquivado" ? void (x.estado = antes) : false)));
+    procArquivarComRetorno(p.id);
   },
   "proc-reabrir"() {
     const p = procAtual();

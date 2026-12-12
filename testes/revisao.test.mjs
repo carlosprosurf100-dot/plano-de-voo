@@ -13,7 +13,7 @@ const toque = (m, nome, d = {}) => { m.semTrava(); return m.r(`ACOES[${J(nome)}]
 const espiar = m => m.r('var __celebrou = []; celebrar = (n, o) => { __celebrou.push([n, (o && o.texto) || "", __cfg.length]); }');
 const abrir = m => { m.semTrava(); m.r("revAbrir()"); return m.html(); };
 /* vai ate o passo n (1 a 9) pelo Proximo */
-const ir = (m, n) => { while (m.r("folhaAtual.passo") < n - 1) toque(m, "rev-proximo"); return m.html(); };
+const ir = (m, n) => { while (m.r("revSessao.passo") < n - 1) toque(m, "rev-proximo"); return m.html(); };
 const titulo = h => (/<h3>([^<]+)<\/h3>/.exec(h) || [])[1];
 const ultimo = m => m.r("__gravou[__gravou.length - 1]");
 const ruim = m => m.r(`esc(${J(RUIM)})`);
@@ -32,11 +32,12 @@ test("revResgate: abertas em Proximas e Um dia sem toque ha mais de 30 dias; ign
 });
 
 /* ---------- a folha ---------- */
-test("a revisao tem 9 passos: Proximo e Voltar andam entre eles; o passo mora na folha; o ultimo tem Revisao feita", () => {
+test("a revisao tem 9 passos: Proximo e Voltar andam entre eles; o passo mora na sessao (revSessao); o ultimo tem Revisao feita", () => {
   const m = carregar({ agoraEm: AGORA });
   assert.equal(m.r("REV_PASSOS.length"), 9);
+  assert.equal(m.r("revSessao"), null, "sem revisao em andamento");
   let h = abrir(m);
-  assert.equal(m.r("folhaAtual.passo"), 0);
+  assert.equal(m.r("revSessao.passo"), 0);
   assert.match(h, /<h2>Revisão semanal<\/h2><button type="button" class="ajuda" data-ajuda="revisao"/);
   const titulos = [];
   for (let k = 0; k < 9; k++) {
@@ -55,16 +56,15 @@ test("a revisao tem 9 passos: Proximo e Voltar andam entre eles; o passo mora na
   assert.match(h, /data-acao="rev-ok">Revisão feita<\/button>/);
   assert.ok(!h.includes('data-acao="rev-proximo"'));
   toque(m, "rev-proximo");
-  assert.equal(m.r("folhaAtual.passo"), 8, "nao passa do ultimo");
+  assert.equal(m.r("revSessao.passo"), 8, "nao passa do ultimo");
   toque(m, "rev-voltar");
-  assert.equal(m.r("folhaAtual.passo"), 7);
+  assert.equal(m.r("revSessao.passo"), 7);
   m.semTrava();
   m.r('ACOES["rev-proximo"]({}); ACOES["rev-proximo"]({})');
-  assert.equal(m.r("folhaAtual.passo"), 8, "o segundo toque do mesmo dedo nao pula um passo");
+  assert.equal(m.r("revSessao.passo"), 8, "o segundo toque do mesmo dedo nao pula um passo");
   assert.deepEqual(m.r("Object.keys(T).filter(k => /rev/i.test(k))"), [], "nada no T");
   m.r("fecharFolha()");
-  abrir(m);
-  assert.equal(m.r("folhaAtual.passo"), 0, "abrir de novo recomeca do 1");
+  assert.match(abrir(m), /Passo 9 de 9/, "fechar e abrir de novo continua de onde parou");
   abrir(m);
   assert.equal(m.r("pilhaDeFolhas.length"), 1, "com ela aberta, nao abre outra");
 });
@@ -82,6 +82,7 @@ test("Revisao feita (rev-ok): grava revisao.ultima e a sequencia como no 3.0, fe
   assert.equal(m.r("__brindes.length"), brindes + 1, "um brinde so");
   assert.equal(m.r("__brindes").pop(), "Revisão feita: 3 semanas seguidas.");
   assert.equal(m.r("folhaAtual"), null);
+  assert.equal(m.r("revSessao"), null, "Revisao feita encerra a sessao");
   m.r(`PV.cfg = { revisao: { ultima: ${AGORA - 11 * DIA}, sequencia: 5 } }`);
   abrir(m);
   ir(m, 9);
@@ -102,7 +103,7 @@ test("o botao Fazer agora (Hoje e Ajustes) abre a revisao guiada", () => {
   const m = carregar({ agoraEm: AGORA, itens: [item("a")] });
   toque(m, "revisao");
   assert.equal(m.r("folhaAtual.revisao"), true);
-  assert.equal(m.r("folhaAtual.passo"), 0);
+  assert.equal(m.r("revSessao.passo"), 0);
 });
 
 test("passo 1: a Entrada, quantos esperam e Esvaziar agora (a triagem abre por cima e volta para a revisao)", () => {
@@ -114,7 +115,7 @@ test("passo 1: a Entrada, quantos esperam e Esvaziar agora (a triagem abre por c
   toque(m, "triar");
   assert.ok(m.r("!!folhaAtual.Tr"), "a triagem por cima");
   m.r("fecharFolha()");
-  assert.equal(m.r("folhaAtual.revisao && folhaAtual.passo"), 0);
+  assert.equal(m.r("folhaAtual.revisao && revSessao.passo"), 0);
   assert.match(abrir(carregar({ agoraEm: AGORA })), /Caixa vazia, mente limpa/);
 });
 
@@ -167,7 +168,7 @@ test("passo 3: Resgate com fica (toca o item), Um dia e lixo em cada linha", () 
   assert.equal(m.r("__brindes").pop(), "Foi para o lixo.");
   h = m.html();
   assert.match(h, /Nada esquecido/);
-  assert.equal(m.r("folhaAtual.passo"), 2, "continua no Resgate");
+  assert.equal(m.r("revSessao.passo"), 2, "continua no Resgate");
 });
 
 test("passo 4: Aguardando com Cobrar, que cria a proxima acao 'Cobrar <quem>: <titulo>' uma vez", () => {
@@ -211,7 +212,7 @@ test("passo 5: planos sem proxima acao, a vez da escala e os passos parados, com
   toque(m, "passos-parados");
   assert.ok(m.r("!!folhaAtual.parados"));
   m.r("fecharFolha()");
-  assert.equal(m.r("folhaAtual.passo"), 4);
+  assert.equal(m.r("revSessao.passo"), 4);
   const v = carregar({ agoraEm: AGORA });
   abrir(v);
   assert.match(ir(v, 5), /Nenhum plano em voo/);
@@ -290,7 +291,7 @@ test("passo 8: a semana que vem, ate 3 importantes (500 milhas) cada uma num dia
   toque(d2, "rev-dia", { id: "x", dia: "2026-12-13" });
   d2.r("__desfazer()");
   assert.deepEqual([d2.it("x").milhas, d2.it("x").dia, d2.it("x").hoje], [undefined, null, null], "Desfazer devolve tudo como era");
-  assert.equal(d2.r("folhaAtual.semana.size"), 0);
+  assert.equal(d2.r("revSessao.semana.size"), 0);
   toque(d2, "rev-dia", { id: "x", dia: "2027-01-30" });
   assert.equal(d2.it("x").dia, null, "so os proximos 7 dias");
 });
@@ -317,4 +318,143 @@ test("com o banco na nuvem, abrir pede o arquivo uma vez (para o que voce fez e 
   await m.esperar();
   h = m.html();
   assert.ok(!h.includes("Buscando") && h.includes("Recibo pago"));
+});
+
+/* ---------- resolver ali mesmo e a sessao que sobrevive a sair (fix round 1) ---------- */
+const PROC_VENCIDO = { id: "venc", titulo: "Reembolso", com: "Convênio", estado: "andamento", prazoResposta: "2026-12-09", eventos: [{ id: "x", t: AGORA - DIA, texto: "ok" }] };
+const gravados = (m, tipo) => m.r(`__gravou.filter(g => g[0] === ${J(tipo)}).map(g => g[1])`);
+
+test("passo 6: Cobrar cria em Aguardando a cobranca do processo (quem e processo), uma so, mesmo saindo e voltando", () => {
+  const m = carregar({ agoraEm: AGORA, processos: [PROC_VENCIDO, { id: "parado", titulo: "Conta", com: "", eventos: [{ id: "y", t: AGORA - 9 * DIA, texto: "liguei" }] }] });
+  abrir(m);
+  let h = ir(m, 6);
+  for (const a of ["rev-proc-cobrar", "rev-proc-resolver", "rev-proc-arquivar", "proc-abrir"]) assert.match(h, new RegExp(`data-acao="${a}" data-id="venc"`), a);
+  toque(m, "rev-proc-cobrar", { id: "venc" });
+  const novas = () => m.r('[...PV.itens.values()].filter(i => i.processo === "venc")');
+  assert.equal(novas().length, 1);
+  const [it] = novas();
+  assert.deepEqual([it.titulo, it.lista, it.quem, it.processo], ["Cobrar Convênio: Reembolso", "aguardando", "Convênio", "venc"]);
+  assert.equal(m.pr("venc").estado, "esperando", "o processo passa a esperar a resposta");
+  assert.equal(m.r("__brindes").pop(), "Cobrança em Aguardando, de Convênio.");
+  h = m.html();
+  assert.match(h, /<span class="etq ver">cobrança criada<\/span>/);
+  assert.ok(!h.includes('data-acao="rev-proc-cobrar" data-id="venc"'));
+  toque(m, "rev-proc-cobrar", { id: "venc" });
+  m.r("fecharFolha()");
+  abrir(m);
+  toque(m, "rev-proc-cobrar", { id: "venc" });
+  assert.equal(novas().length, 1, "o segundo toque e a volta nao repetem a cobranca");
+  toque(m, "rev-proc-cobrar", { id: "parado" });
+  assert.equal(m.r('[...PV.itens.values()].find(i => i.processo === "parado").titulo'), "Cobrar: Conta", "sem com quem");
+});
+
+test("passo 6: Resolvido grava primeiro e so depois celebra (4, RESOLVIDO) com um brinde; Arquivar tem Desfazer; os dois saem da lista", () => {
+  const m = carregar({ agoraEm: AGORA, processos: [PROC_VENCIDO, { id: "parado", titulo: "Conta", eventos: [{ id: "y", t: AGORA - 9 * DIA, texto: "liguei" }] }] });
+  m.r('var __celebrou = []; celebrar = (n, o) => { __celebrou.push([n, (o && o.texto) || "", __gravou.length]); }');
+  abrir(m);
+  ir(m, 6);
+  const brindes = m.r("__brindes.length");
+  toque(m, "rev-proc-resolver", { id: "venc" });
+  assert.equal(m.pr("venc").estado, "resolvido");
+  assert.deepEqual(m.r("__celebrou"), [[4, "RESOLVIDO", 1]], "a celebracao vem depois de gravar");
+  assert.equal(m.r("__brindes.length"), brindes + 1);
+  assert.equal(m.r("__brindes").pop(), "Processo resolvido. Fica guardado em Resolvidos.");
+  assert.ok(!m.html().includes('data-id="venc"'), "saiu da lista");
+  toque(m, "rev-proc-arquivar", { id: "parado" });
+  assert.equal(m.pr("parado").estado, "arquivado");
+  assert.equal(m.r("__brindes").pop(), "Processo arquivado.");
+  assert.match(m.html(), /Nenhum processo parado/);
+  m.r("__desfazer()");
+  assert.equal(m.pr("parado").estado, undefined, "Desfazer volta o estado de antes");
+  assert.equal(m.r("folhaAtual.revisao && revSessao.passo"), 5, "continua no passo");
+  assert.deepEqual(gravados(m, "processo").length, 3);
+});
+
+test("passo 5: a linha rapida poe o proximo passo na escala da vez (a regra da tela do plano) e o plano sai de 'sem proxima acao'", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [{ id: "parado", destino: "Mudar de casa", escalas: [{ id: "e1", nome: "Feita", feita: true }, { id: "e2", nome: "Caixas compradas", feita: false }] }] });
+  abrir(m);
+  let h = ir(m, 5);
+  assert.match(h, /data-acao="abrir-plano" data-id="parado"/);
+  assert.match(h, /<form class="rapido" data-form="rev-passo" data-plano="parado"/);
+  assert.match(h, /<label class="rotulo" for="rev-passo-parado">Próximo passo<\/label>/);
+  const campo = 'var __campo = { value: "  Comprar fita adesiva  " }; var __form = { dataset: { plano: "parado" }, querySelector: () => __campo };';
+  m.r(campo);
+  assert.equal(m.r('FORMS["rev-passo"](__form)'), "folha", "a pagina nao e refeita pelo formulario");
+  const novo = m.r('[...PV.itens.values()].find(i => i.titulo === "Comprar fita adesiva")');
+  assert.deepEqual([novo.lista, novo.plano, novo.escala], ["passo", "parado", "e2"], "na escala da vez, como na tela do plano");
+  assert.equal(m.r("__campo.value"), "", "o campo esvazia: um segundo envio nao grava de novo");
+  m.r('FORMS["rev-passo"](__form)');
+  assert.equal(m.r('[...PV.itens.values()].filter(i => i.plano === "parado").length'), 1);
+  h = m.html();
+  assert.ok(!h.includes('data-acao="abrir-plano" data-id="parado"'), "saiu de Sem proxima acao");
+  assert.match(h, /data-acao="vez-abrir" data-id="parado"/, "e chegou a vez dele");
+  assert.match(m.r("__brindes").pop(), /^Passo novo em “Mudar de casa”\.$/);
+  assert.equal(m.r("revSessao.passo"), 4);
+});
+
+test("sair pelo Abrir e voltar: revAbrir continua no mesmo passo, com as 3 importantes e as cobrancas guardadas", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [{ id: "parado", destino: "Plano parado", escalas: [] }],
+    itens: [item("a"), item("b"), item("c"), item("d"), item("w", { lista: "aguardando", quem: "Ana" })] });
+  abrir(m);
+  ir(m, 4);
+  toque(m, "rev-cobrar", { id: "w" });
+  ir(m, 8);
+  for (const id of ["a", "b", "c"]) toque(m, "rev-dia", { id, dia: "2026-12-14" });
+  toque(m, "rev-voltar"); toque(m, "rev-voltar"); toque(m, "rev-voltar");
+  assert.equal(m.r("revSessao.passo"), 4);
+  toque(m, "abrir-plano", { id: "parado" });
+  assert.deepEqual(m.r("[folhaAtual, T.planoAberto]"), [null, "parado"], "o plano abriu e a revisao saiu da tela");
+  let h = abrir(m);
+  assert.match(h, /Passo 5 de 9/, "volta no mesmo passo");
+  h = ir(m, 8);
+  assert.match(h, /3 de 3 escolhidas/);
+  toque(m, "rev-dia", { id: "d", dia: "2026-12-14" });
+  assert.equal(m.it("d").milhas, undefined, "o limite de 3 continua valendo");
+  toque(m, "rev-voltar"); toque(m, "rev-voltar"); toque(m, "rev-voltar"); toque(m, "rev-voltar");
+  assert.match(m.html(), /<span class="etq ver">cobrança criada<\/span>/);
+  toque(m, "rev-cobrar", { id: "w" });
+  assert.equal(m.r('[...PV.itens.values()].filter(i => i.titulo.startsWith("Cobrar")).length'), 1, "a cobranca nao se repete");
+});
+
+test("Recomecar (com confirmacao) volta ao passo 1 e esquece a sessao; a celebracao do passo 2 so uma vez por sessao", () => {
+  const m = carregar({ agoraEm: AGORA, itens: [item("a"), item("f", { lista: "feito", feitoEm: AGORA - DIA })] });
+  espiar(m);
+  let h = abrir(m);
+  assert.ok(!h.includes('data-acao="rev-recomecar"'), "no comeco, nada a recomecar");
+  ir(m, 3);
+  toque(m, "rev-voltar");
+  m.r("fecharFolha()");
+  h = abrir(m);
+  assert.match(h, /data-acao="rev-recomecar"[^>]*>Recomeçar<\/button>/);
+  ir(m, 8);
+  toque(m, "rev-dia", { id: "a", dia: "2026-12-14" });
+  assert.equal(m.r("__celebrou").length, 1, "voltar e passar de novo pelo passo 2 nao celebra de novo");
+  toque(m, "rev-recomecar");
+  assert.match(m.html(), /Recomeçar a revisão do passo 1\?/);
+  assert.equal(m.r("revSessao.passo"), 7, "nada muda antes de confirmar");
+  toque(m, "confirmar-ok");
+  assert.deepEqual(m.r("[revSessao.passo, revSessao.semana.size, folhaAtual.revisao]"), [0, 0, true]);
+  assert.match(m.html(), /Passo 1 de 9/);
+  assert.equal(m.it("a").milhas, 500, "o que ja foi gravado continua");
+  toque(m, "rev-proximo");
+  assert.equal(m.r("__celebrou").length, 2, "uma sessao nova celebra de novo");
+});
+
+test("com a revisao em andamento, o Hoje e os Ajustes oferecem 'Continuar a revisão (passo N)'", () => {
+  const m = carregar({ agoraEm: AGORA, itens: [item("a")] });
+  const faixa = () => m.r(`hjRevisaoAtrasada(${AGORA})`);
+  const ajustes = () => { m.semTrava(); m.r("ajAbrir()"); return m.html(); };
+  assert.match(faixa(), /data-acao="revisao">Fazer agora<\/button>/);
+  abrir(m);
+  ir(m, 5);
+  m.r("fecharFolha()");
+  assert.match(faixa(), /<button type="button" class="bt" data-acao="revisao">Continuar a revisão \(passo 5\)<\/button>/);
+  assert.match(ajustes(), /<button type="button" class="bt forte" data-acao="revisao">Continuar a revisão \(passo 5\)<\/button>/);
+  m.r("fecharFolha()");
+  abrir(m);
+  ir(m, 9);
+  toque(m, "rev-ok");
+  assert.match(ajustes(), /data-acao="revisao">Fazer agora<\/button>/);
+  assert.equal(m.r("revSessao"), null);
+  assert.ok(m.r("AJUDA.revisao[1]").includes("Recomeçar"), "o ? da revisao explica continuar e recomecar");
 });

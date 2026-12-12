@@ -317,7 +317,7 @@ function hjFaixaCongestionamento(ms) {
 function hjRevisaoAtrasada(ms) {
   const ultima = (PV.cfg.revisao && PV.cfg.revisao.ultima) || 0;
   if (!PV.itens.size || ms - ultima <= 7 * 864e5) return "";
-  return `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span class="av-botoes">${ajuda("revisao")}<button type="button" class="bt" data-acao="revisao">Fazer agora</button></span></div>`;
+  return `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span class="av-botoes">${ajuda("revisao")}<button type="button" class="bt" data-acao="revisao">${typeof revTextoDoBotao === "function" ? revTextoDoBotao() : "Fazer agora"}</button></span></div>`;
 }
 /* Nada fica invisivel: o que espera decisao na caixa de entrada ha 2 dias ou mais (dias do calendario). */
 function hjEntradaVelha(ms) {

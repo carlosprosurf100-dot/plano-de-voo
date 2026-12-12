@@ -702,12 +702,19 @@ const ACOES_DESTINO = {
     redesenharFolha("#nenhum");
   },
 };
+/* O passo novo numa escala do plano (escala que nao existe mais vale como sem escala). A linha "Novo passo desta escala…"
+   e a revisao semanal (o plano sem proxima acao, na escala da vez) usam esta. */
+function plNovoPasso(p, escalaId, titulo) {
+  const it = novoItem({ titulo, lista: "passo", plano: p.id, escala: escalaValida(p, escalaId) });
+  Banco.item(it);
+  return it;
+}
 const FORMS_PLANOS = {
   "escala-salvar"() { salvarEscala(); return "folha"; },
   "passo-escala"(f) {
-    const p = PV.planos.get(T.planoAberto), escala = p && f && f.dataset ? escalaValida(p, f.dataset.escala) : null, titulo = p ? plLerLinha(f) : "";
+    const p = PV.planos.get(T.planoAberto), titulo = p ? plLerLinha(f) : "";
     if (!titulo) return;
-    Banco.item(novoItem({ titulo, lista: "passo", plano: p.id, escala }));
+    plNovoPasso(p, f && f.dataset ? f.dataset.escala : null, titulo);
   },
   /* a nova escala entra no fim da linha do tempo, logo antes do destino */
   escala(f) {

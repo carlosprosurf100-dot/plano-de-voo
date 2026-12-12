@@ -820,6 +820,7 @@ button.ceu-n:hover { background: var(--folha); }
 /* ---------- Revisao semanal guiada (revisao.js) ---------- */
 .rev-cab { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .rev-cab .rotulo-linha { min-height: 44px; }  /* o toque de 44 px do "?" cabe dentro da linha */
+.rev-cab-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }  /* "Passo k de 9" e Recomeçar */
 .rev-cab h3 { font-size: 1.35rem; }
 .rev-progresso { display: block; height: 6px; border-radius: 3px; background: var(--folha-2); overflow: hidden; }
 .rev-progresso i { display: block; height: 100%; background: var(--magenta); transform-origin: left center; transform: scaleX(var(--rev, 0)); transition: transform .3s ease-out; }

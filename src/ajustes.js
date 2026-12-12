@@ -50,7 +50,7 @@ function ajCorpoDaRevisao() {
   const emDia = ultima && agora() - ultima < REV_DIAS_EM_DIA * 864e5;  // a regra da sequencia (revisao.js)
   const linha = !ultima ? "Você ainda não fez a revisão semanal."
     : `Última revisão: ${esc(dataCurta(diaISO(new Date(ultima))))} · ${emDia ? "sequência de " + plural(Number(r.sequencia) || 1, "semana", "semanas") : "a sequência recomeça na próxima"}.`;
-  return `<p class="sub">${linha}</p><div class="aj-botoes"><button type="button" class="bt forte" data-acao="revisao">Fazer agora</button></div>`;
+  return `<p class="sub">${linha}</p><div class="aj-botoes"><button type="button" class="bt forte" data-acao="revisao">${revTextoDoBotao()}</button></div>`;
 }
 function ajCorpoDaConta() {
   const quem = PV.email ? `<p class="sub">Você entrou como <b>${esc(PV.email)}</b>.</p>` : "";
