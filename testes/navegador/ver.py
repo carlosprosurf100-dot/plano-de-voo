@@ -45,6 +45,13 @@ function __ir(rota, sub) {
   desenhoAnterior = null; desenhar();
 }
 function __hora(h, m) { const d = new Date(); d.setHours(h, m || 0, 0, 0); const ms = d.getTime(); Date.now = () => ms; }
+/* duas gravacoes guardadas no aparelho que nao subiram: uma do processo pr-1, outra de um processo apagado (so na memoria) */
+function __guardadas() {
+  const g = (id, processo, nome) => procGuardadas.set(id, { id, processo, dono: procDono(), blob: new Blob(["x"], { type: "audio/webm" }), nome, tipo: "audio/webm",
+    criadoEm: agora(), inicio: agora(), duracao: "01:05", caminho: "", enviando: false, tentouEm: agora() });
+  g("gv-1", "pr-1", "Gravação 12/12/2026 10:15");
+  g("gv-2", "apagado", "Gravação da ligação com um nome bem comprido, gravada quando a internet tinha caído");
+}
 /* as fichas do ceu do Hoje: uma tarefa feita hoje (as milhas) e 4 dias seguidos (a sequencia) */
 function __fichas() {
   Banco.cfg({ sequencia: { dia: diaISO(), dias: 4 } });
@@ -97,6 +104,8 @@ CENAS = {
     "grade": ('abrirGrade();', ["#folha .folha-cab h2|Grade de slots"]),
     "processos": ('__processos(); __ir("planos", "processos");', ['[data-acao="planos-sub"][aria-pressed="true"]|Processos', ".proc-cartao"]),
     "processo": ('__processos(); T.processoAberto = "pr-1"; __ir("planos", "processos");', ['#abas [data-ir="planos"][aria-current="page"]', ".proc-protocolos .proc-protocolo", ".proc-novo-ev"]),
+    "processo-guardada": ('__processos(); __guardadas(); T.processoAberto = "pr-1"; __ir("planos", "processos");', [".proc-guardada|Gravação não enviada", '[data-acao="proc-reenviar"]|Tentar enviar de novo']),
+    "processos-sem-processo": ('__processos(); __guardadas(); __ir("planos", "processos");', [".secao h2|Gravações sem processo", '[data-acao="proc-guardada-entrada"]|Mandar para a Caixa de entrada']),
     "memoria": ('__ir("memoria", "anotacoes");', ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Anotações']),
     "registro": ('T.rota = "memoria"; T.subs.memoria = "registro"; desenhoAnterior = null; Promise.resolve(carregarRegistro()).then(() => { R.estado = "ok"; R.fim = true; var ago = m => new Date(Date.now() - m * 60000).toISOString(); '
                  'R.linhas = [{ id: 3, tabela: "itens", alvo: "ex-8", acao: "mudou", em: ago(5), feito_em: null, aparelho: "abc12345", titulo: "Ligar para o banco", campos: { prazo: [null, "2026-12-20"] }, origem: "app", agente: null, via: null, lugar: { lat: -23.55052, lon: -46.63331, precisao: 35 } }, '

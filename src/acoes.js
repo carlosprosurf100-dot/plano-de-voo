@@ -22,6 +22,7 @@ function aoMudarDados() {
   if (typeof conferirAssistente === "function") conferirAssistente();  // o rascunho aberto no assistente pode ter mudado em outro aparelho
   if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
   abrirItemDoEndereco();
+  if (typeof procConferirGuardadas === "function") procConferirGuardadas();  // as gravacoes guardadas no aparelho (telas-processos.js)
 }
 
 /* ---------- o que cada botao faz ---------- */
@@ -89,6 +90,10 @@ window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); 
     window.addEventListener("online", () => Banco.voltouRede());
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && PV.pronto) { Banco.voltouRede(); aquecerLugar(); } });
   }
-  setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); gerarNaViradaDoDia(agora()); desenhar(); } }, 60000);
+  setInterval(() => {
+    if (varreuEm && varreuEm !== diaISO()) { varrer(); gerarNaViradaDoDia(agora()); desenhar(); }
+    /* a internet fraca do 4G pode nunca "voltar" (online): as gravacoes guardadas tentam de novo a cada minuto */
+    if (typeof procEnviarGuardadas === "function") procEnviarGuardadas({ calado: true, porTempo: true });
+  }, 60000);
   setInterval(conferirLembretes, 20000);
 })();

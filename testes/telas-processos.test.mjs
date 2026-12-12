@@ -405,55 +405,172 @@ test("procGravarAudio: sem webm usa audio/mp4; sem nenhum dos dois, explica; upl
   assert.deepEqual([m3.r('procRascunho("a").anexos.length'), m3.pr("a").eventos.length, gravados(m3, "processo").length], [0, 0, 0]);
 });
 
-/* Internet fraca na hora de parar: a gravacao nao pode se perder. O audio fica no rascunho do processo, aparece como
-   "Gravacao nao enviada" com Tentar enviar de novo, e sobe sozinho quando a internet volta. */
-test("gravacao que nao subiu fica guardada no rascunho; Tentar enviar de novo e a internet que volta a mandam uma vez so", async () => {
-  const m = carregar({ agoraEm: AGORA, processos: [proc("a", { titulo: "Reclamação" })] });
+/* ---------- a gravacao guardada no aparelho ---------- */
+const guardadas = m => m.r("[...procGuardadas.values()].map(g => ({ processo: g.processo, dono: g.dono, nome: g.nome, tipo: g.tipo, duracao: g.duracao, caminho: g.caminho, blob: g.blob.type }))");
+/* O IndexedDB de mentira: o "disco" e um Map do teste, que sobrevive a abrir a pagina de novo (outra carregar). */
+const comDisco = (m, { quebrado = false } = {}) => m.r(`procArmazem = {
+    guardar: async g => { if (${quebrado}) throw new Error("IndexedDB quebrado"); __disco.set(g.id, Object.assign({}, g)); return true; },
+    listar: async () => [...__disco.values()].map(g => Object.assign({}, g)),
+    apagar: async id => { __disco.delete(id); return true; } }`);
+/* Grava 1 min 5 s no processo a, com a internet caindo no envio. */
+async function gravarSemInternet(m) {
   comGravador(m, { falhaUpload: true });
   abrir(m, "a");
   await m.r("procGravarAudio()");
   m.r("__agora += 65000");
   await m.r("procGravarAudio()");
   await m.esperar();
-  const R = 'procRascunho("a")';
-  assert.deepEqual(m.r(`${R}.gravacoes.map(g => [g.nome, g.tipo, g.blob.type, g.duracao])`), [["Gravação 11/12/2026 12:00", "audio/webm", "audio/webm", "01:05"]]);
-  assert.deepEqual([m.pr("a").eventos.length, m.r("__brindes").filter(b => /Não consegui/.test(b)).length], [0, 0], "um aviso so: o que diz que ficou guardada");
-  const h = m.r("telaPlanos()"), gid = m.r(`${R}.gravacoes[0].id`);
-  assert.match(h, /<b>Gravação não enviada<\/b><small>Gravação 11\/12\/2026 12:00 · 01:05<\/small>/);
-  assert.match(h, new RegExp(`<button type="button" class="bt" data-acao="proc-reenviar" data-g="${gid}">Tentar enviar de novo</button><button type="button" class="ajuda" data-ajuda="procreenviar"`));
-  assert.ok(m.r("AJUDA.procreenviar[1].length > 0"));
-  // ainda sem internet: continua guardada e diz isso
-  toque(m, "proc-reenviar", { g: gid });
-  await m.esperar();
-  assert.deepEqual([m.r(`${R}.gravacoes.length`), m.r("__brindes.at(-1)")], [1, "Ainda sem internet. A gravação continua guardada aqui."]);
-  // a internet voltou: sobe sozinha, vira acontecimento (com a hora em que comecou) e sai do rascunho
-  m.r("__falha = false");
-  m.disparar("online");
-  await m.esperar();
-  const ev = m.pr("a").eventos;
-  assert.deepEqual([ev.length, ev[0].texto, ev[0].t, ev[0].anexos], [1, "Gravação de 01:05", AGORA,
-    [{ caminho: "dono/gravacao.webm", tipo: "audio/webm", nome: "Gravação 11/12/2026 12:00" }]]);
-  assert.deepEqual([m.r(`${R}.gravacoes.length`), m.r("__brindes.at(-1)")], [0, "Gravação guardada em “Reclamação”."]);
-  assert.doesNotMatch(m.r("telaPlanos()"), /Gravação não enviada/);
-  m.disparar("online");
-  toque(m, "proc-reenviar", { g: gid });
-  await m.esperar();
-  assert.equal(m.pr("a").eventos.length, 1, "nada sobe duas vezes");
-});
+}
+const ENVIADA = { caminho: "dono/gravacao.webm", tipo: "audio/webm", nome: "Gravação 11/12/2026 12:00" };
 
-test("Tentar enviar de novo: dois toques seguidos mandam uma vez so", async () => {
-  const m = carregar({ agoraEm: AGORA, processos: [proc("a")] });
+/* A gravacao vai para o aparelho ANTES de subir, com o dono. A internet que cai no envio nao a perde, e o app fechado
+   (uma pagina nova, com o mesmo disco) a mostra de novo e a manda quando a internet volta: junta uma vez e apaga. */
+test("gravacao: guardada no aparelho antes de subir; sem internet fica, reabrir o app a mostra, e a internet que volta a junta uma vez e apaga", async () => {
+  const disco = new Map();
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a", { titulo: "Reclamação" })], globais: { __disco: disco } });
+  comDisco(m);
+  m.r("var __noDisco = []");
   comGravador(m, { falhaUpload: true });
+  m.r(`{ const sobe = Cap.fotos.upload; Cap.fotos.upload = async b => { __noDisco.push(__disco.size); return sobe(b); }; }`);
   abrir(m, "a");
   await m.r("procGravarAudio()");
+  m.r("__agora += 65000");
   await m.r("procGravarAudio()");
   await m.esperar();
-  m.r("__falha = false; __subiu.length = 0");
-  const gid = m.r('procRascunho("a").gravacoes[0].id');
+  assert.deepEqual(m.r("__noDisco"), [1], "ja estava no aparelho quando tentou subir");
+  assert.deepEqual([...disco.values()].map(g => [g.processo, g.dono, g.nome, g.tipo, g.duracao, g.caminho, g.blob.type, g.criadoEm]),
+    [["a", "u1", "Gravação 11/12/2026 12:00", "audio/webm", "01:05", "", "audio/webm", AGORA + 65000]]);
+  assert.equal(m.r("__brindes.at(-1)"), "A gravação ficou guardada neste aparelho. Envio sozinho quando a internet voltar.");
+  assert.equal(m.pr("a").eventos.length, 0);
+  assert.match(m.r("telaPlanos()"), /<b>Gravação não enviada<\/b><small>Gravação 11\/12\/2026 12:00 · 01:05<\/small>[\s\S]*?>Tentar enviar de novo<\/button><button type="button" class="ajuda" data-ajuda="procreenviar"/);
+  assert.doesNotMatch(m.r("AJUDA.procreenviar[1]"), /feche|fechar o app antes/, "o aviso nao diz mais que fechar o app a perde");
+  // o app fechou: uma pagina nova, o mesmo disco
+  const n = carregar({ agoraEm: AGORA + 3600000, processos: [proc("a", { titulo: "Reclamação" })], globais: { __disco: disco } });
+  comDisco(n);
+  comGravador(n, { falhaUpload: true });
+  assert.deepEqual(guardadas(n), [], "a pagina nova comeca sem nada na memoria");
+  await n.r("procConferirGuardadas()");
+  await n.esperar();
+  assert.equal(guardadas(n).length, 1, "leu do aparelho");
+  abrir(n, "a");
+  assert.match(n.r("telaPlanos()"), /Gravação não enviada/);
+  assert.equal(disco.size, 1, "a tentativa que falhou nao apaga");
+  n.r("__falha = false");
+  n.disparar("online");
+  await n.esperar();
+  const ev = n.pr("a").eventos;
+  assert.deepEqual([ev.length, ev[0].texto, ev[0].t, ev[0].anexos], [1, "Gravação de 01:05", AGORA, [ENVIADA]], "com a hora em que a gravacao comecou");
+  assert.deepEqual([disco.size, guardadas(n).length, n.r("__brindes.at(-1)")], [0, 0, "Gravação enviada para “Reclamação”."]);
+  assert.doesNotMatch(n.r("telaPlanos()"), /Gravação não enviada/);
+  n.disparar("online");
+  await n.esperar();
+  assert.equal(n.pr("a").eventos.length, 1, "nada sobe duas vezes");
+});
+
+test("gravacao guardada: o botao, a internet que volta e a partida ao mesmo tempo juntam uma vez so", async () => {
+  const disco = new Map();
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a")], globais: { __disco: disco } });
+  comDisco(m);
+  await gravarSemInternet(m);
+  m.r("__falha = false; __subiu.length = 0; procCarregouPara = null");
+  const gid = [...disco.keys()][0];
   toque(m, "proc-reenviar", { g: gid });
   toque(m, "proc-reenviar", { g: gid });
+  m.disparar("online");
+  m.r("procConferirGuardadas(); procEnviarGuardadas({ calado: true })");
+  await m.esperar(20);
+  assert.deepEqual([m.r("__subiu.length"), m.pr("a").eventos.length, disco.size], [1, 1, 0]);
+});
+
+/* O app fechou depois de juntar e antes de apagar a copia (ou depois de subir e antes de juntar): a copia guarda o caminho
+   do que ja subiu, entao nao sobe de novo nem entra duas vezes no processo. */
+test("gravacao guardada que ja tinha subido: nao sobe de novo; se ja esta no processo, so apaga a copia", async () => {
+  const subiu = { id: "g1", processo: "a", dono: "u1", blob: { size: 9, type: "audio/webm" }, nome: "Gravação 11/12/2026 12:00", tipo: "audio/webm",
+    criadoEm: AGORA, inicio: AGORA, duracao: "00:30", caminho: "dono/ja.webm" };
+  const disco = new Map([["g1", subiu]]);
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a")], globais: { __disco: disco } });
+  comDisco(m);
+  comGravador(m);
+  await m.r("procConferirGuardadas()");
   await m.esperar();
-  assert.deepEqual([m.r("__subiu.length"), m.pr("a").eventos.length, m.r('procRascunho("a").gravacoes.length')], [1, 1, 0]);
+  assert.deepEqual([m.r("__subiu.length"), m.pr("a").eventos.length, m.pr("a").eventos[0].anexos[0].caminho, disco.size], [0, 1, "dono/ja.webm", 0]);
+  disco.set("g1", Object.assign({}, subiu));  // de novo, com o acontecimento ja no processo
+  const n = carregar({ agoraEm: AGORA, processos: [m.pr("a")], globais: { __disco: disco } });
+  comDisco(n);
+  comGravador(n);
+  await n.r("procConferirGuardadas()");
+  await n.esperar();
+  assert.deepEqual([n.r("__subiu.length"), n.pr("a").eventos.length, disco.size], [0, 1, 0]);
+});
+
+/* Cada gravacao e do dono que gravou. A de outra conta nunca sobe (iria para a conta errada) e nem aparece; sair da conta
+   nao apaga nada: ela espera o dono voltar. */
+test("gravacao guardada de outra conta: nao sobe nem aparece; sair da conta a guarda; o dono dela, ao entrar, a manda", async () => {
+  const disco = new Map();
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a")], globais: { __disco: disco } });
+  comDisco(m);
+  await gravarSemInternet(m);
+  // sair da conta: a pagina fica sem dono
+  m.r("__falha = false; __subiu.length = 0; Banco.quem = () => null; PV.precisaEntrar = true; procConferirGuardadas()");
+  m.disparar("online");
+  m.r("procEnviarGuardadas({ calado: true })");
+  await m.esperar();
+  assert.deepEqual([m.r("__subiu.length"), disco.size, guardadas(m).length], [0, 1, 1], "sair da conta nao manda nem apaga");
+  // outra conta entra
+  m.r('Banco.quem = () => "u2"; PV.precisaEntrar = false; procConferirGuardadas()');
+  m.disparar("online");
+  await m.esperar();
+  assert.deepEqual([m.r("__subiu.length"), disco.size, m.pr("a").eventos.length], [0, 1, 0], "a gravacao do u1 nao sobe na conta do u2");
+  abrir(m, "a");
+  assert.doesNotMatch(m.r("telaPlanos()"), /Gravação não enviada/, "nem aparece para o u2");
+  assert.doesNotMatch(m.r("telaProcessos()"), /Gravações sem processo/);
+  // o dono volta
+  m.r('Banco.quem = () => "u1"; PV.precisaEntrar = true; procConferirGuardadas(); PV.precisaEntrar = false; procConferirGuardadas()');
+  await m.esperar();
+  assert.deepEqual([m.r("__subiu.length"), disco.size, m.pr("a").eventos.length], [1, 0, 1]);
+});
+
+/* A internet fraca do 4G pode nunca "voltar" (o evento online nao vem): a gravacao tenta de novo pelo relogio de um minuto
+   e ao voltar ao app, no maximo uma vez por minuto. O botao e o online tentam sempre. */
+test("gravacao guardada: o relogio e voltar ao app tentam de novo, no maximo uma vez por minuto", async () => {
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a")], globais: { __disco: new Map() } });
+  comDisco(m);
+  await gravarSemInternet(m);
+  m.r("var __tentativas = 0; { const sobe = Cap.fotos.upload; Cap.fotos.upload = b => { __tentativas++; return sobe(b); }; }");
+  await m.r("procEnviarGuardadas({ calado: true, porTempo: true })");
+  assert.equal(m.r("__tentativas"), 0, "acabou de tentar ao parar");
+  m.r("__agora += 61000");
+  await m.r("procEnviarGuardadas({ calado: true, porTempo: true })");
+  await m.r("procEnviarGuardadas({ calado: true, porTempo: true })");
+  assert.equal(m.r("__tentativas"), 1, "uma por minuto");
+  m.r('__agora += 61000; document.visibilityState = "visible"');
+  m.noDocumento("visibilitychange", {});
+  await m.esperar();
+  assert.equal(m.r("__tentativas"), 2, "voltar ao app tenta");
+  m.disparar("online");
+  await m.esperar();
+  assert.equal(m.r("__tentativas"), 3, "a internet que volta tenta sempre");
+  assert.equal(m.r("__brindes").filter(b => /Ainda sem internet/.test(b)).length, 0, "as tentativas sozinhas nao avisam");
+});
+
+/* Sem IndexedDB (ou com ele quebrado): fica a memoria da pagina, com os textos de antes, e nada quebra. */
+test("sem IndexedDB ou com ele quebrado: a gravacao fica na memoria da pagina, com o aviso de que fechar o app a perde", async () => {
+  for (const montar of [m => m.r("procArmazem = null"), m => comDisco(m, { quebrado: true })]) {
+    const m = carregar({ agoraEm: AGORA, processos: [proc("a", { titulo: "Reclamação" })], globais: { __disco: new Map() } });
+    montar(m);
+    await gravarSemInternet(m);
+    assert.equal(m.r("__brindes.at(-1)"), "A gravação ficou guardada aqui. Vou tentar de novo quando a internet voltar.");
+    assert.equal(guardadas(m).length, 1);
+    assert.match(m.r("telaPlanos()"), /data-acao="proc-reenviar"[^>]*>Tentar enviar de novo<\/button><button type="button" class="ajuda" data-ajuda="procreenviarmem"/);
+    assert.match(m.r("AJUDA.procreenviarmem[1]"), /não feche o app/);
+    toque(m, "proc-reenviar", { g: m.r("[...procGuardadas.keys()][0]") });
+    await m.esperar();
+    assert.equal(m.r("__brindes.at(-1)"), "Ainda sem internet. A gravação continua guardada aqui.");
+    m.r("__falha = false");
+    m.disparar("online");
+    await m.esperar();
+    assert.deepEqual([m.pr("a").eventos.length, guardadas(m).length, m.r("__brindes.at(-1)")], [1, 0, "Gravação enviada para “Reclamação”."]);
+  }
 });
 
 test("sair da tela do processo para a gravacao (Processos, outra aba, outro processo, outra sub, um plano) e o audio vai para o processo dela", async () => {
@@ -498,24 +615,41 @@ test("sair enquanto o aparelho ainda pergunta pelo microfone cancela: o microfon
   assert.deepEqual([m.r("__rec"), m.r("__tracks"), m.r("procGravacao")], [null, ["parou"], null]);
 });
 
-test("o processo sumiu durante o envio: a gravacao vira um item da Caixa de entrada, nada se perde", async () => {
-  const m = carregar({ agoraEm: AGORA, processos: [proc("a")] });
+/* O processo foi apagado antes de a gravacao subir: ela nao entra em nada sozinha. Fica guardada e aparece em Processos,
+   onde Mandar para a Caixa de entrada (a escolha dele) a sobe e cria um item com ela. Nada se perde. */
+test("o processo sumiu: a gravacao fica guardada, aparece em Processos e vai para a Caixa de entrada so quando ele pede", async () => {
+  const disco = new Map();
+  const m = carregar({ agoraEm: AGORA, processos: [proc("a")], globais: { __disco: disco } });
+  comDisco(m);
   comGravador(m);
   abrir(m, "a");
   await m.r("procGravarAudio()");
   m.r('PV.processos.delete("a")');
   await m.r("procGravarAudio()");
   await m.esperar();
+  assert.deepEqual([m.r("__subiu.length"), gravados(m, "item").length, disco.size], [0, 0, 1], "nao sobe nem vira item sozinha");
+  assert.equal(m.r("__brindes.at(-1)"), "O processo não existe mais. A gravação ficou guardada neste aparelho, em Processos.");
+  m.r("T.processoAberto = null");
+  const h = m.r("telaProcessos()");
+  assert.match(h, /<h2>Gravações sem processo<\/h2><button type="button" class="ajuda" data-ajuda="procsemprocesso"/);
+  assert.match(h, /data-acao="proc-guardada-entrada" data-g="[^"]+">Mandar para a Caixa de entrada<\/button>/);
+  m.r("procEnviarGuardadas({ calado: true }); procConferirGuardadas()");
+  await m.esperar();
+  assert.deepEqual([m.r("__subiu.length"), disco.size], [0, 1], "as tentativas sozinhas nao mexem nela");
+  toque(m, "proc-guardada-entrada", { g: [...disco.keys()][0] });
+  await m.esperar();
   const it = gravados(m, "item").pop();
-  assert.deepEqual([it.lista, it.titulo, it.anexos], ["entrada", "Gravação 11/12/2026 12:00", [{ caminho: "dono/gravacao.webm", tipo: "audio/webm", nome: "Gravação 11/12/2026 12:00" }]]);
-  assert.match(m.r("__brindes.at(-1)"), /Caixa de entrada/);
+  assert.deepEqual([it.lista, it.titulo, it.anexos], ["entrada", "Gravação 11/12/2026 12:00", [ENVIADA]]);
+  assert.deepEqual([disco.size, m.r("__brindes.at(-1)")], [0, "A gravação foi para a Caixa de entrada."]);
+  assert.doesNotMatch(m.r("telaProcessos()"), /Gravações sem processo/);
 });
 
 /* ---------- etiqueta e ajuda ---------- */
 test("a etiqueta do processo aparece na ficha da tarefa ligada; toda ajuda dos processos existe", () => {
   const m = carregar({ agoraEm: AGORA, processos: [proc("ab", { titulo: "Conta PJ" })], itens: [item("t", { processo: "ab" })] });
   assert.match(m.r('etiquetas(PV.itens.get("t"))'), /<span class="etq ceu"><svg[\s\S]*?<\/svg>Conta PJ<\/span>/);
-  for (const k of ["processos", "processo", "protocolo", "acontecimento", "anexos", "gravar", "proximaacao", "resolver", "procesperando", "procestado", "prazoresposta", "comquem", "juntarprocesso"])
+  for (const k of ["processos", "processo", "protocolo", "acontecimento", "anexos", "gravar", "proximaacao", "resolver", "procesperando", "procestado", "prazoresposta", "comquem", "juntarprocesso",
+    "procreenviar", "procreenviarmem", "procsemprocesso"])
     assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}])`), k);
   toque(m, "proc-novo");
   for (const k of new Set([...m.html().matchAll(/data-ajuda="([^"]+)"/g)].map(x => x[1]))) assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}])`), k);

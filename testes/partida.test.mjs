@@ -59,6 +59,17 @@ test("partida depois do F5 com uma folha aberta: o { pv } velho sai da entrada, 
   assert.deepEqual(sem.historia(), [], "sem estado velho, o historico nem e tocado");
 });
 
+/* As gravacoes guardadas no aparelho (telas-processos.js): conferidas quando os dados chegam (com a conta aberta) e
+   tentadas de novo a cada minuto (a internet fraca do 4G pode nunca disparar o online). */
+test("partida: as gravacoes guardadas sao conferidas quando os dados chegam e tentadas de novo a cada minuto", () => {
+  const m = partida();
+  m.r("var __conferiu = 0, __tentou = []; procConferirGuardadas = () => { __conferiu++; }; procEnviarGuardadas = o => { __tentou.push(o); };");
+  chegaram(m);
+  assert.ok(m.r("__conferiu") >= 1);
+  m.r("for (const i of __intervalos) if (i.ms === 60000) i.fn()");
+  assert.deepEqual(m.r("__tentou"), [{ calado: true, porTempo: true }]);
+});
+
 test("partida: liga o botao do Ditado e confere os lembretes a cada 20 s", () => {
   const m = partida();
   assert.equal(m.r("__ouvintesVoz.click === receberFraseDitada"), true);

@@ -368,6 +368,8 @@ function criarBanco(cliente, guarda, opcoes) {
     /* Le o banco de novo. true = deu certo, e por 30 s os dados servem de prova para parar um aviso. */
     async atualizar() { if (!dono) return false; try { return await recarregar(); } catch (e) { PV.frescoEm = 0; return false; } },
     dadosFrescos() { return PV.frescoEm > 0 && agora() - PV.frescoEm <= VALIDADE_DOS_DADOS; },
+    /* o id do dono que esta na conta (null fora dela): as gravacoes guardadas no aparelho so sobem para ele */
+    quem() { return dono; },
     idsPendentes() { return lerFila().filter(op => op.tabela === "itens").map(op => op.id); },
     /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao. soSeNovo: veja criarItem. */
     item(it, { porAdiar = false, soSeNovo = false } = {}) {
@@ -559,6 +561,7 @@ function criarBancoLocal() {
     async voltouRede() {},
     async atualizar() { return true; },
     dadosFrescos() { return true; },
+    quem() { return "local"; },
     item(it, { porAdiar = false } = {}) {
       const fim = retratos.antesDeGravar(it, porAdiar);
       it.mudado = agora(); PV.itens.set(it.id, it); gravarLocal();

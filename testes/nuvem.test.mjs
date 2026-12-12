@@ -1409,3 +1409,16 @@ test("sair da conta limpa tambem o arquivo, o e-mail, o erro, a conta da fila e 
   await B.fotos.url("u1/a.png");
   assert.equal(assinou, 2, "o endereco assinado do dono anterior nao e reaproveitado");
 });
+
+/* As gravacoes guardadas no aparelho sao do dono (Banco.quem). Sair da conta nao as apaga (seria perder a prova): o sair
+   nem toca no IndexedDB. */
+test("quem: o dono que esta na conta, null depois de sair; sair nao toca no IndexedDB das gravacoes", async () => {
+  const sb = supabaseFalso();
+  const { B, ctx } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(B.quem(), "u1");
+  let tocou = 0;
+  ctx.indexedDB = new Proxy({}, { get() { tocou++; return () => { tocou++; }; } });
+  await B.sair();
+  assert.deepEqual([B.quem(), tocou], [null, 0]);
+});

@@ -14,9 +14,13 @@
      mesma folha (procAbrirNovo), que, com um item, mostra tambem os processos abertos para juntar.
    - Gravar: MediaRecorder (audio/webm;codecs=opus, senao audio/mp4); sem microfone na pagina, um texto explica o
      Compartilhar do celular. Parar solta o microfone, sobe o audio (Cap.fotos, o balde das fotos, que e o Banco.fotos) e
-     grava na hora um acontecimento com ele. Sair da tela do processo para a gravacao (procPararGravacao). Se o audio nao
-     sobe (sem internet, internet fraca), ele fica no rascunho do processo (gravacoes) como "Gravacao nao enviada", com
-     Tentar enviar de novo, e sobe sozinho quando a internet volta (o evento online). Fica so na memoria da pagina.
+     grava na hora um acontecimento com ele. Sair da tela do processo para a gravacao (procPararGravacao).
+   - A gravacao e guardada NESTE APARELHO antes de subir (IndexedDB, procArmazem: banco "plano-de-voo", loja "gravacoes",
+     com o dono) e so sai dali depois de subir E de entrar no processo: fechar o app, o Android matar a pagina ou a
+     internet cair no meio nao a perdem. A que nao subiu aparece como "Gravacao nao enviada", com Tentar enviar de novo, e
+     sobe sozinha (ao abrir o app, ao abrir o processo, na volta da internet, ao voltar ao app e a cada minuto, no maximo
+     uma tentativa por minuto). So as do dono que esta na conta: sair da conta as esconde, nunca as apaga. Sem
+     IndexedDB, fica a memoria da pagina (e o aviso diz que fechar o app a perde).
    - Toda gravacao parte do processo vivo (procMudar le de novo PV.processos e grava uma copia). Botao que grava tem a
      trava do toque duplo; o efeito (brinde, celebracao) vem depois da gravacao. */
 
@@ -25,7 +29,7 @@ const PROC_TIPOS_DE_AUDIO = ["audio/webm;codecs=opus", "audio/mp4"];
 const PROC_SEM_GRAVADOR = "Este aparelho não deixa gravar aqui. Grave no celular e use o Compartilhar para mandar o áudio para a Caixa de entrada.";
 /* os campos da tela que vao para o rascunho enquanto ele digita */
 const PROC_CAMPOS = new Map([["proc-ev-t", "texto"], ["proc-acao-t", "acao"], ["proc-pr-codigo", "codigo"], ["proc-pr-desc", "descricao"]]);
-const procRascunhos = new Map();  // id do processo -> { texto, acao, esperar, codigo, descricao, anexos, enviando, gravacoes }
+const procRascunhos = new Map();  // id do processo -> { texto, acao, esperar, codigo, descricao, anexos, enviando }
 let procGravacao = null;          // a gravacao em andamento: { processoId, tipo, pedacos, inicio, stream, rec, relogio, fim }
 
 registrarAjuda({
@@ -34,13 +38,15 @@ registrarAjuda({
   prazoresposta: ["Prazo de resposta", "O dia em que prometeram responder. Não toca: a etiqueta fica âmbar quando faltam 2 dias ou menos e vermelha quando o dia passa, para você saber a hora de cobrar."],
   comquem: ["Com quem", "A empresa, o órgão ou a pessoa do outro lado. A ação criada como espera vai para Aguardando com esse nome."],
   juntarprocesso: ["Juntar a um processo", "O texto do item vira um acontecimento do processo, com as fotos e os anexos, e o item sai da lista onde estava. Escolha um processo aberto ou crie um novo."],
-  procreenviar: ["Gravação não enviada", "A gravação não conseguiu subir (sem internet ou internet fraca) e ficou guardada neste aparelho. Quando a internet voltar, ela sobe sozinha e vira um acontecimento do processo; Tentar enviar de novo manda agora. Ela fica guardada enquanto o app estiver aberto: não feche o app antes de ela subir."],
+  procreenviar: ["Gravação não enviada", "A gravação ainda não subiu (sem internet ou internet fraca) e fica guardada neste aparelho até ser enviada, mesmo se você fechar o app. Quando a internet voltar, ela sobe sozinha e vira um acontecimento do processo; Tentar enviar de novo manda agora."],
+  procreenviarmem: ["Gravação não enviada", "A gravação não conseguiu subir (sem internet ou internet fraca) e ficou guardada aqui. Quando a internet voltar, ela sobe sozinha e vira um acontecimento do processo; Tentar enviar de novo manda agora. Este navegador não deixa guardar no aparelho: ela fica só enquanto o app estiver aberto, então não feche o app antes de ela subir."],
+  procsemprocesso: ["Gravação sem processo", "O processo desta gravação foi apagado antes de ela subir. Ela continua guardada neste aparelho e não entra em nenhum processo sozinha. Mandar para a Caixa de entrada sobe o áudio e cria um item com ele, para você decidir onde guardar."],
 });
 
 /* ---------- pequenas pecas ---------- */
 function procRascunho(id) {
   let R = procRascunhos.get(id);
-  if (!R) { R = { texto: "", acao: "", esperar: false, codigo: "", descricao: "", anexos: [], enviando: 0, gravacoes: [] }; procRascunhos.set(id, R); }
+  if (!R) { R = { texto: "", acao: "", esperar: false, codigo: "", descricao: "", anexos: [], enviando: 0 }; procRascunhos.set(id, R); }
   return R;
 }
 const procCampoDaTela = id => document.querySelector("#" + id);
@@ -98,7 +104,7 @@ function procCartao(p) {
 /* A sub Processos da aba Planos (telas-planos.js chama). */
 function telaProcessos() {
   const g = procPorEstado(), cartoes = l => `<div class="cartoes">${l.map(procCartao).join("")}</div>`;
-  const novo = `<div class="pl-novo"><button type="button" class="bt forte" data-acao="proc-novo">${ICO.processo}Novo processo</button>${ajuda("processos")}</div>`;
+  const novo = `<div class="pl-novo"><button type="button" class="bt forte" data-acao="proc-novo">${ICO.processo}Novo processo</button>${ajuda("processos")}</div>` + procLinhasSemProcesso();
   if (!PV.processos.size) return novo + vazio("Nenhum processo", "Uma reclamação, uma abertura de conta, uma guia do convênio: o que depende dos outros e você acompanha fica aqui, com os protocolos e as provas.");
   const conta = (nome, n) => `${nome} <span class="conta">${n}</span>`;
   return novo
@@ -121,6 +127,7 @@ function abrirProcesso(id) {
   T.subs.planos = "processos";
   botoesMudaram();  // a tela inteira troca: o segundo toque cairia num botao do processo
   navegar("planos");
+  procEnviarGuardadas({ calado: true, porTempo: true });  // as gravacoes que esperam a internet tentam de novo
 }
 function procFechar() {
   procPararGravacao();
@@ -159,17 +166,25 @@ function procBotaoGravar(p) {
   return (G ? `<button type="button" class="bt gravando" data-acao="proc-gravar">${ICO.gravar}Parar <span class="mono" id="proc-grav-tempo">${procTempo(G)}</span></button>`
     : `<button type="button" class="bt" data-acao="proc-gravar">${ICO.gravar}Gravar</button>`) + ajuda("gravar");
 }
-/* As gravacoes que nao subiram: cada uma com Tentar enviar de novo (enquanto sobe, o botao espera). */
-function procGravacoesGuardadas(R) {
-  return R.gravacoes.map(g => `<div class="aviso proc-guardada" role="status"><span class="pg-txt"><b>Gravação não enviada</b><small>${esc(g.nome)} · ${esc(g.duracao)}</small></span>
-    <span class="av-botoes"><button type="button" class="bt" data-acao="proc-reenviar" data-g="${esc(g.id)}"${g.enviando ? " disabled" : ""}>${g.enviando ? "Enviando…" : "Tentar enviar de novo"}</button>${ajuda("procreenviar")}</span></div>`).join("");
+/* As gravacoes deste processo que ainda nao subiram: cada uma com Tentar enviar de novo (enquanto sobe, o botao espera). */
+function procLinhasGuardadas(processoId) {
+  const chave = procArmazem ? "procreenviar" : "procreenviarmem";
+  return procGuardadasDoDono().filter(g => g.processo === processoId).map(g => `<div class="aviso proc-guardada" role="status"><span class="pg-txt"><b>Gravação não enviada</b><small>${esc(g.nome)} · ${esc(g.duracao)}</small></span>
+    <span class="av-botoes"><button type="button" class="bt" data-acao="proc-reenviar" data-g="${esc(g.id)}"${g.enviando ? " disabled" : ""}>${g.enviando ? "Enviando…" : "Tentar enviar de novo"}</button>${ajuda(chave)}</span></div>`).join("");
+}
+/* As gravacoes cujo processo foi apagado: nada as junta sozinho; Mandar para a Caixa de entrada e a escolha dele. */
+function procLinhasSemProcesso() {
+  const orfas = procGuardadasDoDono().filter(g => !PV.processos.has(g.processo));
+  if (!orfas.length) return "";
+  return secao("Gravações sem processo", "procsemprocesso", orfas.map(g => `<div class="aviso proc-guardada" role="status"><span class="pg-txt"><b>${esc(g.nome)}</b><small>${esc(g.duracao)} · o processo foi apagado</small></span>
+    <span class="av-botoes"><button type="button" class="bt" data-acao="proc-guardada-entrada" data-g="${esc(g.id)}"${g.enviando ? " disabled" : ""}>${g.enviando ? "Enviando…" : "Mandar para a Caixa de entrada"}</button></span></div>`).join(""));
 }
 function procBlocoEventos(p) {
   const R = procRascunho(p.id), eventos = (p.eventos || []).filter(Boolean).slice().sort((a, b) => (Number(b.t) || 0) - (Number(a.t) || 0));
   const enviando = R.enviando ? `<p class="sub" role="status">Enviando ${plural(R.enviando, "arquivo", "arquivos")}…</p>` : "";
   const anexar = Cap.fotos ? `<button type="button" class="bt" data-acao="proc-anexar">${ICO.anexo}Anexar</button>${ajuda("anexos")}` : "";
   const gravar = procPodeGravar() ? procBotaoGravar(p) : `<p class="sub proc-sem-gravar">Gravar: use o Compartilhar do celular ${ajuda("gravar")}</p>`;
-  const novo = procGravacoesGuardadas(R) + `<form class="proc-form proc-novo-ev" data-form="proc-evento" autocomplete="off">
+  const novo = procLinhasGuardadas(p.id) + `<form class="proc-form proc-novo-ev" data-form="proc-evento" autocomplete="off">
     ${campo("Novo acontecimento", `<textarea id="proc-ev-t" name="t" rows="3" placeholder="O que aconteceu? Ligação, resposta, visita…">${esc(R.texto)}</textarea>`)}
     ${blocoAnexos(R.anexos, "proc-tirar")}${enviando}
     <div class="proc-botoes">${anexar}${gravar}<button class="bt forte" type="submit">Anotar</button></div></form>`;
@@ -279,10 +294,10 @@ function procPilulasDeRota(rota, sub) {
 /* ---------- anexar e gravar ---------- */
 const procMostrar = id => { if (T.rota === "planos" && T.processoAberto === id) desenhar(); };
 /* Sobe um arquivo para o balde das fotos, mostrando "Enviando" na tela do processo. Devolve o caminho, ou null.
-   calado: quem chamou da o aviso da falha de envio (a gravacao, que fica guardada para depois). */
+   calado: quem chamou da o aviso da falha (a gravacao, que fica guardada para depois). */
 async function procEnviar(id, arquivo, nome, { calado = false } = {}) {
-  if (!Cap.fotos) { brinde("Entre na sua conta para anexar arquivos."); return null; }
-  if (Number(arquivo.size) > LIMITE_DO_ANEXO) { brinde(`“${nome}” passa de 50 MB, o limite de cada arquivo.`); return null; }
+  if (!Cap.fotos) { if (!calado) brinde("Entre na sua conta para anexar arquivos."); return null; }
+  if (Number(arquivo.size) > LIMITE_DO_ANEXO) { if (!calado) brinde(`“${nome}” passa de 50 MB, o limite de cada arquivo.`); return null; }
   const R = procRascunho(id);
   R.enviando++;
   procMostrar(id);
@@ -355,9 +370,9 @@ function procMostrarTempo() {
   if (el) el.textContent = procTempo(G);
   G.relogio = setTimeout(procMostrarTempo, 1000);
 }
-/* Parou: solta o microfone, sobe o audio e o grava na hora como um acontecimento do processo (com a hora em que a
-   gravacao comecou): a prova nunca fica so na memoria da pagina. Se o processo sumiu nesse meio tempo, o audio vira um
-   item da Caixa de entrada. */
+/* Parou: solta o microfone, GUARDA o audio neste aparelho, sobe e o grava na hora como um acontecimento do processo (com
+   a hora em que a gravacao comecou); so entao a copia do aparelho sai. Sem internet, fica guardada e sobe sozinha depois.
+   Se o processo sumiu nesse meio tempo, ela nao entra em nada: fica guardada e aparece em Processos (procLinhasSemProcesso). */
 async function procGravacaoParou(G) {
   if (G.fim) return;
   G.fim = true;
@@ -369,49 +384,158 @@ async function procGravacaoParou(G) {
   const tipo = G.tipo.split(";")[0], audio = new Blob(G.pedacos, { type: tipo }), nome = "Gravação " + procDataHora(G.inicio);
   procMostrar(G.processoId);
   if (!audio.size) return brinde("A gravação saiu vazia. Tente de novo.");
-  const duracao = procTempo(G, G.fimEm), caminho = await procEnviar(G.processoId, audio, nome, { calado: true });
-  if (caminho) return procGuardarGravacao(G.processoId, { caminho, tipo, nome, duracao, inicio: G.inicio });
-  if (!Cap.fotos || Number(audio.size) > LIMITE_DO_ANEXO) return;  // procEnviar ja disse o porque; tentar de novo nao ajudaria
-  procRascunho(G.processoId).gravacoes.push({ id: novoId(), blob: audio, tipo, nome, duracao, inicio: G.inicio, enviando: false });
+  const g = { id: novoId(), processo: G.processoId, dono: procDono(), blob: audio, nome, tipo, criadoEm: agora(), inicio: G.inicio, duracao: procTempo(G, G.fimEm), caminho: "" };
+  procGuardadas.set(g.id, g);
+  const guardou = await procGuardarNoAparelho(g);  // primeiro no aparelho, depois a internet
+  if (await procEnviarGuardada(g.id, { primeira: true, calado: true })) return;
   procMostrar(G.processoId);
-  brinde("A gravação ficou guardada aqui. Vou tentar de novo quando a internet voltar.");
+  const onde = guardou ? "neste aparelho" : "aqui";
+  if (!PV.processos.has(G.processoId)) return brinde(`O processo não existe mais. A gravação ficou guardada ${onde}, em Processos.`);
+  if (Number(audio.size) > LIMITE_DO_ANEXO) return brinde(`“${nome}” passa de 50 MB, o limite de cada arquivo. A gravação ficou guardada ${onde}.`);
+  brinde(guardou ? "A gravação ficou guardada neste aparelho. Envio sozinho quando a internet voltar."
+    : "A gravação ficou guardada aqui. Vou tentar de novo quando a internet voltar.");
 }
-/* O audio que subiu vira um acontecimento do processo, com a hora em que a gravacao comecou. Se o processo sumiu nesse
-   meio tempo, vira um item da Caixa de entrada. */
-function procGuardarGravacao(processoId, { caminho, tipo, nome, duracao, inicio }) {
-  const anexo = { caminho, tipo, nome }, texto = "Gravação de " + duracao;
-  if (!PV.processos.has(processoId)) {
-    Banco.item(novoItem({ titulo: nome, lista: "entrada", anexos: [anexo] }));
-    desenhar();
-    return brinde("O processo não existe mais: a gravação foi para a Caixa de entrada.");
+
+/* ---------- as gravacoes guardadas neste aparelho ---------- */
+/* O armazem (IndexedDB): guardar(g), listar(), apagar(id), todos devolvem promessa. Os testes trocam por um de mentira.
+   O Chromium e o WebView guardam o Blob do audio como ele e. Sem IndexedDB: null, e fica so a memoria da pagina. */
+function procArmazemDoAparelho() {
+  try { if (typeof indexedDB === "undefined" || !indexedDB || typeof indexedDB.open !== "function") return null; } catch (e) { return null; }
+  let aberto = null;
+  const abrir = () => aberto || (aberto = new Promise((ok, erro) => {
+    const r = indexedDB.open("plano-de-voo", 1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("gravacoes")) r.result.createObjectStore("gravacoes", { keyPath: "id" }); };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => erro(r.error || new Error("IndexedDB"));
+    r.onblocked = () => erro(new Error("IndexedDB bloqueado"));
+  }).catch(e => { aberto = null; throw e; }));
+  const pedir = (modo, fazer) => abrir().then(db => new Promise((ok, erro) => {
+    const tx = db.transaction("gravacoes", modo), pedido = fazer(tx.objectStore("gravacoes"));
+    tx.oncomplete = () => ok(pedido.result);
+    tx.onerror = tx.onabort = () => erro(tx.error || new Error("IndexedDB"));
+  }));
+  return {
+    guardar: g => pedir("readwrite", loja => loja.put(g)).then(() => true),
+    listar: () => pedir("readonly", loja => loja.getAll()).then(l => (Array.isArray(l) ? l : [])),
+    apagar: id => pedir("readwrite", loja => loja.delete(id)).then(() => true),
+  };
+}
+let procArmazem = procArmazemDoAparelho();
+/* A copia em memoria (id -> gravacao, com enviando e tentouEm) e as subidas em andamento (id -> promessa). */
+const procGuardadas = new Map(), procNoAr = new Map();
+let procCarregouPara = null, procPediuPersistencia = false;
+const procDono = () => (typeof Banco !== "undefined" && Banco && typeof Banco.quem === "function" ? Banco.quem() || "" : "");
+/* As gravacoes guardadas do dono que esta na conta (as de outra conta ficam guardadas, sem aparecer e sem subir). */
+const procGuardadasDoDono = () => { const dono = procDono(); return dono ? [...procGuardadas.values()].filter(g => g.dono === dono) : []; };
+/* So os campos que vao para o aparelho (sem enviando, tentouEm). */
+const procParaGuardar = g => ({ id: g.id, processo: g.processo, dono: g.dono, blob: g.blob, nome: g.nome, tipo: g.tipo, criadoEm: g.criadoEm,
+  inicio: g.inicio, duracao: g.duracao, caminho: g.caminho || "" });
+/* Pede ao navegador para nao apagar os dados do app quando faltar espaco (o Edge do PC apaga os de sites pouco usados). */
+function procPedirPersistencia() {
+  if (procPediuPersistencia) return;
+  procPediuPersistencia = true;
+  try { if (typeof navigator !== "undefined" && navigator.storage && navigator.storage.persist) Promise.resolve(navigator.storage.persist()).catch(() => {}); } catch (e) { /* sem pedido */ }
+}
+/* Guarda (ou regrava) a copia do aparelho. Se o IndexedDB falhar, a pagina segue so com a memoria. */
+async function procGuardarNoAparelho(g) {
+  if (!procArmazem) return false;
+  procPedirPersistencia();
+  try { await procArmazem.guardar(procParaGuardar(g)); return true; } catch (e) { procArmazem = null; return false; }
+}
+async function procApagarDoAparelho(id) {
+  procGuardadas.delete(id);
+  if (procArmazem) try { await procArmazem.apagar(id); } catch (e) { /* fica no aparelho; o caminho guardado evita juntar duas vezes */ }
+}
+/* Ao abrir o app (dados prontos, conta aberta): le o que ficou guardado e tenta mandar as deste dono. Uma vez por conta;
+   sair da conta zera, entrar de novo le outra vez. */
+async function procConferirGuardadas() {
+  const dono = procDono();
+  if (!dono || !PV.pronto || PV.precisaEntrar) { if (!dono || PV.precisaEntrar) procCarregouPara = null; return; }
+  if (procCarregouPara === dono) return;
+  procCarregouPara = dono;
+  if (procArmazem) {
+    procPedirPersistencia();
+    let lista = [];
+    try { lista = await procArmazem.listar(); } catch (e) { procArmazem = null; }
+    for (const g of lista) if (g && g.id && !procGuardadas.has(g.id)) procGuardadas.set(g.id, Object.assign({}, g, { enviando: false, tentouEm: 0 }));
+    if (lista.length) desenhar();
   }
-  const p = procMudar(processoId, x => (procAdicionarEvento(x, { texto, anexos: [anexo], t: inicio }) ? undefined : false));
-  if (!p) return;
-  desenhar();
-  brinde(`Gravação guardada em “${p.titulo || "Processo"}”.`);
+  await procEnviarGuardadas({ calado: true });  // uma vez por entrada na conta: tenta ja, sem esperar o minuto
 }
-/* Manda de novo uma gravacao guardada (o botao, ou a internet que voltou). Uma de cada vez: a que ja esta subindo
-   espera. Devolve true se subiu. calado: a volta da internet tenta sem avisar quando ainda falha. */
-async function procReenviar(processoId, gid, { calado = false } = {}) {
-  const R = procRascunhos.get(processoId), g = R && R.gravacoes.find(x => x.id === gid);
-  if (!g || g.enviando) return false;
-  g.enviando = true;
-  procMostrar(processoId);
-  const caminho = await procEnviar(processoId, g.blob, g.nome, { calado: true });
-  g.enviando = false;
-  if (!caminho) {
-    procMostrar(processoId);
-    if (!calado) brinde("Ainda sem internet. A gravação continua guardada aqui.");
+/* Sobe (se ainda nao subiu) e junta ao processo uma gravacao guardada; a copia do aparelho so sai depois das duas coisas.
+   Uma subida por gravacao: o botao, a internet que volta e o relogio esperam a mesma promessa (nunca juntam duas vezes). */
+function procEnviarGuardada(id, opcoes = {}) {
+  if (!procNoAr.has(id)) procNoAr.set(id, procEnviarGuardadaAgora(id, opcoes).finally(() => procNoAr.delete(id)));
+  return procNoAr.get(id);
+}
+async function procEnviarGuardadaAgora(id, { calado = false, primeira = false } = {}) {
+  const g = procGuardadas.get(id);
+  if (!g || !g.dono || g.dono !== procDono() || PV.precisaEntrar) return false;
+  if (!PV.processos.has(g.processo)) {  // apagado: nao entra em nenhum processo sozinha
+    if (!calado) brinde("O processo desta gravação foi apagado. Ela continua guardada neste aparelho, em Processos.");
     return false;
   }
-  R.gravacoes = R.gravacoes.filter(x => x !== g);
-  procGuardarGravacao(processoId, { caminho, tipo: g.tipo, nome: g.nome, duracao: g.duracao, inicio: g.inicio });
+  g.tentouEm = agora();
+  if (!g.caminho) {
+    g.enviando = true;
+    procMostrar(g.processo);
+    const caminho = await procEnviar(g.processo, g.blob, g.nome, { calado: true });
+    g.enviando = false;
+    if (caminho) { g.caminho = caminho; await procGuardarNoAparelho(g); }  // a copia sabe que ja subiu: nao sobe de novo
+  }
+  if (!g.caminho) {
+    procMostrar(g.processo);
+    if (!calado) brinde(Number(g.blob && g.blob.size) > LIMITE_DO_ANEXO ? `“${g.nome}” passa de 50 MB, o limite de cada arquivo.`
+      : procArmazem ? "Ainda sem internet. A gravação continua guardada neste aparelho." : "Ainda sem internet. A gravação continua guardada aqui.");
+    return false;
+  }
+  const p = procJuntarGravacao(g);
+  if (!p) { procMostrar(g.processo); return false; }  // o processo sumiu enquanto subia: continua guardada
+  await procApagarDoAparelho(g.id);
+  desenhar();
+  brinde(primeira ? `Gravação guardada em “${p.titulo || "Processo"}”.` : `Gravação enviada para “${p.titulo || "Processo"}”.`);
   return true;
 }
-/* A internet voltou: as gravacoes guardadas de todos os processos sobem, uma por vez. */
-async function procReenviarGuardadas() {
-  if (PV.precisaEntrar || !Cap.fotos) return;
-  for (const [id, R] of [...procRascunhos]) for (const g of R.gravacoes.slice()) await procReenviar(id, g.id, { calado: true });
+/* O audio que subiu vira um acontecimento do processo, com a hora em que a gravacao comecou. Se ele ja esta la (o app
+   fechou depois de juntar e antes de apagar a copia), nao junta de novo. Devolve o processo, ou null se ele sumiu. */
+function procJuntarGravacao(g) {
+  const atual = PV.processos.get(g.processo);
+  if (!atual) return null;
+  if ((atual.eventos || []).some(e => e && (e.anexos || []).some(a => a && a.caminho === g.caminho))) return atual;
+  const anexo = { caminho: g.caminho, tipo: g.tipo, nome: g.nome };
+  return procMudar(g.processo, x => (procAdicionarEvento(x, { texto: "Gravação de " + g.duracao, anexos: [anexo], t: g.inicio }) ? undefined : false));
+}
+/* Tenta mandar as gravacoes guardadas deste dono, uma por vez. porTempo (abrir o processo, o relogio, voltar ao app): no
+   maximo uma tentativa por gravacao a cada minuto. O botao, a volta da internet e a entrada na conta tentam sempre. */
+async function procEnviarGuardadas({ calado = true, porTempo = false } = {}) {
+  if (PV.precisaEntrar || !PV.pronto || !Cap.fotos) return;
+  for (const g of procGuardadasDoDono()) {
+    if (!PV.processos.has(g.processo) || (porTempo && g.tentouEm && agora() - g.tentouEm < 60000)) continue;
+    await procEnviarGuardada(g.id, { calado });
+  }
+}
+/* A gravacao sem processo, a pedido dele: sobe (se ainda nao subiu) e vira um item da Caixa de entrada. */
+function procMandarParaEntrada(id) {
+  if (!procNoAr.has(id)) procNoAr.set(id, procMandarParaEntradaAgora(id).finally(() => procNoAr.delete(id)));
+  return procNoAr.get(id);
+}
+async function procMandarParaEntradaAgora(id) {
+  const g = procGuardadas.get(id);
+  if (!g || !g.dono || g.dono !== procDono()) return false;
+  if (PV.processos.has(g.processo)) return procEnviarGuardadaAgora(id);  // o processo voltou: vai para ele
+  if (!g.caminho) {
+    g.enviando = true;
+    desenhar();
+    const caminho = await procEnviar(g.processo, g.blob, g.nome, { calado: true });
+    g.enviando = false;
+    if (caminho) { g.caminho = caminho; await procGuardarNoAparelho(g); }
+  }
+  if (!g.caminho) { desenhar(); brinde("Ainda sem internet. A gravação continua guardada neste aparelho."); return false; }
+  Banco.item(novoItem({ titulo: g.nome, lista: "entrada", anexos: [{ caminho: g.caminho, tipo: g.tipo, nome: g.nome }] }));
+  await procApagarDoAparelho(g.id);
+  desenhar();
+  brinde("A gravação foi para a Caixa de entrada.");
+  return true;
 }
 
 /* ---------- os toques ---------- */
@@ -535,11 +659,15 @@ const PROC_ACOES = {
     desenhar();
   },
   "proc-reenviar"(d) {
-    const id = T.processoAberto;
-    if (!id || !d.g || toqueRepetido()) return;
-    procLerRascunho(id);
+    if (!d.g || toqueRepetido()) return;
+    if (T.processoAberto) procLerRascunho(T.processoAberto);
     botoesMudaram();  // o botao vira "Enviando…": o segundo toque nao manda de novo
-    procReenviar(id, d.g);
+    procEnviarGuardada(d.g);
+  },
+  "proc-guardada-entrada"(d) {
+    if (!d.g || toqueRepetido()) return;
+    botoesMudaram();
+    procMandarParaEntrada(d.g);
   },
   "proc-gravar"() {
     if (toqueRepetido()) return;
@@ -627,4 +755,8 @@ if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("input", procDigitou);
   document.addEventListener("change", procDigitou);
 }
-if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("online", () => { procReenviarGuardadas(); });
+/* As gravacoes guardadas tentam de novo: na volta da internet (sempre) e ao voltar ao app (no maximo uma vez por minuto).
+   A partida e o relogio de um minuto do acoes.js chamam procConferirGuardadas e procEnviarGuardadas. */
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("online", () => { procEnviarGuardadas({ calado: true }); });
+if (typeof document !== "undefined" && document.addEventListener)
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") procEnviarGuardadas({ calado: true, porTempo: true }); });

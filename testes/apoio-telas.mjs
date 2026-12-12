@@ -16,7 +16,8 @@ export const esc = (id, mais = {}) => Object.assign({ id, nome: "Escala " + id, 
 export const PLANO = { id: "p", destino: "Plano P", escalas: [esc("e1"), esc("e2")] };
 
 /* agoraEm: o relogio parado nesse instante (ms), para as contas que dependem de hoje */
-export function carregar({ planos = [], itens = [], processos = [], agoraEm = null } = {}) {
+/* globais: objetos do teste que a pagina ve pelo nome (um "disco" que sobrevive a abrir a pagina de novo) */
+export function carregar({ planos = [], itens = [], processos = [], agoraEm = null, globais = {} } = {}) {
   const campos = {}, els = {}, ouvintes = {}, ouvintesDoDocumento = {}, historia = [];
   const elemento = () => ({ innerHTML: "", outerHTML: "", textContent: "", hidden: false, dataset: {}, style: {}, querySelector: () => null, querySelectorAll: () => [],
     setAttribute() {}, removeAttribute() {}, remove() {}, appendChild() {}, focus() {}, addEventListener() {} });
@@ -60,7 +61,7 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
     back() { historia.push(["back"]); naFila(() => irPara(-1), true); },
     go(n) { historia.push(["go", n]); naFila(() => irPara(n), true); },
   };
-  const ctx = vm.createContext({ console, Date, setTimeout: espera, clearTimeout, URLSearchParams, document: documento, window: janela, history: historico, location: local, performance: { now: () => 0 } });
+  const ctx = vm.createContext(Object.assign({ console, Date, setTimeout: espera, clearTimeout, URLSearchParams, document: documento, window: janela, history: historico, location: local, performance: { now: () => 0 } }, globais));
   if (agoraEm != null) vm.runInContext(`var __agora = ${Number(agoraEm)}; const __Data = Date;
     Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
@@ -77,6 +78,7 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
       historico: q => (__hist.push(q), Promise.resolve(__resposta)),
       primeiraVezDoAparelho: () => Promise.resolve(null),
       idsPendentes: () => __pendentes.slice(),
+      quem: () => "u1",
       cfg: parcial => { __cfg.push(copia(parcial)); PV.cfg = Object.assign({}, PV.cfg, parcial); },
       apagarPlano: id => { __gravou.push(["apagarPlano", id]); PV.planos.delete(id); } };
     PV.pronto = true;`, ctx);
