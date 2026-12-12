@@ -765,3 +765,36 @@ button.ceu-n:hover { background: var(--folha); }
 .proc-eventos .proc-texto { overflow-wrap: anywhere; }
 /* o processo na ficha da tarefa (Ligacoes): o nome dele, que abre a tela */
 .proc-link { align-self: flex-start; max-width: 100%; justify-content: flex-start; text-align: left; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+
+/* ---------- Memoria (telas-memoria.js) e Registro (telas-registro.js) ---------- */
+.mem-subs { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mem-subs > .trilho { flex: 1; min-width: 0; }  /* rola de lado so o trilho, nunca a pagina */
+.mem-corpo { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.mem-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.mem-cab > .sub { flex: 1 1 12rem; min-width: 0; }
+.mem-parcial { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+/* as pastas das anotacoes: a de dentro e as linhas sem sombra, com borda, dentro do cartao da de fora */
+.mem-pastas { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mem-pasta .mem-pasta, .mem-pasta .ficha { box-shadow: none; border: 1px solid var(--linha); }
+.mem-pasta .dobra-titulo .conta { flex: none; white-space: nowrap; }  /* nome comprido quebra; o contador nao */
+/* a linha da Memoria: no lugar da caixa de concluir, um icone parado (concluido em verde, sobre a --folha) */
+.ficha .mem-marca svg { width: 20px; height: 20px; }
+.ficha .mem-marca.feito { color: var(--verde); }
+.ficha.mem-anot { grid-template-columns: minmax(0, 1fr) auto; }
+.ficha.mem-anot .corpo { padding-left: 12px; }
+.mem-data { align-self: center; padding: 0 12px 0 4px; font-size: max(12px, .8rem); color: var(--tinta-2); white-space: nowrap; }
+.mem-restaurar { align-self: center; margin-right: 4px; padding: 8px 10px; }
+.mem-dia-conta { font-size: max(12px, .8rem); color: var(--tinta-2); white-space: nowrap; }
+/* uma linha do Registro: a hora, quem e onde em cima; o titulo e as frases embaixo (o toque abre) */
+.ficha.log { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.ficha.log .corpo { padding: 8px 12px; gap: 3px; overflow-wrap: anywhere; }
+.ficha.log .log-topo { padding-bottom: 0; }
+.ficha.log .log-miolo { min-height: 44px; padding-top: 2px; justify-content: flex-start; }
+.log-quando { font-size: max(12px, .82rem); color: var(--tinta-2); }
+.log-mapa { display: inline-flex; align-items: center; min-height: 44px; vertical-align: middle; }  /* o toque de 44 px */
+.log-sem { font-size: .85rem; color: var(--tinta-2); }
+.reg-mais { display: flex; justify-content: center; }
+/* Como era: so para ler */
+.como-era { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.como-era-valor { overflow-wrap: anywhere; }
+.como-era-nota { white-space: pre-wrap; overflow-wrap: anywhere; }

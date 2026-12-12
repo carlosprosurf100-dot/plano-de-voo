@@ -297,7 +297,8 @@ registrarAcoes({
     C.pasta = { rota, sub: rota && d.sub ? d.sub : "" };
     redesenharFolha("#nenhum");
   },
-  "despejo-vira": ACOES_ANOTACOES["despejo-vira"],
+  /* cada linha do despejo vira anotacao ou item da Caixa de entrada (no 3.0, morava em ACOES_ANOTACOES) */
+  "despejo-vira"(d) { C.vira = d.v === "entrada" ? "entrada" : "anotacao"; guardarDigitado(); botoesMudaram(); redesenharFolha("#c-texto"); },
   "despejo-n"() { if (!toqueRepetido()) capDespejar(true); },
   "despejo-1"() { if (!toqueRepetido()) capDespejar(false); },
 });

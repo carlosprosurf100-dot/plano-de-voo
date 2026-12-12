@@ -393,11 +393,16 @@ function fxCorpoHistorico(it, H) {
   const linhas = H.linhas.map(l => {
     try {
       if (!l || typeof l !== "object") return "";
-      const em = new Date(l.em).getTime(), frases = frasesDaLinha(l, { atual: it, agoraMs }).filter(Boolean);
+      const em = new Date(l.em).getTime();
+      if (!Number.isFinite(em)) return "";  // sem data de verdade: fica de fora, como no Registro
+      const frases = frasesDaLinha(l, { atual: it, agoraMs }).filter(Boolean);
       return `<li><span class="sub">${esc(diaDoRegistro(em, agoraMs))} ${esc(horaCurta(em))} · ${esc(rotuloDaLinha(l, numeros))}</span>${frases.map(t => `<span>${esc(t)}</span>`).join("")}</li>`;
     } catch (e) { return ""; }  // linha estranha: fica de fora
   }).join("");
-  return linhas ? `<ul class="hist-lista">${linhas}</ul>` : '<p class="sub">Nada registrado ainda.</p>';
+  /* o item de antes do registro comecar: quando foi criado (telas-registro.js) */
+  const criado = typeof regCriadoAntes === "function" ? regCriadoAntes(it, H.linhas) : "";
+  if (!linhas) return `<p class="sub">${criado ? esc(criado) : "Nada registrado ainda."}</p>`;
+  return `<ul class="hist-lista">${linhas}${criado ? `<li><span class="sub">${esc(criado)}</span></li>` : ""}</ul>`;
 }
 function fxMostrarHistorico(f) {
   if (!f || folhaAtual !== f) return;
@@ -939,9 +944,11 @@ registrarAcoes({
     if (x && x.lista === "passo" && typeof abrirVirarTarefa === "function") abrirVirarTarefa(d.id);
   },
   "lixo-ficha"(d) { if (toqueRepetido()) return; fxSairDoMenu(d.id); fxLixo(d.id); },
+  /* do ⋯ da ficha e da linha de Concluidos e Lixo (telas-memoria.js): a linha some, e o eco do toque cairia na de baixo */
   restaurar(d) {
     const it = acharItem(d.id);
-    if (!it) return;
+    if (!it || toqueRepetido()) return;
+    botoesMudaram();
     fxSairDoMenu(d.id);
     fxFecharFicha(d.id);
     Object.assign(it, { lista: "proximas", feitoEm: null });
