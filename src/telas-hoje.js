@@ -155,8 +155,25 @@ function hjSegmentos(seg) {
 }
 
 /* ---------- o ceu do dia ---------- */
-/* O aviao: desenhado onde estava e levado ao lugar novo no quadro seguinte, para o left deslizar (.9s no estilo). */
-let hjAviaoEm = null;
+/* O aviao: desenhado onde estava e levado ao lugar novo no quadro seguinte, para o left deslizar (.9s no estilo). As
+   milhas do dia, do mesmo jeito: o numero de antes no desenho, e os digitos rolam ate o novo (contadorRolando). */
+let hjAviaoEm = null, hjMilhasEm = null;
+/* As fichas do ceu: as milhas de hoje (so com alguma) e a sequencia de dias (cfg.sequencia), que so aparece com 2 dias ou
+   mais e se o ultimo dia com algo feito foi hoje ou ontem (ontem: hoje ainda pode continuar). */
+function hjFichasDoCeu(ms) {
+  const hoje = diaDeAgora(ms), milhas = milhasDoDia(PV.itens.values(), hoje), de = hjMilhasEm === null || reduzMovimento() ? milhas : hjMilhasEm;
+  hjMilhasEm = milhas;
+  if (milhas && de !== milhas) hjRolarMilhas(de, milhas);
+  const s = (PV.cfg || {}).sequencia, dias = s && Number(s.dias) >= 2 && (s.dia === hoje || s.dia === diaMais(ms, -1)) ? Number(s.dias) : 0;
+  const fichas = (milhas ? `<span class="ceu-chip mono"><b class="ceu-milhas-n">${de}</b> milhas hoje</span>` : "") +
+    (dias ? `<span class="ceu-chip mono">${plural(dias, "dia seguido", "dias seguidos")}</span>${ajuda("sequencia")}` : "");
+  return fichas ? `<div class="ceu-fichas">${fichas}</div>` : "";
+}
+function hjRolarMilhas(de, para) {
+  const rolar = () => { const el = document.querySelector(".ceu-do-dia .ceu-milhas-n"); if (el) contadorRolando(el, de, para, 700); };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(rolar));
+  else setTimeout(rolar, 0);
+}
 function hjCeu(lista, ms) {
   const feitas = lista.filter(i => i.feitoEm).length, total = lista.length, abertas = total - feitas, pousou = total > 0 && !abertas;
   const d = new Date(ms), data = `${DIAS_DA_SEMANA[d.getDay()]}, ${d.getDate()} de ${HJ_MESES[d.getMonth()]}`;
@@ -165,7 +182,7 @@ function hjCeu(lista, ms) {
   if (de !== ate) hjAvancarAviao();
   const nEntrada = abertos("entrada").length, nAguardando = abertos("aguardando").length;
   return `<header class="ceu-do-dia ${ceuDoDia(ms)}${pousou ? " pousou" : ""}"><div class="ceu-cab"><p class="ceu-data">${esc(data)}</p>
-      <span class="ceu-placar mono">${pousou ? "Dia pousado" : total ? `${feitas} de ${total}` : "Dia livre"}</span>${ajuda("hoje")}</div>
+      <span class="ceu-placar mono">${pousou ? "Dia pousado" : total ? `${feitas} de ${total}` : "Dia livre"}</span>${ajuda("hoje")}</div>${hjFichasDoCeu(ms)}
     <div class="ceu-voo" title="O avião anda conforme você conclui as ações de hoje"><div class="pista"></div><div class="aviao" style="left:${de.toFixed(1)}%" data-ate="${ate.toFixed(1)}">${ICO.aviao}</div></div>
     <div class="ceu-contadores" role="group" aria-label="Painel do dia"><button type="button" class="ceu-n" data-ir="entrada"><b class="mono${nEntrada ? " alerta" : ""}">${nEntrada}</b><span>Entrada</span></button><div class="ceu-n"><b class="mono">${abertas}</b><span>Para hoje</span></div><button type="button" class="ceu-n" data-ir="acoes" data-sub="aguardando"><b class="mono">${nAguardando}</b><span>Aguardando</span></button></div></header>`;
 }
@@ -359,14 +376,16 @@ function hjCorpoSemGrade(lista) {
   const f = hjFiltroQuem, vence = hjVenceHoje(lista), resto = lista.filter(i => !i.feitoEm && !vence.includes(i));
   return [
     f(vence).length ? hjSecao("vence", "Vence hoje", "vencehoje", fichas(f(vence))) : "",
-    hjSecao("parahoje", "Para hoje", "hoje", (f(resto).length ? fichas(f(resto)) : vence.length || resto.length ? "" : vazio(...HJ_NADA)) + linhaRapida("hoje", "Algo para fazer hoje…")),
+    /* o convite so no dia vazio de verdade: com tudo feito, o ceu ja diz "Dia pousado" */
+    hjSecao("parahoje", "Para hoje", "hoje", (f(resto).length ? fichas(f(resto)) : lista.length ? "" : vazio(...HJ_NADA)) + linhaRapida("hoje", "Algo para fazer hoje…")),
     hjFeitas(f(lista.filter(i => i.feitoEm))),
   ].filter(Boolean).join("\n");
 }
 function hjFeitas(feitas) {
   if (!feitas.length) return "";
   const milhas = milhasDoDia(PV.itens.values(), diaISO());
-  return `<div class="secao" data-secao="feitas">${secaoRecolhivel("hj-feitas", `Feitas <span class="conta">${feitas.length} · +${milhas} milhas</span>`, fichas(feitas), false, "feitashoje")}</div>`;
+  /* a feita nao desliza: o deslizar para a direita a reabriria sem aviso (reabrir e pelo circulo) */
+  return `<div class="secao" data-secao="feitas">${secaoRecolhivel("hj-feitas", `Feitas <span class="conta">${feitas.length} · +${milhas} milhas</span>`, fichas(feitas, { deslizar: false }), false, "feitashoje")}</div>`;
 }
 
 /* ---------- Montar o dia 1-3-5 ---------- */

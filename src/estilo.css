@@ -490,7 +490,11 @@ textarea.ficha-titulo { min-height: 44px; resize: none; field-sizing: content; f
 .ceu-cab { display: flex; align-items: center; gap: 8px; }
 .ceu-data { flex: 1; min-width: 0; font: 600 1.35rem/1.1 var(--titulo); letter-spacing: .02em; overflow-wrap: anywhere; }
 .ceu-data::first-letter { text-transform: uppercase; }
-.ceu-placar, .ceu-n { background: color-mix(in srgb, var(--folha) 90%, transparent); color: var(--tinta); }
+.ceu-placar, .ceu-n, .ceu-chip { background: color-mix(in srgb, var(--folha) 90%, transparent); color: var(--tinta); }
+/* as fichas do ceu: as milhas de hoje (os digitos rolam) e a sequencia de dias */
+.ceu-fichas { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.ceu-chip { padding: 4px 8px; border-radius: 6px; font-size: 13px; line-height: 1.2; }
+.ceu-chip b { font-weight: 600; }
 .ceu-placar { flex: none; padding: 4px 7px; border-radius: 6px; font-size: 12px; line-height: 1; }
 .ceu-voo { position: relative; height: 34px; }
 .ceu-voo .pista { position: absolute; left: 6px; right: 6px; top: 50%; border-top: 2px dashed color-mix(in srgb, currentColor 55%, transparent); }

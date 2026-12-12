@@ -45,6 +45,11 @@ function __ir(rota, sub) {
   desenhoAnterior = null; desenhar();
 }
 function __hora(h, m) { const d = new Date(); d.setHours(h, m || 0, 0, 0); const ms = d.getTime(); Date.now = () => ms; }
+/* as fichas do ceu do Hoje: uma tarefa feita hoje (as milhas) e 4 dias seguidos (a sequencia) */
+function __fichas() {
+  Banco.cfg({ sequencia: { dia: diaISO(), dias: 4 } });
+  if (!PV.itens.has("c-feita")) Banco.item(novoItem({ id: "c-feita", titulo: "Café com o contador", lista: "proximas", hoje: diaISO(), feitoEm: agora(), exemplo: true }));
+}
 function __processos() {
   const dia = n => diaISO(new Date(agora() + n * 864e5)), antes = horas => agora() - horas * 36e5;
   Banco.processo(procNovo({ id: "pr-1", titulo: "Reclamação da entrega atrasada", com: "Transportadora Rápida", prazoResposta: dia(1), nota: "Pedido 4471, atendente Júlia",
@@ -60,8 +65,8 @@ function __processos() {
 """
 # nome: (codigo, o que tem de estar na tela). "seletor|texto": o seletor visivel, com esse texto.
 CENAS = {
-    "hoje": ('desenhar();', ['#abas [data-ir="hoje"][aria-current="page"]', ".ceu-do-dia", ".agora-cartao"]),
-    "hoje-noite": ('__hora(21); document.documentElement.dataset.theme = "dark"; desenhoAnterior = null; desenhar();', [".ceu-do-dia.noite", '.segmento[aria-pressed="true"]|Hoje']),
+    "hoje": ('__fichas(); desenhar();', ['#abas [data-ir="hoje"][aria-current="page"]', ".ceu-do-dia", ".agora-cartao", ".ceu-chip|4 dias seguidos"]),
+    "hoje-noite": ('__hora(21); __fichas(); document.documentElement.dataset.theme = "dark"; desenhoAnterior = null; desenhar();', [".ceu-do-dia.noite", '.segmento[aria-pressed="true"]|Hoje', ".ceu-chip|milhas hoje"]),
     "amanha": ('__ir("hoje", "amanha");', ['.segmento[aria-pressed="true"]|Amanhã', ".sem-cab .rotulo|Amanhã"]),
     "semana": ('__ir("hoje", "semana");', ['.segmento[aria-pressed="true"]|Semana', ".sem-grade"]),
     "entrada": ('Banco.item(novoItem({ titulo: "%s", lista: "entrada", exemplo: true })); __ir("entrada");' % LONGO,
@@ -294,9 +299,9 @@ if sys.argv[1] == "conferir":
     sys.exit(1 if total else 0)
 elif sys.argv[1] == "contraste":
     # (rotulo, o que montar, os textos a medir). Cada caso desenha a tela dele; a medida e a pior razao entre os elementos.
-    CASOS = [(f"ceu {nome} ({h}h): {o}", f'__hora({h}); T.rota = "hoje"; T.subs.hoje = "hoje"; fecharTodasAsFolhas(); desenhar();', sel)
+    CASOS = [(f"ceu {nome} ({h}h): {o}", f'__hora({h}); __fichas(); T.rota = "hoje"; T.subs.hoje = "hoje"; fecharTodasAsFolhas(); desenhar();', sel)
              for nome, h in (("madrugada", 3), ("manha", 9), ("tarde", 15), ("noite", 21))
-             for o, sel in (("data", ".ceu-data"), ("placar", ".ceu-placar"), ("contadores", ".ceu-n b, .ceu-n span"))]
+             for o, sel in (("data", ".ceu-data"), ("placar", ".ceu-placar"), ("contadores", ".ceu-n b, .ceu-n span"), ("fichas", ".ceu-chip"))]
     CASOS += [
         ("matriz: Delegue (.quad.q3 h3)", 'T.rota = "acoes"; T.subs.acoes = "matriz"; fecharTodasAsFolhas(); desenhar();', ".quad.q3 h3"),
         ("etiqueta ambar (.etq.amb, de quem)", 'T.rota = "acoes"; T.subs.acoes = "todas"; desenhar();', ".etq.amb"),

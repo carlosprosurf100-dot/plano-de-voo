@@ -228,6 +228,73 @@ test("concluir a última de hoje pousa o avião, e o céu fica pousado", () => {
   assert.match(h, /Dia pousado/);
 });
 
+/* A sequencia (cfg.sequencia = { dia, dias }, gravada ao concluir) aparece no ceu: so se o ultimo dia com algo feito foi
+   hoje ou ontem (ontem: hoje ainda pode continuar) e com 2 dias ou mais. */
+test("céu do dia: N dias seguidos com o '?', só com 2 dias ou mais e o último hoje ou ontem", () => {
+  const m = com([tarefa("a")]);
+  const ceu = () => trecho(tela(m), 'class="ceu-do-dia', "</header>");
+  m.r('PV.cfg = { sequencia: { dia: "2026-12-10", dias: 3 } }');
+  assert.match(ceu(), /<span class="ceu-chip mono">3 dias seguidos<\/span><button type="button" class="ajuda" data-ajuda="sequencia"/);
+  m.r('PV.cfg = { sequencia: { dia: "2026-12-09", dias: 5 } }');
+  assert.match(ceu(), /5 dias seguidos/, "ontem ainda vale: hoje pode continuar");
+  for (const [s, porque] of [['{ dia: "2026-12-08", dias: 5 }', "um dia sem nada quebrou a sequencia"], ['{ dia: "2026-12-10", dias: 1 }', "1 dia nao e sequencia"], ["null", "sem sequencia"]]) {
+    m.r(`PV.cfg = { sequencia: ${s} }`);
+    assert.doesNotMatch(ceu(), /seguidos|data-ajuda="sequencia"/, porque);
+  }
+});
+
+/* As milhas do dia no ceu: o numero desenhado e o de antes, e os digitos rolam ate o novo (contadorRolando) no quadro
+   seguinte. A primeira vez e com movimento reduzido, so o valor final. Sem milhas, nada. */
+test("céu do dia: as milhas de hoje rolam do número de antes até o novo; com movimento reduzido, só o final", async () => {
+  const m = com([tarefa("a", { milhas: 500 }), tarefa("b"), tarefa("f", { feitoEm: AGORA - 60000 })]);
+  m.r(`var __rolou = []; contadorRolando = (el, de, para) => { __rolou.push([de, para, el.id]); };
+    var __quadros = []; requestAnimationFrame = fn => { __quadros.push(fn); };
+    var __quadro = () => { const q = __quadros.splice(0); q.forEach(f => f(0)); }`);
+  m.campos[".ceu-do-dia .ceu-milhas-n"] = { id: "o numero do ceu", textContent: "" };
+  const ceu = () => trecho(m.el("palco").innerHTML, 'class="ceu-do-dia', "</header>");
+  const chip = n => new RegExp(`<span class="ceu-chip mono"><b class="ceu-milhas-n">${n}</b> milhas hoje</span>`);
+  m.r("desenhar(); __quadro(); __quadro()");
+  assert.match(ceu(), chip(250));
+  assert.deepEqual(m.r("__rolou"), [], "a primeira vez, sem rolar");
+  m.semTrava();
+  await m.r('ACOES.concluir({ id: "a" })');
+  assert.match(ceu(), chip(250), "desenha o de antes...");
+  m.r("__quadro(); __quadro()");
+  assert.deepEqual(m.r("__rolou"), [[250, 750, "o numero do ceu"]], "...e rola ate o novo");
+  m.r("desenhar(); __quadro(); __quadro()");
+  assert.equal(m.r("__rolou.length"), 1, "sem mudanca, sem rolar");
+  m.r('window.matchMedia = () => ({ matches: true })');
+  m.semTrava();
+  await m.r('ACOES.concluir({ id: "b" })');
+  m.r("__quadro(); __quadro()");
+  assert.match(ceu(), chip(1000), "movimento reduzido: so o valor final");
+  assert.equal(m.r("__rolou.length"), 1);
+  const nada = com([tarefa("a")]);
+  assert.doesNotMatch(nada.r("telaHoje()"), /milhas hoje/);
+});
+
+test("Feitas: a linha não desliza, e o gesto para a direita numa feita nunca a reabre calado", async () => {
+  const m = com([tarefa("a"), tarefa("f", { feitoEm: AGORA - 60000 })]);
+  const h = trecho(tela(m), 'data-secao="feitas"');
+  assert.match(h, /<div class="ficha feita" data-id="f">/);
+  assert.doesNotMatch(h, /data-deslizar/);
+  m.semTrava();
+  await m.r('executarGesto("direita", "f")');
+  assert.equal(m.it("f").feitoEm, AGORA - 60000, "continua feita");
+  assert.equal(m.r("__brindes.at(-1)"), "Já estava concluída.");
+});
+
+test("dia sem grade todo feito: só o dia pousado, sem 'Nada marcado para hoje' embaixo", () => {
+  const sabado = new Date(2026, 11, 12, 12, 0).getTime();
+  const m = com([tarefa("a", { hoje: "2026-12-12", feitoEm: sabado - 60000 })], sabado);
+  assert.equal(m.r("secoesDoHoje(Date.now())"), null);
+  const h = tela(m);
+  assert.match(h, /Dia pousado/);
+  assert.doesNotMatch(h, /Nada marcado para hoje/);
+  assert.match(trecho(h, 'data-secao="parahoje"'), /data-form="hoje"/, "a linha rapida continua");
+  assert.match(com([], sabado).r("telaHoje()"), /Nada marcado para hoje/, "dia vazio de verdade: o convite continua");
+});
+
 /* ---------- o concluir da lista: o da ficha, mais a saida animada ---------- */
 test("concluir pela lista do Hoje (toque ou gesto) e o da ficha: uma gravação, um brinde, uma celebração", async () => {
   for (const via of ['ACOES.concluir({ id: "a" })', 'ACOES.concluir({ id: "a", origem: "gesto" })', 'executarGesto("direita", "a")']) {
