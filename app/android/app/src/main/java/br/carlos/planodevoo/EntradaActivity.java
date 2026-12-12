@@ -174,14 +174,22 @@ public class EntradaActivity extends Activity {
         return sub.isEmpty() || sub.length() > 8 ? "bin" : sub;
     }
 
-    /** O nome que o outro app mostra para o arquivo; "" se ele nao disser. */
+    /** O nome que o outro app mostra para o arquivo; "" se ele nao disser. A coluna e procurada pelo nome: um app que
+     *  devolve outras colunas (ou nenhuma) nao faz ler a coluna errada. */
     private String nomeExibido(Uri u) {
         try (Cursor c = getContentResolver().query(u, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
             if (c != null && c.moveToFirst()) {
-                String n = c.getString(0);
-                if (n != null) return n.trim();
+                final Cursor cursor = c;
+                return nomeDaColuna(c.getColumnIndex(OpenableColumns.DISPLAY_NAME), k -> cursor.isNull(k) ? null : cursor.getString(k));
             }
         } catch (Exception semNome) { /* segue sem nome */ }
         return "";
+    }
+
+    /** O texto da coluna DISPLAY_NAME: "" se ela nao veio (indice menor que 0) ou veio vazia. */
+    static String nomeDaColuna(int indice, java.util.function.IntFunction<String> ler) {
+        if (indice < 0) return "";
+        String n = ler.apply(indice);
+        return n == null ? "" : n.trim();
     }
 }

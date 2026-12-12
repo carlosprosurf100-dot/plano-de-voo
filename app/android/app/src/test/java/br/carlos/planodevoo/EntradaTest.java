@@ -289,4 +289,11 @@ public class EntradaTest {
         assertTrue(Entrada.esvaziar(pasta, "u1", b));
         assertTrue(b.itens.get(0).getString("nota").contains("1 arquivo não pôde ser salvo"));
     }
+
+    @Test
+    public void nomeExibidoLeAColunaPeloNomeESemQuebrar() {
+        assertEquals("", EntradaActivity.nomeDaColuna(-1, k -> { throw new AssertionError("coluna que nao veio nao e lida"); }));
+        assertEquals("", EntradaActivity.nomeDaColuna(2, k -> null));
+        assertEquals("nota fiscal.pdf", EntradaActivity.nomeDaColuna(2, k -> k == 2 ? "  nota fiscal.pdf " : "coluna errada"));
+    }
 }
