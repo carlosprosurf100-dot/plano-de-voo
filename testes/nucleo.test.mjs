@@ -332,7 +332,7 @@ test("o desenho adiado da transicao de tela nao apaga o fantasma: um desenho mai
    as folhas por cima desenham como sempre. */
 test("um audio tocando na tela segura o desenho da mesma tela ate pausar; trocar de tela e as folhas nao esperam", () => {
   const m = carregar();
-  m.r(`var __ouve = {}, __audio = { paused: false, ended: false, addEventListener(t, fn) { (__ouve[t] = __ouve[t] || []).push(fn); },
+  m.r(`var __ouve = {}, __audio = { paused: false, ended: false, error: null, readyState: 4, addEventListener(t, fn) { (__ouve[t] = __ouve[t] || []).push(fn); },
       removeEventListener(t, fn) { __ouve[t] = (__ouve[t] || []).filter(g => g !== fn); } };
     var __pintou = 0; registrarTela("hoje", () => "<p>hoje " + (++__pintou) + "</p>"); registrarTela("acoes", () => "<p>acoes</p>");
     desenhar(); document.getElementById("palco").querySelectorAll = s => (/audio/.test(s) ? [__audio] : []);`);
@@ -351,6 +351,54 @@ test("um audio tocando na tela segura o desenho da mesma tela ate pausar; trocar
   assert.equal(m.r("__pintou"), 2);
   m.r('navegar("acoes")');
   assert.match(m.el("palco").innerHTML, /<p>acoes<\/p>/, "trocar de aba nao espera o audio");
+});
+
+/* Um audio que deu erro ou travou sem dados continua com paused falso: contava como tocando para sempre, e a tela (e o
+   aviso dos lembretes ao Android) nunca mais saia. So conta o que toca de verdade; erro, travada, desistencia e esvaziar
+   soltam o desenho que esperava. Os lembretes do Android seguem mesmo com a tela esperando. */
+test("audio com erro ou sem dados nao segura a tela; error, stalled, abort e emptied soltam a que esperava", () => {
+  const m = carregar();
+  m.r(`var __ouve = {}, __audio = { paused: false, ended: false, error: null, readyState: 4, addEventListener(t, fn) { (__ouve[t] = __ouve[t] || []).push(fn); },
+      removeEventListener(t, fn) { __ouve[t] = (__ouve[t] || []).filter(g => g !== fn); } };
+    var __pintou = 0, __avisou = 0; registrarTela("hoje", () => "<p>hoje " + (++__pintou) + "</p>"); avisarAndroid = () => { __avisou++; };
+    desenhar(); document.getElementById("palco").querySelectorAll = s => (/audio/.test(s) ? [__audio] : []);`);
+  const pintou = () => m.r("__pintou");
+  m.r("desenhar()");
+  assert.equal(pintou(), 1, "tocando: espera");
+  assert.ok(m.r("__avisou") >= 2, "os lembretes do Android nao esperam a tela");
+  for (const evento of ["error", "stalled", "abort", "emptied"]) {
+    const antes = pintou();
+    m.r(`for (const f of (__ouve[${JSON.stringify(evento)}] || []).slice()) f()`);
+    assert.equal(pintou(), antes + 1, evento + " solta o desenho que esperava");
+    m.r("desenhar()");
+    assert.equal(pintou(), antes + 1, "e o audio, ainda tocando, segura de novo");
+  }
+  for (const [estado, porque] of [["__audio.error = { code: 2 }", "com erro"], ["__audio.error = null; __audio.readyState = 2", "sem dados adiante"]]) {
+    const antes = pintou();
+    m.r(`${estado}; desenhar()`);
+    assert.equal(pintou(), antes + 1, porque + ": a tela sai");
+  }
+});
+
+/* O desenho solto pela pausa troca o <audio preload="none">: tocar de novo comecava do 0:00. A posicao e guardada pelo
+   caminho do anexo e volta no elemento novo quando ele carrega. Voltar ao comeco esquece a posicao. */
+test("o audio pausado continua de onde parou depois do desenho", () => {
+  const m = carregar();
+  m.r(`var __criar = (pronto, t) => { const ouve = {}; return { dataset: { anexo: "u/g.webm" }, paused: true, ended: false, error: null, readyState: pronto, currentTime: t, ouve,
+      addEventListener(tipo, fn) { ouve[tipo] = fn; }, removeEventListener() {} }; };
+    var __naTela = [__criar(4, 42.5)], __proximos = [__criar(0, 0), __criar(0, 0), __criar(4, 0), __criar(0, 0)];
+    { const palco = document.getElementById("palco"); let html = "";
+      palco.querySelectorAll = s => (/audio/.test(s) ? __naTela : []);
+      Object.defineProperty(palco, "innerHTML", { get: () => html, set: v => { html = v; __naTela = [__proximos.shift()]; } }); }`);
+  m.r("desenhar()");
+  assert.equal(m.r("__naTela[0].currentTime"), 0, "o elemento novo ainda nao carregou");
+  m.r("desenhar()");  // outro desenho antes de ele tocar: a posicao continua guardada
+  m.r("__naTela[0].readyState = 1; __naTela[0].ouve.loadedmetadata()");
+  assert.equal(m.r("__naTela[0].currentTime"), 42.5, "tocou: continua de 0:42");
+  m.r("__naTela[0].currentTime = 0; desenhar()");  // ele voltou ao comeco
+  assert.equal(m.r("__naTela[0].currentTime"), 0, "carregado e no comeco: nada a voltar");
+  m.r("desenhar()");
+  assert.equal(m.r('"loadedmetadata" in __naTela[0].ouve'), false, "a posicao foi esquecida");
 });
 
 test("sem tela registrada para a rota, o palco explica; carregando, mostra o esqueleto", () => {

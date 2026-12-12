@@ -45,7 +45,7 @@ let pinturas = 0, telaPintada = "", midiaEsperada = null;
 function desenhar() {
   if (adiarDesenho()) return;  // arrastando (arrastar.js): a tela e refeita quando ele soltar
   if (typeof ajAplicarTema === "function") ajAplicarTema();  // o tema do cfg no <html> (ajustes.js, que carrega depois)
-  if (esperarMidia()) return;  // um audio tocando na tela: ela e refeita quando ele pausar
+  if (esperarMidia()) { avisarAndroid(); return; }  // um audio tocando: a tela espera ele pausar; os lembretes do Android nao
   const marca = T.rota + "|" + pilhaDeFolhas.length, mudou = desenhoAnterior !== null && marca !== desenhoAnterior;
   desenhoAnterior = marca;
   if (mudou && typeof document.startViewTransition === "function") {
@@ -57,25 +57,53 @@ function desenhar() {
 const chaveDaTela = () => [!!PV.precisaEntrar, !!PV.pronto, T.rota, subAtual(), T.planoAberto || "", T.processoAberto || ""].join("|");
 /* Um audio ou video da tela tocando (a gravacao na linha do tempo do processo): refazer a tela trocaria o elemento e
    pararia o que ele ouve (um dado ao vivo, a internet que volta, o "Enviando"). O desenho da MESMA tela espera ele pausar
-   ou acabar e sai uma vez so; trocar de tela nao espera. As folhas por cima desenham normalmente (redesenharFolha). */
+   ou acabar e sai uma vez so; trocar de tela nao espera. As folhas por cima desenham normalmente (redesenharFolha).
+   Tocando de verdade: sem pausa, sem fim, sem erro e com dados adiante (readyState > 2, HAVE_FUTURE_DATA). Um audio que
+   deu erro ou travou sem dados fica com paused falso para sempre: contaria como tocando, e a tela nunca mais seria
+   refeita. Erro, travada (stalled), desistencia (abort) e esvaziar (emptied) soltam o desenho que esperava mesmo que o
+   elemento ainda pareca tocar; pausa e fim soltam pelo estado dele. */
+const midiaTocando = el => !el.paused && !el.ended && !el.error && Number(el.readyState) > 2;
+const SOLTAM_PELO_ESTADO = ["pause", "ended"], SOLTAM_SEMPRE = ["error", "stalled", "abort", "emptied"];
+let desenhoSolto = false;  // o proximo desenho sai mesmo com o audio parecendo tocar
 function esperarMidia() {
+  if (desenhoSolto) { desenhoSolto = false; return false; }
   const palco = document.getElementById("palco");
   if (!palco || typeof palco.querySelectorAll !== "function" || chaveDaTela() !== telaPintada) return false;
-  const tocando = [...palco.querySelectorAll("audio, video")].find(el => !el.paused && !el.ended);
+  const tocando = [...palco.querySelectorAll("audio, video")].find(midiaTocando);
   if (!tocando) return false;
   if (midiaEsperada !== tocando) {
     midiaEsperada = tocando;
-    const soltar = () => {
-      tocando.removeEventListener("pause", soltar);
-      tocando.removeEventListener("ended", soltar);
+    const ouvintes = [...SOLTAM_PELO_ESTADO, ...SOLTAM_SEMPRE].map(tipo => [tipo, () => {
+      for (const [t, fn] of ouvintes) tocando.removeEventListener(t, fn);
       if (midiaEsperada !== tocando) return;
       midiaEsperada = null;
+      desenhoSolto = SOLTAM_SEMPRE.includes(tipo);
       desenhar();
-    };
-    tocando.addEventListener("pause", soltar);
-    tocando.addEventListener("ended", soltar);
+    }]);
+    for (const [t, fn] of ouvintes) tocando.addEventListener(t, fn);
   }
   return true;
+}
+/* Onde cada audio ou video da tela parou (pelo data-anexo, o caminho do arquivo): o desenho novo troca o elemento, e o
+   audio pausado voltaria ao 0:00. A posicao volta no elemento novo quando ele carregar (preload="none": ao tocar). Um
+   elemento que ainda nao carregou deixa guardada a posicao que esperava; um que voltou ao comeco ou acabou a esquece. */
+const posicoesDaMidia = new Map();
+const midiasDaTela = raiz => (raiz && typeof raiz.querySelectorAll === "function" ? [...raiz.querySelectorAll("audio[data-anexo], video[data-anexo]")] : []);
+function lembrarPosicoes(raiz) {
+  for (const el of midiasDaTela(raiz)) {
+    const k = el.dataset && el.dataset.anexo;
+    if (!k || !(Number(el.readyState) >= 1)) continue;
+    if (el.ended || !(el.currentTime > 0)) posicoesDaMidia.delete(k); else posicoesDaMidia.set(k, el.currentTime);
+  }
+}
+function voltarPosicoes(raiz) {
+  if (!posicoesDaMidia.size) return;
+  for (const el of midiasDaTela(raiz)) {
+    const t = el.dataset && posicoesDaMidia.get(el.dataset.anexo);
+    if (!t) continue;
+    const por = () => { try { el.currentTime = t; } catch (e) { /* sem posicao: comeca do inicio */ } };
+    if (Number(el.readyState) >= 1) por(); else el.addEventListener("loadedmetadata", por, { once: true });
+  }
 }
 function pintarPagina() {
   pinturas++;
@@ -83,6 +111,7 @@ function pintarPagina() {
   midiaEsperada = null;  // a tela nova tem os seus proprios audios
   const palco = document.getElementById("palco"), ativo = document.activeElement;
   const foco = ativo && ativo.id && palco.contains && palco.contains(ativo) ? { id: ativo.id, valor: ativo.value, ini: ativo.selectionStart, fim: ativo.selectionEnd } : null;
+  lembrarPosicoes(palco);
   palco.innerHTML = telaAtual();
   const fora = !!PV.precisaEntrar;  // antes de entrar: sem cabecalho, sem abas e sem "+"
   const topo = document.getElementById("topo"), barra = document.getElementById("abas"), mais = document.getElementById("mais");
@@ -97,6 +126,7 @@ function pintarPagina() {
   mostrarEscolhidas(palco);
   preencherFotos(palco);
   preencherAnexos(palco);
+  voltarPosicoes(palco);
   if (typeof ligarGestos === "function") ligarGestos(palco);  // gestos.js
   ligarArrastar();
   avisarAndroid();
