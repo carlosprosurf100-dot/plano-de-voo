@@ -38,15 +38,49 @@ function registrarAba(rota, nome, icone, ordem) {
 
 /* ---------- desenhar ---------- */
 let desenhoAnterior = null;  // "rota|tamanho da pilha" do ultimo desenho: so a mudanca disso anima a troca de tela
+/* pinturas: quantas vezes a pagina foi pintada. A transicao de tela pinta depois (no quadro seguinte); se um desenho mais
+   novo pintou nesse meio tempo, a tela ja esta certa e a pintura adiada nao a refaz: refazer apagaria o que veio depois
+   (o fantasma da linha concluida pela Ficha, hjFantasma). telaPintada: qual tela o ultimo desenho mostrou. */
+let pinturas = 0, telaPintada = "", midiaEsperada = null;
 function desenhar() {
   if (adiarDesenho()) return;  // arrastando (arrastar.js): a tela e refeita quando ele soltar
   if (typeof ajAplicarTema === "function") ajAplicarTema();  // o tema do cfg no <html> (ajustes.js, que carrega depois)
+  if (esperarMidia()) return;  // um audio tocando na tela: ela e refeita quando ele pausar
   const marca = T.rota + "|" + pilhaDeFolhas.length, mudou = desenhoAnterior !== null && marca !== desenhoAnterior;
   desenhoAnterior = marca;
-  if (mudou && typeof document.startViewTransition === "function") document.startViewTransition(pintarPagina);
-  else pintarPagina();
+  if (mudou && typeof document.startViewTransition === "function") {
+    const vista = pinturas;
+    document.startViewTransition(() => { if (pinturas === vista) pintarPagina(); });
+  } else pintarPagina();
+}
+/* A tela que o desenho mostra: a aba, a sub e o plano ou processo aberto (a mesma chave = refazer a mesma tela). */
+const chaveDaTela = () => [!!PV.precisaEntrar, !!PV.pronto, T.rota, subAtual(), T.planoAberto || "", T.processoAberto || ""].join("|");
+/* Um audio ou video da tela tocando (a gravacao na linha do tempo do processo): refazer a tela trocaria o elemento e
+   pararia o que ele ouve (um dado ao vivo, a internet que volta, o "Enviando"). O desenho da MESMA tela espera ele pausar
+   ou acabar e sai uma vez so; trocar de tela nao espera. As folhas por cima desenham normalmente (redesenharFolha). */
+function esperarMidia() {
+  const palco = document.getElementById("palco");
+  if (!palco || typeof palco.querySelectorAll !== "function" || chaveDaTela() !== telaPintada) return false;
+  const tocando = [...palco.querySelectorAll("audio, video")].find(el => !el.paused && !el.ended);
+  if (!tocando) return false;
+  if (midiaEsperada !== tocando) {
+    midiaEsperada = tocando;
+    const soltar = () => {
+      tocando.removeEventListener("pause", soltar);
+      tocando.removeEventListener("ended", soltar);
+      if (midiaEsperada !== tocando) return;
+      midiaEsperada = null;
+      desenhar();
+    };
+    tocando.addEventListener("pause", soltar);
+    tocando.addEventListener("ended", soltar);
+  }
+  return true;
 }
 function pintarPagina() {
+  pinturas++;
+  telaPintada = chaveDaTela();
+  midiaEsperada = null;  // a tela nova tem os seus proprios audios
   const palco = document.getElementById("palco"), ativo = document.activeElement;
   const foco = ativo && ativo.id && palco.contains && palco.contains(ativo) ? { id: ativo.id, valor: ativo.value, ini: ativo.selectionStart, fim: ativo.selectionEnd } : null;
   palco.innerHTML = telaAtual();
@@ -173,6 +207,10 @@ function terminarVoltas() {
 }
 /* o endereco mostra a aba que esta na tela, mesmo depois de voltar para uma entrada antiga */
 function acertarEndereco() { if (location.hash !== "#" + T.rota) noHistorico(() => history.replaceState(history.state, "", "#" + T.rota)); }
+/* A partida (acoes.js): depois do F5 a entrada atual guarda o { pv } da folha que estava aberta, mas a pagina nova abre
+   sem folha. Sem zerar, a proxima folha marcaria { pv: 1 } por cima e o primeiro voltar (que cai no { pv: 2 } velho) nao
+   fecharia nada. O estado sai; o endereco fica como esta. */
+function zerarEntradaDoHistorico() { noHistorico(() => { if (history.state != null) history.replaceState(null, ""); }); }
 /* popstate: o eco de uma volta nossa so e contado; o resto e o voltar do Android ou do navegador. Seguir um link #item=
    com a pagina aberta tambem avisa o popstate (antes do hashchange, conferido no Edge): esse nao e o voltar, e o
    enderecoMudou que abre a tarefa (nenhuma entrada fica com #item=: o link e trocado pela aba assim que e lido). */

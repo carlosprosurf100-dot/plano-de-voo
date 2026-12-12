@@ -77,6 +77,7 @@ window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); 
 /* ---------- partida ---------- */
 (function iniciar() {
   const r = location.hash.slice(1); if (TELAS[r]) T.rota = r;
+  zerarEntradaDoHistorico();  // o F5 deixa na entrada o { pv } da folha que estava aberta
   $("#mais").addEventListener("click", () => { if (folhaAtual) fecharFolha(); else if (typeof abrirCaptura === "function") abrirCaptura(); });
   document.getElementById("voz-anotar").addEventListener("click", receberFraseDitada);  // o Ditado aperta o botao escondido
   desenhar();  // antes dos dados: o esqueleto

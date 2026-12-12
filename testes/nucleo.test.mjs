@@ -303,6 +303,56 @@ test("desenhar usa a transicao de tela quando existe e a rota mudou: o desenho r
   assert.deepEqual([m.r("__transicoes"), m.r("__pintou")], [3, 4]);
 });
 
+/* Concluir pela Ficha desenha duas vezes: fechar a ficha muda a pilha (a transicao de tela adia o desenho para depois) e o
+   concluir desenha de novo, na hora. O fantasma da linha que sai entra depois disso; o desenho adiado da transicao, que
+   chegava por ultimo, o apagava. Ele agora nao refaz a tela que um desenho mais novo ja deixou certa. */
+test("o desenho adiado da transicao de tela nao apaga o fantasma: um desenho mais novo ja deixou a tela certa", async () => {
+  const m = carregar({ itens: [{ id: "a", titulo: "A", lista: "proximas", plano: null, escala: null, hoje: "x" }] });
+  m.r(`var __transicoes = []; document.startViewTransition = fn => { __transicoes.push(fn); return {}; };
+    hjFotoDaLinha = () => ({}); hjFantasma = () => { document.getElementById("palco").innerHTML += "<i class=fantasma></i>"; };
+    PV.itens.get("a").hoje = diaISO(); desenhar();`);
+  m.r('abrirEdicao("a"); desenhar()');  // um dado que chega com a ficha aberta: a pilha mudou, a transicao adia
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES.concluir({ id: "a", fecha: "1", para: "feita" })');
+  assert.ok(m.it("a").feitoEm, "concluiu");
+  assert.ok(m.r("__transicoes.length") >= 1, "fechar a ficha passou pela transicao");
+  assert.match(m.el("palco").innerHTML, /fantasma/);
+  m.r("for (const f of __transicoes.splice(0)) f()");
+  assert.match(m.el("palco").innerHTML, /fantasma/, "a linha continua saindo deslizando");
+  // sem desenho mais novo, o adiado desenha
+  m.r('registrarTela("acoes", () => "<p>acoes</p>"); T.rota = "acoes"; desenhar()');
+  assert.doesNotMatch(m.el("palco").innerHTML, /<p>acoes<\/p>/);
+  m.r("for (const f of __transicoes.splice(0)) f()");
+  assert.match(m.el("palco").innerHTML, /<p>acoes<\/p>/);
+});
+
+/* A gravacao na linha do tempo do processo: refazer a tela trocaria o <audio> e pararia o que ele esta ouvindo. Enquanto
+   um audio da tela toca, o desenho da mesma tela espera ele pausar ou acabar e sai uma vez so. Trocar de tela nao espera;
+   as folhas por cima desenham como sempre. */
+test("um audio tocando na tela segura o desenho da mesma tela ate pausar; trocar de tela e as folhas nao esperam", () => {
+  const m = carregar();
+  m.r(`var __ouve = {}, __audio = { paused: false, ended: false, addEventListener(t, fn) { (__ouve[t] = __ouve[t] || []).push(fn); },
+      removeEventListener(t, fn) { __ouve[t] = (__ouve[t] || []).filter(g => g !== fn); } };
+    var __pintou = 0; registrarTela("hoje", () => "<p>hoje " + (++__pintou) + "</p>"); registrarTela("acoes", () => "<p>acoes</p>");
+    desenhar(); document.getElementById("palco").querySelectorAll = s => (/audio/.test(s) ? [__audio] : []);`);
+  assert.equal(m.r("__pintou"), 1);
+  m.r("desenhar(); desenhar(); desenhar()");
+  assert.equal(m.r("__pintou"), 1, "tocando: a tela nao e refeita");
+  abrir(m, "por cima");
+  assert.match(m.html(), /por cima/, "a folha desenha normalmente");
+  m.r("fecharFolha()");
+  assert.equal(m.r("__pintou"), 1);
+  m.r("__audio.paused = true; for (const f of (__ouve.pause || []).slice()) f()");
+  assert.equal(m.r("__pintou"), 2, "pausou: desenha uma vez");
+  m.r("for (const f of (__ouve.ended || []).slice()) f()");
+  assert.equal(m.r("__pintou"), 2, "uma vez so");
+  m.r("__audio.paused = false; desenhar()");
+  assert.equal(m.r("__pintou"), 2);
+  m.r('navegar("acoes")');
+  assert.match(m.el("palco").innerHTML, /<p>acoes<\/p>/, "trocar de aba nao espera o audio");
+});
+
 test("sem tela registrada para a rota, o palco explica; carregando, mostra o esqueleto", () => {
   const m = carregar();
   m.r('T.rota = "planos"; desenhar()');

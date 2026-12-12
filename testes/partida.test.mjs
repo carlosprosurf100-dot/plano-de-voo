@@ -16,7 +16,7 @@ const comDitado = m => m.r(`Banco.existeItem = async id => PV.itens.has(id); Ban
 
 /* A pagina inteira dando a partida: os dados ainda nao chegaram (PV.pronto falso), o banco guarda quem avisar
    (__ligou), os relogios ficam anotados (__intervalos) e o botao escondido do Ditado guarda o seu ouvinte. */
-function partida({ hash = "", itens = [] } = {}) {
+function partida({ hash = "", itens = [], estado } = {}) {
   const m = carregar({ agoraEm: AGORA, itens });
   m.campos["#mais"] = { addEventListener() {} };
   m.r(`var __ligou = null, __intervalos = [], __ouvintesVoz = {};
@@ -25,6 +25,7 @@ function partida({ hash = "", itens = [] } = {}) {
     Banco.ligar = fn => { __ligou = fn; };
     document.getElementById("voz-anotar").addEventListener = (tipo, fn) => { __ouvintesVoz[tipo] = fn; };
     location.hash = ${J(hash)};`);
+  if (estado !== undefined) m.r(`history.replaceState(${J(estado)}, "", ${J(hash)})`);  // a entrada que o F5 deixou
   comDitado(m);
   m.r(readFileSync(new URL("acoes.js", SRC), "utf8"));
   return m;
@@ -40,6 +41,22 @@ test("partida: a pagina desenha o esqueleto antes de PV.pronto e a tela Hoje qua
   assert.doesNotMatch(palco(m), /esqueleto/);
   assert.equal(m.r("T.rota"), "hoje");
   assert.match(palco(m), /class="ceu-do-dia/);
+});
+
+/* F5 com uma folha aberta: o navegador guarda a entrada com o { pv } da folha. Sem zerar, a proxima folha marcaria
+   { pv: 1 } por cima, e o primeiro voltar (que cai na entrada { pv: 2 }) nao fecharia nada. */
+test("partida depois do F5 com uma folha aberta: o { pv } velho sai da entrada, e o primeiro voltar fecha a proxima folha", async () => {
+  const m = partida({ hash: "#hoje", estado: { pv: 2 } });
+  const { lista, atual } = m.entradas();
+  assert.deepEqual(lista[atual], { estado: null, hash: "#hoje" }, "o endereco fica, o estado sai");
+  chegaram(m);
+  m.r('abrirFolha({ desenhar: () => "<p>folha</p>" })');
+  await m.assentar();
+  m.voltar();
+  await m.assentar();
+  assert.equal(m.r("folhaAtual"), null, "o voltar do Android fechou a folha");
+  const sem = partida({ hash: "#hoje" });
+  assert.deepEqual(sem.historia(), [], "sem estado velho, o historico nem e tocado");
 });
 
 test("partida: liga o botao do Ditado e confere os lembretes a cada 20 s", () => {
