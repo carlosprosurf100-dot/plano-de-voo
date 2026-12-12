@@ -191,8 +191,11 @@ function abrirCaptura(tipo) {
   if (folhaAtual && folhaAtual.captura) return redesenharFolha();
   abrirFolha({ captura: true, desenhar: capDesenhar, guardar() { if (!this.fechando) capGuardar(); }, aoFechar() { if (capVoz && capVoz.alvo === "c-texto") capPararVoz(); } });
 }
-/* Depois de gravar: o que ainda sobe vai para o primeiro item, a captura fica limpa, as folhas da captura fecham. */
+/* Depois de gravar: o que ainda sobe vai para o primeiro item, a captura fica limpa, as folhas da captura fecham. A trava
+   do toque duplo e armada: o segundo toque no Guardar acharia o campo vazio e trocaria o brinde do Desfazer por
+   "Escreva alguma coisa". */
 function capDepoisDeGravar(itens, texto) {
+  botoesMudaram();
   capItemDoLote.set(C.fotos, itens[0].id);
   for (const f of pilhaDeFolhas) if (f.captura) f.fechando = true;  // a folha que fecha nao guarda o texto de volta no C
   capLimpar();
@@ -286,8 +289,10 @@ registrarAcoes({
   "cap-mic"(d) { capDitar(d.alvo || "c-texto"); },
   "cap-anexar"() { escolherArquivos(capAnexar); },
   "cap-tirar"(d) {
+    if (toqueRepetido()) return;  // o segundo toque tiraria o anexo que andou para o lugar
     const k = Number(d.k);
     if (k < C.fotos.length) C.fotos.splice(k, 1); else C.anexos.splice(k - C.fotos.length, 1);
+    botoesMudaram();
     capMostrar();
   },
   "cap-pasta"(d) {

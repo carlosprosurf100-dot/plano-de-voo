@@ -1,7 +1,8 @@
 "use strict";
 /* telas-entrada.js: a aba Entrada. O campo grande "Tirar da cabeca" e uma captura do tipo entrada (o C de
-   captura.js): Enter guarda, Shift+Enter quebra a linha, varias linhas perguntam "N itens ou 1?". Microfone (quando
-   o navegador tem reconhecimento de voz) e anexo ao lado. Embaixo, o que espera decisao, com a origem e a idade, e o
+   captura.js): Enter guarda, Shift+Enter quebra a linha (a dica so aparece no PC: o celular nao tem Shift), varias
+   linhas perguntam "N itens ou 1?". Microfone (quando o navegador tem reconhecimento de voz) e anexo ao lado.
+   Embaixo, o que espera decisao, com a origem e a idade, e o
    botao Fazer a triagem. No PC (ponteiro fino) o campo recebe o foco ao chegar na aba e aparece a dica do Ditado;
    no celular o foco nao e roubado (o teclado subiria sozinho). */
 
@@ -18,7 +19,7 @@ function telaEntrada() {
   if (noPC) setTimeout(entFocar, 0);  // depois de a tela ir para a pagina; so poe o foco, nao espera nada
   const captura = `<form class="cartao ent-captura" data-form="ent-capturar" autocomplete="off">
     <div class="rotulo-linha"><label class="rotulo" for="entrada-texto">Tirar da cabeça</label>${ajuda("entrada")}</div>
-    <textarea id="entrada-texto" name="t" rows="3" placeholder="O que está na sua cabeça? Enter guarda; Shift+Enter quebra a linha." enterkeyhint="done"${noPC ? " autofocus" : ""}>${esc(C.tipo === "entrada" ? C.texto : "")}</textarea>
+    <textarea id="entrada-texto" name="t" rows="3" placeholder="O que está na sua cabeça?${noPC ? " Enter guarda; Shift+Enter quebra a linha." : ""}" enterkeyhint="done"${noPC ? " autofocus" : ""}>${esc(C.tipo === "entrada" ? C.texto : "")}</textarea>
     ${blocoAnexosDaCaptura()}
     <div class="ent-linha">${botoesDaCaptura("entrada-texto")}<button class="bt forte" type="submit">Guardar</button></div>
     ${blocoDicaDeVoz()}</form>`;
@@ -36,8 +37,9 @@ function entFocar() {
   if (ativo && ativo !== document.body && !(ativo.closest && ativo.closest("#abas"))) return;
   el.focus({ preventScroll: true });
 }
+/* O toque duplo no Guardar (e o Enter repetido): o segundo, logo depois de guardar, nao vale (capDepoisDeGravar arma a trava). */
 function entGuardar() {
-  if (folhaAtual) return;
+  if (folhaAtual || toqueRepetido()) return;
   const el = document.querySelector("#entrada-texto");
   C.tipo = "entrada";
   if (el) C.texto = el.value;

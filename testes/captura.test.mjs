@@ -172,8 +172,13 @@ test("anexar sem conta avisa; tirar um anexo da captura", () => {
   m.r('capAnexar({ name: "a.png", type: "image/png", size: 1 })');
   assert.match(m.r("__brindes.at(-1)"), /Entre na sua conta/);
   m.r('Cap.fotos = { upload: async () => ({ id: "x" }) }; C.fotos = ["f1.png", "f2.png"]; C.anexos = [{ caminho: "d.pdf", tipo: "application/pdf", nome: "d.pdf" }]');
-  m.r('ACOES["cap-tirar"]({ k: "2" }); ACOES["cap-tirar"]({ k: "0" })');
+  m.semTrava();
+  m.r('ACOES["cap-tirar"]({ k: "2" })');
+  m.semTrava();
+  m.r('ACOES["cap-tirar"]({ k: "0" })');
   assert.deepEqual([m.r("C.fotos"), m.r("C.anexos")], [["f2.png"], []]);
+  m.r('ACOES["cap-tirar"]({ k: "0" })');  // o segundo toque do mesmo dedo cairia na foto que andou para o lugar
+  assert.deepEqual(m.r("C.fotos"), ["f2.png"], "o toque duplo tira um so");
 });
 
 /* ---------- a aba Entrada ---------- */
@@ -231,9 +236,39 @@ test("o campo da Entrada guarda: uma linha vira item; varias perguntam", () => {
   assert.deepEqual([g[0].titulo, g[0].lista, g[0].origem], ["ligar para o contador", "entrada", "pagina"]);
   assert.equal(m.r('document.getElementById("entrada-texto").value'), "", "o campo fica limpo");
   m.preencher({ "entrada-texto": "a\nb" });
+  m.semTrava();  // ele escreveu de novo: passou o tempo do toque duplo
   m.r('FORMS["ent-capturar"]()');
   assert.match(m.html(), /data-acao="despejo-n"/);
   assert.equal(gravados(m).length, 1);
+});
+
+/* Toque duplo no Guardar da Entrada: o primeiro guarda (brinde com Desfazer); o segundo achava o campo vazio e trocava o
+   brinde por "Escreva alguma coisa", e o Desfazer sumia. */
+test("Guardar da Entrada: o segundo toque do toque duplo nao troca o brinde do Desfazer", () => {
+  const m = carregar({ agoraEm: new Date(2026, 11, 11, 12, 0).getTime() });
+  m.r('navegar("entrada")');
+  m.preencher({ "entrada-texto": "ligar para o contador" });
+  m.r('FORMS["ent-capturar"]()');
+  m.preencher({ "entrada-texto": "" });
+  m.r('FORMS["ent-capturar"]()');
+  assert.equal(gravados(m).length, 1);
+  assert.deepEqual([m.r("__brindes.at(-1)"), m.r("typeof __desfazer")], ["Guardado na caixa de entrada.", "function"], "o brinde com Desfazer continua");
+  m.semTrava();
+  m.r('FORMS["ent-capturar"]()');
+  assert.equal(m.r("__brindes.at(-1)"), "Escreva alguma coisa primeiro.", "depois do toque duplo, o campo vazio avisa");
+  // a folha do +: o mesmo
+  m.semTrava();
+  m.r('abrirCaptura("entrada"); C.texto = "pagar a luz"; botoesMudaramEm = 0; ACOES.capturar({}); ACOES.capturar({})');
+  assert.deepEqual([gravados(m).length, m.r("__brindes.at(-1)")], [2, "Guardado na caixa de entrada."]);
+});
+
+test("a dica 'Shift+Enter quebra a linha' so aparece no PC", () => {
+  const m = carregar();
+  m.r('navegar("entrada")');
+  const dica = () => /placeholder="([^"]*)"/.exec(m.el("palco").innerHTML.slice(m.el("palco").innerHTML.indexOf('id="entrada-texto"')))[1];
+  assert.equal(dica(), "O que está na sua cabeça?", "no celular nao ha Shift");
+  m.r('window.matchMedia = q => ({ matches: q === "(pointer: fine)" }); desenhar()');
+  assert.equal(dica(), "O que está na sua cabeça? Enter guarda; Shift+Enter quebra a linha.");
 });
 
 test("toda ajuda usada pela captura e pela Entrada existe em AJUDA", () => {
