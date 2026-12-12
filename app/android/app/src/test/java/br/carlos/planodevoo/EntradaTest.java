@@ -44,23 +44,23 @@ public class EntradaTest {
         }
     }
 
-    private static final List<Entrada.Imagem> SEM_IMAGEM = Collections.emptyList();
+    private static final List<Entrada.Anexo> SEM_ARQUIVO = Collections.emptyList();
 
     @Before
     public void prepara() throws Exception { pasta = tmp.newFolder("entrada"); }
 
-    private List<Entrada.Imagem> imagens(String... nomes) throws Exception {
-        List<Entrada.Imagem> lista = new ArrayList<>();
+    private List<Entrada.Anexo> imagens(String... nomes) throws Exception {
+        List<Entrada.Anexo> lista = new ArrayList<>();
         for (String nome : nomes) {
             Files.write(new File(pasta, nome).toPath(), new byte[] { 1, 2, 3 });
-            lista.add(new Entrada.Imagem(nome, "image/png"));
+            lista.add(new Entrada.Anexo(nome, "image/png", ""));
         }
         return lista;
     }
 
     @Test
     public void linkDoNavegadorViraTituloComOLinkNaNota() throws Exception {
-        Entrada.guardar(pasta, "a1", "u1", Entrada.juntarTexto("Vestido preto", "https://loja.com/x"), SEM_IMAGEM, 1000);
+        Entrada.guardar(pasta, "a1", "u1", Entrada.juntarTexto("Vestido preto", "https://loja.com/x"), SEM_ARQUIVO, 1000);
         BancoFalso b = new BancoFalso();
         assertTrue(Entrada.esvaziar(pasta, "u1", b));
         JSONObject it = b.itens.get(0);
@@ -128,8 +128,8 @@ public class EntradaTest {
 
     @Test
     public void itemRecusadoVaiParaAQuarentenaEAFilaSegue() throws Exception {
-        Entrada.guardar(pasta, "a1", "u1", "ruim", SEM_IMAGEM, 1000);
-        Entrada.guardar(pasta, "a2", "u1", "bom", SEM_IMAGEM, 2000);
+        Entrada.guardar(pasta, "a1", "u1", "ruim", SEM_ARQUIVO, 1000);
+        Entrada.guardar(pasta, "a2", "u1", "bom", SEM_ARQUIVO, 2000);
         BancoFalso b = new BancoFalso();
         b.tituloRecusado = "ruim";
         assertTrue(Entrada.esvaziar(pasta, "u1", b));
@@ -140,7 +140,7 @@ public class EntradaTest {
     @Test
     public void arquivoEstragadoNaoTravaAFila() throws Exception {
         Files.write(new File(pasta, "0000000000001-x.json").toPath(), "{quebrado".getBytes());
-        Entrada.guardar(pasta, "a2", "u1", "bom", SEM_IMAGEM, 2000);
+        Entrada.guardar(pasta, "a2", "u1", "bom", SEM_ARQUIVO, 2000);
         BancoFalso b = new BancoFalso();
         assertTrue(Entrada.esvaziar(pasta, "u1", b));
         assertEquals(1, b.itens.size());
@@ -148,8 +148,8 @@ public class EntradaTest {
 
     @Test
     public void oQueUmaContaGuardouNaoVaiParaOutra() throws Exception {
-        Entrada.guardar(pasta, "a1", "u1", "meu", SEM_IMAGEM, 1000);
-        Entrada.guardar(pasta, "a2", "", "antes de entrar", SEM_IMAGEM, 2000);
+        Entrada.guardar(pasta, "a1", "u1", "meu", SEM_ARQUIVO, 1000);
+        Entrada.guardar(pasta, "a2", "", "antes de entrar", SEM_ARQUIVO, 2000);
         BancoFalso b = new BancoFalso();
         assertTrue(Entrada.esvaziar(pasta, "u2", b));
         assertEquals(1, b.itens.size());
@@ -165,5 +165,128 @@ public class EntradaTest {
         assertTrue(Entrada.recusadoDeVez(400, "nao e json"));
         assertFalse(Entrada.recusadoDeVez(401, ""));
         assertFalse(Entrada.recusadoDeVez(503, ""));
+    }
+
+    private List<Entrada.Anexo> um(String nome, String tipo, String original) throws Exception {
+        Files.write(new File(pasta, nome).toPath(), new byte[] { 1, 2, 3 });
+        return Collections.singletonList(new Entrada.Anexo(nome, tipo, original));
+    }
+
+    @Test
+    public void fotoVaiParaFotosEAudioParaAnexos() throws Exception {
+        List<Entrada.Anexo> dois = new ArrayList<>(um("a1-0.jpg", "image/jpeg", "foto.jpg"));
+        dois.addAll(um("a1-1.mp4", "audio/mp4", "voz.m4a"));
+        Entrada.guardar(pasta, "a1", "u1", "", dois, 1000);
+        BancoFalso b = new BancoFalso();
+        assertTrue(Entrada.esvaziar(pasta, "u1", b));
+        assertEquals(Arrays.asList("a1-0.jpg|image/jpeg", "a1-1.mp4|audio/mp4"), b.fotos);  // o tipo real vai no envio
+        JSONObject it = b.itens.get(0);
+        assertEquals(1, it.getJSONArray("fotos").length());
+        assertEquals("u1/a1-0.jpg", it.getJSONArray("fotos").getString(0));
+        assertEquals(1, it.getJSONArray("anexos").length());
+        JSONObject an = it.getJSONArray("anexos").getJSONObject(0);
+        assertEquals("u1/a1-1.mp4", an.getString("caminho"));
+        assertEquals("audio/mp4", an.getString("tipo"));
+        assertEquals("voz.m4a", an.getString("nome"));
+        assertEquals("entrada", it.getString("lista"));
+        assertEquals("compartilhado", it.getString("origem"));
+        assertEquals(0, pasta.list().length);
+    }
+
+    @Test
+    public void itemSempreTemAnexosMesmoVazio() throws Exception {
+        Entrada.guardar(pasta, "a1", "u1", "oi", SEM_ARQUIVO, 1000);
+        BancoFalso b = new BancoFalso();
+        assertTrue(Entrada.esvaziar(pasta, "u1", b));
+        assertEquals(0, b.itens.get(0).getJSONArray("anexos").length());
+    }
+
+    @Test
+    public void semTextoSoAudioViraGravacao() throws Exception {
+        Entrada.guardar(pasta, "a1", "u1", "", um("a1-0.mp4", "audio/mp4", "voz.m4a"), 1000);
+        BancoFalso b = new BancoFalso();
+        assertTrue(Entrada.esvaziar(pasta, "u1", b));
+        assertEquals("Gravação", b.itens.get(0).getString("titulo"));
+    }
+
+    @Test
+    public void semTextoSoPdfViraONomeDoArquivo() throws Exception {
+        Entrada.guardar(pasta, "a1", "u1", "", um("a1-0.pdf", "application/pdf", "Contrato.pdf"), 1000);
+        BancoFalso b = new BancoFalso();
+        assertTrue(Entrada.esvaziar(pasta, "u1", b));
+        assertEquals("Contrato.pdf", b.itens.get(0).getString("titulo"));
+        assertEquals("Contrato.pdf", b.itens.get(0).getJSONArray("anexos").getJSONObject(0).getString("nome"));
+    }
+
+    @Test
+    public void semTextoEFotoMaisPdfOPrimeiroQueNaoEFotoDecide() throws Exception {
+        List<Entrada.Anexo> dois = new ArrayList<>(um("a1-0.jpg", "image/jpeg", ""));
+        dois.addAll(um("a1-1.pdf", "application/pdf", "Nota.pdf"));
+        Entrada.guardar(pasta, "a1", "u1", "", dois, 1000);
+        BancoFalso b = new BancoFalso();
+        assertTrue(Entrada.esvaziar(pasta, "u1", b));
+        assertEquals("Nota.pdf", b.itens.get(0).getString("titulo"));
+    }
+
+    @Test
+    public void arquivoSemNomeOriginalViraArquivoENomeGuardadoNoAnexo() throws Exception {
+        Entrada.guardar(pasta, "a1", "u1", "", um("a1-0.bin", "application/octet-stream", ""), 1000);
+        BancoFalso b = new BancoFalso();
+        assertTrue(Entrada.esvaziar(pasta, "u1", b));
+        assertEquals("Arquivo", b.itens.get(0).getString("titulo"));
+        assertEquals("a1-0.bin", b.itens.get(0).getJSONArray("anexos").getJSONObject(0).getString("nome"));
+    }
+
+    @Test
+    public void nomeLongoDeArquivoViraTituloCortado() throws Exception {
+        char[] letras = new char[300];
+        Arrays.fill(letras, 'n');
+        String nome = new String(letras) + ".pdf";
+        Entrada.guardar(pasta, "a1", "u1", "", um("a1-0.pdf", "application/pdf", nome), 1000);
+        BancoFalso b = new BancoFalso();
+        assertTrue(Entrada.esvaziar(pasta, "u1", b));
+        assertEquals(Entrada.MAIOR_TITULO, b.itens.get(0).getString("titulo").length());
+    }
+
+    @Test
+    public void textoSempreGanhaDoNomeDoArquivo() throws Exception {
+        Entrada.guardar(pasta, "a1", "u1", "ouvir depois", um("a1-0.mp4", "audio/mp4", "voz.m4a"), 1000);
+        BancoFalso b = new BancoFalso();
+        assertTrue(Entrada.esvaziar(pasta, "u1", b));
+        assertEquals("ouvir depois", b.itens.get(0).getString("titulo"));
+    }
+
+    @Test
+    public void filaDaVersao3ComImagensAindaSobe() throws Exception {
+        Files.write(new File(pasta, "a1-0.png").toPath(), new byte[] { 1 });
+        JSONObject antigo = new JSONObject().put("id", "a1").put("dono", "u1").put("texto", "").put("criado", 1000)
+            .put("imagens", new JSONArray().put(new JSONObject().put("nome", "a1-0.png").put("tipo", "image/png")));
+        Files.write(new File(pasta, "0000000001000-a1.json").toPath(), antigo.toString().getBytes("UTF-8"));
+        BancoFalso b = new BancoFalso();
+        assertTrue(Entrada.esvaziar(pasta, "u1", b));
+        assertEquals(1, b.itens.size());
+        assertEquals(1, b.itens.get(0).getJSONArray("fotos").length());
+        assertEquals("Foto", b.itens.get(0).getString("titulo"));
+        assertEquals(0, pasta.list().length);  // o arquivo da imagem e o pedido foram apagados
+    }
+
+    @Test
+    public void montarItemSeparaFotosDeAnexos() throws Exception {
+        JSONObject pedido = new JSONObject().put("id", "x").put("texto", "").put("criado", 5)
+            .put("arquivos", new JSONArray().put(new JSONObject().put("nome", "f.jpg").put("tipo", "image/jpeg").put("original", ""))
+                .put(new JSONObject().put("nome", "v.mp4").put("tipo", "audio/mp4").put("original", "v.m4a")));
+        JSONObject it = Entrada.montarItem(pedido, new JSONArray().put("u/f.jpg"), new JSONArray().put(new JSONObject().put("caminho", "u/v.mp4")), 0, true);
+        assertEquals(1, it.getJSONArray("fotos").length());
+        assertEquals(1, it.getJSONArray("anexos").length());
+        assertEquals("Gravação", it.getString("titulo"));
+    }
+
+    @Test
+    public void avisoDeFaltaDizArquivoQuandoNaoEraSoImagem() throws Exception {
+        Entrada.guardar(pasta, "a1", "u1", "olha", um("a1-0.pdf", "application/pdf", "x.pdf"), 1000);
+        BancoFalso b = new BancoFalso();
+        b.erroNaFoto = new Entrada.Recusado("413");
+        assertTrue(Entrada.esvaziar(pasta, "u1", b));
+        assertTrue(b.itens.get(0).getString("nota").contains("1 arquivo não pôde ser salvo"));
     }
 }

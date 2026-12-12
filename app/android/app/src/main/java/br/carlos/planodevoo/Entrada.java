@@ -18,7 +18,7 @@ import java.util.Locale;
 
 /**
  * A fila do "Compartilhar -> Caixa de entrada": cada compartilhamento vira um arquivo no celular
- * (mais as imagens) e so e apagado depois de gravado no banco. Sem internet ou sem login, espera.
+ * (mais os arquivos) e so e apagado depois de gravado no banco. Sem internet ou sem login, espera.
  *
  * Mandar duas vezes nao duplica: o id do item e o nome das fotos nascem com o arquivo, e o banco
  * ignora um item que ja existe.
@@ -34,14 +34,16 @@ final class Entrada {
         Recusado(String motivo) { super(motivo); }
     }
 
-    /** Uma imagem ja copiada para a pasta da fila. */
-    static final class Imagem {
-        final String nome, tipo;
-        Imagem(String nome, String tipo) { this.nome = nome; this.tipo = tipo; }
+    /** Um arquivo (imagem, audio, PDF...) ja copiado para a pasta da fila. original = o nome que ele tinha la fora. */
+    static final class Anexo {
+        final String nome, tipo, original;
+        Anexo(String nome, String tipo, String original) { this.nome = nome; this.tipo = tipo; this.original = original == null ? "" : original; }
     }
 
+    static boolean ehImagem(String tipo) { return tipo != null && tipo.startsWith("image/"); }
+
     interface Banco {
-        /** Sobe a foto e devolve o caminho dela no banco. */
+        /** Sobe o arquivo (foto ou anexo) e devolve o caminho dele no banco. */
         String foto(String nome, String tipo, File arquivo) throws Exception;
         void item(JSONObject item) throws Exception;
     }
@@ -53,31 +55,61 @@ final class Entrada {
         return t.isEmpty() ? a : a + "\n" + t;
     }
 
-    /** Poe um compartilhamento na fila. As imagens ja tem de estar na pasta. */
-    static void guardar(File pasta, String id, String dono, String texto, List<Imagem> imagens, long agora) throws IOException, JSONException {
+    /** Poe um compartilhamento na fila. Os arquivos ja tem de estar na pasta. */
+    static void guardar(File pasta, String id, String dono, String texto, List<Anexo> arquivos, long agora) throws IOException, JSONException {
         JSONArray lista = new JSONArray();
-        for (Imagem i : imagens) lista.put(new JSONObject().put("nome", i.nome).put("tipo", i.tipo));
-        JSONObject pedido = new JSONObject().put("id", id).put("dono", dono).put("texto", texto).put("imagens", lista).put("criado", agora);
+        for (Anexo a : arquivos) lista.put(new JSONObject().put("nome", a.nome).put("tipo", a.tipo).put("original", a.original));
+        JSONObject pedido = new JSONObject().put("id", id).put("dono", dono).put("texto", texto).put("arquivos", lista).put("criado", agora);
         File pronto = new File(pasta, String.format(Locale.US, "%013d-%s.json", agora, id));
         File provisorio = new File(pasta, pronto.getName() + ".tmp");  // a fila so le .json: nunca ve um pela metade
         try (OutputStream o = new FileOutputStream(provisorio)) { o.write(pedido.toString().getBytes(StandardCharsets.UTF_8)); }
         if (!provisorio.renameTo(pronto)) throw new IOException("nao consegui guardar o compartilhamento");
     }
 
-    /** O mesmo formato de item da pagina (novoItem, em src/dados.js). */
+    /** A fila da 3.0 guardava "imagens"; a 4.0 guarda "arquivos". Le os dois: atualizar nao encalha o que esperava internet. */
+    static JSONArray arquivosDe(JSONObject pedido) {
+        JSONArray a = pedido.optJSONArray("arquivos");
+        if (a == null) a = pedido.optJSONArray("imagens");
+        return a == null ? new JSONArray() : a;
+    }
+
     static JSONObject montarItem(JSONObject pedido, JSONArray fotos, int faltaram) throws JSONException {
+        return montarItem(pedido, fotos, new JSONArray(), faltaram, true);
+    }
+
+    /** O mesmo formato de item da pagina (novoItem, em src/dados.js). faltaramSoImagens: o que ficou de fora era so foto. */
+    static JSONObject montarItem(JSONObject pedido, JSONArray fotos, JSONArray anexos, int faltaram, boolean faltaramSoImagens) throws JSONException {
         String texto = pedido.optString("texto", "").trim();
         int quebra = texto.indexOf('\n');
         String titulo = (quebra < 0 ? texto : texto.substring(0, quebra)).trim(), nota = quebra < 0 ? "" : texto.substring(quebra + 1).trim();
         if (titulo.length() > MAIOR_TITULO) { nota = texto; titulo = titulo.substring(0, MAIOR_TITULO); }
-        if (titulo.isEmpty()) titulo = "Foto";
-        if (faltaram > 0) nota = (nota + "\n(" + (faltaram == 1 ? "1 imagem não pôde ser salva" : faltaram + " imagens não puderam ser salvas") + ")").trim();
+        if (titulo.isEmpty()) titulo = tituloSemTexto(arquivosDe(pedido));
+        if (faltaram > 0) {
+            String aviso = faltaramSoImagens ? (faltaram == 1 ? "1 imagem não pôde ser salva" : faltaram + " imagens não puderam ser salvas")
+                : (faltaram == 1 ? "1 arquivo não pôde ser salvo" : faltaram + " arquivos não puderam ser salvos");
+            nota = (nota + "\n(" + aviso + ")").trim();
+        }
         long criado = pedido.getLong("criado");
         return new JSONObject().put("id", "cel-" + pedido.getString("id")).put("titulo", titulo).put("nota", nota).put("lista", "entrada")
             .put("hoje", JSONObject.NULL).put("sapo", false).put("contexto", "").put("urgente", false).put("importante", false)
             .put("minutos", JSONObject.NULL).put("quando", JSONObject.NULL).put("quem", "").put("plano", JSONObject.NULL)
-            .put("escala", JSONObject.NULL).put("fotos", fotos).put("criado", criado).put("mudado", criado)
+            .put("escala", JSONObject.NULL).put("fotos", fotos).put("anexos", anexos).put("criado", criado).put("mudado", criado)
             .put("feitoEm", JSONObject.NULL).put("agenda", "").put("origem", "compartilhado");
+    }
+
+    /** Sem texto: so foto = "Foto"; senao o primeiro que nao e foto decide ("Gravação" ou o nome do arquivo). */
+    private static String tituloSemTexto(JSONArray arquivos) {
+        for (int i = 0; i < arquivos.length(); i++) {
+            JSONObject a = arquivos.optJSONObject(i);
+            if (a == null) continue;
+            String tipo = a.optString("tipo", "image/png");
+            if (ehImagem(tipo)) continue;
+            if (tipo.startsWith("audio/")) return "Gravação";
+            String nome = a.optString("original", "").trim();
+            if (nome.isEmpty()) return "Arquivo";
+            return nome.length() > MAIOR_TITULO ? nome.substring(0, MAIOR_TITULO) : nome;
+        }
+        return "Foto";
     }
 
     /** 4xx e recusa de vez, menos falta de login, tempo esgotado e excesso de pedidos. O servico de
@@ -104,14 +136,13 @@ final class Entrada {
             for (File arquivo : pedidos(pasta)) {
                 JSONObject pedido;
                 String dono;
-                JSONArray imagens;
+                JSONArray arquivos;
                 try {
                     pedido = new JSONObject(ler(arquivo));
                     pedido.getString("id");
                     pedido.getLong("criado");
                     dono = pedido.optString("dono", "");
-                    imagens = pedido.optJSONArray("imagens");
-                    if (imagens == null) imagens = new JSONArray();
+                    arquivos = arquivosDe(pedido);
                 } catch (IOException | JSONException e) {
                     paraQuarentena(pasta, arquivo);
                     continue;
@@ -119,15 +150,25 @@ final class Entrada {
                 if (!dono.isEmpty() && !dono.equals(usuario)) continue;  // de outra conta: espera ela voltar
                 try {
                     JSONArray fotos = new JSONArray();
+                    JSONArray anexos = new JSONArray();
                     int faltaram = 0;
-                    for (int i = 0; i < imagens.length(); i++) {
-                        JSONObject img = imagens.getJSONObject(i);
-                        File f = new File(pasta, new File(img.getString("nome")).getName());
-                        if (!f.exists()) { faltaram++; continue; }
-                        try { fotos.put(banco.foto(f.getName(), img.optString("tipo", "image/png"), f)); }
-                        catch (Recusado e) { faltaram++; }  // a foto nao entra, mas o item entra e diz isso
+                    boolean soImagens = true;
+                    for (int i = 0; i < arquivos.length(); i++) {
+                        JSONObject arq = arquivos.getJSONObject(i);
+                        String tipo = arq.optString("tipo", "image/png");
+                        boolean imagem = ehImagem(tipo);
+                        File f = new File(pasta, new File(arq.getString("nome")).getName());
+                        if (!f.exists()) { faltaram++; soImagens &= imagem; continue; }
+                        try {
+                            String caminho = banco.foto(f.getName(), tipo, f);
+                            if (imagem) fotos.put(caminho);
+                            else {
+                                String original = arq.optString("original", "");
+                                anexos.put(new JSONObject().put("caminho", caminho).put("tipo", tipo).put("nome", original.isEmpty() ? f.getName() : original));
+                            }
+                        } catch (Recusado e) { faltaram++; soImagens &= imagem; }  // o arquivo nao entra, mas o item entra e diz isso
                     }
-                    banco.item(montarItem(pedido, fotos, faltaram));
+                    banco.item(montarItem(pedido, fotos, anexos, faltaram, soImagens));
                 } catch (Recusado e) {
                     paraQuarentena(pasta, arquivo);
                     continue;
@@ -135,9 +176,9 @@ final class Entrada {
                     return false;
                 }
                 arquivo.delete();
-                for (int i = 0; i < imagens.length(); i++) {
-                    JSONObject img = imagens.optJSONObject(i);
-                    if (img != null) new File(pasta, new File(img.optString("nome", "-")).getName()).delete();
+                for (int i = 0; i < arquivos.length(); i++) {
+                    JSONObject arq = arquivos.optJSONObject(i);
+                    if (arq != null) new File(pasta, new File(arq.optString("nome", "-")).getName()).delete();
                 }
             }
             return true;
