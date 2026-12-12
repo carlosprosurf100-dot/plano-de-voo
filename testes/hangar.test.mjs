@@ -164,6 +164,24 @@ test("equilibrio sem internet: o arquivo nao chega, a conta avisa, o erro nao so
   assert.match(equilibrioDaTela(m), /data-acao="hg-arquivo"/);
 });
 
+test("voltar para Planos com o Hangar escolhido pede o arquivo que nao chegou; o que ja chegou nao e pedido de novo", async () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r('var __pediu = 0, __chega = false; Banco.buscarArquivo = () => { __pediu++; if (__chega) PV.arquivo = []; return Promise.resolve(); }');
+  m.r('T.subs.planos = "hangar"; navegar("planos")');
+  assert.equal(m.r("__pediu"), 1, "entrar na aba com o Hangar escolhido pede");
+  await m.esperar();
+  m.r('navegar("planos")');
+  assert.equal(m.r("__pediu"), 1, "ja na aba: nada");
+  m.r('__chega = true; navegar("hoje"); navegar("planos")');
+  assert.equal(m.r("__pediu"), 2, "nao tinha chegado: tenta de novo ao voltar");
+  await m.esperar();
+  assert.ok(!equilibrioDaTela(m).includes('data-acao="hg-arquivo"'));
+  m.r('navegar("hoje"); navegar("planos")');
+  assert.equal(m.r("__pediu"), 2, "ja chegou: nao pede de novo");
+  m.r('navegar("hoje"); T.subs.planos = "voos"; navegar("planos")');
+  assert.equal(m.r("__pediu"), 2, "Voos nao precisa do arquivo");
+});
+
 /* ---------- a folha da rota ---------- */
 test("folha da rota: so grava o que mudou; apagar rota pede confirmacao e grava null", () => {
   const m = carregar();

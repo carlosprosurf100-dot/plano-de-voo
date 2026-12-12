@@ -10,8 +10,9 @@
    - Concluidos: por dia, o mais novo primeiro, com a soma das milhas do dia. Lixo: o mais novo primeiro e Esvaziar lixo
      (confirma, apaga de vez, um brinde so depois). Os dois com Restaurar: o restaurar do ficha.js (volta para Proximas).
    - Concluidos e lixo vem de PV.itens (os passos concluidos de um plano; no modo local, tudo), que vale mais, e do
-     arquivo (PV.arquivo), que nao fica na memoria: ele e pedido ao entrar na parte (a pilula), pelo Buscar mais antigos
-     e ao abrir uma linha do Registro, nunca ao desenhar. Na falha, o erro do banco nao fica no topo de todas as abas.
+     arquivo (PV.arquivo), que nao fica na memoria: ele e pedido ao entrar na parte (a pilula, ou a aba com ela
+     escolhida: memAoEntrar), pelo Buscar mais antigos e ao abrir uma linha do Registro, nunca ao desenhar. Na falha, o
+     erro do banco nao fica no topo de todas as abas. O Registro le do mesmo jeito (memAoEntrar).
    - As linhas nao deslizam e nao tem a caixa de concluir: ali ela concluiria uma anotacao (a ficha nem oferece) ou
      "reabriria" um concluido sem tira-lo de Concluidos. No lugar dela, um icone parado.
    - A busca refaz so a lista (#mem-corpo), nao a pagina: o campo nao e trocado enquanto ele digita (o teclado do celular
@@ -195,17 +196,26 @@ const ACOES_ANOTACOES = {
   },
 };
 
+/* O que a parte escolhida precisa e nao fica na memoria: Concluidos e Lixo pedem o arquivo (de novo, mesmo ja chegado:
+   o que foi para o lixo em outra aba so aparece assim), o Registro le a primeira pagina. Ao entrar na aba
+   (registrarEntrada) e ao tocar na pilula; nunca ao desenhar. */
+function memAoEntrar() {
+  const sub = memSubAtual();
+  if (sub === "concluidos" || sub === "lixo") return memPedirArquivo();
+  if (sub === "registro") return carregarRegistro();
+  return null;
+}
+
 registrarTela("memoria", telaMemoria);
 registrarAba("memoria", "Memória", ICO.arquivo, 5);
+registrarEntrada("memoria", memAoEntrar);
 registrarAcoes(ACOES_ANOTACOES);
 registrarAcoes({
-  /* a pilula: Concluidos e Lixo pedem o arquivo, o Registro le a primeira pagina (de novo, a cada toque) */
+  /* a pilula (de novo na mesma, recarrega) */
   "memoria-sub"(d) {
-    const sub = MEM_SUBS.some(([v]) => v === d.v) ? d.v : "anotacoes";
-    T.subs.memoria = sub;
-    if (sub === "concluidos" || sub === "lixo") memPedirArquivo();
-    if (sub === "registro") carregarRegistro();  // ele mesmo redesenha
-    else desenhar();
+    T.subs.memoria = MEM_SUBS.some(([v]) => v === d.v) ? d.v : "anotacoes";
+    memAoEntrar();
+    desenhar();
   },
   "mem-arquivo"() { if (toqueRepetido()) return; memPedirArquivo(); botoesMudaram(); desenhar(); },
   /* Apaga de vez o que esta no lixo (o que esta aqui: o aparelho e o arquivo que chegou). Um brinde so, depois. */

@@ -291,6 +291,38 @@ test("o Registro carrega ao entrar na parte Registro (e a cada toque nela), nunc
   assert.equal(t.r("__hist.length"), 2, "as outras partes nao leem o registro");
 });
 
+test("entrar na aba Memoria (barra ou endereco) carrega a parte escolhida: o Registro le de novo, Concluidos e Lixo buscam o arquivo", async () => {
+  const t = tela();
+  t.r(`T.rota = "hoje"; var __arq = 0; Banco.buscarArquivo = () => { __arq++; PV.arquivo = []; return Promise.resolve(); };
+    __resposta = ${JSON.stringify([log(1)])}`);
+  t.r('navegar("memoria")');
+  assert.equal(t.r("R.estado"), "carregando");
+  assert.deepEqual(t.r("__hist"), [{ limite: 100 }]);
+  await t.esperar();
+  assert.ok(t.r("telaMemoria()").includes("Pôs prazo"));
+  t.r('navegar("memoria"); desenhar()');
+  assert.equal(t.r("__hist.length"), 1, "ja na aba (ou so desenhando): nada de novo");
+  t.r('navegar("hoje"); navegar("memoria")');
+  assert.equal(t.r("__hist.length"), 2, "voltar com o Registro escolhido le de novo");
+  await t.esperar();
+  t.r('navegar("hoje"); T.subs.memoria = "lixo"; navegar("memoria")');
+  assert.deepEqual([t.r("__arq"), t.r("__hist.length")], [1, 2]);
+  await t.esperar();
+  /* o que ele jogou no lixo em outra aba aparece ao voltar, mesmo com o arquivo ja chegado */
+  t.r('Banco.buscarArquivo = () => { __arq++; PV.arquivo = [novoItem({ id: "z", titulo: "Jogado agora", lista: "lixo" })]; return Promise.resolve(); }');
+  t.r('navegar("hoje"); location.hash = "#memoria"');
+  t.disparar("hashchange", {});
+  assert.equal(t.r("__arq"), 2, "o endereco trocado tambem entra na aba");
+  assert.match(t.r("telaMemoria()"), /Buscando os mais antigos…/);
+  await t.esperar();
+  assert.ok(t.r("telaMemoria()").includes("Jogado agora"));
+  t.r('navegar("hoje"); T.subs.memoria = "concluidos"; navegar("memoria")');
+  assert.equal(t.r("__arq"), 3);
+  await t.esperar();
+  t.r('navegar("hoje"); T.subs.memoria = "anotacoes"; navegar("memoria")');
+  assert.deepEqual([t.r("__arq"), t.r("__hist.length")], [3, 2], "Anotacoes nao busca nada");
+});
+
 test("qualquer linha de um item apagado abre Como era, com o que ele era ao ser apagado", async () => {
   const t = tela();
   comLinhas(t, [

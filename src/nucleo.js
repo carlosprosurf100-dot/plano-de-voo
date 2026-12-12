@@ -4,7 +4,8 @@
    (brinde, confirmar, campos, trava do toque duplo).
 
    Cada modulo de tela, ao carregar, chama registrarTela("rota", fn), registrarAba(...), registrarAcoes({...}),
-   registrarForms({...}) e registrarAjuda({...}). O acoes.js so liga os ouvintes da pagina e da a partida.
+   registrarForms({...}), registrarAjuda({...}) e, se precisa buscar algo ao entrar na aba, registrarEntrada("rota", fn).
+   O acoes.js so liga os ouvintes da pagina e da a partida.
 
    Folhas em pilha: abrirFolha empilha e marca o historico (history.pushState({ pv: n })), entao o voltar do
    Android (popstate) fecha a folha de cima em vez de sair do app. fecharFolha fecha a de cima e, se foi ela
@@ -19,8 +20,11 @@ const Cap = { fotos: null, ditado: null };   // o que este aparelho oferece: gua
 const $ = (s, r) => (r || document).querySelector(s);
 
 /* ---------- o registro dos modulos ---------- */
-const TELAS = {}, ACOES = {}, FORMS = {}, ABAS = [];
+const TELAS = {}, ACOES = {}, FORMS = {}, ABAS = [], ENTRADAS = {};
 function registrarTela(rota, fn) { TELAS[rota] = fn; }
+/* O que uma aba faz ao entrar nela (pedir ao banco o que nao fica na memoria): um por aba. Roda so quando a aba muda
+   (navegar), nunca ao desenhar. */
+function registrarEntrada(rota, fn) { ENTRADAS[rota] = fn; }
 function registrarAcoes(obj) { Object.assign(ACOES, obj); }
 function registrarForms(obj) { Object.assign(FORMS, obj); }
 function registrarAjuda(obj) { Object.assign(AJUDA, obj); }
@@ -94,6 +98,7 @@ function cabecalhoDaPagina() {
     <button type="button" class="bt-icone" data-acao="ajustes" aria-label="Ajustes">${ICO.ajustes}</button></div>`;
 }
 function navegar(rota, sub) {
+  const trocou = T.rota !== rota;
   T.rota = rota;
   if (sub) T.subs[rota] = sub;
   if (rota !== "planos") {
@@ -101,8 +106,19 @@ function navegar(rota, sub) {
     if (typeof procPararGravacao === "function") procPararGravacao();  // a gravacao do processo nao segue sem a tela dele
   }
   if (location.hash !== "#" + rota && !escreverNoHistorico(() => history.replaceState(history.state, "", "#" + rota))) location.hash = rota;
+  if (trocou) entrarNaAba(rota);  // antes do desenho: a primeira tela ja mostra o "buscando"
   desenhar();
   if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
+}
+/* O gancho que quebra (ou cuja promessa e recusada) nunca impede a troca de aba. O endereco trocado a mao (hashchange,
+   enderecoMudou) tambem passa por navegar. */
+function entrarNaAba(rota) {
+  const fn = ENTRADAS[rota];
+  if (typeof fn !== "function") return;
+  try {
+    const r = fn();
+    if (r && typeof r.catch === "function") r.catch(() => {});
+  } catch (e) { /* a navegacao segue */ }
 }
 
 /* ---------- o historico do navegador ---------- */

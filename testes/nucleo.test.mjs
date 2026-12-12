@@ -216,6 +216,28 @@ test("navegar muda a rota e o sub da aba; sem sub, o da aba fica", () => {
   assert.deepEqual(m.historia().filter(h => h[0] !== "replace"), [], "trocar de aba nao empilha no historico");
 });
 
+test("registrarEntrada: o gancho da aba roda ao trocar de aba (barra ou endereco), nunca no mesmo navegar nem no desenhar", async () => {
+  const m = carregar();
+  m.r(`var __entrou = []; for (const r of ["t1", "t2", "t3"]) registrarTela(r, () => "<p>" + r + "</p>");
+    registrarEntrada("t1", () => { __entrou.push([T.rota, T.subs.t1 || ""]); });
+    registrarEntrada("t2", () => { throw new Error("quebrou"); });
+    registrarEntrada("t3", () => Promise.reject(new Error("sem rede")));`);
+  m.r('navegar("t1", "b")');
+  assert.deepEqual(m.r("__entrou"), [["t1", "b"]], "roda com o estado da aba nova ja posto");
+  m.r('navegar("t1"); navegar("t1", "c"); desenhar(); desenhar()');
+  assert.equal(m.r("__entrou.length"), 1, "a mesma aba e o desenho nao entram de novo");
+  assert.doesNotThrow(() => m.r('navegar("t2")'));
+  assert.equal(m.r("T.rota"), "t2", "um gancho que quebra nao impede a troca");
+  assert.match(m.r('document.getElementById("palco").innerHTML'), /<p>t2<\/p>/);
+  m.r('navegar("t3")');
+  await m.esperar();  // a promessa recusada pelo gancho nao vira erro solto
+  m.r('location.hash = "#t1"');
+  m.disparar("hashchange", {});
+  assert.equal(m.r("__entrou.length"), 2, "o endereco trocado tambem entra na aba");
+  m.r('navegar("hoje")');
+  assert.equal(m.r("__entrou.length"), 2, "aba sem gancho: nada");
+});
+
 test("desenhar usa a transicao de tela quando existe e a rota mudou: o desenho roda uma vez", () => {
   const m = carregar();
   m.r(`var __transicoes = 0, __pintou = 0;

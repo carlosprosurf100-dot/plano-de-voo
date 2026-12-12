@@ -6,7 +6,7 @@
    - Voos: os rascunhos, os voos no ar em cartoes (ceu mini, progresso, a proxima acao aberta) com os que chegam neles
      recuados embaixo (a arvore de convergencia) e os pousados, recolhidos. Destinos: os destinos finais por rota.
      Processos e Hangar sao das Tasks 11 e 10 (telaProcessos, telaHangar): antes de existirem, um vazio. Entrar no Hangar
-     pede o arquivo do equilibrio (hgPedirArquivo).
+     (a pilula, ou a aba com ele escolhido: registrarEntrada) pede o arquivo do equilibrio (hgPedirArquivo).
    - A tela do plano: o mapa animado (voo.js), as escalas numa linha do tempo vertical com os passos e as tarefas de cada
      uma e o destino no fim, Mudar ordem, tempestades com o plano B, o diario, de onde veio, onde chega, a vez, pousar
      (com a celebracao grande) e apagar (devolve os itens). Marcar a ultima escala pergunta se ja e para pousar.
@@ -735,5 +735,7 @@ const FORMS_PLANOS = {
 
 registrarTela("planos", telaPlanos);
 registrarAba("planos", "Planos", ICO.planos, 4);
+/* voltar para Planos com o Hangar escolhido: o arquivo do equilibrio que ainda nao chegou e pedido de novo */
+registrarEntrada("planos", () => { if (T.subs.planos === "hangar" && !T.planoAberto && typeof hgPedirArquivo === "function") hgPedirArquivo(); });
 registrarAcoes({ ...ACOES_PLANOS, ...ACOES_DESTINO });
 registrarForms(FORMS_PLANOS);
