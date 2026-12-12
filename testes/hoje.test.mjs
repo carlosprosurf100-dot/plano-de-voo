@@ -512,11 +512,11 @@ test("Montar o dia 1-3-5: a estrela p천e e tira de hoje, SAPO marca o sapo (e p�
   assert.equal(m.it("md").hoje, HOJE);
 });
 
-test("revis찾o: abre a revis찾o guiada quando ela existir; antes disso, avisa", () => {
+test("revis찾o: Fazer agora abre a revis찾o guiada (revisao.js)", () => {
   const m = com([tarefa("a")]);
   acao(m, "revisao");
-  assert.equal(m.r("__brindes").pop(), "Revis찾o guiada chega em breve.");
-  m.r("var __rev = 0; var revAbrir = () => { __rev++; }");
+  assert.equal(m.r("folhaAtual && folhaAtual.revisao"), true);
+  m.r("fecharFolha(); var __rev = 0; var revAbrir = () => { __rev++; }");
   acao(m, "revisao");
   assert.equal(m.r("__rev"), 1);
 });

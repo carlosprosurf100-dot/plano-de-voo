@@ -40,6 +40,7 @@ function registrarAba(rota, nome, icone, ordem) {
 let desenhoAnterior = null;  // "rota|tamanho da pilha" do ultimo desenho: so a mudanca disso anima a troca de tela
 function desenhar() {
   if (adiarDesenho()) return;  // arrastando (arrastar.js): a tela e refeita quando ele soltar
+  if (typeof ajAplicarTema === "function") ajAplicarTema();  // o tema do cfg no <html> (ajustes.js, que carrega depois)
   const marca = T.rota + "|" + pilhaDeFolhas.length, mudou = desenhoAnterior !== null && marca !== desenhoAnterior;
   desenhoAnterior = marca;
   if (mudou && typeof document.startViewTransition === "function") document.startViewTransition(pintarPagina);

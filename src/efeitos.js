@@ -10,9 +10,11 @@ function reduzMovimento() {
   try { return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; }
 }
 const efCfg = () => (PV.cfg && PV.cfg.celebracao) || {};
+/* os Ajustes gravam { vibrar, som }; vibra (o nome antigo desta conta) tambem desliga */
+const efVibra = () => { const c = efCfg(); return c.vibrar !== false && c.vibra !== false; };
 
 function vibrar(padrao) {
-  try { if (typeof navigator !== "undefined" && navigator && typeof navigator.vibrate === "function" && efCfg().vibra !== false) navigator.vibrate(padrao); } catch (e) { /* aparelho sem vibracao */ }
+  try { if (typeof navigator !== "undefined" && navigator && typeof navigator.vibrate === "function" && efVibra()) navigator.vibrate(padrao); } catch (e) { /* aparelho sem vibracao */ }
 }
 
 /* Duas notas curtas; o AudioContext nasce na primeira vez. So toca se o som estiver ligado nos ajustes. */

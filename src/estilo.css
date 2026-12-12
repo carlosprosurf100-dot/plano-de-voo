@@ -798,3 +798,43 @@ button.ceu-n:hover { background: var(--folha); }
 .como-era { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .como-era-valor { overflow-wrap: anywhere; }
 .como-era-nota { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------- Buscar em tudo (busca.js) ---------- */
+.bus-resultados { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bus-grupo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.bus-grupo > h3 { display: flex; align-items: center; gap: 8px; }
+.bus-grupo > h3 .conta { font: 400 12px/1 var(--mono); letter-spacing: 0; }
+/* o achado: fundo ambar claro e a tinta forte por cima (passa de 4,5:1 nos dois temas, tambem na linha pequena) */
+.bus-linha mark { padding: 0 1px; border-radius: 3px; background: color-mix(in srgb, var(--ambar) 25%, transparent); color: var(--tinta); }
+
+/* ---------- Ajustes (ajustes.js) ---------- */
+.aj-blocos { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.aj-bloco { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 13px; background: var(--folha); border-radius: var(--raio); box-shadow: var(--sombra-leve); }
+.aj-bloco .trilho { flex-wrap: wrap; overflow: visible; }  /* tres temas: quebram de linha, nenhum fica escondido no celular */
+.aj-bloco .sub { overflow-wrap: anywhere; }  /* um e-mail comprido quebra, nunca empurra a folha de lado */
+.aj-chave { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; overflow-wrap: anywhere; }
+.aj-chave input { flex: none; margin: 0; }
+.aj-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.aj-versao { text-align: center; }
+
+/* ---------- Revisao semanal guiada (revisao.js) ---------- */
+.rev-cab { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rev-cab .rotulo-linha { min-height: 44px; }  /* o toque de 44 px do "?" cabe dentro da linha */
+.rev-cab h3 { font-size: 1.35rem; }
+.rev-progresso { display: block; height: 6px; border-radius: 3px; background: var(--folha-2); overflow: hidden; }
+.rev-progresso i { display: block; height: 100%; background: var(--magenta); transform-origin: left center; transform: scaleX(var(--rev, 0)); transition: transform .3s ease-out; }
+.rev-corpo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rev-corpo h4 { margin: 4px 0 0; }
+.rev-linhas { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rev-linha { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; box-shadow: var(--sombra-leve); }
+.rev-linha.escolhida { box-shadow: inset 4px 0 0 var(--magenta), var(--sombra-leve); }  /* uma das importantes da semana */
+.rev-abre { display: grid; align-content: center; gap: 2px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.rev-abre b { font-weight: 600; overflow-wrap: anywhere; }
+.rev-abre small { font-size: max(12px, .82rem); line-height: 1.3; color: var(--tinta-2); overflow-wrap: anywhere; }
+.rev-botoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rev-numeros { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; font-size: 1.05rem; }
+.rev-numeros b { font-size: 1.8rem; color: var(--magenta); }
+.rev-feitas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.rev-feitas li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: var(--folha); border-radius: var(--raio-p); }
+.rev-feitas li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.rev-feitas .etq { flex: none; }

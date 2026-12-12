@@ -22,11 +22,13 @@ function aoMudarDados() {
 }
 
 /* ---------- o que cada botao faz ---------- */
-/* Os modulos que ficaram do 3.0 guardam as acoes deles em objetos proprios; as telas novas registram as suas. */
+/* Os modulos que ficaram do 3.0 guardam as acoes deles em objetos proprios; as telas novas registram as suas. A busca
+   (busca.js) carrega antes do nucleo e tambem entra por aqui: a lupa do cabecalho e a tecla /. */
 registrarAcoes({
   ...ACOES_NATIVAS,
   ...ACOES_IA,
   ...ACOES_ARRASTAR,
+  ...BUS_ACOES,
   "ver-foto"(d, bt) { abrirVisor(fotosDoBloco(bt), Number(d.k)); },
   "visor-fundo"(d, bt, ev) { tocouNoVisor(ev); },
   "visor-fechar"() { fecharVisor(); },
