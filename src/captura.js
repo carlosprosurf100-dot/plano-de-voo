@@ -11,7 +11,6 @@
 const C = { tipo: "entrada", texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "" };
 const TIPOS_DE_CAPTURA = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
   ["timer", "Timer", ICO.relogio], ["plano", "Plano", ICO.planos], ["torre", "O que faço?", ICO.torre], ["despejo", "Despejo mental", ICO.despejo]];
-const TIPOS = TIPOS_DE_CAPTURA;  // o nativo.js (linha 189) ainda le TIPOS; a Task 14 troca para TIPOS_DE_CAPTURA
 const LIMITE_DO_ANEXO = 50 * 1024 * 1024;  // o balde "fotos" aceita ate 50 MB por arquivo
 /* como cada tipo de texto se apresenta: [rotulo, chave do "?", dica do campo] */
 const CAMPO_DA_CAPTURA = { entrada: ["Caixa de entrada", "entrada", "O que está na sua cabeça? Sem organizar."], tarefa: ["Próxima ação", "proximas", "Qual é a ação? Um passo concreto."],

@@ -1,33 +1,35 @@
 "use strict";
-/* Entrar na conta (e-mail -> codigo de 6 digitos) e as fotos que vem do banco. */
+/* Entrar na conta (e-mail -> codigo de 6 digitos) e as fotos que vem do banco. Antes de entrar a pagina nao tem
+   cabecalho, abas nem "+" (nucleo.js): a tela traz a marca, um cartao com o campo da etapa e o erro, que diz o que
+   fazer. Os dois campos dividem o mesmo "?" (AJUDA.entrar). */
 
 const Entrar = { email: "", etapa: "email", enviando: false, erro: "" };
 
 function telaEntrar() {
+  const enviando = Entrar.enviando, parado = enviando ? " disabled" : "";
   const passo = Entrar.etapa === "email"
-    ? `<form data-form="entrar-email" class="secao" autocomplete="on">
-         <label class="rotulo" for="entrar-email">Seu e-mail</label>
-         <input type="email" id="entrar-email" name="email" inputmode="email" autocomplete="email" required value="${esc(Entrar.email)}" placeholder="voce@exemplo.com">
-         <button class="bt forte" type="submit"${Entrar.enviando ? " disabled" : ""}>${Entrar.enviando ? "Enviando…" : "Enviar o código"}</button>
-       </form>`
-    : `<form data-form="entrar-codigo" class="secao" autocomplete="one-time-code">
-         <p class="sub">Mandamos um código de 6 números para <b>${esc(Entrar.email)}</b>. Ele vale por 10 minutos.</p>
-         <label class="rotulo" for="entrar-codigo">Código</label>
-         <input type="text" id="entrar-codigo" name="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" class="mono" style="font-size:1.6rem;letter-spacing:.4em">
-         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt forte" type="submit"${Entrar.enviando ? " disabled" : ""}>${Entrar.enviando ? "Conferindo…" : "Entrar"}</button>
-         <button class="bt leve" type="button" data-acao="entrar-voltar">Trocar o e-mail</button></div>
-       </form>`;
-  return `<header class="topo"><div><div class="rotulo">Plano de Voo</div><h1>Entrar ${ajuda("entrar")}</h1></div></header>
-    <div class="voo-do-dia"><div class="pista"></div><div class="aviao" style="left:8%">${ICO.aviao}</div><div class="txt">pista liberada</div></div>
-    ${Entrar.erro ? `<div class="aviso">${esc(Entrar.erro)}</div>` : ""}${passo}
-    <p class="sub">Você entra uma vez em cada aparelho. Depois ele lembra.</p>`;
+    ? `<form data-form="entrar-email" class="cartao entrar-form" autocomplete="on">
+        ${campo("Seu e-mail", `<input type="email" id="entrar-email" name="email" inputmode="email" autocomplete="email" required value="${esc(Entrar.email)}" placeholder="voce@exemplo.com">`, "entrar")}
+        <button class="bt forte" type="submit"${parado}>${enviando ? "Enviando…" : "Enviar o código"}</button>
+      </form>`
+    : `<form data-form="entrar-codigo" class="cartao entrar-form" autocomplete="one-time-code">
+        <p class="sub">Mandamos um código de 6 números para <b>${esc(Entrar.email)}</b>. Ele vale por 10 minutos.</p>
+        ${campo("Código do e-mail", `<input type="text" id="entrar-codigo" name="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" class="mono entrar-codigo">`, "entrar")}
+        <div class="entrar-botoes"><button class="bt forte" type="submit"${parado}>${enviando ? "Conferindo…" : "Entrar"}</button>
+          <button class="bt leve" type="button" data-acao="entrar-voltar">Trocar o e-mail</button></div>
+      </form>`;
+  return `<div class="entrar">
+    <header class="vazio entrar-cab">${ICO.aviao}<h1>Plano de Voo</h1><p>Entre com o seu e-mail. Não há senha: chega um código.</p></header>
+    ${Entrar.erro ? `<div class="aviso" role="alert">${esc(Entrar.erro)}</div>` : ""}
+    ${passo}
+    <p class="sub">Você entra uma vez em cada aparelho. Depois ele lembra.</p></div>`;
 }
 
 function mensagemDeLogin(e) {
   const m = String((e && (e.message || e.msg)) || "").toLowerCase();
   if (m.includes("expired") || m.includes("invalid") || m.includes("token")) return "Código errado ou vencido. Confira e tente de novo, ou peça outro.";
   if (m.includes("rate") || m.includes("too many") || m.includes("security purposes")) return "Muitos pedidos de código em pouco tempo. Espere um minuto e tente de novo.";
-  if (m.includes("signups not allowed") || m.includes("not allowed")) return "Este e-mail não tem acesso a este Plano de Voo.";
+  if (m.includes("signups not allowed") || m.includes("not allowed")) return "Este e-mail não tem acesso a este Plano de Voo. Confira se digitou certo ou use o e-mail da sua conta.";
   if (m.includes("fetch") || m.includes("network")) return "Sem conexão. Confira a internet e tente de novo.";
   return "Não deu certo agora. Tente de novo em instantes.";
 }

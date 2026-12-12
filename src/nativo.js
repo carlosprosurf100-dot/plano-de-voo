@@ -186,7 +186,7 @@ function abrirLinkDoApp(url) {
     if (b) abrirFimDeBloco(b.dia, b.id);
     return;
   }
-  if (rota === "captura") abrirCaptura(TIPOS.some(([k]) => k === tipo) ? tipo : "entrada");
+  if (rota === "captura") abrirCaptura(TIPOS_DE_CAPTURA.some(([k]) => k === tipo) ? tipo : "entrada");
 }
 /* Links de acao: o id e o sub usam o mesmo padrao; q e um quando (dia ou dia+hora); acao fora da lista vira null. */
 const ACOES_DO_LINK = ["agora", "quando", "fim-timer"];
@@ -222,7 +222,7 @@ function blocoDoLink(params) {
 function abrirPedido(ped) {
   if (!ped || !ped.id) return;
   if (!PV.pronto) { Nativo.itemDoEndereco = ped; return; }
-  if (folhaAtual) fecharFolha();
+  if (folhaAtual) fecharFolhaDoPedido();
   const it = acharItem(ped.id);
   if (!it) { navegar("hoje"); brinde("Essa tarefa não está mais aqui."); return; }
   if (ped.acao && ped.q && it.quando === ped.q && !PV.respostas.has(ped.id + "@" + ped.q)) {
@@ -244,11 +244,20 @@ function abrirPedido(ped) {
   }
   else abrirEdicao(ped.id);
 }
+/* A tarefa do link abre no lugar da folha de cima. O link #item= seguido com a pagina aberta empilhou a entrada dele
+   (sem o pv da folha) por cima da folha: ela sai junto, senao sobraria um voltar que nao fecha nada. O link do app
+   (planodevoo://) nao empilha nada: a entrada atual e a da folha, e so ela volta. Com uma volta nossa no ar o
+   historico ainda nao diz onde esta: nada a mais (o #item= nem chega aqui nessa hora, o enderecoMudou espera). */
+function fecharFolhaDoPedido() {
+  const porCima = !voltasNoAr && !!folhaAtual.empilhou && !(history.state && history.state.pv === pilhaDeFolhas.length);
+  fecharFolha();
+  if (porCima) voltarNoHistorico(1);
+}
 function lerItemDoEndereco() {
   const ped = pedidoDoEndereco(location.hash);
   if (!ped) return false;
   Nativo.itemDoEndereco = ped;
-  try { history.replaceState(null, "", "#" + T.rota); } catch (e) { /* sem historico: o endereco fica */ }
+  escreverNoHistorico(acertarEndereco);  // o endereco volta a dizer a aba, e a entrada guarda o estado que tinha
   abrirItemDoEndereco();
   return true;
 }

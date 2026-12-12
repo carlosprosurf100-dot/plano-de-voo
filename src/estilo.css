@@ -297,14 +297,10 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 :root[data-theme="dark"] .ceu-do-dia.noite { background: radial-gradient(1.5px 1.5px at 18% 30%, #cfd8ea 50%, transparent 51%), radial-gradient(1.5px 1.5px at 62% 18%, #cfd8ea 50%, transparent 51%),
   radial-gradient(1px 1px at 84% 44%, #cfd8ea 50%, transparent 51%), linear-gradient(180deg, #050b1c, #000000); }
 
-/* o aviao anda conforme ele conclui; pousar desce 6 px e o rastro fica solido (a tela de entrar usa a mesma pista) */
-.voo-do-dia { position: relative; height: 36px; overflow: hidden; border-radius: var(--raio-p); background: linear-gradient(90deg, var(--ceu-baixo), var(--ceu-alto)); }
-.voo-do-dia .pista, .rastro { position: absolute; left: 10px; right: 10px; top: 50%; border-top: 2px dashed color-mix(in srgb, var(--rota) 55%, transparent); }
+/* o aviao anda conforme ele conclui; pousar desce 6 px e o rastro fica solido */
 .aviao { position: absolute; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; color: var(--tinta); transition: left .9s cubic-bezier(.3, .8, .3, 1), transform .9s; }
 .pousou .aviao { transform: translateY(6px); }
 .pousou .pista, .pousou .rastro { border-top-style: solid; }
-.voo-do-dia .txt { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); padding: 3px 5px; border-radius: 4px; background: color-mix(in srgb, var(--folha) 70%, transparent);
-  font: 400 12px/1 var(--mono); color: var(--tinta); }
 
 /* ---------- movimento ---------- */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
@@ -333,6 +329,17 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 #visor .visor-seta:disabled { opacity: .25; }
 #visor .visor-conta { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom, 0px)); padding: 4px 8px; border-radius: 4px;
   background: rgba(0, 0, 0, .45); font: 400 .85rem/1 var(--mono); }
+
+/* ---------- entrar na conta (entrar.js): sem cabecalho, abas nem "+"; a marca no alto e um cartao por etapa ---------- */
+.entrar { width: 100%; max-width: 440px; margin: 0 auto; padding-top: 16px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.entrar-cab { padding: 24px 16px; }
+.entrar-cab svg { width: 40px; height: 40px; color: var(--magenta); }
+.entrar-cab h1 { font: 700 1.8rem/1.05 var(--titulo); letter-spacing: .14em; text-transform: uppercase; color: var(--tinta); }
+.entrar-form { display: flex; flex-direction: column; gap: 12px; }
+.entrar-form b { overflow-wrap: anywhere; }
+.entrar-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.entrar-botoes .bt { flex: 1 1 auto; }
+.entrar-codigo { font-size: 1.6rem; letter-spacing: .4em; }
 
 /* ---------- arrastar (arrastar.js): matriz, blocos e ordem ---------- */
 [data-arrasta] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

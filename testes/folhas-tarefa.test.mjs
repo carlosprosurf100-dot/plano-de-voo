@@ -106,6 +106,19 @@ test("o fim do timer com outra folha aberta nao a derruba: Tempo! abre quando el
   assert.equal(m.r("tempoPendente"), null, "um timer novo apaga o Terminou? que esperava");
 });
 
+test("o Tempo! que esperou uma folha abre tambem quando ela fecha pelo voltar do Android", async () => {
+  const m = comTarefas([tarefa("a")]);
+  m.r('abrirEdicao("a"); PV.cfg = { timer: { fim: agora() - 1, minutos: 5, titulo: "Pagar boleto", item: "a", sub: null } }; atualizarCronometro()');
+  await m.esperar();
+  m.voltar();
+  assert.match(m.html(), /Terminou Pagar boleto\?/);
+  assert.equal(m.r("tempoPendente"), null);
+  const { lista, atual } = m.entradas();
+  assert.deepEqual([atual, lista[atual].estado], [1, { pv: 1 }], "o Tempo! ganha a sua entrada: o proximo voltar o fecha");
+  m.voltar();
+  assert.equal(aberta(m), false);
+});
+
 test("Tempo!: Feito com passo marca o passo; o ultimo conclui com um brinde so; sem passo conclui; Mais 5 min religa", () => {
   const m = comTarefas([tarefa("a", { subtarefas: [{ id: "s1", texto: "ligar", feito: null }, { id: "s2", texto: "pagar", feito: null }] }), tarefa("b", { hoje: HOJE })]);
   m.r('abrirTempo({ item: "a", sub: "s1", titulo: "Pagar boleto › ligar" })');

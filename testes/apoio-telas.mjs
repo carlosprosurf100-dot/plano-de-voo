@@ -92,6 +92,14 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
     entradas: () => ({ lista: JSON.parse(JSON.stringify(entradas)), atual }),
     /* o voltar do Android (ou do navegador): uma entrada para tras, com o popstate na hora */
     voltar: () => irPara(-1),
+    /* um link para outro endereco da mesma pagina (location.hash = ..., ou um <a href="#...">), como o Edge faz
+       (conferido no Edge escondido): empilha uma entrada sem estado com o endereco novo, avisa o popstate na hora
+       (state null) e o hashchange num tique depois */
+    seguirLink(hash) {
+      entradas.splice(atual + 1); entradas.push({ estado: null, hash }); atual++; local.hash = hash;
+      avisar("popstate", { state: null });
+      espera(() => avisar("hashchange", { newURL: "pagina" + hash }), 0);
+    },
     /* deixa correr os tiques em que o navegador entrega popstate e hashchange */
     esperar: (ms = 5) => new Promise(ok => setTimeout(ok, ms)),
     /* um evento solto da janela, como o navegador mandaria */

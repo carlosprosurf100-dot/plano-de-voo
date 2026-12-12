@@ -1,10 +1,10 @@
 "use strict";
 /* A partida da pagina e os ouvintes globais. Cada toque, formulario e tecla vai para o registro do nucleo
-   (ACOES, FORMS); cada tela registra o que faz no proprio modulo.
-   Cabine nova, primeira versao: a ponte do Ditado (voz.js), o anexar, a captura pelo teclado e as linhas
-   rapidas globais entram junto com as telas que as usam. */
+   (ACOES, FORMS); cada tela registra o que faz no proprio modulo, e os campos (input, change, colar) cada modulo ouve
+   por conta propria. O historico (popstate, hashchange) e do nucleo; aqui, so o do visor. A ponte do Ditado e o
+   aviso de lembrete moram no voz.js; a partida so os liga. */
 
-let varreuEm = "", lugarAquecido = false;
+let varreuEm = "", lugarAquecido = false, entrouNaAbaDaPartida = false;
 
 /* ---------- arrumacao diaria (a regra, guardarConcluidas, mora no dados.js) ---------- */
 function varrer() {
@@ -15,6 +15,9 @@ function aoMudarDados() {
   varrer();
   gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir e quando chegam dados (na nuvem, so logo depois de ler o banco)
   if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
+  /* a aba aberta pelo endereco (#memoria, #planos) busca o que precisa, como se ele tivesse entrado nela: uma vez,
+     com os dados e a conta prontos, e antes do desenho (a primeira tela ja mostra o "buscando") */
+  if (PV.pronto && !entrouNaAbaDaPartida) { entrouNaAbaDaPartida = true; entrarNaAba(T.rota); }
   desenhar();
   if (typeof conferirAssistente === "function") conferirAssistente();  // o rascunho aberto no assistente pode ter mudado em outro aparelho
   if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
@@ -75,7 +78,8 @@ window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); 
 (function iniciar() {
   const r = location.hash.slice(1); if (TELAS[r]) T.rota = r;
   $("#mais").addEventListener("click", () => { if (folhaAtual) fecharFolha(); else if (typeof abrirCaptura === "function") abrirCaptura(); });
-  desenhar();
+  document.getElementById("voz-anotar").addEventListener("click", receberFraseDitada);  // o Ditado aperta o botao escondido
+  desenhar();  // antes dos dados: o esqueleto
   Banco.ligar(aoMudarDados);
   lerItemDoEndereco();
   ligarNativo();
@@ -85,4 +89,5 @@ window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); 
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && PV.pronto) { Banco.voltouRede(); aquecerLugar(); } });
   }
   setInterval(() => { if (varreuEm && varreuEm !== diaISO()) { varrer(); gerarNaViradaDoDia(agora()); desenhar(); } }, 60000);
+  setInterval(conferirLembretes, 20000);
 })();

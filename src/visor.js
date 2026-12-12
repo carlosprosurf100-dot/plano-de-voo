@@ -43,12 +43,13 @@ function desenharVisor(el) {
   preencherFotos(el);
   const x = el.querySelector(".visor-x"); if (x) x.focus({ preventScroll: true });
 }
-/* peloVoltar: o historico ja saiu (voltar do Android ou do navegador). Senao, o visor tira a propria entrada. */
+/* peloVoltar: o historico ja saiu (voltar do Android ou do navegador). Senao, o visor tira a propria entrada pelo
+   nucleo, que conta a volta: o eco dela nao fecha a folha que abrir logo depois. */
 function fecharVisor(peloVoltar) {
   const el = document.getElementById("visor"); if (!el) return;
   el.remove();
   V.dedos.clear();
-  if (!peloVoltar && history.state && history.state.visor) { try { history.back(); } catch (e) { /* sem historico */ } }
+  if (!peloVoltar && history.state && history.state.visor) voltarNoHistorico(1);
 }
 function passarFoto(dir) {
   const k = V.k + dir, el = document.getElementById("visor");

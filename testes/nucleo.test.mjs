@@ -205,6 +205,47 @@ test("o endereco trocado a mao (ou um link) troca de aba; o #item= abre a tarefa
   assert.deepEqual([m.r("__abriu"), m.r("location.hash")], [["a"], "#hoje"]);
 });
 
+/* um link #item= com a pagina aberta: o navegador empilha a entrada do link e avisa o popstate antes do hashchange */
+test("link #item= por cima de uma folha: abre a tarefa no lugar dela, e cada voltar fecha uma folha (nenhum voltar morto)", async () => {
+  const m = carregar({ itens: [{ id: "a", lista: "proximas" }, { id: "b", lista: "proximas" }] });
+  telas(m);
+  m.r('abrirEdicao("b")');
+  await m.esperar();
+  m.seguirLink("#item=a");
+  assert.equal(m.r("folhaAtual && folhaAtual.id"), "b", "o popstate do link nao e o voltar: a folha fica ate o link ser lido");
+  await m.esperar(20);
+  assert.deepEqual([m.r("folhaAtual && folhaAtual.id"), m.r("pilhaDeFolhas.length"), m.r("location.hash")], ["a", 1, "#acoes"]);
+  const { lista, atual } = m.entradas();
+  assert.deepEqual([atual, lista[atual].estado], [1, { pv: 1 }], "a entrada do link saiu junto com a folha de baixo");
+  m.voltar();
+  assert.equal(m.r("pilhaDeFolhas.length"), 0, "o primeiro voltar ja fecha a tarefa");
+  assert.equal(m.entradas().atual, 0);
+});
+
+test("link do app (planodevoo://item) por cima de uma folha: volta so a entrada da folha, nenhuma a mais", async () => {
+  const m = carregar({ itens: [{ id: "a", lista: "proximas" }, { id: "b", lista: "proximas" }] });
+  telas(m);
+  m.r('abrirEdicao("b")');
+  await m.esperar();
+  m.r('abrirLinkDoApp("planodevoo://item?id=a")');
+  await m.esperar(20);
+  assert.deepEqual([m.r("folhaAtual && folhaAtual.id"), m.r("pilhaDeFolhas.length"), m.entradas().atual], ["a", 1, 1]);
+  assert.equal(m.historia().filter(h => h[0] === "back" || h[0] === "go").length, 1);
+});
+
+test("fechar o visor pelo X e abrir uma folha na mesma hora: a volta do visor e contada e a folha nova fica", async () => {
+  const m = carregar();
+  m.r('history.pushState({ visor: 1 }, "", location.href)');  // o que abrirVisor faz
+  await m.esperar();
+  m.r('fecharVisor(); abrirFolha({ desenhar: () => "<p>nova</p>" })');
+  await m.esperar(20);
+  assert.equal(m.r("pilhaDeFolhas.length"), 1, "o eco da volta do visor nao fecha a folha nova");
+  const { lista, atual } = m.entradas();
+  assert.deepEqual([atual, lista[atual].estado], [1, { pv: 1 }], "a folha nova no lugar da entrada do visor");
+  m.voltar();
+  assert.equal(m.r("pilhaDeFolhas.length"), 0);
+});
+
 test("navegar muda a rota e o sub da aba; sem sub, o da aba fica", () => {
   const m = carregar();
   m.r('navegar("acoes", "proximas")');

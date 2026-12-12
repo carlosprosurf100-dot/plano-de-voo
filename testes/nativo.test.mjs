@@ -75,7 +75,7 @@ test("sem token no celular o pedido falha (nao vai sem login e volta vazio)", as
 
 test("links do widget e dos atalhos viram a tela certa", () => {
   const r = carregar();
-  r("var __ab = []; var folhaAtual = null; var TIPOS = [['entrada'],['hoje'],['lembrete'],['timer']];" +
+  r("var __ab = []; var folhaAtual = null; var TIPOS_DE_CAPTURA = [['entrada'],['hoje'],['lembrete'],['timer']];" +
     "abrirCaptura = t => __ab.push('captura:' + t); navegar = x => __ab.push('ir:' + x);");
   r("abrirLinkDoApp('planodevoo://captura?tipo=lembrete'); abrirLinkDoApp('planodevoo://captura?tipo=xyz'); abrirLinkDoApp('planodevoo://hoje'); abrirLinkDoApp('https://malicia.com/hoje')");
   assert.deepEqual(r("__ab"), ["captura:lembrete", "captura:entrada", "ir:hoje"]);
@@ -377,7 +377,7 @@ test("link de acao de tarefa ja feita abre a ficha", () => {
   const r = carregar();
   comPedido(r, { id: "x1", titulo: "boleto", quando: Q, feitoEm: 5 });
   r(`PV.pronto = true; abrirLinkDoApp("planodevoo://item?id=x1&acao=agora&q=${Q}"); abrirLinkDoApp("planodevoo://item?id=x1&acao=quando&q=${Q}")`);
-  r(`location = { hash: "#item=x1&acao=agora" }; T = { rota: "hoje" }; history = { replaceState() {} }; lerItemDoEndereco()`);
+  r(`location = { hash: "#item=x1&acao=agora" }; T = { rota: "hoje" }; history = { replaceState() {} }; var escreverNoHistorico = f => f(), acertarEndereco = () => {}; lerItemDoEndereco()`);
   assert.deepEqual(r("__ab"), ["ficha:x1", "ficha:x1", "ficha:x1"]);
 });
 
@@ -393,7 +393,7 @@ test("link antigo sem acao abre a ficha como antes", () => {
   comPedido(r);
   r(`PV.pronto = true; abrirLinkDoApp("planodevoo://item?id=x1")`);
   assert.deepEqual([r("__ab"), r("__resp")], [["ficha:x1"], []]);
-  r(`location = { hash: "#item=x1&acao=quando&q=${Q}" }; T = { rota: "hoje" }; history = { replaceState() {} }; lerItemDoEndereco()`);
+  r(`location = { hash: "#item=x1&acao=quando&q=${Q}" }; T = { rota: "hoje" }; history = { replaceState() {} }; var escreverNoHistorico = f => f(), acertarEndereco = () => {}; lerItemDoEndereco()`);
   assert.deepEqual(r("__ab").slice(1), ["quando:x1"]);
 });
 

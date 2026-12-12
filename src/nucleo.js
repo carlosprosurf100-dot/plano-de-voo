@@ -159,12 +159,15 @@ function terminarVoltas() {
 }
 /* o endereco mostra a aba que esta na tela, mesmo depois de voltar para uma entrada antiga */
 function acertarEndereco() { if (location.hash !== "#" + T.rota) noHistorico(() => history.replaceState(history.state, "", "#" + T.rota)); }
-/* popstate: o eco de uma volta nossa so e contado; o resto e o voltar do Android ou do navegador */
+/* popstate: o eco de uma volta nossa so e contado; o resto e o voltar do Android ou do navegador. Seguir um link #item=
+   com a pagina aberta tambem avisa o popstate (antes do hashchange, conferido no Edge): esse nao e o voltar, e o
+   enderecoMudou que abre a tarefa (nenhuma entrada fica com #item=: o link e trocado pela aba assim que e lido). */
 function historicoVoltou(ev) {
   if (voltasNoAr) {
     if (--voltasNoAr === 0) terminarVoltas();
     return;
   }
+  if (pedidoDoEndereco(location.hash)) return;
   folhaVoltou(ev);
   acertarEndereco();
 }
@@ -255,6 +258,7 @@ function folhaVoltou(ev) {
   if (sobram <= 0) return;
   while (sobram-- > 0) tirarDoTopo(true);
   desenhar();
+  if (!folhaAtual && typeof abrirTempoPendente === "function") abrirTempoPendente();  // como no fecharFolha
 }
 /* a folha volta a mostrar o comeco dela (a missao nova da torre, por exemplo) */
 const folhaNoTopo = () => { const f = document.getElementById("folha"); if (f) f.scrollTop = 0; };
