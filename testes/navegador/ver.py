@@ -1,21 +1,32 @@
 """Abre dist/previa.html (rode montar.py antes) no Edge escondido, percorre as telas e confere/fotografa.
 Usa so os exemplos, num perfil separado do navegador: nao toca em dados de verdade.
 
-    python ver.py conferir          -> erros, rolagem lateral e botoes cortados, em 360, 390 e 880 px
-    python ver.py fotos 390 [dark] cena1,cena2,...   -> todas.png
+    python ver.py conferir [dark] [cena1,cena2,...]   -> erros, rolagem lateral, botoes cortados, alvos pequenos e
+                                                        contraste, em 360, 390 e 880 px (com dark: no tema escuro)
+    python ver.py contraste                           -> os textos em --ambar e os do ceu do Hoje, nos dois temas
+    python ver.py fotos 390 [dark] [h844] cena1,cena2,...   -> uma foto por cena e todas.png lado a lado
+
+As cenas pintam a tela direto (T.rota, T.subs, abrir a folha), nunca por navegar(): no Edge escondido a transicao de
+tela (startViewTransition) nunca termina e a foto sairia com a tela anterior. A cena que passar por uma transicao e
+acusada na conferencia.
 """
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 AQUI = os.path.join(tempfile.gettempdir(), "plano-de-voo-navegador").replace("\\", "/")
 os.makedirs(AQUI, exist_ok=True)
+# as fontes ao lado das paginas (o estilo as pede em fontes/): medir e fotografar com as letras de verdade
+shutil.copytree(RAIZ / "vendor" / "fontes", AQUI + "/fontes", dirs_exist_ok=True)
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 base = (RAIZ / "dist" / "previa.html").read_text(encoding="utf-8")
 LONGO = "Um nome bem comprido, com palavras grandes e umapalavragiganteseminterrupcaonenhumaquenaocabe"
@@ -23,153 +34,311 @@ ASSIST = ('abrirAssistente({ planoId: "ex-rascunho" }); botoesMudaramEm = 0; var
           'W.p.escalas = [{ id: "w1", nome: "Busca do nome feita", feita: false, data: "2030-01-15" }, { id: "w2", nome: "%s", feita: false }]; '
           'W.p.tempestades = [{ id: "t1", nome: "Nome já registrado", planoB: "Ter outras duas opções", resolvida: false }]; gravarAssistente(W, true); ' % LONGO
           + 'Banco.item(novoItem({ titulo: "Consultar o site do registro", lista: "passo", plano: W.p.id, escala: "w1" })); '
-          + 'Banco.plano(comoRascunho(novoPlano({ id: "dentro", exemplo: true, estado: "rascunho", destino: "Contador escolhido", escalas: [{ id: "d1", nome: "Três propostas", feita: false }], chega: [{ plano: W.p.id, escala: "w1" }] }))); '
-          + 'Banco.plano(comoRascunho(novoPlano({ id: "dentro2", exemplo: true, estado: "rascunho", destino: "Taxa paga", chega: [{ plano: W.p.id, escala: null }] }))); ')
-CENAS = {
-    "hoje": 'navegar("hoje");',
-    "hoje-horas": 'var h = m => { var d = new Date(Date.now() + m * 60000); return diaISO(d) + "T" + dois(d.getHours()) + ":" + dois(d.getMinutes()); }; '
-                  '[[-20, "Ligar para o banco"], [10, "Reunião com o fornecedor"], [40, "Buscar as amostras"], [180, "Academia"]].forEach(([m, t]) => '
-                  'Banco.item(novoItem({ titulo: t, lista: "proximas", quando: h(m), exemplo: true }))); navegar("hoje");',
-    "plano-ordem": 'T.planoAberto = "ex-plano"; T.ordenar = "ex-plano"; navegarParaPlano();',
-    "visor": "var it = PV.itens.get('ex-2'); it.fotos = ['a.png', 'b.png']; abrirEdicao('ex-2'); abrirVisor(['a.png', 'b.png'], 1); "
-             "document.querySelector('#visor .visor-img').src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"900\" height=\"1600\">"
-             "<rect width=\"900\" height=\"1600\" fill=\"#cfe3f4\"/><text x=\"80\" y=\"800\" font-size=\"90\" fill=\"#13233a\">print de teste</text></svg>');",
-    "comdata": 'navegar("acoes", "agendadas");',
-    "hoje-quem-ia": 'var a = PV.itens.get("ex-3"); a.ia = { estado: "com", agente: "Claude", pedido: "Ligar e confirmar" }; Banco.item(a); T.quem = "ia"; navegar("hoje");',
-    "torre-quem": 'var a = PV.itens.get("ex-3"); a.ia = { estado: "com", agente: "Claude", pedido: "Ligar e confirmar" }; Banco.item(a); T.quem = "ia"; abrirTorre();',
-    "filtrar": 'T.fData = "com"; T.fRota = "saude"; navegar("acoes", "proximas"); abrirFiltros();',
-    "acoes-todas": 'for (const [t, l] of [["Ligar para o dentista", "aguardando"], ["Ler o livro", "umdia"]]) Banco.item(novoItem({ titulo: t, lista: l, exemplo: true })); navegar("acoes", "todas");',
-    "filtrar-todas": 'T.fData = "com"; T.fLista = "aguardando"; navegar("acoes", "todas"); abrirFiltros();',
-    "acoes-todas-carro": 'for (const [t, l, c] of [["Abastecer o carro", "proximas", "carro"], ["Buscar a encomenda", "aguardando", "carro"], ["Ouvir o curso no carro", "umdia", "carro"], ["Ler o livro", "umdia", ""]]) Banco.item(novoItem(Object.assign({ titulo: t, lista: l, exemplo: true }, c ? { contexto: c, contextos: [c] } : {}))); T.ctx = "carro"; navegar("acoes", "todas");',
-    "proximas-filtradas": 'T.fData = "com"; T.fRota = "saude"; T.quem = "eu"; navegar("acoes", "proximas");',
-    "ficha-lugares": 'var it = PV.itens.get("ex-8"); porLugares(it, ["pc", "celular", "rua"]); abrirEdicao("ex-8");',
-    "ficha-passo": 'abrirEdicao("ex-9");',
-    "ficha-tarefa": 'abrirEdicao("ex-8");',
-    "ficha-bloco-amanha": 'abrirEdicao("ex-8"); escolherDiaDoBloco("amanha"); ACOES_DESTINO["ficha-bloco"]({ v: "h0900" });',
-    "ficha-repetir": 'var it = PV.itens.get("ex-12"); Banco.cfg({ "serie.exrep": { regra: { tipo: "mes", diaDoMes: 10 }, modelo: { titulo: it.titulo, lista: "proximas" }, datas: { lembrete: null, prazo: { dias: 0, hora: "" }, dia: null }, inicio: diaISO(), ate: null, geradaAte: diaISO() } }); it.serie = { id: "exrep", data: diaISO() }; Banco.item(it); abrirEdicao("ex-12"); document.querySelector("#folha #e-titulo").value = "Exemplo: pagar o boleto da luz"; salvarItem("ex-12"); document.getElementById("e-repetir").scrollIntoView();',
-    "ficha-repetir-semana": 'abrirEdicao("ex-8"); ACOES_RECORRENCIA["ficha-repetir"]({ v: "semana" }); ACOES_RECORRENCIA["ficha-repetir-dia"]({ v: "1" }); ACOES_RECORRENCIA["ficha-repetir-dia"]({ v: "3" }); document.getElementById("e-repetir").scrollIntoView();',
-    "excluir-serie": 'var it = PV.itens.get("ex-12"); Banco.cfg({ "serie.exrep": { regra: { tipo: "semana", dias: [1, 3, 5] }, modelo: { titulo: it.titulo, lista: "proximas" }, datas: { lembrete: null, prazo: { dias: 0, hora: "" }, dia: null }, inicio: diaISO(), ate: null, geradaAte: diaISO() } }); it.serie = { id: "exrep", data: diaISO() }; Banco.item(it); abrirEdicao("ex-12"); tocouNoLixoDaFicha("ex-12");',
-    "virar": 'abrirVirarTarefa("ex-9"); document.querySelector("#vt-hora").value = "09:00"; acertarCampoTipo();',
-    "a1": 'abrirAssistente({ destino: "Abrir uma loja física", deItem: "ex-1" });',
-    "a2": ASSIST + 'W.p.rasc.passo = 2; W.aberta = "w1"; redesenharFolha("#nenhum");',
-    "a2-dentro": ASSIST + 'W.p.rasc.passo = 2; gravarAssistente(W); abrirPlano("dentro"); folhaAtual.W.p.rasc.passo = 2; redesenharFolha("#nenhum");',
-    "a3": ASSIST + 'W.p.rasc.passo = 3; redesenharFolha("#nenhum");',
-    "a4": ASSIST + 'W.p.rasc.passo = 4; redesenharFolha("#nenhum");',
-    "outro": 'abrirOutroPlano("ex-plano", "ex-e2");',
-    "plano": 'var p = copia(PV.planos.get("ex-plano")); p.origem = "ex-2"; p.escalas[1].nome = "%s"; Banco.plano(p); var o = PV.itens.get("ex-2"); o.nota = "Ver https://exemplo.com/um-endereco-bem-comprido-para-testar e guardar"; levarParaOPlano(o, "ex-plano"); Banco.item(o); '
-             'Banco.plano(novoPlano({ id: "pousado", exemplo: true, estado: "pousou", destino: "Exemplo: modelos desenhados", chega: [{ plano: "ex-plano", escala: "ex-e1" }] })); '
-             'Banco.item(novoItem({ titulo: "Solto, sem escala", lista: "passo", plano: "ex-plano", exemplo: true })); T.planoAberto = "ex-plano"; navegarParaPlano();' % LONGO,
-    "vez": 'abrirVez("ex-voo");',
-    "voos": ASSIST + 'fecharFolha(); navegar("planos");',
-    "hangar": 'T.planosSub = "hangar"; navegar("planos");',
-    "matriz": 'navegar("acoes", "matriz");',
-    "grade": 'abrirGrade();',
-    "congest": 'for (var k = 1; k <= 5; k++) Banco.item(novoItem({ titulo: "Tarefa pesada " + k, lista: "proximas", minutos: 90, prazo: diaISO(new Date(agora() + 864e5)), exemplo: true })); navegar("hoje");',
-    "congest-folha": 'abrirCongestionamento();',
-    "destino": 'abrirAssistente({ final: true, destino: "Exemplo" });',
-    "editar-plano": 'T.planoAberto = "ex-voo"; navegarParaPlano(); abrirEdicaoDoPlano(PV.planos.get("ex-voo"));',
-    "ficha-destino": 'abrirEdicao("ex-12");',
-    "revisao": 'PV.itens.get("ex-9").depois = true; abrirRevisao();',
-    "parados": 'PV.itens.get("ex-9").depois = true; abrirPassosParados();',
-    "hoje-blocos": 'navegar("hoje");',
-    "agora": 'abrirAgora("ex-4");',
-    "tempo": 'abrirTempo({ item: "ex-4", sub: null, titulo: "Exemplo" });',
-    "quando": 'abrirQuando("ex-13");',
-    "fim-bloco": 'abrirFimDeBloco(diaISO(), "h0900");',
-    "ficha-passos": 'abrirEdicao("ex-4");',
-    "arquivo": 'PV.leuEm = 5; Banco.item(novoItem({ titulo: "Perdido", lista: "passo", plano: "sumiu", exemplo: true })); navegar("arquivo");',
-    "anotacoes": 'T.arquivoSub = "referencia"; navegar("arquivo");',
-    "despejo": 'abrirCaptura("despejo");',
-    "ficha-anotacao": 'abrirEdicao("ex-anot");',
-    "registro": 'T.arquivoSub = "registro"; navegar("arquivo"); Promise.resolve(carregarRegistro()).then(() => { R.estado = "ok"; R.fim = true; var ago = m => new Date(Date.now() - m * 60000).toISOString(); '
-                'R.linhas = [{ id: 3, tabela: "itens", alvo: "ex-8", acao: "mudou", em: ago(5), feito_em: null, aparelho: "abc12345", titulo: "Ligar para o banco", campos: { prazo: [null, "2026-12-20"] }, origem: "app", agente: null, via: null, lugar: { lat: -23.55052, lon: -46.63331, precisao: 35 } }, '
-                '{ id: 2, tabela: "config", alvo: "rota.saude", acao: "criou", em: ago(90), feito_em: null, aparelho: "abc12345", titulo: null, campos: { "rota.saude": [null, { nome: "Saúde" }] }, origem: "site", agente: null, via: null, lugar: null }, '
-                '{ id: 1, tabela: "itens", alvo: "ex-x", acao: "apagou", em: ago(1500), feito_em: null, aparelho: "zzz99999", titulo: "Renovar o contrato de aluguel do escritório da avenida paulista com a imobiliária e conferir todas as cláusulas", campos: { titulo: ["Renovar o contrato", null] }, origem: "site", agente: null, via: null, lugar: null }]; desenhar(); });',
-    "fim-aviso": 'for (const t of ["Ligar para o banco antes das 16h, sem falta, e confirmar o boleto", "Pagar o boleto"]) Banco.item(novoItem({ titulo: t, lista: "proximas", bloco: { dia: diaISO(), id: "h0900" }, exemplo: true })); '
-                 'var p = fimDeBlocoPendente(agora()); if (p) linhaFimAberta = p.itens[0].id; navegar("hoje");',
-    "locais": 'abrirLocais();',
-    "grade-rotina": 'var b = [{ inicio: "08:00", fim: "10:00", nome: "Café com as crianças", tipo: "rotina", contextos: [] }, { inicio: "10:00", fim: "12:00", nome: "Tarefas", tipo: "tarefas", contextos: [] }, { inicio: "14:00", fim: "18:00", nome: "Passeio", tipo: "rotina", contextos: [] }]; var dd = {}; for (var k = 0; k < 7; k++) dd[k] = b; PV.cfg = Object.assign({}, PV.cfg, { "rotina.ferias": { nome: "Férias das crianças", de: diaISO(), ate: diaISO(new Date(agora() + 30 * 864e5)), dias: dd } }); abrirGrade();',
-    "hoje-rotina": 'var b = [{ inicio: "08:00", fim: "10:00", nome: "Café com as crianças", tipo: "rotina", contextos: [] }, { inicio: "10:00", fim: "12:00", nome: "Tarefas", tipo: "tarefas", contextos: [] }, { inicio: "14:00", fim: "18:00", nome: "Passeio", tipo: "rotina", contextos: [] }]; var dd = {}; for (var k = 0; k < 7; k++) dd[k] = b; PV.cfg = Object.assign({}, PV.cfg, { "rotina.ferias": { nome: "Férias das crianças", de: diaISO(), ate: diaISO(new Date(agora() + 30 * 864e5)), dias: dd } }); navegar("hoje");',
-    "tri-raiz": 'abrirTriagem();',
-    "tri-hoje": 'abrirTriagem(); botoesMudaramEm = 0; triar("hoje");',
-    "tri-agendar": 'abrirTriagem(); botoesMudaramEm = 0; triar("agendar");',
-    "tri-anotacao": 'abrirTriagem(); botoesMudaramEm = 0; triar("referencia");',
-    "com-ia": 'for (const [t, e, ag] of [["Montar a planilha do IPVA", "mandar", ""], ["Resumo das reuniões da semana", "com", "Claude"], ["Texto do anúncio de verão", "revisar", "ChatGPT"]]) { var it = novoItem({ titulo: t, lista: "proximas", exemplo: true }); iaMarcar(it, { agente: ag, pedido: t, link: ag ? "https://claude.ai/chat/exemplo" : "", mandado: e !== "mandar" }); if (e === "revisar") iaPronto(it); Banco.item(it); } navegar("acoes", "comia");',
-    "tri-ia": 'abrirTriagem(); botoesMudaramEm = 0; triar("ia");',
-    "tri-lugares": 'abrirTriagem(); botoesMudaramEm = 0; triar("hoje"); folhaAtual.Tr.ctxs = ["pc", "celular", "rua", "casa"]; redesenharFolha();',
-    "tri-importante": 'abrirTriagem(); botoesMudaramEm = 0; triar("importante");',
-    "ficha-passos-det": 'var it = PV.itens.get("ex-4"); it.subtarefas[1].nota = "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar"; it.subtarefas[1].fotos = []; abrirEdicao("ex-4");',
-    "passo": 'var it = PV.itens.get("ex-4"); it.subtarefas[1].nota = "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar"; it.subtarefas[1].fotos = []; abrirPasso("ex-4", "ex-s2");',
-    "torre": 'abrirTorre();',
-    "torre-carro": 'abrirTorre(); folhaAtual.S.ctx = "carro"; folhaAtual.S.min = 15; redesenharFolha();',
-    "torre-cheia": 'for (var k = 1; k <= 9; k++) Banco.item(novoItem({ titulo: "Tarefa com um nome comprido o bastante para quebrar em duas ou tres linhas no celular " + k, lista: "proximas", prazo: diaISO(), nota: "x", exemplo: true })); abrirTorre();',
-    "historico": 'abrirEdicao("ex-12"); folhaAtual.H = { aberto: true, estado: "ok", linhas: ['
-                 '{ id: 5, tabela: "itens", alvo: "ex-12", acao: "mudou", em: new Date(Date.now() - 600000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { prazo: [null, "2026-12-20"] }, origem: "site", agente: null, via: null, lugar: null }, '
-                 '{ id: 4, tabela: "itens", alvo: "ex-12", acao: "criou", em: new Date(Date.now() - 7200000).toISOString(), feito_em: null, aparelho: "abc12345", titulo: "Destino", campos: { titulo: [null, "Destino"] }, origem: "app", agente: null, via: null, lugar: null }] }; redesenharFolha();',
+          + 'Banco.plano(comoRascunho(novoPlano({ id: "dentro", exemplo: true, estado: "rascunho", destino: "Contador escolhido", escalas: [{ id: "d1", nome: "Três propostas", feita: false }], chega: [{ plano: W.p.id, escala: "w1" }] }))); ')
+# o que as cenas usam: pintar uma aba direto, mudar a hora do relogio do app e criar processos de exemplo
+AJUDANTES = """
+function __ir(rota, sub) {
+  T.rota = rota; if (sub) T.subs[rota] = sub;
+  if (rota !== "planos") { T.planoAberto = null; T.processoAberto = null; }
+  desenhoAnterior = null; desenhar();   // sem transicao: o desenho anterior e esquecido
+  entrarNaAba(rota);                     // o que a aba busca ao entrar (Memoria, Hangar)
+  desenhoAnterior = null; desenhar();
 }
+function __hora(h, m) { const d = new Date(); d.setHours(h, m || 0, 0, 0); const ms = d.getTime(); Date.now = () => ms; }
+function __processos() {
+  const dia = n => diaISO(new Date(agora() + n * 864e5)), antes = horas => agora() - horas * 36e5;
+  Banco.processo(procNovo({ id: "pr-1", titulo: "Reclamação da entrega atrasada", com: "Transportadora Rápida", prazoResposta: dia(1), nota: "Pedido 4471, atendente Júlia",
+    protocolos: [{ id: "pp1", codigo: "2026-123456789", descricao: "Primeira ligação", em: antes(50) }, { id: "pp2", codigo: "PROTOCOLO-0001-2026-ATENDIMENTO-DIGITAL-SEGUNDA-VIA", descricao: "O do chat", em: antes(2) }],
+    eventos: [{ id: "e1", t: antes(50), texto: "Liguei e abri a reclamação. Disseram que respondem em até 5 dias úteis.", anexos: [] },
+      { id: "e2", t: antes(26), texto: "Ligaram de volta", anexos: [{ caminho: "x/gravacao.webm", tipo: "audio/webm", nome: "Gravação de 01:12" }] },
+      { id: "e3", t: antes(3), texto: "Mandaram e-mail pedindo a nota fiscal", anexos: [{ caminho: "x/nota.pdf", tipo: "application/pdf", nome: "nota-fiscal-4471-segunda-via-transportadora.pdf" }] }] }));
+  Banco.processo(procNovo({ id: "pr-2", titulo: "Abertura da conta PJ", com: "Banco", estado: "esperando", prazoResposta: dia(-1) }));
+  Banco.processo(procNovo({ id: "pr-3", titulo: "Guia do convênio", com: "Convênio", estado: "resolvido", resolvidoEm: antes(30) }));
+  Banco.item(novoItem({ titulo: "Mandar a nota fiscal para a transportadora", lista: "proximas", processo: "pr-1", exemplo: true }));
+  Banco.item(novoItem({ titulo: "Resposta do banco", lista: "aguardando", quem: "Banco", processo: "pr-2", exemplo: true }));
+}
+"""
+# nome: (codigo, o que tem de estar na tela). "seletor|texto": o seletor visivel, com esse texto.
+CENAS = {
+    "hoje": ('desenhar();', ['#abas [data-ir="hoje"][aria-current="page"]', ".ceu-do-dia", ".agora-cartao"]),
+    "hoje-noite": ('__hora(21); document.documentElement.dataset.theme = "dark"; desenhoAnterior = null; desenhar();', [".ceu-do-dia.noite", '.segmento[aria-pressed="true"]|Hoje']),
+    "amanha": ('__ir("hoje", "amanha");', ['.segmento[aria-pressed="true"]|Amanhã', ".sem-cab .rotulo|Amanhã"]),
+    "semana": ('__ir("hoje", "semana");', ['.segmento[aria-pressed="true"]|Semana', ".sem-grade"]),
+    "entrada": ('Banco.item(novoItem({ titulo: "%s", lista: "entrada", exemplo: true })); __ir("entrada");' % LONGO,
+                ['#abas [data-ir="entrada"][aria-current="page"]', ".ent-captura", ".ent-triar"]),
+    "triagem": ('abrirTriagem();', ["#folha.triagem .folha-cab h2|Triagem", ".tri-colunas"]),
+    "acoes-todas": ('for (const [t, l] of [["Ligar para o dentista", "aguardando"], ["Ler o livro", "umdia"]]) Banco.item(novoItem({ titulo: t, lista: l, exemplo: true })); __ir("acoes", "todas");',
+                    ['#abas [data-ir="acoes"][aria-current="page"]', '[data-acao="acoes-sub"][aria-pressed="true"]|Todas']),
+    "filtrar": ('T.fData = "com"; T.fRota = "saude"; __ir("acoes", "proximas"); abrirFiltros();',
+                ['[data-acao="acoes-sub"][aria-pressed="true"]|Próximas', "#folha .folha-cab h2|Filtrar"]),
+    "matriz": ('__ir("acoes", "matriz");', ['[data-acao="acoes-sub"][aria-pressed="true"]|Matriz', ".matriz .quad.q3"]),
+    "ficha": ('var it = PV.itens.get("ex-12"); it.nota = "Ver https://exemplo.com/um-endereco-bem-comprido-para-testar-a-quebra e guardar"; Banco.item(it); abrirEdicao("ex-12");',
+              ["#folha.ficha-tarefa .ficha-corpo", "#folha textarea.ficha-titulo"]),
+    "ficha-passos": ('var it = PV.itens.get("ex-4"); it.subtarefas[1].nota = "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar"; Banco.item(it); abrirEdicao("ex-4");',
+                     ["#folha.ficha-tarefa .passos-lista .passo-linha"]),
+    "agora": ('abrirAgora("ex-4");', ["#folha .folha-cab h2|Agora", "#folha .escolhas"]),
+    "quando": ('abrirQuando("ex-13");', ["#folha.pequena .folha-cab h2|Quando", "#q-quando"]),
+    "tempo": ('abrirTempo({ item: "ex-4", sub: null, titulo: "Exemplo: revisar preços da coleção nova" });', ["#folha.pequena .folha-cab h2|Tempo!"]),
+    "fim-bloco": ('for (const t of ["Ligar para o banco antes das 16h, sem falta, e confirmar o boleto", "Pagar o boleto"]) Banco.item(novoItem({ titulo: t, lista: "proximas", bloco: { dia: diaISO(), id: "h0900" }, exemplo: true })); '
+                  'abrirFimDeBloco(diaISO(), "h0900");', ["#folha .folha-cab h2|Fim de bloco", "#folha .fim-linha"]),
+    "torre": ('abrirTorre();', ["#folha .folha-cab h2|Torre de controle"]),
+    "planos": ('__ir("planos", "voos");', ['#abas [data-ir="planos"][aria-current="page"]', '[data-acao="planos-sub"][aria-pressed="true"]|Voos', ".plano-cartao"]),
+    "plano": ('var p = copia(PV.planos.get("ex-plano")); p.escalas[1].nome = "%s"; Banco.plano(p); var o = PV.itens.get("ex-2"); o.nota = "Ver https://exemplo.com/um-endereco-bem-comprido-para-testar e guardar"; levarParaOPlano(o, "ex-plano"); Banco.item(o); '
+              'Banco.plano(novoPlano({ id: "pousado", exemplo: true, estado: "pousou", destino: "Exemplo: modelos desenhados", chega: [{ plano: "ex-plano", escala: "ex-e1" }] })); '
+              'Banco.item(novoItem({ titulo: "Solto, sem escala", lista: "passo", plano: "ex-plano", exemplo: true })); T.planoAberto = "ex-plano"; __ir("planos");' % LONGO,
+              ['#abas [data-ir="planos"][aria-current="page"]', ".pl-cab .pl-destino", ".linha-tempo"]),
+    "assistente-2": (ASSIST + 'W.p.rasc.passo = 2; W.aberta = "w1"; redesenharFolha("#nenhum");', ["#folha.cheia #w-escala", "#folha .det"]),
+    "hangar": ('__ir("planos", "hangar");', ['[data-acao="planos-sub"][aria-pressed="true"]|Hangar', ".hg"]),
+    "grade": ('abrirGrade();', ["#folha .folha-cab h2|Grade de slots"]),
+    "processos": ('__processos(); __ir("planos", "processos");', ['[data-acao="planos-sub"][aria-pressed="true"]|Processos', ".proc-cartao"]),
+    "processo": ('__processos(); T.processoAberto = "pr-1"; __ir("planos", "processos");', ['#abas [data-ir="planos"][aria-current="page"]', ".proc-protocolos .proc-protocolo", ".proc-novo-ev"]),
+    "memoria": ('__ir("memoria", "anotacoes");', ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Anotações']),
+    "registro": ('T.rota = "memoria"; T.subs.memoria = "registro"; desenhoAnterior = null; Promise.resolve(carregarRegistro()).then(() => { R.estado = "ok"; R.fim = true; var ago = m => new Date(Date.now() - m * 60000).toISOString(); '
+                 'R.linhas = [{ id: 3, tabela: "itens", alvo: "ex-8", acao: "mudou", em: ago(5), feito_em: null, aparelho: "abc12345", titulo: "Ligar para o banco", campos: { prazo: [null, "2026-12-20"] }, origem: "app", agente: null, via: null, lugar: { lat: -23.55052, lon: -46.63331, precisao: 35 } }, '
+                 '{ id: 2, tabela: "config", alvo: "rota.saude", acao: "criou", em: ago(90), feito_em: null, aparelho: "abc12345", titulo: null, campos: { "rota.saude": [null, { nome: "Saúde" }] }, origem: "site", agente: null, via: null, lugar: null }, '
+                 '{ id: 1, tabela: "itens", alvo: "ex-x", acao: "apagou", em: ago(1500), feito_em: null, aparelho: "zzz99999", titulo: "Renovar o contrato de aluguel do escritório da avenida paulista com a imobiliária e conferir todas as cláusulas", campos: { titulo: ["Renovar o contrato", null] }, origem: "site", agente: null, via: null, lugar: null }]; desenhar(); });',
+                 ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Registro', ".ficha.log"]),
+    "busca": ('__processos(); var B = busAbrir(); B.termo = "transportadora"; redesenharFolha("#nenhum");', ["#folha .folha-cab h2|Buscar em tudo", "#folha .bus-grupo"]),
+    "ajustes": ('ajAbrir();', ["#folha.ajustes .folha-cab h2|Ajustes", "#folha .aj-blocos"]),
+    "revisao-1": ('abrirRevisao();', ["#folha.revisao .rev-cab .rotulo|Passo 1 de 9"]),
+    "revisao-8": ('revS().passo = 7; var f = abrirRevisao(); f.semAberta = "ex-12"; redesenharFolha("#nenhum");', ["#folha.revisao .rev-cab .rotulo|Passo 8 de 9", "#folha .rev-dias"]),
+    "entrar": ('PV.precisaEntrar = true; desenhoAnterior = null; desenhar();', [".entrar #entrar-email"]),
+}
+# antes do app: limpa o aparelho e anota os erros; as transicoes de tela sao contadas (cenas) ou desligadas (caminho)
 INICIO = """<script>
 try { localStorage.clear(); } catch (e) {}
-var __erros = [];
+var __erros = [], __transicoes = 0;
 addEventListener("error", e => __erros.push(e.message + " (linha " + e.lineno + ")"));
 addEventListener("unhandledrejection", e => __erros.push("promessa: " + (e.reason && e.reason.message || e.reason)));
 const __consoleError = console.error; console.error = (...a) => { __erros.push("console: " + a.join(" ")); __consoleError(...a); };
+const __transicao = document.startViewTransition;
+TRANSICAO
 </script>"""
-CONFERE = """
-function __conferir(nome) {
+CONTAR = "if (__transicao) document.startViewTransition = function (fn) { __transicoes++; return __transicao.call(document, fn); };"
+# Sem transicao de tela, o desenho e o do navegador que nao tem startViewTransition (o caminho do app quando ela falta).
+SEM_TRANSICAO = "document.startViewTransition = undefined;"
+
+CONFERE = r"""
+/* qualquer cor do CSS -> [r, g, b, a]: o navegador desenha um ponto e devolve os numeros */
+function __cor(css) {
+  const c = __cor.c || (__cor.c = document.createElement("canvas")); c.width = c.height = 1;
+  const x = c.getContext("2d", { willReadFrequently: true });
+  x.clearRect(0, 0, 1, 1); x.fillStyle = "#000"; x.fillStyle = css; x.fillRect(0, 0, 1, 1);
+  const d = x.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255];
+}
+const __sobre = (a, b) => [0, 1, 2].map(k => a[k] * a[3] + b[k] * (1 - a[3])).concat(1);
+const __lum = c => { const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+const __razao = (a, b) => { const x = __lum(a), y = __lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const __hex = c => "#" + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
+/* Os fundos possiveis atras do elemento: as cores de fundo dos ancestrais, uma sobre a outra, ate uma opaca. Um
+   gradiente (linear) vale cada uma das suas paradas: o pior caso e o que conta. */
+function __fundos(el) {
+  const camadas = [];
+  let opaco = false;
+  for (let e = el; e && !opaco; e = e.parentElement) {
+    const s = getComputedStyle(e), img = s.backgroundImage, k = img && img !== "none" ? img.indexOf("linear-gradient(") : -1;
+    if (k >= 0) {
+      const paradas = (img.slice(k).match(/rgba?\([^)]*\)|color\([^)]*\)/g) || []).map(__cor);
+      if (paradas.length) { camadas.push(paradas); opaco = paradas.every(p => p[3] >= 0.999); }
+    }
+    if (opaco) break;
+    const bg = __cor(s.backgroundColor);
+    if (bg[3] > 0) { camadas.push([bg]); opaco = bg[3] >= 0.999; }
+  }
+  let fundos = [[255, 255, 255, 1]];
+  for (const c of camadas.reverse()) fundos = c.flatMap(cor => fundos.map(f => __sobre(cor, f)));
+  return fundos;
+}
+/* A pior razao de contraste do texto do elemento contra os fundos dele. */
+function __contraste(el) {
+  const s = getComputedStyle(el);
+  let cor = __cor(s.color), op = 1;
+  for (let e = el; e; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
+  cor = cor.slice(0, 3).concat(cor[3] * op);
+  let pior = null;
+  for (const f of __fundos(el)) { const r = __razao(__sobre(cor, f), f); if (!pior || r < pior.r) pior = { r, cor: __hex(__sobre(cor, f)), fundo: __hex(f) }; }
+  return pior;
+}
+const __temTexto = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+const __quem = el => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (String(el.className && el.className.baseVal !== undefined ? el.className.baseVal : el.className) ? "." + String(el.className.baseVal !== undefined ? el.className.baseVal : el.className).trim().split(/\s+/).join(".") : "") + " '" + (el.textContent || el.placeholder || el.getAttribute("aria-label") || "").trim().slice(0, 30) + "'";
+const __visivel = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && r.right >= 0; };
+/* A area de toque: a caixa do botao, ou o ::after/::before posicionado sobre ela quando ele a aumenta (o "?" e o
+   tirar desenham 24 e 32 px e tocam em 44, a pilula desenha 38) */
+function __alvo(el) {
+  const r = el.getBoundingClientRect(), es = getComputedStyle(el);
+  let w = r.width, h = r.height;
+  if (es.position === "static") return [w, h];
+  const bx = parseFloat(es.borderLeftWidth) + parseFloat(es.borderRightWidth), by = parseFloat(es.borderTopWidth) + parseFloat(es.borderBottomWidth);
+  for (const p of ["::after", "::before"]) {
+    const s = getComputedStyle(el, p);
+    if (s.content === "none" || s.content === "normal" || (s.position !== "absolute" && s.position !== "fixed")) continue;
+    const n = v => (v === "auto" ? null : parseFloat(v)), L = n(s.left), R = n(s.right), T0 = n(s.top), B = n(s.bottom);
+    w = Math.max(w, L != null && R != null ? w - bx - L - R : parseFloat(s.width) || 0);
+    h = Math.max(h, T0 != null && B != null ? h - by - T0 - B : parseFloat(s.height) || 0);
+  }
+  return [w, h];
+}
+/* Texto que passa da borda do botao. Mede o texto (Range), nao o scrollWidth: o ::after que aumenta o toque (o "?",
+   o tirar) tambem conta no scrollWidth e nao e texto. O texto dentro de um filho que corta de proposito (overflow
+   escondido, com reticencias) fica de fora. */
+function __cortado(el) {
+  const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+  const esq = r.left + parseFloat(s.borderLeftWidth), dir = r.right - parseFloat(s.borderRightWidth);
+  const andar = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = andar.nextNode(); n; n = andar.nextNode()) {
+    if (!n.textContent.trim()) continue;
+    let p = n.parentElement, corta = false;
+    for (; p && p !== el; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") { corta = true; break; }
+    if (corta) continue;
+    const rg = document.createRange(); rg.selectNodeContents(n);
+    for (const q of rg.getClientRects()) if (q.width && (q.right > dir + 1 || q.left < esq - 1)) return true;
+  }
+  return false;
+}
+/* Um bloco da folha espremido: o que esta dentro dele (elementos e texto) desce alem da borda de baixo. O scrollHeight
+   sozinho nao serve: o ::after do "?" no fim de um paragrafo passa 11 px da linha, e isso e area de toque, nao texto. */
+function __espremido(el) {
+  if (el.scrollHeight <= el.clientHeight + 2) return 0;
+  const fim = el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
+  let fundo = fim;
+  for (const d of el.querySelectorAll("*")) if (__visivel(d)) fundo = Math.max(fundo, d.getBoundingClientRect().bottom);
+  const rg = document.createRange(); rg.selectNodeContents(el);
+  for (const q of rg.getClientRects()) fundo = Math.max(fundo, q.bottom);
+  return fundo - fim > 2 ? Math.round(fundo - fim) : 0;
+}
+function __conferir(nome, espera) {
   const ruins = [], L = document.documentElement.clientWidth;
+  if (__transicoes) ruins.push("a cena passou por " + __transicoes + " transicao de tela (no Edge escondido a foto sairia com a tela anterior)");
+  for (const e of espera) {
+    const [sel, txt] = e.split("|"), achados = [...document.querySelectorAll(sel)].filter(__visivel);
+    if (!achados.some(x => !txt || x.textContent.trim().includes(txt))) ruins.push("tela errada: falta " + e);
+  }
   if (document.documentElement.scrollWidth > L + 1) ruins.push("pagina rola de lado: " + document.documentElement.scrollWidth + " > " + L);
   const folha = document.querySelector("#folha");
   if (folha && folha.scrollWidth > folha.clientWidth + 1) ruins.push("folha rola de lado: " + folha.scrollWidth + " > " + folha.clientWidth);
-  const raiz = folha || document.querySelector("#app") || document.body;
+  const raiz = folha || document.body;
   for (const el of raiz.querySelectorAll("button, input, select, textarea, h1, h2, .titulo, .nome, .linha-voo, .voo, .ficha, .elo")) {
+    if (!__visivel(el)) continue;
     const r = el.getBoundingClientRect();
-    if (!r.width || el.closest(".trilho") || el.closest(".arvore") || getComputedStyle(el).visibility === "hidden" || r.right < 0) continue;
-    const quem = el.tagName.toLowerCase() + "." + String(el.className).split(" ").join(".") + " '" + (el.textContent || el.placeholder || "").trim().slice(0, 30) + "'";
-    if (r.right > L + 1 || r.left < -1) ruins.push("sai da tela: " + quem);
-    if (/BUTTON/.test(el.tagName) && el.scrollWidth > el.clientWidth + 2) ruins.push("texto cortado: " + quem);
-    if (el.tagName === "BUTTON" && r.height < 32 && !el.classList.contains("ajuda")) ruins.push("baixo demais (" + Math.round(r.height) + "px): " + quem);
+    if ((r.right > L + 1 || r.left < -1) && !el.closest(".trilho, .arvore, .av-grafico")) ruins.push("sai da tela: " + __quem(el));
+    if (el.tagName === "BUTTON" && __cortado(el)) ruins.push("texto cortado: " + __quem(el));
   }
-  if (folha) for (const el of folha.children) if (el.scrollHeight > el.clientHeight + 2) ruins.push("espremido na folha (" + el.clientHeight + " de " + el.scrollHeight + "px): " + el.tagName.toLowerCase() + "." + String(el.className).split(" ").join("."));
+  /* alvo de toque >= 44 px nas duas medidas (o que esta atras da folha aberta nao conta) */
+  for (const el of raiz.querySelectorAll('button, a[href], summary, select, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), input[type="checkbox"], input[type="radio"]')) {
+    if (!__visivel(el) || el.closest("[hidden]")) continue;
+    const alvo = /checkbox|radio/.test(el.type) && el.closest("label") ? el.closest("label") : el, [w, h] = __alvo(alvo);
+    if (w < 43.5 || h < 43.5) ruins.push("alvo pequeno (" + Math.round(w) + "x" + Math.round(h) + "px): " + __quem(alvo));
+  }
+  if (folha) for (const el of folha.children) { const a = __espremido(el); if (a) ruins.push("espremido na folha (passa " + a + "px de " + el.clientHeight + "px): " + __quem(el)); }
   for (const el of raiz.querySelectorAll('.arvore .etq, .linha-voo .etq, .elo .etq')) if (el.scrollWidth > el.clientWidth + 1) ruins.push('etiqueta cortada: ' + el.textContent);
+  /* contraste: todo texto visivel, contra o fundo de verdade (o pior ponto do gradiente). Desabilitado nao conta. */
+  for (const el of raiz.querySelectorAll("*")) {
+    if (/^(SCRIPT|STYLE|OPTION|svg)$/i.test(el.tagName) || !__temTexto(el) || !__visivel(el) || el.closest('[disabled], [aria-disabled="true"], [aria-hidden="true"]')) continue;
+    const c = __contraste(el);
+    if (c && c.r < 4.5) ruins.push("contraste " + c.r.toFixed(2) + ":1 (" + c.cor + " sobre " + c.fundo + "): " + __quem(el));
+  }
   return ruins;
 }
 """
 
 
 def edge(*args, tempo=9000):
-    return subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + AQUI + "/perfil",
-                           f"--virtual-time-budget={tempo}", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    return subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars", "--user-data-dir=" + AQUI + "/perfil",
+                           f"--virtual-time-budget={tempo}", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
 
 
-def pagina(nome, codigo, tema):
-    html = base.replace("<body>", "<body>" + INICIO, 1)
+def pagina(nome, codigo, tema, transicao=CONTAR):
+    html = base.replace("<body>", "<body>" + INICIO.replace("TRANSICAO", transicao), 1)
     tema_js = f'document.documentElement.dataset.theme = "{tema}";'
-    html = html[: html.rindex("</body>")] + f"<script>{tema_js}{CONFERE}setTimeout(() => {{ {codigo} }}, 700);</script></body></html>"
+    html = html[: html.rindex("</body>")] + f"<script>{tema_js}{AJUDANTES}{CONFERE}setTimeout(() => {{ {codigo} }}, 700);</script></body></html>"
     io.open(f"{AQUI}/{nome}", "w", encoding="utf-8").write(html)
 
 
+def em_fila(paginas, largura, tempo):
+    """Abre as paginas uma depois da outra, no mesmo Edge, e devolve o que cada uma mandou (postMessage) ou None."""
+    io.open(f"{AQUI}/fila.html", "w", encoding="utf-8").write(
+        f"<!doctype html><meta charset=utf-8><body style='margin:0'><iframe id=f style='border:0;width:{largura}px;height:800px'></iframe><pre id=r>NADA</pre><script>"
+        f"const nomes = {json.dumps(paginas)}, saida = {{}}; let k = -1, relogio = 0;"
+        "function proxima() { clearTimeout(relogio); if (++k >= nomes.length) { r.textContent = 'JSON' + JSON.stringify(saida) + 'FIM'; return; }"
+        "  relogio = setTimeout(() => { saida[nomes[k]] = null; proxima(); }, 8000); f.src = nomes[k]; }"
+        "addEventListener('message', e => { if (k < nomes.length && e.source === f.contentWindow) { saida[nomes[k]] = e.data; proxima(); } });"
+        "proxima();</script>")
+    r = edge("--window-size=1000,900", "--dump-dom", f"file:///{AQUI}/fila.html", tempo=tempo)
+    m = re.search(r"JSON(\{.*?\})FIM", r.stdout, re.S)
+    if not m:
+        return {p: None for p in paginas}
+    return json.loads(m.group(1).replace("&gt;", ">").replace("&lt;", "<").replace("&amp;", "&"))
+
+
 if sys.argv[1] == "conferir":
+    tema = "dark" if "dark" in sys.argv[2:] else "light"
+    so = next((a.split(",") for a in sys.argv[2:] if a != "dark"), None)
+    nomes = [n for n in CENAS if not so or n in so]
+    for nome in nomes:
+        codigo, espera = CENAS[nome]
+        pagina(f"c-{nome}.html", f"__transicoes = 0; try {{ {codigo} }} catch (e) {{ __erros.push('cena: ' + e.message); }} "
+               f"setTimeout(() => parent.postMessage({{ ruins: __conferir('{nome}', {json.dumps(espera)}), erros: __erros }}, '*'), 600);", tema)
     total = 0
     for largura in (360, 390, 880):
-        for nome, cena in CENAS.items():
-            if len(sys.argv) > 2 and nome not in sys.argv[2].split(","):
-                continue
-            alvo = f"c-{nome}.html"
-            pagina(alvo, f"let ruins = []; try {{ {cena} }} catch (e) {{ __erros.push('cena: ' + e.message); }} setTimeout(() => parent.postMessage({{ ruins: __conferir('{nome}'), erros: __erros }}, '*'), 300);", "light")
-            io.open(f"{AQUI}/m.html", "w", encoding="utf-8").write(
-                f"<!doctype html><meta charset=utf-8><body style='margin:0'><iframe src='{alvo}' style='border:0;width:{largura}px;height:800px'></iframe><pre id=r>NADA</pre>"
-                "<script>addEventListener('message', e => { document.getElementById('r').textContent = 'JSON' + JSON.stringify(e.data) + 'FIM'; });</script>")
-            r = edge("--window-size=1000,900", "--dump-dom", f"file:///{AQUI}/m.html", tempo=4000)
-            m = re.search(r"JSON(\{.*?\})FIM", r.stdout, re.S)
-            if not m:
-                print(largura, nome, "SEM RESPOSTA")
+        saida = em_fila([f"c-{n}.html" for n in nomes], largura, 2500 * len(nomes) + 5000)
+        for nome in nomes:
+            d = saida.get(f"c-{nome}.html")
+            if not d:
+                print(largura, tema, nome, "SEM RESPOSTA")
                 total += 1
                 continue
-            d = json.loads(m.group(1).replace("&gt;", ">").replace("&lt;", "<").replace("&amp;", "&"))
             for x in d["erros"] + d["ruins"]:
-                print(largura, nome, "->", x)
+                print(largura, tema, nome, "->", x)
                 total += 1
-    print("problemas:", total, "em", len(CENAS) * 3, "telas")
+    print("problemas:", total, "em", len(nomes) * 3, "telas", "(" + tema + ")")
+    sys.exit(1 if total else 0)
+elif sys.argv[1] == "contraste":
+    # (rotulo, o que montar, os textos a medir). Cada caso desenha a tela dele; a medida e a pior razao entre os elementos.
+    CASOS = [(f"ceu {nome} ({h}h): {o}", f'__hora({h}); T.rota = "hoje"; T.subs.hoje = "hoje"; fecharTodasAsFolhas(); desenhar();', sel)
+             for nome, h in (("madrugada", 3), ("manha", 9), ("tarde", 15), ("noite", 21))
+             for o, sel in (("data", ".ceu-data"), ("placar", ".ceu-placar"), ("contadores", ".ceu-n b, .ceu-n span"))]
+    CASOS += [
+        ("matriz: Delegue (.quad.q3 h3)", 'T.rota = "acoes"; T.subs.acoes = "matriz"; fecharTodasAsFolhas(); desenhar();', ".quad.q3 h3"),
+        ("etiqueta ambar (.etq.amb, de quem)", 'T.rota = "acoes"; T.subs.acoes = "todas"; desenhar();', ".etq.amb"),
+        ("hora em 30 min (.etq.hora-breve)", 'var q = n => { var d = new Date(agora() + n * 60000); return diaISO(d) + "T" + dois(d.getHours()) + ":" + dois(d.getMinutes()); }; '
+         'Banco.item(novoItem({ id: "c-30", titulo: "Daqui a meia hora", lista: "proximas", quando: q(30), exemplo: true })); '
+         'Banco.item(novoItem({ id: "c-10", titulo: "Daqui a dez minutos", lista: "proximas", quando: q(10), exemplo: true })); T.rota = "hoje"; desenhar();', ".etq.hora-breve"),
+        ("hora em 10 min (.etq.hora-perto)", 'desenhar();', ".etq.hora-perto"),
+        ("faixa de aviso (.aviso)", 'var v = novoItem({ titulo: "Esperando há dias", lista: "entrada", exemplo: true }); v.criado = agora() - 3 * 864e5; Banco.item(v); T.rota = "hoje"; desenhar();', ".aviso span, .aviso .abre"),
+        ("rotinas que se cruzam (.aviso-rotina)", 'var b = [{ inicio: "08:00", fim: "10:00", nome: "Café", tipo: "rotina", contextos: [] }], dd = {}; for (var k = 0; k < 7; k++) dd[k] = b; '
+         'PV.cfg = Object.assign({}, PV.cfg, { "rotina.a": { nome: "Férias", de: diaISO(), ate: diaISO(new Date(agora() + 30 * 864e5)), dias: dd }, '
+         '"rotina.b": { nome: "Obra em casa", de: diaISO(), ate: diaISO(new Date(agora() + 10 * 864e5)), dias: dd } }); abrirGrade();', ".aviso-rotina"),
+        ("prazo de resposta perto (processo)", '__processos(); fecharTodasAsFolhas(); T.rota = "planos"; T.subs.planos = "processos"; T.processoAberto = null; desenhar();', ".proc-cartao .etq.amb"),
+        ("tempestade no voo (.pl-risco)", 'T.subs.planos = "voos"; desenhar();', ".pl-risco"),
+        ("achado da busca (mark)", 'var B = busAbrir(); B.termo = "transportadora"; redesenharFolha("#nenhum");', ".bus-linha mark"),
+    ]
+    MEDIR = f"""
+    const casos = {json.dumps(CASOS)}, saida = [];
+    for (const [rotulo, montar, sel] of casos) {{
+      try {{ eval(montar); }} catch (e) {{ saida.push([rotulo, null, "erro: " + e.message]); continue; }}
+      const els = [...document.querySelectorAll(sel)].filter(__visivel);
+      if (!els.length) {{ saida.push([rotulo, null, "nada na tela"]); continue; }}
+      let pior = null;
+      for (const el of els) {{ const c = __contraste(el); if (c && (!pior || c.r < pior.r)) pior = c; }}
+      saida.push([rotulo, pior.r, pior.cor + " sobre " + pior.fundo]);
+    }}
+    parent.postMessage({{ saida, erros: __erros }}, "*");"""
+    ruins = 0
+    for tema in ("light", "dark"):
+        pagina(f"contraste-{tema}.html", MEDIR, tema, SEM_TRANSICAO)
+        d = em_fila([f"contraste-{tema}.html"], 390, 20000).get(f"contraste-{tema}.html")
+        if not d:
+            print(tema, "SEM RESPOSTA")
+            ruins += 1
+            continue
+        for rotulo, r, extra in d["saida"]:
+            ok = r is not None and r >= 4.5
+            ruins += 0 if ok else 1
+            print(f"{tema:5} {'ok   ' if ok else 'RUIM '} {('%.2f:1' % r) if r else '  -   ':>8}  {rotulo}  ({extra})")
+        for e in d["erros"]:
+            print(tema, "erro:", e)
+            ruins += 1
+    sys.exit(1 if ruins else 0)
 else:
     from PIL import Image
 
@@ -179,10 +348,12 @@ else:
     H = next((int(a[1:]) for a in sys.argv if re.fullmatch(r"h\d+", a)), 1500)
     imgs = []
     for nome in nomes:
-        pagina(f"f-{nome}.html", CENAS[nome], tema)
+        pagina(f"f-{nome}.html", CENAS[nome][0], tema)
         io.open(f"{AQUI}/mf.html", "w", encoding="utf-8").write(f"<!doctype html><meta charset=utf-8><body style='margin:0'><iframe src='f-{nome}.html' style='border:0;width:{W}px;height:{H}px'></iframe>")
-        edge(f"--window-size={max(W, 600)},{H}", f"--screenshot={AQUI}/{nome}.png", f"file:///{AQUI}/mf.html")
-        imgs.append(Image.open(f"{AQUI}/{nome}.png").crop((0, 0, W, H)))
+        foto = f"{AQUI}/{nome}{'-dark' if tema == 'dark' else ''}.png"
+        edge(f"--window-size={max(W, 600)},{H}", f"--screenshot={foto}", f"file:///{AQUI}/mf.html")
+        imgs.append(Image.open(foto).crop((0, 0, W, H)))
+        imgs[-1].save(foto)
     folha = Image.new("RGB", (len(imgs) * (W + 12), H), (120, 120, 120))
     for k, i in enumerate(imgs):
         folha.paste(i, (k * (W + 12), 0))
