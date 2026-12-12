@@ -165,6 +165,38 @@ test("digitar a data no PC (um change por tecla): a folha nao e refeita, a segun
   assert.doesNotMatch(m.el("e-lembrete-extra").innerHTML, /e-alarme/);
 });
 
+/* Um bloco num dia que ainda nao chegou: mudar o Fazer no dia leva o bloco para o dia novo (se ele existir la). No PC o dia
+   chega tecla a tecla, e o valor do meio ("01/12", que ja passou) tirava o bloco; o resultado tem de ser o do seletor do
+   celular, que manda um change so. (A cena e a do revisor, re-review/bloco-tecla.test.mjs.) */
+test("digitar o dia no PC da o mesmo resultado que o seletor do celular: o bloco de outro dia vai junto", () => {
+  const abrirComBloco = () => {
+    const m = comTarefas();
+    const seg = m.r('blocosDoDia("2026-12-14").map(b => b.id)'), ter = m.r('blocosDoDia("2026-12-15").map(b => b.id)'), id = seg.find(x => ter.includes(x));
+    assert.ok(id, "um bloco que existe na segunda e na terca");
+    m.r(`PV.itens.set("a", novoItem(${J(tarefa("a", { hoje: "2026-12-14", dia: "2026-12-14", bloco: { dia: "2026-12-14", id } }))}))`);
+    m.r('abrirEdicao("a")');
+    m.preencher({});
+    return { m, id, tecla: v => { m.campos["#e-dia"] = { value: v, checked: false }; m.noDocumento("change", { target: { id: "e-dia", value: v } }); } };
+  };
+  const estado = m => m.r("[folhaAtual.E.dia, folhaAtual.E.bloco, folhaAtual.E.blocoEm, folhaAtual.E.hoje]");
+  const seletor = abrirComBloco();
+  seletor.tecla("2026-12-15");
+  const esperado = estado(seletor.m);
+  assert.deepEqual(esperado, ["2026-12-15", seletor.id, "2026-12-15", false], "o seletor leva o bloco para a terca");
+  const teclado = abrirComBloco();
+  teclado.tecla("2026-12-01");
+  teclado.tecla("2026-12-15");
+  assert.deepEqual(estado(teclado.m), esperado, "digitando, o mesmo resultado");
+  // perder o foco fecha a edicao: a proxima comeca de onde as coisas estao agora
+  teclado.m.noDocumento("focusout", { target: { id: "e-dia" } });
+  assert.equal(teclado.m.r("folhaAtual.E.antesDoDia"), null);
+  // uma pilula no meio (Fazer hoje) tambem: a estrela que ele ligou nao volta atras na tecla seguinte
+  teclado.tecla("2026-12-14");
+  teclado.m.semTrava();
+  teclado.m.r('ACOES["ficha-hoje"]({})');
+  assert.equal(teclado.m.r("folhaAtual.E.antesDoDia"), null);
+});
+
 test("digitar o Outro dia do Bloco: so a lista de blocos acompanha; o campo da data fica", () => {
   const m = comTarefas(tarefa("a"));
   m.r('abrirEdicao("a"); ACOES["ficha-bloco-dia"]({ v: "outro" })');

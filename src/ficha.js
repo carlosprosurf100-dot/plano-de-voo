@@ -88,7 +88,7 @@ function fxGuardar(E) {
   if (E.rep && E.rep.tipo === "mes" && temCampo("#e-rep-dia")) E.rep.diaDoMes = Number(valor("#e-rep-dia")) || null;
   if (E.ia && temCampo("#e-ia-agente")) E.ia = { agente: valor("#e-ia-agente"), link: valor("#e-ia-link"), pedido: valor("#e-ia-pedido") };
   if (E.blocoOutro && temCampo("#e-bloco-dia")) { const v = valor("#e-bloco-dia"); if (v !== E.blocoDia) fxEscolherDiaDoBloco(E, v); }
-  if (temCampo("#e-dia")) { const v = valor("#e-dia"); if (v !== E.dia) fxMudouDia(E, v); }
+  if (temCampo("#e-dia")) { const v = valor("#e-dia"); if (v !== E.dia) fxDiaDigitado(E, v); }
 }
 /* Mexeu numa pilula: o que esta escrito vai para o estado e a folha e refeita a partir dele. */
 function fxMexer(fn, foco) {
@@ -128,6 +128,16 @@ function fxMudouDia(E, v) {
   if (bs && bs.some(b => b.id === E.bloco)) E.blocoEm = v;
   else E.bloco = E.blocoEm = "";
   if (v >= hoje) { E.blocoDia = v; E.blocoOutro = v !== hoje && v !== diaMais(agora(), 1); }
+}
+/* O dia digitado tecla a tecla (no PC, um change por tecla: "01" e depois "15"): a estrela e o bloco saem do estado de
+   quando ele comecou a mexer no campo (E.antesDoDia), nunca de um valor do meio, que tiraria o bloco de outro dia. O
+   resultado e o do seletor do celular, que manda um change so. A foto e tirada no primeiro change e esquecida quando a
+   folha e refeita (uma pilula, fxDesenhar) ou quando o campo perde o foco. */
+const FX_DO_DIA = ["dia", "hoje", "bloco", "blocoEm", "blocoDia", "blocoOutro", "diaDoBloco"];
+function fxDiaDigitado(E, v) {
+  if (!E.antesDoDia) E.antesDoDia = Object.fromEntries(FX_DO_DIA.map(k => [k, E[k]]));
+  Object.assign(E, E.antesDoDia);
+  if (v !== E.dia) fxMudouDia(E, v);
 }
 /* A fileira de dia do Bloco: hoje, amanha, outro (abre o campo de data) ou a data. So muda quais blocos aparecem. */
 function fxEscolherDiaDoBloco(E, v) {
@@ -453,6 +463,7 @@ const fxTemOnde = E => !!((E.ctxs && E.ctxs.length) || E.minutos || E.milhas || 
 const fxTemLigacoes = (E, it) => !!(E.plano || it.processo || iaDe(it) || E.quem);
 function fxDesenhar(f) {
   const E = f.E, it = acharItem(f.id);
+  E.antesDoDia = null;  // a folha refeita comeca outra edicao do dia (fxDiaDigitado)
   if (!it) return cabecalhoFolha("Tarefa", "ficha") + vazio("Não está mais aqui", "Este item foi apagado em outro aparelho.") +
     rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
   const L = E.ab.lista, id = esc(it.id), passo = L === "passo", origem = L === "origem", anot = L === "referencia", feita = !!it.feitoEm;
@@ -1011,4 +1022,6 @@ if (typeof document !== "undefined" && document.addEventListener) {
     fxGuardar(f.E);
     fxRefazerQuando(f, el.id);
   });
+  /* o campo do dia perdeu o foco: a proxima mudanca nele comeca de onde as coisas estao agora */
+  document.addEventListener("focusout", ev => { const el = ev.target, f = fxAberta(); if (f && el && el.id === "e-dia") f.E.antesDoDia = null; });
 }
