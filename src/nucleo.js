@@ -60,6 +60,7 @@ function pintarPagina() {
     if (el) { el.value = foco.valor; el.focus({ preventScroll: true }); try { el.setSelectionRange(foco.ini, foco.fim); } catch (e) { /* campo sem selecao */ } }
   }
   nomearFichas(palco);
+  mostrarEscolhidas(palco);
   preencherFotos(palco);
   preencherAnexos(palco);
   if (typeof ligarGestos === "function") ligarGestos(palco);  // gestos.js
@@ -78,6 +79,19 @@ function nomearFichas(palco) {
     if (usados.has(nome)) continue;
     usados.add(nome);
     f.style.viewTransitionName = nome;
+  }
+}
+/* Todo desenho novo comeca o trilho que rola de lado do inicio: a pilula escolhida mais a direita (a Matriz das Acoes,
+   o Registro da Memoria, o sabado da grade) ficava escondida no celular. O trilho rola so o bastante para ela aparecer. */
+function mostrarEscolhidas(raiz) {
+  if (!raiz || typeof raiz.querySelectorAll !== "function") return;
+  for (const t of raiz.querySelectorAll(".trilho")) {
+    if (!(t.scrollWidth > t.clientWidth) || typeof t.querySelector !== "function") continue;
+    const p = t.querySelector('.pilula[aria-pressed="true"], .pilula[aria-selected="true"]');
+    if (!p) continue;
+    const a = t.getBoundingClientRect(), b = p.getBoundingClientRect();
+    if (b.right > a.right) t.scrollLeft += b.right - a.right + 16;
+    else if (b.left < a.left) t.scrollLeft -= a.left - b.left + 16;
   }
 }
 function telaAtual() {
@@ -211,6 +225,7 @@ function redesenharFolha(focoSel) {
   const el = document.getElementById("folha");
   el.className = [f.cheia ? "cheia" : "", f.classe || ""].filter(Boolean).join(" ");
   el.innerHTML = f.desenhar();
+  mostrarEscolhidas(el);
   preencherFotos(el);
   preencherAnexos(el);
   if (el.querySelector("[data-solta]")) ligarArrastar();

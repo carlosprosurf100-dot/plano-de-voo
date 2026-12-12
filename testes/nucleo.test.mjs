@@ -384,3 +384,15 @@ test("secao escapa nada (o titulo e do codigo) e poe o ? da chave", () => {
   assert.match(h, /<p>corpo<\/p>/);
   assert.match(h, /<button>x<\/button>/);
 });
+
+test("mostrarEscolhidas rola o trilho ate a pilula escolhida que ficou escondida, e so quando precisa", () => {
+  const m = carregar();
+  m.r(`var __trilho = (pilula, largo) => { const t = { scrollWidth: largo ? 600 : 300, clientWidth: 300, scrollLeft: 0,
+      getBoundingClientRect: () => ({ left: 16, right: 316 }), querySelector: () => pilula }; return t; };
+    var __pilula = (left, right) => ({ getBoundingClientRect: () => ({ left, right }) });
+    var __direita = __trilho(__pilula(400, 480), true), __visivel = __trilho(__pilula(100, 180), true), __curto = __trilho(__pilula(400, 480), false), __nenhuma = __trilho(null, true);
+    mostrarEscolhidas({ querySelectorAll: () => [__direita, __visivel, __curto, __nenhuma] })`);
+  assert.equal(m.r("__direita.scrollLeft"), 480 - 316 + 16, "a escolhida a direita aparece, com folga");
+  assert.deepEqual(m.r("[__visivel.scrollLeft, __curto.scrollLeft, __nenhuma.scrollLeft]"), [0, 0, 0], "visivel, trilho que nao rola ou sem escolhida: nada muda");
+  m.r("mostrarEscolhidas(null); mostrarEscolhidas({})");  // sem raiz ou sem querySelectorAll: nada quebra
+});

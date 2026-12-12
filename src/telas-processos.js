@@ -144,7 +144,7 @@ function procBlocoProtocolos(p) {
   return (linhas ? `<div class="proc-protocolos">${linhas}</div>` : '<p class="sub">Nenhum protocolo anotado.</p>')
     + `<form class="proc-form" data-form="proc-protocolo" autocomplete="off"><div class="proc-linha2">
       ${campo("Protocolo", `<input type="text" id="proc-pr-codigo" value="${esc(R.codigo)}" placeholder="Número ou código" autocomplete="off">`)}
-      ${campo("Descrição (opcional)", `<input type="text" id="proc-pr-desc" value="${esc(R.descricao)}" placeholder="Ex.: reclamação no SAC">`)}</div>
+      ${campo("Descrição (opcional)", `<input type="text" id="proc-pr-desc" value="${esc(R.descricao)}" placeholder="Ex.: chat do SAC">`)}</div>
       <div><button class="bt" type="submit">Guardar protocolo</button></div></form>`;
 }
 /* O gravador so aparece quando a pagina pode usar o microfone e guardar o arquivo. */

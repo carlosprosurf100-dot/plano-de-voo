@@ -169,7 +169,7 @@ img { max-width: 100%; }
 /* o "?": pequeno no desenho, 44 px no toque */
 .ajuda { position: relative; flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid var(--linha); border-radius: 50%; background: var(--folha); color: var(--tinta-2);
   font: 400 12px/1 var(--mono); vertical-align: middle; }
-.ajuda::after { content: ""; position: absolute; inset: -10px; }
+.ajuda::after { content: ""; position: absolute; inset: -11px; }  /* 22 px dentro da borda + 2 x 11 = 44 */
 .ajuda:hover { color: var(--ceu); border-color: var(--ceu); }
 #balao { position: fixed; z-index: 80; max-width: min(320px, calc(100vw - 32px)); padding: 12px 14px; border-radius: var(--raio-p); background: var(--tinta); color: var(--papel);
   font-size: .92rem; line-height: 1.4; box-shadow: var(--sombra); }
@@ -396,6 +396,7 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; }
 .ent-captura textarea { min-height: 88px; font-size: 1.1rem; }
 .ent-linha { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ent-triar { align-self: flex-start; }
+.dica-voz .mono { font-size: .88em; }  /* a letra mono e mais larga: no tamanho do texto ela salta da frase */
 .tri-conta { flex: none; font-size: .9rem; color: var(--tinta-2); }
 .tri-cartao { display: flex; flex-direction: column; gap: 10px; }
 .tri-fotos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
