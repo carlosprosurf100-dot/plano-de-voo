@@ -203,7 +203,8 @@ test("ordemAoSoltar: no topo, no fim e entre dois, a chave fica entre os vizinho
   assert.equal(r(`ordemAoSoltar([{ id: "a", criado: 1 }], "a", null)`), null, "lista de um so");
 });
 
-/* a pagina (telas, folhas e o arrastar) com o mesmo relogio de mentira; o banco anota o que grava */
+/* o arrastar (arrastar.js) sobre o nucleo da pagina (folhas, campos, trava do toque), com o mesmo relogio de mentira;
+   o banco anota o que grava. A matriz desenhada e o Hoje em blocos sao das telas (telas-acoes.js e telas-hoje.js). */
 function pagina(itens = []) {
   const els = {}, campos = {}, inseridos = [];
   const elemento = () => ({ innerHTML: "", dataset: {}, style: {}, rolou: [], querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {}, focus() {},
@@ -215,7 +216,7 @@ function pagina(itens = []) {
   vm.runInContext(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
     Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "recorrencia.js", "registro.js", "ajuda.js", "agente-ia.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js", "arrastar.js"])
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "recorrencia.js", "registro.js", "ajuda.js", "agente-ia.js", "nucleo.js", "componentes.js", "arrastar.js"])
     vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext(`var __gravou = [], __brindes = [], __desenhou = 0; var desenhar = () => { __desenhou++; }; var preencherFotos = () => {};
     var Nativo = { P: null }; var imgFoto = () => ""; var brinde = t => { __brindes.push(t); };
@@ -224,30 +225,6 @@ function pagina(itens = []) {
   itens.forEach(([id, c], k) => r(`PV.itens.set(${JSON.stringify(id)}, novoItem(${JSON.stringify(Object.assign({ id, titulo: id, lista: "proximas", criado: k + 1 }, c))}))`));
   return { r, campos, inseridos, it: id => r(`PV.itens.get(${JSON.stringify(id)})`), semTrava: () => r("botoesMudaramEm = 0") };
 }
-
-test("matriz agrupa pelos quadrantes derivados e ordena pelos pontos", () => {
-  const { r } = pagina([
-    ["q4-velho", {}],                                          // sem milhas: 250, 40 pontos
-    ["q1-fraco", { milhas: 500, prazo: "2026-12-12" }],        // 80 + 60
-    ["q1-forte", { milhas: 500, prazo: "2026-12-09" }],        // 80 + 200 + 50 (vencida entra em Hoje)
-    ["q2-legado", { importante: true }],                       // 40 + 20
-    ["q2", { milhas: 500, prazo: "2026-12-30" }],              // 80
-    ["q3-lembrete", { quando: "2026-12-10T15:00" }],           // 40 + 60
-    ["q3-prazo", { milhas: 100, prazo: "2026-12-11" }],        // 20 + 100
-    ["q4-pequena", { milhas: 100 }],                           // 20
-    ["q4-media", { milhas: 250 }],                             // 40, mais nova que q4-velho
-    ["feita", { milhas: 500, prazo: "2026-12-11", feitoEm: 5 }],
-    ["na-entrada", { lista: "entrada", milhas: 500, prazo: "2026-12-11" }],
-  ]);
-  const h = r('T.sub = "matriz"; telaAcoes()');
-  const quad = q => [...h.split(`data-solta="${q}"`)[1].split("data-solta=")[0].matchAll(/data-arrasta="([^"]+)"/g)].map(m => m[1]);
-  assert.deepEqual(quad("q1"), ["q1-forte", "q1-fraco"]);
-  assert.deepEqual(quad("q2"), ["q2", "q2-legado"]);
-  assert.deepEqual(quad("q3"), ["q3-prazo", "q3-lembrete"]);
-  assert.deepEqual(quad("q4"), ["q4-velho", "q4-media", "q4-pequena"]);
-  assert.match(h, /<button class="linha" data-acao="editar" data-id="q1-forte" data-arrasta="q1-forte">/, "um toque ainda abre a ficha");
-  assert.ok(!h.includes("feita") && !h.includes("na-entrada"));
-});
 
 test("soltar na matriz grava so o eixo que mudou, numa copia nova, e nunca o lembrete", () => {
   const { r, it } = pagina([["a", { milhas: 100, quando: "2026-12-20T09:00", urgente: true, importante: true }]]);
@@ -334,12 +311,6 @@ test("soltar sem horario muda de bloco; com horario recusa e nao grava", () => {
   assert.equal(r('zonaAceita("bloco:", "bloco:h1200")'), true);
   assert.equal(r('zonaAceita("bloco:h1200", "q1")'), false);
   assert.equal(r('zonaAceita("q1", "bloco:h1200")'), false);
-  r("var blocoAjustesDoCelular = () => ''");
-  const h = r("telaHoje()");
-  assert.match(h, /data-secao="h1430" data-solta="bloco:h1430"/, "o bloco e uma zona");
-  assert.match(h, /data-secao="h1630" data-solta="bloco:h1630"/, "ate o bloco vazio recebe");
-  assert.match(h, /data-secao="qualquer" data-solta="bloco:"/, "Qualquer hora e a zona sem bloco");
-  assert.match(h, /data-arrasta="a"/);
   r('aoSoltar("bloco:h1430", "a", null)');
   assert.equal(r("__gravou.length"), 1);
   assert.deepEqual([it("a").bloco, it("a").hoje], [{ dia: "2026-12-10", id: "h1430" }, "2026-12-10"]);
@@ -408,4 +379,80 @@ test("cabeNoLocal: vazio deixa passar tudo; com local, o dele e o sem local; loc
   const c = (contexto, local) => r(`cabeNoLocal({ contexto: ${JSON.stringify(contexto)} }, ${JSON.stringify(local)})`);
   assert.deepEqual([c("carro", ""), c("pc", "")], [true, true]);
   assert.deepEqual([c("carro", "carro"), c("pc", "carro"), c("", "carro"), c(undefined, "carro"), c("sumiu", "carro")], [true, false, true, true, true]);
+});
+
+test("cabeNoLocal com varios lugares: um dos lugares basta; sem lugar vivo passa (vindo de lugares.test.mjs)", () => {
+  const { r } = mundo();
+  const c = { contexto: "casa", contextos: ["casa", "carro"] };
+  assert.equal(r(`cabeNoLocal(${JSON.stringify(c)}, "carro")`), true);
+  assert.equal(r(`cabeNoLocal(${JSON.stringify(c)}, "pc")`), false);
+  assert.equal(r('cabeNoLocal({ contexto: "" }, "pc")'), true);
+});
+
+/* ---------- o que e de hoje e o que tem data (dados.js): vindos de dia.test.mjs e hoje.test.mjs, que sairam na 4.0 ---------- */
+const comItens = (r, itens) => itens.forEach((c, k) => r(`PV.itens.set(${JSON.stringify(c.id)}, novoItem(${JSON.stringify(Object.assign({ titulo: c.id, lista: "proximas", criado: k + 1 }, c))}))`));
+test("ehDeHoje: o dia marcado entra em Hoje quando chega, sem mudar nada na tarefa; fora das listas de acao, nunca", () => {
+  const { r } = mundo();
+  comItens(r, [{ id: "a", dia: "2026-12-11" }, ...["referencia", "passo", "origem", "lixo"].map(lista => ({ id: lista, lista, dia: "2026-12-10" }))]);
+  const antes = JSON.stringify(r('PV.itens.get("a")'));
+  assert.equal(r('ehDeHoje(PV.itens.get("a"))'), false);
+  assert.equal(r('["referencia", "passo", "origem", "lixo"].some(id => ehDeHoje(PV.itens.get(id)))'), false);
+  r("__agora += 864e5");
+  assert.equal(r('ehDeHoje(PV.itens.get("a"))'), true);
+  assert.equal(JSON.stringify(r('PV.itens.get("a")')), antes);
+});
+
+test("ehDeHoje: o prazo de hoje puxa para hoje sem acender a estrela", () => {
+  const { r } = mundo();
+  comItens(r, [{ id: "a", hoje: null, prazo: "2026-12-10" }]);
+  assert.deepEqual([r('ehDeHoje(PV.itens.get("a"))'), r('marcadaParaHoje(PV.itens.get("a"))')], [true, false]);
+});
+
+/* 09/12/2026: o lembrete adiado para amanha nao tirava a tarefa do Hoje, porque o dia marcado (de hoje) ficava. */
+test("ehDeHoje: tarefa planejada para amanha (lembrete, dia ou estrela) nao e de hoje; a estrela de hoje e o prazo de hoje mandam", () => {
+  const { r } = mundo();
+  comItens(r, [
+    { id: "adiada", hoje: "2026-12-11", dia: "2026-12-10", quando: "2026-12-11T21:00" },
+    { id: "lembreteAmanha", hoje: "2026-12-09", quando: "2026-12-11T09:00" },
+    { id: "diaAmanha", hoje: "2026-12-08", dia: "2026-12-11" },
+    { id: "estrelaAmanha", hoje: "2026-12-11" },
+    { id: "estrelaDeHoje", hoje: "2026-12-10", quando: "2026-12-11T09:00" },
+    { id: "venceHoje", hoje: "2026-12-11", quando: "2026-12-11T09:00", prazo: "2026-12-10" },
+    { id: "comum", hoje: "2026-12-10" },
+  ]);
+  assert.deepEqual(r("[...PV.itens.values()].filter(ehDeHoje).map(i => i.id).sort()"), ["comum", "estrelaDeHoje", "venceHoje"]);
+  assert.equal(r('marcadaParaHoje(PV.itens.get("adiada"))'), false);
+  assert.equal(r('marcadaParaHoje(PV.itens.get("estrelaDeHoje"))'), true);
+});
+
+test("Com data: o dia e o lembrete aparecem uma vez, pelo primeiro; o que passou, concluiu ou e passo nao", () => {
+  const { r } = mundo();
+  comItens(r, [
+    { id: "so-dia", dia: "2026-12-20" }, { id: "dia-antes", dia: "2026-12-12", quando: "2026-12-30T10:00" }, { id: "hora-antes", dia: "2026-12-29", quando: "2026-12-15T10:00" },
+    { id: "dia-passou", dia: "2026-12-10" }, { id: "feita", dia: "2026-12-20", feitoEm: 5 }, { id: "passo", dia: "2026-12-20", lista: "passo" }, { id: "vencida", quando: "2026-12-01T10:00" }]);
+  assert.deepEqual(r("agendados()").map(i => i.id), ["vencida", "dia-antes", "hora-antes", "so-dia"]);
+});
+
+/* ---------- arrumacao diaria (guardarConcluidas, em dados.js): vindos de dia.test.mjs e telas-planos.test.mjs ---------- */
+const comBanco = r => r("var __gravou = []; var Banco = { item: it => __gravou.push(copia(it)) }");
+test("arrumacao diaria: a concluida de ontem vai para o arquivo sem hoje, dia e sapo; passo concluido fica no plano", () => {
+  const { r } = mundo();
+  const ontem = new Date(2026, 11, 9, 10, 0).getTime();
+  comItens(r, [{ id: "a", feitoEm: ontem, hoje: "2026-12-09", dia: "2026-12-09", sapo: true, plano: "p" }, { id: "s", lista: "passo", feitoEm: ontem, plano: "p" },
+    { id: "agora", feitoEm: new Date(2026, 11, 10, 9, 0).getTime() }, { id: "nota", lista: "referencia", feitoEm: ontem }]);
+  comBanco(r);
+  r("guardarConcluidas()");
+  assert.deepEqual(r('(({ lista, hoje, dia, sapo }) => [lista, hoje, dia, sapo])(PV.itens.get("a"))'), ["feito", null, null, false]);
+  assert.deepEqual([r('PV.itens.get("s").lista'), r('PV.itens.get("agora").lista'), r('PV.itens.get("nota").lista')], ["passo", "proximas", "referencia"]);
+  assert.deepEqual(r("__gravou.map(i => i.id)"), ["a"], "so a que saiu e gravada");
+});
+
+test("defeito 6: a tarefa do plano concluida anteontem vai para o arquivo e o progresso do plano nao volta", () => {
+  const { r } = mundo();
+  r('PV.planos.set("p", novoPlano({ id: "p", destino: "Plano P", escalas: [{ id: "e1", nome: "Escala e1", feita: false }, { id: "e2", nome: "Escala e2", feita: false }] }))');
+  comItens(r, [{ id: "t", plano: "p", escala: "e1", feitoEm: new Date(2026, 11, 8, 12, 0).getTime() }, { id: "s", lista: "passo", plano: "p", escala: "e1" }]);
+  comBanco(r);
+  const antes = r('progressoDoPlano(PV.planos.get("p"))');
+  r("guardarConcluidas()");
+  assert.deepEqual([r('PV.itens.get("t").lista'), r('progressoDoPlano(PV.planos.get("p"))')], ["feito", antes]);
 });

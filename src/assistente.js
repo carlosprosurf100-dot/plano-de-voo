@@ -1,16 +1,23 @@
 "use strict";
-/* O assistente: monta um plano de tras para frente, e um plano dentro do outro.
+/* assistente.js: o assistente de tras para frente. Monta um plano a partir do destino ("o que precisa estar pronto
+   logo antes?") e um plano dentro do outro; no fim, decola.
 
-   Ele edita um plano de verdade, em estado "rascunho", para nada se perder:
-   - W.p e uma COPIA de trabalho; W.base e como ela estava na ultima gravacao (null = o rascunho ainda
-     nao existe). So grava se algo mudou: a cada botao, ao fechar ou cobrir a folha, quando a pagina sai
-     da frente e numa pausa da digitacao;
+   Ele edita um plano de verdade, em estado "rascunho", para nada se perder (a logica e a do 3.0):
+   - W.p e uma COPIA de trabalho; W.base e como ela estava na ultima gravacao (null = o rascunho ainda nao existe).
+     So grava se algo mudou: a cada botao, ao fechar ou cobrir a folha, quando a pagina sai da frente e numa pausa da
+     digitacao;
    - o texto digitado e nao adicionado fica em rasc.textos e volta para o campo;
    - abrir e fechar sem mexer em nada nao cria rascunho;
    - se o plano decolar ou for apagado em outro aparelho, a folha fecha SEM gravar (conferirAssistente).
-   Um botao muda de lugar a cada passo: por isso o segundo toque de um toque duplo nao conta. */
+   Na pilha de folhas o assistente e uma folha so: andar de um plano para o outro (E outro plano, Voltar para, abrir um
+   rascunho que chega) troca o W dentro da mesma folha, e W.volta guarda o caminho de volta. Um botao muda de lugar a
+   cada passo: por isso o segundo toque de um toque duplo nao conta. */
 
 let PAUSA_PARA_GUARDAR = 800, relogioDoAssistente = 0;
+
+registrarAjuda({
+  decolar: ["Decolar", "O plano sai do rascunho e entra em voo, junto com os planos que chegam nele e já estão prontos. A primeira ação vira tarefa, se você escreveu uma. Depois disso ele aparece em Voos, e o item de onde ele nasceu vai junto."],
+});
 
 /* O conteudo do plano, sem a hora e com os campos em ordem (o banco devolve os campos em outra ordem). */
 const emOrdem = v => (Array.isArray(v) ? v.map(emOrdem) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, emOrdem(v[k])])) : v);
@@ -46,9 +53,9 @@ function lerCamposDoAssistente(W) {
   ler("w-est", v => { if (v) e.data = v; else delete e.data; });
   ler("w-passo", v => { if (v) t.passos[e.id] = v; else delete t.passos[e.id]; });
 }
-/* criar: cria o rascunho mesmo sem nada ter mudado (ele tocou em "Tracar a rota"). Devolve se gravou. */
 /* Sem destino escrito, o que ele mudou e guardado com o ultimo destino (na tela, o campo continua vazio). */
 const versaoParaGuardar = W => (W.p.destino.trim() || W.base === null ? W.p : Object.assign({}, W.p, { destino: JSON.parse(W.base).destino }));
+/* criar: cria o rascunho mesmo sem nada ter mudado (ele tocou em "Tracar a rota"). Devolve se gravou. */
 function guardarAssistente({ criar = false } = {}) {
   clearTimeout(relogioDoAssistente);
   const W = assistenteAberto();
@@ -64,6 +71,14 @@ function digitouNoAssistente() {
   if (!assistenteAberto()) return;
   clearTimeout(relogioDoAssistente);
   relogioDoAssistente = setTimeout(guardarAssistente, PAUSA_PARA_GUARDAR);
+}
+/* Grava a copia de trabalho como esta, sem reler os campos da tela. */
+function gravarAssistente(W, criar) {
+  clearTimeout(relogioDoAssistente);
+  const versao = versaoParaGuardar(W), agoraEsta = retratoDoPlano(versao);
+  if (W.saiu || !versao.destino.trim() || (W.base === null && !criar) || agoraEsta === W.base) return;
+  Banco.plano(copia(versao));
+  W.base = agoraEsta;
 }
 /* Chegou dado novo. O rascunho de outro aparelho so entra se aqui nada mudou desde a ultima gravacao. */
 function conferirAssistente() {
@@ -89,13 +104,15 @@ function conferirAssistente() {
 /* planoId: continua um rascunho. deItem: o item que vira plano (se ja ha rascunho dele, continua).
    chega: onde o plano novo chega. volta: ids dos assistentes de cima. tela: o plano em cuja tela se abriu.
    guardar: cria o rascunho ja (o destino foi digitado por ele, no "+").
-   final: um destino final (sem escalas, sem tempestades); porque, rota e data vem da folha "Novo destino final". */
+   final: um destino final (sem escalas, sem tempestades); porque, rota e data vem da folha "Novo destino final".
+   Com um assistente ja no topo, este toma o lugar dele na mesma folha (o de antes e guardado). */
 function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], volta = [], tela = null, guardar = false, final = false, porque = "", rota = "", data = null } = {}) {
   const existente = planoId ? PV.planos.get(planoId) : deItem ? rascunhoDoItem(deItem) : null;
   if (planoId && (!existente || existente.estado !== "rascunho")) {
-    if (folhaAtual) fecharFolha();
+    fecharTodasAsFolhas();
     if (!existente) return brinde("Este rascunho não existe mais.");
     T.planoAberto = planoId;
+    T.ordenar = null;
     return navegarParaPlano();
   }
   const pai = chega.length && PV.planos.get(chega[0].plano);
@@ -103,19 +120,24 @@ function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], vol
   const p = comoRascunho(existente || novoPlano(Object.assign({ estado: "rascunho", destino, chega, rumo: pai ? pai.rumo || "" : "" }, pai && pai.rota != null ? { rota: pai.rota } : {},
     deItem ? { origem: deItem } : {}, final ? { final: true } : {}, porque ? { porque } : {}, rota ? { rota } : {}, data ? { data } : {})));
   const inicial = retratoDoPlano(p), W = { p, base: existente ? inicial : null, inicial, volta, tela, aberta: "", saiu: false, pensando: false };
+  const anterior = assistenteAberto();
+  if (anterior && !anterior.saiu) { guardarAssistente({ criar: true }); anterior.saiu = true; }
   botoesMudaram();
-  abrirFolha({
-    W,
-    antesDeFechar() { guardarAssistente(); },
-    aoFechar() { if (!W.saiu && W.base !== null) brinde("Rascunho guardado."); },
-    desenhar: () => desenharAssistente(W),
+  if (anterior) {
+    folhaAtual.W = W;
+    redesenharFolha();
+    folhaNoTopo();
+  } else abrirFolha({
+    W, cheia: true,
+    guardar() { guardarAssistente(); },
+    aoFechar() { if (!this.W.saiu && this.W.base !== null) brinde("Rascunho guardado."); },
+    desenhar() { return desenharAssistente(this.W); },
   });
   if (guardar) gravarAssistente(W, true);
 }
 
 /* ---------- item -> plano ---------- */
 const podeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo");
-const planoQueNasceuDe = itemId => [...PV.planos.values()].find(p => p.estado === "em_voo" && p.origem === itemId) || null;
 /* O item so muda quando o plano decola. Se ele ja e de um plano, o novo chega na escala dele. */
 function virarPlano(itemId) {
   const it = acharItem(itemId);
@@ -124,57 +146,60 @@ function virarPlano(itemId) {
   abrirAssistente({ destino: it.titulo, deItem: it.id, tela: T.rota === "planos" ? T.planoAberto : null,
     chega: pai && pai.origem !== it.id ? [{ plano: pai.id, escala: escalaValida(pai, it.escala) }] : [] });
 }
-/* Do "+": se ha mais do que uma linha de texto, o que foi capturado vira um item ANTES de abrir o
-   assistente, e fica mesmo que ele desista do plano. Devolve o item ou null. */
+/* Do "+": se ha mais do que uma linha de texto, anexo ou lembrete, o que foi capturado vira um item ANTES de abrir o
+   assistente, e fica mesmo que ele desista do plano. O anexo que ainda sobe vai para esse item. Devolve o item ou null. */
 function capturarComoOrigem() {
-  const [titulo, ...resto] = C.texto.trim().split("\n"), nota = resto.join("\n").trim();
-  const lembrete = C.tipo === "lembrete" && C.quando;
-  if (!nota && !temFoto(C.fotos) && !lembrete) return null;
-  const it = novoItem(Object.assign({ titulo: titulo.trim() || "Foto", nota, fotos: C.fotos.slice() },
-    lembrete ? { lista: "proximas", quando: C.quando, alarme: C.alarme } : {}));
+  const [titulo, ...resto] = String(C.texto || "").trim().split("\n"), nota = resto.join("\n").trim();
+  const lembrete = C.tipo === "lembrete" && C.lembrete;
+  if (!nota && !capTemAnexo() && !lembrete) return null;
+  const it = capNovoItem(Object.assign({ titulo: titulo.trim() || capTituloSemTexto(), nota },
+    lembrete ? Object.assign({ lista: "proximas", quando: C.lembrete }, C.alarme ? { alarme: C.alarme } : {}) : {}), true);
   Banco.item(it);
-  itemDasFotos.set(C.fotos, it.id);
+  capItemDoLote.set(C.fotos, it.id);
   return it;
 }
+/* O tipo Plano do "+": a captura fecha e o assistente abre no lugar dela. */
 function capturarPlano() {
   if (toqueRepetido()) return;
   guardarDigitado();
-  if (C.tipo === "lembrete" && C.quando && !C.texto.trim() && !temFoto(C.fotos)) return brinde("Escreva alguma coisa primeiro.");
-  const it = capturarComoOrigem(), destino = it ? it.titulo : C.texto.trim();
-  Object.assign(C, { texto: "", fotos: [], quando: "" });
+  if (C.tipo === "lembrete" && C.lembrete && !String(C.texto || "").trim() && !capTemAnexo()) return brinde("Escreva alguma coisa primeiro.");
+  const it = capturarComoOrigem(), destino = it ? it.titulo : String(C.texto || "").trim();
+  for (const f of pilhaDeFolhas) if (f.captura) f.fechando = true;  // a folha que fecha nao guarda o texto de volta no C
+  capLimpar();
+  while (folhaAtual && (folhaAtual.captura || folhaAtual.despejo)) fecharFolha();
   abrirAssistente(it ? { destino, deItem: it.id } : { destino, guardar: true });
 }
 
 /* ---------- desenhar ---------- */
 function desenharAssistente(W) {
   const { p } = W, passo = p.rasc.passo, final = !!p.final, passos = final ? [1, 2, 4] : [1, 2, 3, 4], cima = assistenteDeCima(W), item = p.origem && acharItem(p.origem);
-  const topo = (titulo, chave) => cabecalho(titulo, chave)
-    + (cima ? `<div><button class="bt leve voltar" data-acao="w-subir">${ICO.voltar}Voltar para “${esc(cima.destino)}”</button></div>` : "")
-    + ondeChega(p).map(o => `<p class="sub">Este plano chega em “${esc(o.escala ? o.escala.nome : o.plano.destino)}”${o.escala ? `, do plano “${esc(o.plano.destino)}”` : ""}. ${ajuda("convergencia")}</p>`).join("")
-    + (item ? `<p class="sub">Nasceu de “${esc(item.titulo)}”. O item só muda quando o plano decolar.</p>` : "")
-    + `<div class="passos" aria-label="Passo ${passos.indexOf(passo) + 1} de ${passos.length}">${passos.map(n => `<i class="${n <= passo ? "ok" : ""}"></i>`).join("")}</div>`;
-  const apagar = W.base === null ? "" : `<button class="bt perigo" data-acao="w-apagar">${ICO.lixo}Apagar rascunho</button>`;
-  const rodape = (rotulo, acao = "w-seguir") => `<div class="rodape" style="justify-content:space-between"><button class="bt" data-acao="${passo > 1 ? "w-voltar" : "fechar-folha"}">${passo > 1 ? "Voltar" : "Fechar"}</button><button class="bt forte" data-acao="${acao}">${rotulo}</button></div>
-    <div class="rodape" style="justify-content:space-between;align-items:center"><span class="sub">Tudo fica guardado como rascunho. ${ajuda("rascunho")}</span>${apagar}</div>`;
-  if (passo === 1) return (final ? topo("Novo destino final", "destinofinal") : topo("Novo plano de voo", "planos")) + passoDestino(p) + rodape("Traçar a rota");
-  if (passo === 2) return topo("De trás para frente", "tras") + (final ? passoDeTrasFinal(W) : passoDeTras(W)) + rodape("Daqui eu já começo");
-  if (passo === 3) return topo("Tempestades", "tempestades") + passoTempestades(p) + rodape(p.tempestades.length ? "Seguir" : "Sem riscos, seguir");
-  return topo("Decolagem") + passoDecolagem(p, cima) + (cima ? rodape("Guardar e voltar", "w-subir") : rodape("Decolar", "w-decolar"));
+  const topo = (titulo, chave) => cabecalhoFolha(titulo, chave)
+    + `<div class="as-passos" role="img" aria-label="Passo ${passos.indexOf(passo) + 1} de ${passos.length}">${passos.map(n => `<i class="${n <= passo ? "ok" : ""}"></i>`).join("")}</div>`
+    + (cima ? `<div><button type="button" class="bt leve" data-acao="w-subir">${ICO.voltar}Voltar para “${esc(cima.destino)}”</button></div>` : "")
+    + ondeChega(p).map(o => `<p class="sub">Chega em “${esc(o.escala ? o.escala.nome : o.plano.destino)}”${o.escala ? `, de “${esc(o.plano.destino)}”` : ""}. ${ajuda("convergencia")}</p>`).join("")
+    + (item ? `<p class="sub">Nasceu de “${esc(item.titulo)}”. O item só muda quando o plano decolar.</p>` : "");
+  const apagar = W.base === null ? "" : `<button type="button" class="bt perigo" data-acao="w-apagar">${ICO.lixo}Apagar rascunho</button>`;
+  const fim = (rotulo, acao = "w-seguir") => `<div class="as-rasc"><span class="sub">Tudo fica guardado como rascunho.</span>${ajuda("rascunho")}${apagar}</div>` +
+    `<div class="rodape entre"><button type="button" class="bt" data-acao="${passo > 1 ? "w-voltar" : "fechar-folha"}">${passo > 1 ? "Voltar" : "Fechar"}</button><button type="button" class="bt forte" data-acao="${acao}">${rotulo}</button></div>`;
+  if (passo === 1) return topo(final ? "Novo destino final" : "Novo plano de voo", final ? "destinofinal" : "planos") + passoDestino(p) + fim("Traçar a rota");
+  if (passo === 2) return topo("De trás para frente", "tras") + (final ? passoDeTrasFinal(W) : passoDeTras(W)) + fim("Daqui já começo");
+  if (passo === 3) return topo("Tempestades", "tempestades") + passoTempestades(p) + fim(p.tempestades.length ? "Seguir" : "Sem riscos, seguir");
+  return topo("Decolagem", "decolar") + passoDecolagem(p, cima) + (cima ? fim("Guardar e voltar", "w-subir") : fim("Decolar", "w-decolar"));
 }
 function passoDestino(p) {
   const rota = rotaPorId(p.rota), pil = (v, rot, on) => `<button type="button" class="pilula" data-acao="w-rota" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
-  return `<label class="campo"><span class="rotulo">${p.final ? "O que é chegar lá?" : "Destino: o que você deseja?"}</span><input type="text" id="w-destino" data-foco value="${esc(p.destino)}" placeholder="Ex.: loja própria vendendo sozinha"></label>
-    <label class="campo"><span class="rotulo">Por que isso importa?</span><input type="text" id="w-porque" value="${esc(p.porque || "")}" placeholder="O motivo é o combustível"></label>
-    <label class="campo"><span class="rotulo">Estimativa de pouso (opcional) ${ajuda("estimativa")}</span><input type="date" id="w-data" value="${esc(p.data || "")}"></label>
-    <div class="campo"><span class="rotulo">Rota ${ajuda("rota")}</span><div class="trilho" role="group" aria-label="Rota">${pil("", "Sem rota", !rota) + rotas().map(r => pil(r.id, r.nome, !!rota && rota.id === r.id)).join("")}</div>
-      ${!rota && p.rota !== "" && p.rumo ? `<p class="sub">Rumo antigo: “${esc(p.rumo)}”</p>` : ""}</div>`;
+  return campo(p.final ? "O que é chegar lá?" : "Aonde você quer chegar?", `<input type="text" id="w-destino" data-foco value="${esc(p.destino)}" placeholder="Ex.: loja própria vendendo sozinha" autocomplete="off">`)
+    + campo("Por que isso importa?", `<input type="text" id="w-porque" value="${esc(p.porque || "")}" placeholder="O motivo é o combustível" autocomplete="off">`)
+    + campo("Pouso estimado (opcional)", `<input type="date" id="w-data" value="${esc(p.data || "")}">`, "estimativa")
+    + campo("Rota", `<div class="trilho" role="group" aria-label="Rota">${pil("", "Sem rota", !rota) + rotas().map(r => pil(r.id, r.nome, !!rota && rota.id === r.id)).join("")}</div>` +
+      (!rota && p.rota !== "" && p.rumo ? `<p class="sub">Rumo antigo: “${esc(p.rumo)}”</p>` : ""), "rota");
 }
 /* Destino final: so os voos que ja chegam nele, e o botao para criar mais um. Nao ha escalas nem pergunta de escala. */
 function passoDeTrasFinal(W) {
   const { p } = W;
   return `<div class="cadeia"><div class="elo destino"><span class="rotulo">Destino final</span><span class="nome">${esc(p.destino)}</span></div>${planosQueChegam(p.id).map(q => linhaDoVoo(q, p.id, null)).join("")}
     <div><button type="button" class="bt forte" data-acao="w-outro-plano" data-escala="">${ICO.planos}Que voo leva até lá?</button></div></div>
-    <p class="sub">Cada voo é um plano que chega aqui. Dá para decolar sem nenhum e ligar os voos depois.</p>`;
+    <p class="sub">Cada voo é um plano que chega aqui. Dá para decolar sem nenhum e ligar depois.</p>`;
 }
 function passoDeTras(W) {
   const { p, aberta } = W, t = p.rasc.textos, alvo = p.escalas[0] ? p.escalas[0].nome : p.destino;
@@ -182,35 +207,38 @@ function passoDeTras(W) {
   const outro = escalaId => `<button type="button" class="bt leve" data-acao="w-outro-plano" data-escala="${esc(escalaId || "")}">${ICO.planos}Outro plano antes</button>`;
   const elo = e => {
     const acoes = acoesDoPlano(p.id, e.id), abriu = aberta === e.id;
-    return `<div class="seta">↑ logo antes</div>
+    return `<div class="seta">${ICO.subir}<span>logo antes</span></div>
       <button type="button" class="elo abre" data-acao="w-abrir" data-id="${esc(e.id)}" aria-expanded="${abriu}"><span class="nome">${esc(e.nome)}</span>
         <span class="meta">${e.data ? `<span class="etq">${esc(textoDaEstimativa(e.data))}</span>` : ""}${acoes.length ? `<span class="etq">${plural(acoes.length, "passo", "passos")}</span>` : ""}<span class="etq ceu">${abriu ? "fechar" : "detalhes"}</span></span></button>
-      ${abriu ? `<div class="det"><label class="campo"><span class="rotulo">Nome da escala</span><input type="text" id="w-nome" value="${esc(e.nome)}"></label>
-        <label class="campo"><span class="rotulo">Estimativa (opcional, não toca) ${ajuda("estimativa")}</span><input type="date" id="w-est" value="${esc(e.data || "")}"></label>
-        ${acoes.map(i => `<div class="linha-passo"><span>${esc(i.titulo)}</span>${i.lista === "passo" ? `<button type="button" class="bt leve" data-acao="w-passo-tirar" data-id="${esc(i.id)}" aria-label="Jogar este passo no lixo">×</button>` : ""}</div>`).join("")}
+      ${abriu ? `<div class="det">${campo("Nome da escala", `<input type="text" id="w-nome" value="${esc(e.nome)}" autocomplete="off">`)}
+        ${campo("Estimativa (opcional, não toca)", `<input type="date" id="w-est" value="${esc(e.data || "")}">`, "estimativa")}
+        ${acoes.map(i => `<div class="linha-passo"><span>${esc(i.titulo)}</span>${i.lista === "passo" ? `<button type="button" class="bt-icone tirar-passo" data-acao="w-passo-tirar" data-id="${esc(i.id)}" aria-label="Jogar o passo “${esc(i.titulo)}” no lixo">${ICO.mais}</button>` : ""}</div>`).join("")}
         <form class="rapido" data-form="w-passo" autocomplete="off"><input type="text" id="w-passo" value="${esc(t.passos[e.id] || "")}" placeholder="Novo passo desta escala…" aria-label="Novo passo desta escala"><button class="bt" type="submit">Adicionar</button></form>
-        <div class="rodape" style="justify-content:space-between">${outro(e.id)}<button type="button" class="bt perigo" data-acao="w-tirar" data-id="${esc(e.id)}">Tirar escala</button></div></div>` : ""}${voos(e.id)}`;
+        <div class="rodape entre">${outro(e.id)}<button type="button" class="bt perigo" data-acao="w-tirar" data-id="${esc(e.id)}">Tirar escala</button></div></div>` : ""}${voos(e.id)}`;
   };
   return `<div class="cadeia"><div class="elo destino"><span class="rotulo">Destino</span><span class="nome">${esc(p.destino)}</span></div>${voos(null)}<div>${outro(null)}</div>${p.escalas.slice().reverse().map(elo).join("")}</div>
-    <form data-form="w-escala" autocomplete="off" class="col"><label class="campo"><span class="pergunta">Para chegar em “${esc(alvo)}”, o que precisa estar pronto logo antes?</span>
-      <input type="text" id="w-escala" data-foco value="${esc(t.escala)}" placeholder="Um resultado concreto"></label>
+    <form data-form="w-escala" autocomplete="off" class="col"><label class="pergunta" for="w-escala">Para chegar em “${esc(alvo)}”, o que precisa estar pronto logo antes?</label>
+      <input type="text" id="w-escala" data-foco value="${esc(t.escala)}" placeholder="Um resultado concreto" autocomplete="off">
       <div class="av-botoes"><button class="bt forte" type="submit">É uma escala</button><button class="bt ceu" type="button" data-acao="w-outro">${ICO.planos}É outro plano</button>${ajuda("convergencia")}
       ${Cap.amostra ? `<button type="button" class="bt" data-acao="w-copiloto"${W.pensando ? " disabled" : ""}>${W.pensando ? "Copiloto pensando…" : "Copiloto: sugerir a rota"}</button>` : ""}</div></form>
     <p class="sub">Pare quando chegar em algo que dá para começar hoje.</p>`;
 }
 function passoTempestades(p) {
   const t = p.rasc.textos;
-  return `<div class="fichas">${p.tempestades.map(s => `<div class="tempestade"><div class="ico">${ICO.nuvem}</div><div class="txt"><b>${esc(s.nome)}</b>${s.planoB ? `<small>Desvio: ${esc(s.planoB)}</small>` : ""}</div><span class="lado" style="display:flex"><button class="bt leve" data-acao="w-tirar-temp" data-id="${esc(s.id)}" aria-label="Tirar">×</button></span></div>`).join("") || vazio("Céu limpo por enquanto", "O que pode dar errado no caminho?")}</div>
-    <form data-form="w-temp" autocomplete="off" class="col"><input type="text" id="w-temp-n" value="${esc(t.risco)}" placeholder="O que pode atrapalhar?" aria-label="Risco"><input type="text" id="w-temp-b" value="${esc(t.desvio)}" placeholder="Se acontecer, eu… (o desvio)" aria-label="Plano B"><div><button class="bt" type="submit">Anotar risco</button></div></form>`;
+  return `<div class="fichas">${p.tempestades.map(s => `<div class="tempestade"><span class="ico">${ICO.nuvem}</span><span class="txt"><b>${esc(s.nome)}</b>${s.planoB ? `<small>Desvio: ${esc(s.planoB)}</small>` : ""}</span>
+    <span class="lado"><button type="button" class="bt-icone tirar-passo" data-acao="w-tirar-temp" data-id="${esc(s.id)}" aria-label="Tirar o risco “${esc(s.nome)}”">${ICO.mais}</button></span></div>`).join("") || vazio("Céu limpo por enquanto", "O que pode dar errado no caminho?")}</div>
+    <form data-form="w-temp" autocomplete="off" class="col">${campo("O que pode atrapalhar?", `<input type="text" id="w-temp-n" value="${esc(t.risco)}" autocomplete="off">`)}
+      ${campo("Se acontecer, eu… (o desvio)", `<input type="text" id="w-temp-b" value="${esc(t.desvio)}" autocomplete="off">`)}<div><button class="bt" type="submit">Anotar risco</button></div></form>`;
 }
 function passoDecolagem(p, cima) {
   const { vao, ficam } = decolamJunto(p), linhas = l => l.map(q => linhaDoVoo(q)).join("");
-  return `<div class="cadeia"><div class="elo"><span class="rotulo">Hoje</span></div>${p.escalas.map(e => `<div class="seta">↓</div><div class="elo"><span class="nome">${esc(e.nome)}</span></div>`).join("")}<div class="seta">↓</div><div class="elo destino"><span class="rotulo">Destino</span><span class="nome">${esc(p.destino)}</span></div></div>
+  return `<div class="cadeia"><div class="elo"><span class="rotulo">Hoje</span></div>${p.escalas.map(e => `<div class="seta">${ICO.descer}</div><div class="elo"><span class="nome">${esc(e.nome)}</span></div>`).join("")}
+    <div class="seta">${ICO.descer}</div><div class="elo destino"><span class="rotulo">Destino</span><span class="nome">${esc(p.destino)}</span></div></div>
     ${cima ? `<p class="sub">Este plano decola junto com “${esc(cima.destino)}”, se tiver uma escala ou outro plano pronto chegando nele.</p>` : ""}
-    ${vao.length ? `<div class="rotulo">Decolam junto</div>${linhas(vao)}` : ""}
-    ${ficam.length ? `<div class="rotulo">Continuam em rascunho</div><p class="sub">Ainda não têm escala nem outro plano pronto chegando.</p>${linhas(ficam)}` : ""}
-    <label class="campo"><span class="rotulo">Qual é a primeira ação, que dá para fazer já? (opcional)</span><input type="text" id="w-primeira" data-foco value="${esc(p.rasc.primeira)}" placeholder="Um passo físico: ligar, escrever, pesquisar…"></label>
-    <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" id="w-hoje" ${p.rasc.hoje ? "checked" : ""} style="width:20px;height:20px"> Pôr essa ação na lista de hoje</label>`;
+    ${vao.length ? `<h3 class="rotulo">Decolam junto</h3>${linhas(vao)}` : ""}
+    ${ficam.length ? `<h3 class="rotulo">Continuam em rascunho</h3><p class="sub">Ainda sem escala nem outro plano pronto chegando.</p>${linhas(ficam)}` : ""}
+    ${campo("Primeira ação, que dá para fazer já (opcional)", `<input type="text" id="w-primeira" data-foco value="${esc(p.rasc.primeira)}" placeholder="Ligar, escrever, pesquisar…" autocomplete="off">`)}
+    <label class="as-hoje"><input type="checkbox" id="w-hoje"${p.rasc.hoje ? " checked" : ""}><span>Pôr essa ação na lista de hoje</span></label>`;
 }
 
 /* ---------- mexer ---------- */
@@ -226,8 +254,8 @@ function adicionarRiscoDigitado(W) {
   W.p.tempestades.push({ id: novoId(), nome, planoB: t.desvio.trim(), escala: null, resolvida: false });
   t.risco = t.desvio = "";
 }
-/* Um toque no assistente: confere se ainda e um rascunho, le os campos, mexe na copia de trabalho,
-   grava e redesenha. fn devolve false para nao redesenhar (os campos ficam como estao). */
+/* Um toque no assistente: confere se ainda e um rascunho, le os campos, mexe na copia de trabalho, grava e redesenha.
+   fn devolve false para nao redesenhar (os campos ficam como estao). */
 function noAssistente(fn, foco) {
   conferirAssistente();
   const W = assistenteAberto();
@@ -237,20 +265,12 @@ function noAssistente(fn, foco) {
   gravarAssistente(W);
   redesenharFolha(foco);
 }
-/* Grava a copia de trabalho como esta, sem reler os campos da tela. */
-function gravarAssistente(W, criar) {
-  clearTimeout(relogioDoAssistente);
-  const versao = versaoParaGuardar(W), agoraEsta = retratoDoPlano(versao);
-  if (W.saiu || !versao.destino.trim() || (W.base === null && !criar) || agoraEsta === W.base) return;
-  Banco.plano(copia(versao));
-  W.base = agoraEsta;
-}
 const resolvaOTexto = t => `Você escreveu “${t}”. Escolha “É uma escala” ou “É outro plano”, ou apague o texto.`;
 
 /* Sobe o plano e os que chegam nele e ja estao prontos. Devolve os que decolaram.
-   Cada um leva o seu item de origem, a sua primeira acao e o que ficou digitado. Na fila vao primeiro
-   os planos: se so uma parte subir, nenhum item fica apontando para um plano que nao existe. O que se
-   cria aqui tem id fixo: decolar o mesmo plano em dois aparelhos nao duplica nada. */
+   Cada um leva o seu item de origem, a sua primeira acao e o que ficou digitado. Na fila vao primeiro os planos: se so
+   uma parte subir, nenhum item fica apontando para um plano que nao existe. O que se cria aqui tem id fixo: decolar o
+   mesmo plano em dois aparelhos nao duplica nada. Depois, a tela vai para o plano (ou para aquele em que ele abriu). */
 function decolar() {
   conferirAssistente();
   const W = assistenteAberto();
@@ -262,8 +282,9 @@ function decolar() {
   for (const { p, rasc } of subiram) criarDoRascunho(p, rasc);
   W.saiu = true;
   botoesMudaram();
-  fecharFolha();
+  fecharTodasAsFolhas();
   T.planoAberto = W.tela && PV.planos.has(W.tela) ? W.tela : W.p.id;
+  T.ordenar = null;
   navegarParaPlano();
   brinde("Decolagem autorizada. Boa viagem.");
   abrirVezSePendente(subiram.map(x => x.p.id));
@@ -296,7 +317,7 @@ function criarDoRascunho(p, { primeira, hoje, textos }) {
 }
 
 const ACOES_ASSISTENTE = {
-  "novo-plano"() { abrirAssistente({}); },
+  "novo-plano"() { if (!toqueRepetido()) abrirAssistente({}); },
   "w-seguir"() {
     noAssistente(W => {
       const { p } = W, passo = p.rasc.passo;
@@ -331,7 +352,7 @@ const ACOES_ASSISTENTE = {
       }));
     }, "#nenhum");
   },
-  "w-passo-tirar"(d) { noAssistente(() => { mandarParaOLixo(d.id); }, "#nenhum"); },
+  "w-passo-tirar"(d) { noAssistente(() => { fxMandarParaOLixo(d.id); }, "#nenhum"); },
   "w-tirar-temp"(d) { noAssistente(W => { W.p.tempestades = W.p.tempestades.filter(s => s.id !== d.id); }, "#nenhum"); },
   /* a resposta da pergunta e outro plano: cria ja, chegando no ponto da pergunta, e abre o assistente dele */
   "w-outro"() {
@@ -346,11 +367,11 @@ const ACOES_ASSISTENTE = {
       return false;
     });
   },
+  /* a folha Outro plano antes abre por cima; desistir volta para este assistente */
   "w-outro-plano"(d) {
     noAssistente(W => {
       gravarAssistente(W, true);
-      const folha = folhaAtual;
-      abrirOutroPlano(W.p.id, d.escala || null, { volta: [...W.volta, W.p.id], tela: W.tela, voltar: () => voltarAoAssistente(folha) });
+      abrirOutroPlano(W.p.id, d.escala || null, { volta: [...W.volta, W.p.id], tela: W.tela });
       return false;
     });
   },
@@ -366,26 +387,26 @@ const ACOES_ASSISTENTE = {
     });
   },
   "w-decolar"() { decolar(); },
+  /* a pergunta abre por cima; Cancelar volta para o assistente */
   "w-apagar"() {
     noAssistente(W => {
       if (W.base === null) return undefined;
       gravarAssistente(W);
-      const folha = folhaAtual, id = W.p.id;
+      const id = W.p.id;
       confirmar(TEXTO_APAGAR_RASCUNHO, "Apagar rascunho", () => {
         const cima = assistenteDeCima(W);
         W.saiu = true;
         apagarPlanoInteiro(id);
-        if (cima) abrirAssistente({ planoId: cima.id, volta: W.volta.slice(0, W.volta.indexOf(cima.id)), tela: W.tela }); else desenhar();
+        if (cima) abrirAssistente({ planoId: cima.id, volta: W.volta.slice(0, W.volta.indexOf(cima.id)), tela: W.tela });
+        else if (assistenteAberto() === W) fecharFolha();
+        else desenhar();
         brinde("Rascunho apagado.");
-      }, () => voltarAoAssistente(folha));
+      });
       return false;
     });
   },
   "w-copiloto"() { copilotoNoAssistente(); },
 };
-/* Fechou a folha que estava por cima: enquanto isso, outro aparelho pode ter mexido no plano. */
-function voltarAoAssistente(folha) { abrirFolha(folha); conferirAssistente(); }
-
 const FORMS_ASSISTENTE = {
   "w-escala"() {
     noAssistente(W => {
@@ -401,7 +422,7 @@ const FORMS_ASSISTENTE = {
   "w-temp"() { noAssistente(W => { adicionarRiscoDigitado(W); }, "#w-temp-n"); return "folha"; },
 };
 
-/* ---------- copiloto (so existe dentro do Claude) ---------- */
+/* ---------- copiloto (so existe dentro do Claude: Cap.amostra) ---------- */
 async function pedirCopiloto(destino, porque, existentes) {
   const pedido = `Você é o copiloto de um aplicativo pessoal de planejamento. O usuário quer chegar a este destino (objetivo): "${destino}".` +
     (porque ? ` Motivo: "${porque}".` : "") + (existentes.length ? ` Etapas que ele já definiu, em ordem: ${JSON.stringify(existentes)}.` : "") +
@@ -436,20 +457,42 @@ async function copilotoNoAssistente() {
   W.pensando = false;
   if (assistenteAberto() === W) redesenharFolha();
 }
+/* Na tela do plano: as sugestoes vem marcadas; Adicionar as marcadas grava so elas (copiloto-aceitar, telas-planos.js). */
 function abrirCopiloto(p) {
-  const S = { estado: "pensando", sug: null, marca: {} };
+  const S = { estado: "pensando", sug: null, marca: {}, planoId: p.id };
+  botoesMudaram();
   abrirFolha({
     S,
     desenhar() {
-      if (S.estado === "pensando") return cabecalho("Copiloto", "copiloto") + '<div class="vazio"><b>Calculando a rota</b>O copiloto está pensando no seu destino…</div>';
-      if (S.estado === "erro") return cabecalho("Copiloto", "copiloto") + '<div class="aviso">O copiloto não respondeu agora. Tente de novo em instantes.</div><div class="rodape"><button class="bt" data-acao="fechar-folha">Fechar</button></div>';
-      const linha = (k, texto, sub) => `<label class="escolha" style="grid-template-columns:28px minmax(0,1fr)"><input type="checkbox" data-marca="${k}" ${S.marca[k] ? "checked" : ""} style="width:22px;height:22px"><span><b style="text-transform:none;letter-spacing:0;font-family:var(--texto)">${esc(texto)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
-      return cabecalho("Copiloto", "copiloto") + `<div class="rotulo">Escalas sugeridas</div><div class="escolhas">${S.sug.escalas.map((e, k) => linha("e" + k, e)).join("") || '<span class="apagado">Nenhuma sugestão nova.</span>'}</div>
-        <div class="rotulo">Tempestades possíveis</div><div class="escolhas">${S.sug.tempestades.map((s, k) => linha("t" + k, s.nome, s.planoB ? "Desvio: " + s.planoB : "")).join("") || '<span class="apagado">Nenhuma.</span>'}</div>
-        <div class="rodape"><button class="bt" data-acao="fechar-folha">Descartar</button><button class="bt forte" data-acao="copiloto-aceitar">Adicionar as marcadas</button></div>`;
+      if (S.estado === "pensando") return cabecalhoFolha("Copiloto", "copiloto") + vazio("Calculando a rota", "O copiloto está pensando no seu destino…");
+      if (S.estado === "erro") return cabecalhoFolha("Copiloto", "copiloto") + '<div class="aviso">O copiloto não respondeu agora. Tente de novo em instantes.</div>' + rodape('<button type="button" class="bt" data-acao="fechar-folha">Fechar</button>');
+      const linha = (k, texto, sub) => `<label class="escolha"><input type="checkbox" data-marca="${k}"${S.marca[k] ? " checked" : ""}><span><b>${esc(texto)}</b>${sub ? `<small>${esc(sub)}</small>` : ""}</span></label>`;
+      return cabecalhoFolha("Copiloto", "copiloto") + `<h3 class="rotulo">Escalas sugeridas</h3><div class="escolhas">${S.sug.escalas.map((e, k) => linha("e" + k, e)).join("") || '<p class="sub">Nenhuma sugestão nova.</p>'}</div>
+        <h3 class="rotulo">Tempestades possíveis</h3><div class="escolhas">${S.sug.tempestades.map((s, k) => linha("t" + k, s.nome, s.planoB ? "Desvio: " + s.planoB : "")).join("") || '<p class="sub">Nenhuma.</p>'}</div>` +
+        rodape('<button type="button" class="bt leve" data-acao="fechar-folha">Descartar</button><button type="button" class="bt forte" data-acao="copiloto-aceitar">Adicionar as marcadas</button>');
     },
   });
   pedirCopiloto(p.destino, p.porque, p.escalas.map(e => e.nome)).then(s => {
     S.sug = s; S.estado = "pronto"; s.escalas.forEach((_, k) => { S.marca["e" + k] = true; }); s.tempestades.forEach((_, k) => { S.marca["t" + k] = true; });
   }).catch(() => { S.estado = "erro"; }).then(() => { if (folhaAtual && folhaAtual.S === S) redesenharFolha(); });
 }
+
+registrarAcoes(ACOES_ASSISTENTE);
+registrarForms(FORMS_ASSISTENTE);
+
+/* Os campos do assistente (ids w-...): digitar agenda a gravacao; a pagina sair da frente guarda na hora. As marcas da
+   folha do copiloto (data-marca) vao para o estado dela. Cada ouvinte olha so o que e dele. */
+function asDigitou(ev) {
+  const el = ev && ev.target;
+  if (el && /^w-/.test(el.id || "")) digitouNoAssistente();
+}
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("input", asDigitou);
+  document.addEventListener("change", ev => {
+    asDigitou(ev);
+    const el = ev.target, S = folhaAtual && folhaAtual.S;
+    if (S && S.marca && el && el.dataset && el.dataset.marca) S.marca[el.dataset.marca] = !!el.checked;
+  });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") guardarAssistente(); });
+}
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("pagehide", () => guardarAssistente());

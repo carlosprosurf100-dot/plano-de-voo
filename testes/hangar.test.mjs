@@ -1,13 +1,25 @@
-// Testes do Hangar (src/hangar.js): a arvore por rota, a folha da rota e as subcategorias, sem navegador.
+// O Hangar (src/hangar.js): a quarta parte da aba Planos, com as ferramentas (grade, rotinas, locais, passos parados),
+// os passos sem plano, tudo o que esta aberto rota por rota e o equilibrio das rotas; e as folhas da rota, dos locais,
+// da grade (com as rotinas com periodo) e dos passos parados. As assercoes do 3.0 (hangar.test.mjs) vem para ca com os
+// nomes de sempre; as do congestionamento foram com ele para o hoje.test, e as das Acoes, da ficha e do registro ja
+// moram nos testes delas.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RUIM, carregar, esc } from "./apoio-telas.mjs";
 
+const J = JSON.stringify;
+const AGORA = new Date(2026, 11, 10, 12, 0).getTime();  // quinta (dia 4 da semana), 10/12/2026, meio-dia
 const emOrdemNaTela = (h, textos) => { let i = -1; for (const t of textos) { const k = h.indexOf(t, i + 1); assert.ok(k > i, "fora de ordem ou faltando: " + t); i = k; } };
-const acao = (m, nome, dados = {}) => { m.semTrava(); return m.r(`ACOES_HANGAR["${nome}"](${JSON.stringify(dados)})`); };
+const acao = (m, nome, dados = {}) => { m.semTrava(); return m.r(`ACOES_HANGAR[${J(nome)}](${J(dados)})`); };
+const sim = m => { m.semTrava(); m.r('ACOES["confirmar-ok"]({})'); };
 const solto = (id, mais = {}) => Object.assign({ id, titulo: "Item " + id, lista: "proximas", plano: null, escala: null }, mais);
+/* o pedaco da tela que comeca numa marca */
+const trecho = (h, de, ate) => { const a = h.indexOf(de); return a < 0 ? "" : h.slice(a, ate ? h.indexOf(ate, a + 1) : undefined); };
+const rotasDa = h => trecho(h, 'class="hg-rotas"');
+const SAUDE = { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "exames", nome: "Exames" }] };
 
-test("hangar agrupa por rota, destino final, subcategoria e sem rota", () => {
+/* ---------- a tela ---------- */
+test("hangar: rota por rota, os destinos finais com os voos que chegam, os voos sem destino final, as subcategorias e Sem rota", () => {
   const m = carregar({
     planos: [
       { id: "f", destino: "Final Saude", final: true, rota: "saude", escalas: [esc("e1")] },
@@ -18,125 +30,258 @@ test("hangar agrupa por rota, destino final, subcategoria e sem rota", () => {
     itens: [solto("a", { rota: "saude", sub: "exames" }), solto("b", { rota: "saude" }), solto("c"), solto("d", { rota: "trabalho", lista: "umdia" }),
       { id: "p1", titulo: "Passo do voo", plano: "v", escala: "v1" }],
   });
-  m.r('PV.cfg = { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "exames", nome: "Exames" }] } }; T.planosSub = "hangar"; T.planoAberto = null');
-  const h = m.r("telaPlanos()");
-  emOrdemNaTela(h, ["Trabalho", "Item d", "Família", "Saúde", "Destinos finais", "Final Saude", "Voo de saude", "Escala v1", "Voos sem destino final", "Voo sem final", "Exames", "Item a", "Sem subcategoria", "Item b", "Pessoal", "Sem rota", "Destinos finais", "Final orfao", "Item c"]);
-  assert.equal(h.split("Final Saude").length, 2);
+  m.r(`PV.cfg = { "rota.saude": ${J(SAUDE)} }`);
+  const h = m.r('T.planoAberto = null; T.subs.planos = "hangar"; telaPlanos()');
+  assert.match(h, /data-acao="planos-sub" data-v="hangar" aria-pressed="true">Hangar</);
+  const r = rotasDa(h);
+  emOrdemNaTela(r, ["Trabalho", "Item d", "Família", "Saúde", "Destinos finais", "Final Saude", "Voo de saude", "Voos sem destino final", "Voo sem final",
+    "Exames", "Item a", "Sem subcategoria", "Item b", "Pessoal", "Sem rota", "Destinos finais", "Final orfao", "Item c"]);
+  assert.equal(h.split("Final Saude").length, 2, "o destino final aparece uma vez so");
   assert.ok(!h.includes("Passo do voo"), "passo de plano nao e item solto");
-  assert.match(h, /data-acao="hangar-rota" data-id="saude"/);
-  assert.match(h, /data-acao="hangar-recolher"/);
-  assert.match(h, /data-acao="editar" data-id="a"/);
-  assert.match(m.r('T.planosSub = "voos"; T.planosSub = "hangar"; telaPlanos()'), /Hangar/);
+  assert.match(r, /data-acao="hangar-rota" data-id="saude"/);
+  assert.match(r, /<details class="dobra" id="hg-r-saude" open>/);
+  assert.match(r, /<details class="dobra" id="hg-r-familia">/, "rota vazia nasce recolhida");
+  assert.match(r, /data-acao="editar" data-id="a"/);
+  assert.match(r, /data-acao="voo-abrir" data-id="f"/);
+  assert.match(r, /data-acao="voo-abrir" data-id="v"/, "o voo que chega no destino final aparece embaixo dele");
+  assert.match(r, /class="recuo"/);
 });
 
-test("hangar: recolher esconde o conteudo e nao persiste", () => {
+test("hangar: recolher a rota fica so na tela (nada grava), e ela volta como estava", () => {
   const m = carregar({ itens: [solto("a", { rota: "saude" })] });
-  m.r('T.planosSub = "hangar"');
-  assert.ok(m.r("telaHangar()").includes("Item a"));
-  const k = m.r("T.hangarFechado = new Set(); telaHangar()").match(/data-acao="hangar-recolher" data-k="(r:saude)"/)[1];
-  acao(m, "hangar-recolher", { k });
-  assert.ok(!m.r("telaHangar()").includes("Item a"));
-  acao(m, "hangar-recolher", { k });
-  assert.ok(m.r("telaHangar()").includes("Item a"));
+  assert.match(m.r("telaHangar()"), /<details class="dobra" id="hg-r-saude" open>/);
+  m.r('lembrarDobra("hg-r-saude", false)');
+  assert.match(m.r("telaHangar()"), /<details class="dobra" id="hg-r-saude">/);
+  m.r('lembrarDobra("hg-r-saude", true)');
+  assert.match(m.r("telaHangar()"), /<details class="dobra" id="hg-r-saude" open>/);
+  assert.deepEqual([m.r("__cfg"), m.r("__gravou")], [[], []]);
 });
 
-test("item com sub apagada aparece em Sem subcategoria", () => {
+test("item com sub apagada aparece em Sem subcategoria; rota apagada, em Sem rota", () => {
   const m = carregar({ itens: [solto("a", { rota: "saude", sub: "velha" }), solto("b", { rota: "familia", sub: "exames" })] });
-  m.r('PV.cfg = { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "exames", nome: "Exames" }] } }');
-  const h = m.r("telaHangar()");
+  m.r(`PV.cfg = { "rota.saude": ${J(SAUDE)} }`);
+  const h = rotasDa(m.r("telaHangar()"));
   emOrdemNaTela(h, ["Saúde", "Sem subcategoria", "Item a"]);
-  assert.ok(!h.includes(">Exames<") || h.indexOf("Item a") > h.indexOf("Sem subcategoria"));
   assert.deepEqual(m.r('[PV.itens.get("a").sub, PV.itens.get("b").sub, __gravou.length]'), ["velha", "exames", 0]);
-  // rota apagada: o item vai para Sem rota
   m.r('PV.cfg = { "rota.saude": null }');
-  const h2 = m.r("telaHangar()");
+  const h2 = rotasDa(m.r("telaHangar()"));
   emOrdemNaTela(h2, ["Sem rota", "Item a"]);
+  assert.ok(!h2.includes('id="hg-r-saude"'));
+});
+
+test("hangar: nomes com HTML aparecem como texto, na tela e na folha da rota", () => {
+  const m = carregar({ planos: [{ id: "f", destino: RUIM, final: true, rota: "saude" }], itens: [solto("a", { titulo: RUIM, rota: "saude", sub: "x" })] });
+  m.r(`PV.cfg = { "rota.saude": { nome: ${J(RUIM)}, peso: 2, ordem: 3, subs: [{ id: "x", nome: ${J(RUIM)} }] } }; Banco.item(novoItem({ titulo: "feita", lista: "proximas", rota: "saude", feitoEm: Date.now() }))`);
+  for (const h of [m.r('T.subs.planos = "hangar"; telaPlanos()'), (m.r('abrirRota("saude")'), m.html())]) assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"));
+});
+
+test("hangar: as ferramentas abrem a grade, cada rotina com periodo, os locais e os passos parados", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [{ id: "p", destino: "Plano P", escalas: [esc("e1"), esc("e2")] }], itens: [{ id: "s", titulo: "Passo adiado", depois: true }] });
+  m.r(`PV.cfg = { "rotina.f": ${J({ nome: "Férias", de: "2026-12-08", ate: "2027-01-31", dias: {} })}, livreSemGrade: 3 }`);
+  const h = m.r("telaHangar()");
+  emOrdemNaTela(h, ['data-acao="grade-abrir"', "Grade de slots", 'data-acao="hg-rotina" data-id="f"', "Férias", "08/12–31/01", "vale hoje",
+    'data-acao="locais-abrir"', "Locais", 'data-acao="passos-parados"', "Passos parados", "1 passo parado", 'class="hg-rotas"']);
+  assert.match(h, /Dia sem grade: 3h livres/);
+  acao(m, "hg-rotina", { id: "f" });
+  assert.equal(m.r("folhaAtual.G.rotina"), "f", "a rotina abre direto no editor da grade");
+  assert.match(m.html(), /data-r="f" aria-selected="true"/);
+  m.r("fecharTodasAsFolhas()");
+  m.semTrava(); m.r('ACOES["passos-parados"]({})');
+  assert.match(m.html(), /<h2>Passos parados<\/h2>/);
+  emOrdemNaTela(m.html(), ["Plano P", "Passo adiado", 'data-acao="virar-tarefa" data-id="s"']);
+  assert.equal(m.r("folhaAtual.viva"), true, "a folha se refaz quando os dados mudam");
+  m.r('PV.itens.get("s").depois = false; redesenharFolha()');
+  assert.match(m.html(), /Nenhum passo parado/);
+  assert.match(m.r("telaHangar()"), /Nenhum passo parado/);
+});
+
+test("hangar: os passos sem plano aparecem so depois de ler o banco inteiro", () => {
+  const m = carregar({ itens: [{ id: "x", titulo: "Perdido", plano: "sumiu" }] });
+  assert.equal(m.r("blocoItensSemPlano()"), "");
+  m.r("PV.leuEm = 5");
+  const b = m.r("blocoItensSemPlano()");
+  assert.match(b, /<h2>Passos sem plano<\/h2>/);
+  assert.match(b, /data-ajuda="semplano"/);
+  assert.match(b, /data-acao="editar" data-id="x"/);
+  assert.ok(m.r("telaHangar()").includes("Passos sem plano"));
+});
+
+/* ---------- o equilibrio das rotas ---------- */
+test("equilibrio das rotas: as milhas feitas nos ultimos 7 dias, rota por rota (listas e arquivo, sem o lixo); Sem rota por ultimo", () => {
+  const dia = 864e5, feita = (id, ha, mais = {}) => solto(id, Object.assign({ feitoEm: AGORA - ha }, mais));
+  const m = carregar({ agoraEm: AGORA, itens: [feita("a", dia, { rota: "saude", milhas: 500 }), feita("b", 2 * dia, { rota: "saude" }), feita("velha", 8 * dia, { rota: "saude", milhas: 500 }),
+    solto("aberta", { rota: "saude" })] });
+  m.r(`PV.arquivo = [${J(feita("t", 3 * dia, { rota: "trabalho", milhas: 100, lista: "feito" }))}, ${J(feita("lx", dia, { rota: "trabalho", lista: "lixo" }))},
+    ${J(feita("a", dia, { rota: "saude", milhas: 500 }))}]`);
+  assert.deepEqual(m.r("equilibrioDasRotas()").map(x => [x.nome, x.milhas]), [["Trabalho", 100], ["Família", 0], ["Saúde", 750], ["Pessoal", 0]]);
+  m.r(`PV.arquivo.push(${J(feita("sr", dia, { lista: "feito" }))})`);
+  assert.deepEqual(m.r("equilibrioDasRotas()").pop(), { id: null, nome: "Sem rota", milhas: 250 });
+  const h = trecho(m.r("telaHangar()"), "Equilíbrio das rotas");
+  assert.match(h, /data-ajuda="equilibrio"/);
+  emOrdemNaTela(h, ["Trabalho", ">100<", "Saúde", ">750<", "Sem rota", ">250<", "Destinos finais sem voo andando: 0"]);
+});
+
+const toque = (m, nome, dados = {}) => { m.semTrava(); return m.r(`ACOES[${J(nome)}](${J(dados)})`); };
+const equilibrioDaTela = m => trecho(m.r("telaHangar()"), "Equilíbrio das rotas");
+test("equilibrio: o arquivo (concluidos e lixo) e pedido ao entrar no Hangar, nunca ao desenhar, e uma vez so", async () => {
+  const m = carregar({ agoraEm: AGORA });
+  const feitaNoArquivo = solto("t", { rota: "trabalho", milhas: 100, lista: "feito", feitoEm: AGORA - 864e5 });
+  m.r(`var __pediu = 0; Banco.buscarArquivo = () => { __pediu++; PV.arquivo = [${J(feitaNoArquivo)}]; return Promise.resolve(); }`);
+  m.r("telaHangar(); telaHangar()");
+  assert.equal(m.r("__pediu"), 0, "desenhar a tela nao vai a rede");
+  assert.match(equilibrioDaTela(m), /Sem o arquivo dos concluídos[\s\S]*data-acao="hg-arquivo"/, "sem o arquivo, a conta diz que e parcial");
+  toque(m, "planos-sub", { v: "hangar" });
+  assert.equal(m.r("__pediu"), 1);
+  assert.match(equilibrioDaTela(m), /Buscando os concluídos/);
+  await m.esperar();
+  const h = equilibrioDaTela(m);
+  assert.ok(!h.includes("Sem o arquivo") && !h.includes("Buscando"), "chegou: a conta e inteira");
+  emOrdemNaTela(h, ["Trabalho", ">100<"]);
+  toque(m, "planos-sub", { v: "voos" }); toque(m, "planos-sub", { v: "hangar" }); toque(m, "hg-arquivo");
+  assert.equal(m.r("__pediu"), 1, "ja chegou: nao pede de novo");
+});
+
+test("equilibrio sem internet: o arquivo nao chega, a conta avisa, o erro nao sobe para o topo e o proximo pedido tenta de novo", async () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r('var __pediu = 0; Banco.buscarArquivo = () => { __pediu++; PV.erro = "Não consegui abrir o arquivo agora (sem conexão?)."; return Promise.resolve(); }');
+  toque(m, "planos-sub", { v: "hangar" });
+  await m.esperar();
+  assert.equal(m.r("PV.erro"), "", "o Hangar nao poe o erro do arquivo no topo de toda aba");
+  assert.ok(!m.r('T.rota = "planos"; telaAtual()').includes("Não consegui abrir o arquivo"));
+  assert.match(equilibrioDaTela(m), /Sem o arquivo dos concluídos: a conta mostra só o que está neste aparelho\.[\s\S]*data-acao="hg-arquivo">Buscar os concluídos/);
+  toque(m, "hg-arquivo");
+  assert.equal(m.r("__pediu"), 2, "o botao tenta de novo");
+  await m.esperar();
+  m.r('PV.erro = "Outro erro, de antes"; Banco.buscarArquivo = () => { __pediu++; return Promise.reject(new Error("sem rede")); }');
+  toque(m, "hg-arquivo");
+  await m.esperar();
+  assert.equal(m.r("__pediu"), 3);
+  assert.equal(m.r("PV.erro"), "Outro erro, de antes", "um erro que ja estava la continua");
+  assert.match(equilibrioDaTela(m), /data-acao="hg-arquivo"/, "falhou de novo: o botao continua");
+  m.r("Banco.buscarArquivo = () => { throw new Error('quebrou'); }");
+  assert.doesNotThrow(() => toque(m, "hg-arquivo"));
+  await m.esperar();
+  assert.match(equilibrioDaTela(m), /data-acao="hg-arquivo"/);
+});
+
+test("voltar para Planos com o Hangar escolhido pede o arquivo que nao chegou; o que ja chegou nao e pedido de novo", async () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r('var __pediu = 0, __chega = false; Banco.buscarArquivo = () => { __pediu++; if (__chega) PV.arquivo = []; return Promise.resolve(); }');
+  m.r('T.subs.planos = "hangar"; navegar("planos")');
+  assert.equal(m.r("__pediu"), 1, "entrar na aba com o Hangar escolhido pede");
+  await m.esperar();
+  m.r('navegar("planos")');
+  assert.equal(m.r("__pediu"), 1, "ja na aba: nada");
+  m.r('__chega = true; navegar("hoje"); navegar("planos")');
+  assert.equal(m.r("__pediu"), 2, "nao tinha chegado: tenta de novo ao voltar");
+  await m.esperar();
+  assert.ok(!equilibrioDaTela(m).includes('data-acao="hg-arquivo"'));
+  m.r('navegar("hoje"); navegar("planos")');
+  assert.equal(m.r("__pediu"), 2, "ja chegou: nao pede de novo");
+  m.r('navegar("hoje"); T.subs.planos = "voos"; navegar("planos")');
+  assert.equal(m.r("__pediu"), 2, "Voos nao precisa do arquivo");
+});
+
+/* ---------- a folha da rota ---------- */
+test("folha da rota: so grava o que mudou; apagar rota pede confirmacao e grava null", () => {
+  const m = carregar();
+  m.r(`PV.cfg = { "rota.saude": ${J(SAUDE)} }`);
+  acao(m, "hangar-rota", { id: "saude" });
+  assert.match(m.html(), /<h2>Rota<\/h2>/);
+  assert.match(m.html(), /data-ajuda="rotahangar"/);
+  m.preencher({ "hr-nome": "Saúde", "hr-peso": "2", "hr-sub-exames": "Exames" });
+  m.semTrava(); m.r('FORMS_HANGAR["hangar-rota-salvar"]()');
+  assert.deepEqual(m.r("__cfg"), [], "nada mudou, nada grava");
+  assert.equal(m.r("folhaAtual"), null);
+  m.r('abrirRota("saude")');
+  m.preencher({ "hr-nome": "Saúde e corpo", "hr-peso": "3", "hr-sub-exames": "Exames de rotina" });
+  m.semTrava(); m.r('FORMS_HANGAR["hangar-rota-salvar"]()');
+  assert.deepEqual(m.r("__cfg"), [{ "rota.saude": { nome: "Saúde e corpo", peso: 3, ordem: 3, subs: [{ id: "exames", nome: "Exames de rotina" }] } }]);
+  assert.equal(m.r("__brindes").pop(), "Rota salva.");
+  m.r("__cfg.length = 0");
+  m.r('abrirRota("trabalho")');
+  acao(m, "hangar-rota-apagar", { id: "trabalho" });
+  assert.match(m.html(), /Apagar a rota “Trabalho”\? As tarefas dela vão para “Sem rota”\./);
+  assert.deepEqual(m.r("__cfg"), []);
+  sim(m);
+  assert.deepEqual(m.r("__cfg"), [{ "rota.trabalho": null }]);
+  assert.ok(!m.r("rotas().map(r => r.id)").includes("trabalho"));
+  assert.equal(m.r("folhaAtual"), null, "a folha da rota apagada fecha");
+  assert.match(m.r("__brindes").pop(), /^Rota apagada/);
+});
+
+test("folha da rota e velha: grava so o que ela mudou, por cima do que outro aparelho mudou", () => {
+  const m = carregar();
+  m.r(`PV.cfg = { "rota.saude": ${J(SAUDE)} }; abrirRota("saude")`);
+  m.r('PV.cfg = { "rota.saude": { nome: "Saúde (outro aparelho)", peso: 1, ordem: 3, subs: [{ id: "exames", nome: "Exames" }, { id: "dente", nome: "Dentista" }] } }');
+  m.preencher({ "hr-nome": "Saúde", "hr-peso": "2", "hr-sub-exames": "Exames do ano" });
+  m.semTrava(); m.r('FORMS_HANGAR["hangar-rota-salvar"]()');
+  assert.deepEqual(m.r("__cfg"), [{ "rota.saude": { nome: "Saúde (outro aparelho)", peso: 1, ordem: 3, subs: [{ id: "exames", nome: "Exames do ano" }, { id: "dente", nome: "Dentista" }] } }]);
+});
+
+test("folha da rota: o que esta digitado sobrevive a confirmar e a criar uma subcategoria", () => {
+  const m = carregar();
+  m.r(`PV.cfg = { "rota.saude": ${J(SAUDE)} }; abrirRota("saude")`);
+  m.preencher({ "hr-nome": "Corpo", "hr-peso": "3", "hr-sub-exames": "Exames", "hr-nova-sub": "Dentista" });
+  acao(m, "hangar-sub-nova", { id: "saude" });
+  assert.match(m.html(), /id="hr-nome" value="Corpo"/);
+  assert.match(m.html(), /<option value="3" selected>Alto/);
+  assert.match(m.html(), /value="Dentista"/, "a subcategoria nova aparece na lista");
+  assert.match(m.html(), /id="hr-nova-sub" value=""/, "o campo novo fica vazio");
+  assert.deepEqual(m.r('__cfg[0]["rota.saude"]').nome, "Saúde", "criar a subcategoria nao grava o nome digitado");
 });
 
 test("apagar subcategoria so mexe no cfg", () => {
   const m = carregar({ itens: [solto("a", { rota: "saude", sub: "exames" })] });
   m.r('PV.cfg = { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "exames", nome: "Exames" }, { id: "dentista", nome: "Dentista" }] } }');
-  m.r('abrirRotaDoHangar("saude")');
+  m.r('abrirRota("saude")');
   assert.match(m.html(), /data-acao="hangar-sub-apagar" data-id="saude" data-sub="exames"/);
   acao(m, "hangar-sub-apagar", { id: "saude", sub: "exames" });
   assert.match(m.html(), /Apagar a subcategoria “Exames”\? Os itens dela vão para “Sem subcategoria”\./);
-  m.r("confirmarSim()");
+  sim(m);
   assert.deepEqual(m.r("__cfg"), [{ "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "dentista", nome: "Dentista" }] } }]);
   assert.equal(m.r("__gravou.length"), 0, "Banco.item nunca e chamado");
   assert.equal(m.it("a").sub, "exames");
-});
-
-test("folha da rota: so grava o que mudou; apagar rota pede confirmacao e grava null", () => {
-  const m = carregar();
-  m.r('PV.cfg = { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "exames", nome: "Exames" }] } }');
-  m.r('abrirRotaDoHangar("saude")');
-  m.preencher({ "hr-nome": "Saúde", "hr-peso": "2", "hr-sub-exames": "Exames" });
-  m.semTrava(); m.r('FORMS_HANGAR["hangar-rota-salvar"]()');
-  assert.deepEqual(m.r("__cfg"), [], "nada mudou, nada grava");
-  m.r('abrirRotaDoHangar("saude")');
-  m.preencher({ "hr-nome": "Saúde e corpo", "hr-peso": "3", "hr-sub-exames": "Exames de rotina" });
-  m.semTrava(); m.r('FORMS_HANGAR["hangar-rota-salvar"]()');
-  assert.deepEqual(m.r("__cfg"), [{ "rota.saude": { nome: "Saúde e corpo", peso: 3, ordem: 3, subs: [{ id: "exames", nome: "Exames de rotina" }] } }]);
-  m.r("__cfg.length = 0");
-  m.r('abrirRotaDoHangar("trabalho")');
-  acao(m, "hangar-rota-apagar", { id: "trabalho" });
-  assert.deepEqual(m.r("__cfg"), []);
-  m.r("confirmarSim()");
-  assert.deepEqual(m.r("__cfg"), [{ "rota.trabalho": null }]);
-  assert.ok(!m.r("rotas().map(r => r.id)").includes("trabalho"));
-});
-
-test("nova rota: peso 2 e ordem depois da ultima; nome vazio nao cria", () => {
-  const m = carregar();
-  m.semTrava(); m.r('FORMS_HANGAR["hangar-nova-rota"]({ n: { value: "  " } })');
-  assert.deepEqual(m.r("__cfg"), []);
-  m.semTrava(); m.r('FORMS_HANGAR["hangar-nova-rota"]({ n: { value: "Estudos" } })');
-  const g = m.r("__cfg");
-  assert.equal(g.length, 1);
-  const [chave, obj] = Object.entries(g[0])[0];
-  assert.match(chave, /^rota\./);
-  assert.deepEqual([obj.nome, obj.peso, obj.ordem, obj.subs], ["Estudos", 2, 5, []]);
-});
-
-test("hangar: nomes com HTML aparecem como texto", () => {
-  const m = carregar({ planos: [{ id: "f", destino: RUIM, final: true, rota: "saude" }], itens: [solto("a", { titulo: RUIM, rota: "saude", sub: "x" })] });
-  m.r(`PV.cfg = { "rota.saude": { nome: ${JSON.stringify(RUIM)}, peso: 2, ordem: 3, subs: [{ id: "x", nome: ${JSON.stringify(RUIM)} }] } }; T.planosSub = "hangar"`);
-  for (const h of [m.r("telaPlanos()"), (m.r('abrirRotaDoHangar("saude")'), m.html())]) assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"));
-});
-
-test("pousados continua com os planos pousados", () => {
-  const m = carregar({ planos: [{ id: "ok", destino: "Ja pousou", estado: "pousou" }, { id: "voa", destino: "Em voo agora" }] });
-  m.r('T.planosSub = "pousados"; T.planoAberto = null');
-  const h = m.r("telaPlanos()");
-  assert.ok(h.includes("Ja pousou") && !h.includes("Em voo agora"));
-  assert.match(h, /data-psub="pousados"[^>]*aria-selected="true"/);
-  assert.match(h, /data-psub="hangar"[^>]*aria-selected="false">Hangar/);
+  assert.equal(m.r("folhaAtual.R.id"), "saude", "volta para a folha da rota");
+  assert.ok(!m.html().includes('id="hr-sub-exames"'));
 });
 
 test("nova subcategoria na folha da rota: um cfg so, sem tocar em item; vazio e repetido nao gravam", () => {
   const m = carregar({ itens: [solto("a", { rota: "saude" })] });
-  m.r('PV.cfg = { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "exames", nome: "Exames" }] } }');
-  m.r('abrirRotaDoHangar("saude")');
+  m.r(`PV.cfg = { "rota.saude": ${J(SAUDE)} }`);
+  m.r('abrirRota("saude")');
   assert.match(m.html(), /data-acao="hangar-sub-nova" data-id="saude"/);
   m.preencher({ "hr-nova-sub": "  " }); acao(m, "hangar-sub-nova", { id: "saude" });
+  assert.equal(m.r("__brindes").pop(), "Escreva o nome da subcategoria.");
   m.preencher({ "hr-nova-sub": "éxames" }); acao(m, "hangar-sub-nova", { id: "saude" });
   assert.deepEqual(m.r("__cfg"), []);
   m.preencher({ "hr-nova-sub": "Dentista" }); acao(m, "hangar-sub-nova", { id: "saude" });
   const g = m.r("__cfg");
   assert.equal(g.length, 1);
-  const subs = g[0]["rota.saude"].subs;
-  assert.deepEqual(subs.map(s => s.nome), ["Exames", "Dentista"]);
+  assert.deepEqual(g[0]["rota.saude"].subs.map(s => s.nome), ["Exames", "Dentista"]);
   assert.deepEqual([g[0]["rota.saude"].nome, g[0]["rota.saude"].peso, g[0]["rota.saude"].ordem], ["Saúde", 2, 3]);
   assert.equal(m.r("__gravou.length"), 0);
+  assert.equal(m.r("__brindes").pop(), "Subcategoria criada.");
 });
 
-/* ---------- grade de slots e congestionamento ---------- */
-/* relogio de mentira: 10/12/2026, 12:00 (quinta, dia 4 da semana) */
-function comRelogio(m) {
-  m.r(`var __agora = new Date(2026, 11, 10, 12, 0).getTime(); const __Data = Date;
-    Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`);
-  return m;
-}
+test("nova rota: peso 2 e ordem depois da ultima; nome vazio nao cria", () => {
+  const m = carregar();
+  assert.match(m.r("telaHangar()"), /<form class="rapido" data-form="hangar-nova-rota"[^>]*><input type="text" id="hg-nova" name="n"/);
+  assert.match(m.r("telaHangar()"), /<label class="rotulo" for="hg-nova">Nova rota<\/label>/);
+  m.semTrava(); m.r('FORMS_HANGAR["hangar-nova-rota"]({ n: { value: "  " } })');
+  assert.deepEqual(m.r("__cfg"), []);
+  m.semTrava(); m.r('var __f = { n: { value: "Estudos" } }; FORMS_HANGAR["hangar-nova-rota"](__f)');
+  const g = m.r("__cfg");
+  assert.equal(g.length, 1);
+  const [chave, obj] = Object.entries(g[0])[0];
+  assert.match(chave, /^rota\./);
+  assert.deepEqual([obj.nome, obj.peso, obj.ordem, obj.subs], ["Estudos", 2, 5, []]);
+  assert.equal(m.r("__f.n.value"), "", "o campo limpa");
+  assert.equal(m.r("__brindes").pop(), "Rota “Estudos” criada.");
+  assert.equal(m.r("FORMS['hangar-nova-rota'] === FORMS_HANGAR['hangar-nova-rota']"), true);
+});
+
+/* ---------- grade de slots ---------- */
 const FABRICA = [["07:00", "09:00", "Rotina pessoal", "rotina"], ["09:00", "12:00", "Rotina e agenda do trabalho", "agenda"], ["12:00", "14:30", "Escola e almoço", "tarefas"], ["14:30", "16:30", "Agenda e tarefas", "tarefas"], ["16:30", "17:00", "Rotina", "rotina"]];
 /* o que a folha mostra para a grade de fabrica, com alteracoes por bloco: { k: { campo: valor } } */
 function camposDaGrade(mudancas = {}, livre = "2") {
@@ -145,11 +290,12 @@ function camposDaGrade(mudancas = {}, livre = "2") {
   return c;
 }
 const salvarGrade = m => { m.semTrava(); m.r('FORMS_HANGAR["grade-salvar"]({})'); };
-const abrirAGrade = () => { const m = comRelogio(carregar()); m.r("abrirGrade()"); return m; };
+const comRelogio = (opts = {}) => carregar(Object.assign({ agoraEm: AGORA }, opts));
+const abrirAGrade = () => { const m = comRelogio(); m.r("abrirGrade()"); return m; };
 
 test("grade salva so o dia que mudou", () => {
   const m = abrirAGrade();
-  assert.match(m.html(), /Grade de slots/);
+  assert.match(m.html(), /<h2>Grade de slots<\/h2>/);
   assert.match(m.html(), /data-d="4" aria-selected="true"/, "abre no dia de hoje (quinta)");
   m.preencher(camposDaGrade());
   salvarGrade(m);
@@ -165,6 +311,7 @@ test("grade salva so o dia que mudou", () => {
   assert.deepEqual(g[0]["grade.4"][2].contextos, ["carro"]);
   assert.equal(g[0].livreSemGrade, 3);
   assert.equal(m.r("folhaAtual"), null, "salvar fecha a folha");
+  assert.equal(m.r("__brindes").pop(), "Grade salva.");
   assert.ok(m.r("gradeDoDia('2026-12-10')").some(b => b.nome === "Rotina da manhã"));
   assert.equal(m.r("GRADE_DE_FABRICA[0].nome"), "Rotina pessoal", "a fabrica nunca e mexida");
 });
@@ -200,6 +347,7 @@ test("bloco invalido nao salva", () => {
   m.preencher(camposDaGrade({}, "abc"));
   salvarGrade(m);
   assert.deepEqual(m.r("__cfg"), []);
+  assert.equal(m.r("__brindes[__brindes.length - 1]"), "Use um número de horas entre 0 e 24.");
 });
 
 test("bloco sem inicio ou sem fim nao salva", () => {
@@ -238,108 +386,19 @@ test("grade: dia vazio grava [], bloco novo e remover, contexto liga e desliga",
   assert.deepEqual(Object.keys(g), ["grade.4"]);
 });
 
+test("grade: o que esta digitado sobrevive a outra folha por cima (guardar)", () => {
+  const m = abrirAGrade();
+  m.preencher(camposDaGrade({ 0: { n: "Café" } }, "4"));
+  m.r('confirmar("Teste", "Ok", () => {})');
+  m.r("fecharFolha()");
+  assert.match(m.html(), /id="gr-n-0" value="Café"/);
+  assert.match(m.html(), /id="gr-livre"[^>]*value="4"/);
+});
+
 test("grade: nomes com HTML aparecem como texto", () => {
-  const m = comRelogio(carregar());
-  m.r(`PV.cfg = { "grade.4": [{ inicio: "09:00", fim: "10:00", nome: ${JSON.stringify(RUIM)}, tipo: "tarefas", contextos: [] }] }; abrirGrade()`);
+  const m = comRelogio();
+  m.r(`PV.cfg = { "grade.4": [{ inicio: "09:00", fim: "10:00", nome: ${J(RUIM)}, tipo: "tarefas", contextos: [] }] }; abrirGrade()`);
   assert.ok(!m.html().includes("<img src=x") && m.html().includes("&lt;img"));
-});
-
-/* tres tarefas pesadas com prazo hoje: a conta estoura (so ha 2h livres hoje depois das 14:30) */
-const pesada = (id, mais = {}) => solto(id, Object.assign({ minutos: 600, prazo: "2026-12-10", criado: 1 }, mais));
-const abrirACongest = itens => { const m = comRelogio(carregar({ itens })); m.r("abrirCongestionamento()"); return m; };
-
-test("congestionamento: a lista mostra titulo, esforco e prazo; sem minutos diz sem estimativa", () => {
-  const m = abrirACongest([pesada("a"), pesada("b", { titulo: RUIM, minutos: null })]);
-  const h = m.html();
-  assert.match(h, /Congestionamento/);
-  assert.match(h, /Congestionamento: .* de tarefas com prazo até hoje/);
-  assert.match(h, /Item a/);
-  assert.match(h, /10h · prazo hoje/);
-  assert.match(h, /sem estimativa · prazo hoje/);
-  assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"));
-  assert.match(m.r("ACOES_HANGAR.congestionamento.toString()"), /abrirCongestionamento/);
-});
-
-test("adiar o prazo grava so o prazo e guarda a hora", () => {
-  const m = abrirACongest([pesada("a", { prazo: "2026-12-10T09:00" }), pesada("b")]);
-  acao(m, "congest-painel", { id: "a", modo: "adiar" });
-  assert.match(m.html(), /type="date" id="cg-data" value="2026-12-10"/);
-  m.preencher({ "cg-data": "" });
-  acao(m, "congest-adiar", { id: "a" });
-  assert.equal(m.r("__gravou.length"), 0);
-  m.preencher({ "cg-data": "2027-01-20" });
-  acao(m, "congest-adiar", { id: "a" });
-  assert.equal(m.r("__gravou.length"), 1);
-  assert.equal(m.it("a").prazo, "2027-01-20T09:00");
-  assert.equal(m.it("a").lista, "proximas");
-  assert.ok(!m.html().includes("Item a"), "sai da lista que estoura");
-  assert.ok(m.r("folhaAtual"), "ainda congestionado: a folha segue aberta");
-});
-
-test("delegar manda para aguardando com quem", () => {
-  const m = abrirACongest([pesada("a"), pesada("b")]);
-  acao(m, "congest-painel", { id: "a", modo: "delegar" });
-  assert.match(m.html(), /placeholder="De quem\?"/);
-  m.preencher({ "cg-quem": "  " });
-  acao(m, "congest-delegar", { id: "a" });
-  assert.equal(m.it("a").lista, "proximas", "sem nome nao delega");
-  m.preencher({ "cg-quem": "Ana" });
-  acao(m, "congest-delegar", { id: "a" });
-  assert.deepEqual([m.it("a").lista, m.it("a").quem], ["aguardando", "Ana"]);
-  assert.ok(m.r("folhaAtual") && !m.html().includes("Item a") && m.html().includes("Item b"), "a folha se redesenha sem o item");
-});
-
-test("desistir manda para um dia ou para o lixo", () => {
-  const m = abrirACongest([pesada("a"), pesada("b"), pesada("c")]);
-  acao(m, "congest-painel", { id: "a", modo: "desistir" });
-  assert.match(m.html(), /data-acao="congest-um-dia" data-id="a">Um dia/);
-  assert.match(m.html(), /data-acao="congest-lixo" data-id="a">Lixo/);
-  acao(m, "congest-um-dia", { id: "a" });
-  assert.equal(m.it("a").lista, "umdia");
-  assert.deepEqual([m.it("a").prazo, m.r('paraHoje().some(i => i.id === "a")'), m.r('ehDeHoje(PV.itens.get("a"))')], ["2026-12-10", false, false],
-    "no Um dia o prazo fica guardado, mas nao puxa mais para Hoje");
-  acao(m, "congest-lixo", { id: "b" });
-  assert.deepEqual(m.r("__gravou.filter(g => g[1].id === 'b').map(g => g[1].lista)"), ["lixo"], "o Lixo e o mesmo caminho do resto do app");
-  assert.ok(m.r("folhaAtual"));
-});
-
-test("a folha fecha quando o congestionamento acaba", () => {
-  const m = abrirACongest([pesada("a")]);
-  acao(m, "congest-painel", { id: "a", modo: "delegar" });
-  m.preencher({ "cg-quem": "Ana" });
-  acao(m, "congest-delegar", { id: "a" });
-  assert.equal(m.r("folhaAtual"), null);
-  assert.equal(m.r("__brindes[__brindes.length - 1]"), "Pista livre.");
-});
-
-test("o aviso do Hoje, o Hangar e o Montar o dia abrem a grade e o congestionamento", () => {
-  const m = comRelogio(carregar());
-  assert.match(m.r("telaHangar()"), /data-acao="grade-abrir">Grade de slots/);
-  m.r("abrirDia135()");
-  assert.match(m.html(), /data-acao="grade-abrir">Editar a grade/);
-  acao(m, "grade-abrir");
-  assert.match(m.html(), /Grade de slots/);
-  assert.ok(m.r("typeof ACOES_HANGAR.congestionamento") === "function");
-  assert.ok(m.r('AJUDA.grade[1].includes("Só avisa, nunca trava")') && m.r("!!AJUDA.livregrade"));
-});
-
-test("congestionamento: folha velha nao mexe em tarefa concluida ou sumida em outro aparelho, e se redesenha", () => {
-  const m = abrirACongest([pesada("a"), pesada("b"), pesada("c")]);
-  m.r('PV.itens.get("a").feitoEm = Date.now()');  // concluida em outro aparelho, com a folha aberta
-  for (const [nome, campos] of [["congest-um-dia"], ["congest-lixo"], ["congest-delegar", { "cg-quem": "Ana" }], ["congest-adiar", { "cg-data": "2027-01-20" }]]) {
-    if (campos) m.preencher(campos);
-    acao(m, nome, { id: "a" });
-    assert.equal(m.r("__brindes[__brindes.length - 1]"), "Essa tarefa já foi concluída.", nome);
-  }
-  assert.equal(m.r("__gravou.length"), 0);
-  assert.deepEqual([m.it("a").lista, m.it("a").prazo, m.it("a").quem], ["proximas", "2026-12-10", ""]);
-  assert.ok(!m.html().includes("Item a"), "a folha se redesenha sem a tarefa concluida");
-  m.r('PV.itens.delete("b")');
-  acao(m, "congest-lixo", { id: "b" });
-  acao(m, "congest-um-dia", { id: "b" });
-  assert.equal(m.r("__gravou.length"), 0);
-  assert.equal(m.r("__brindes[__brindes.length - 1]"), "Essa tarefa não existe mais.");
-  assert.ok(!m.html().includes("Item b") && m.html().includes("Item c"));
 });
 
 /* os campos como a folha redesenhada os mostra agora (o que esta no estado G) */
@@ -363,63 +422,80 @@ test("grade: dois toques rapidos em Remover tiram um bloco so; em + Bloco, criam
   assert.equal(m.r("folhaAtual.G.dias[4].length"), 4, "depois da espera, o toque vale de novo");
 });
 
-/* ---------- locais ---------- */
-const CHAVES = m => m.r("__cfg").flatMap(o => Object.keys(o));
-
-test("hangar: botao Locais ao lado da Grade de slots", () => {
-  const m = carregar();
-  const h = m.r("telaHangar()");
-  assert.match(h, /data-acao="grade-abrir">Grade de slots<\/button>\s*<button class="bt" data-acao="locais-abrir">Locais<\/button>/);
+test("o Hangar e o Montar o dia abrem a grade", () => {
+  const m = comRelogio();
+  assert.match(m.r("telaHangar()"), /data-acao="grade-abrir">/);
+  m.r("abrirDia135()");
+  assert.match(m.html(), /data-acao="grade-abrir">Editar a grade/);
+  m.semTrava(); m.r('ACOES["grade-abrir"]({})');
+  assert.match(m.html(), /<h2>Grade de slots<\/h2>/);
+  assert.ok(m.r('AJUDA.grade[1].includes("Só avisa, nunca trava")') && m.r("!!AJUDA.livregrade"));
 });
+
+test("sem nenhum local, os blocos da grade ficam sem o Onde", () => {
+  const m = comRelogio();
+  m.r('PV.cfg = Object.fromEntries(LOCAIS_DE_FABRICA.map(l => ["local." + l.id, null])); abrirGrade()');
+  assert.ok(!m.html().includes('data-acao="grade-ctx"'));
+  const c = comRelogio();
+  c.r("abrirGrade()");
+  assert.ok(c.html().includes('data-acao="grade-ctx"'), "com locais, continua");
+});
+
+/* ---------- locais ---------- */
+const NOMES_FABRICA = { "hl-pc": "No PC", "hl-celular": "No celular", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro" };
+const salvarLocais = m => { m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()'); };
 
 test("folha Locais: lista os vivos com o nome editavel, Remover, Novo local e Salvar", () => {
   const m = carregar();
   m.r('PV.cfg = { "local.carro": null, "local.rua": { nome: "Na estrada", ordem: 4 } }');
-  m.semTrava(); acao(m, "locais-abrir");
+  acao(m, "locais-abrir");
   const h = m.html();
   assert.match(h, /<h2>Locais<\/h2>/);
+  assert.match(h, /data-ajuda="locais"/);
   assert.match(h, /id="hl-pc" value="No PC"/);
   assert.match(h, /id="hl-rua" value="Na estrada"/);
   assert.ok(!h.includes('id="hl-carro"'));
   assert.equal((h.match(/data-acao="locais-remover"/g) || []).length, 5);
-  assert.match(h, /placeholder="Novo local"/);
-  assert.match(h, /\+ Adicionar/);
+  assert.match(h, /<label class="rotulo" for="hl-novo">Novo local<\/label>/);
+  assert.match(h, /data-acao="locais-novo"><svg[^]*?<\/svg>Adicionar</, "o + e um icone SVG");
   assert.match(h, />Remover</);
   assert.match(h, />Salvar</);
 });
 
 test("folha Locais: Salvar grava so os nomes que mudaram, com a ordem", () => {
   const m = carregar();
-  m.semTrava(); acao(m, "locais-abrir");
-  m.preencher({ "hl-pc": "No PC", "hl-celular": "No celular", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro" });
-  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
+  acao(m, "locais-abrir");
+  m.preencher(NOMES_FABRICA);
+  salvarLocais(m);
   assert.deepEqual(m.r("__cfg"), [], "nada mudou, nada grava");
-  m.semTrava(); acao(m, "locais-abrir");
-  m.preencher({ "hl-pc": "No computador", "hl-celular": "No celular", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro" });
-  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
+  acao(m, "locais-abrir");
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-pc": "No computador" }));
+  salvarLocais(m);
   assert.deepEqual(m.r("__cfg"), [{ "local.pc": { nome: "No computador", ordem: 1 } }]);
-  assert.equal(m.r('locais()[0][1]'), "No computador");
+  assert.equal(m.r("locais()[0][1]"), "No computador");
   assert.equal(m.r("__gravou.length"), 0, "nenhum item e tocado");
+  assert.equal(m.r("__brindes").pop(), "Locais salvos.");
 });
 
 test("folha Locais: nome vazio nao grava nada", () => {
   const m = carregar();
-  m.semTrava(); acao(m, "locais-abrir");
-  m.preencher({ "hl-pc": "   ", "hl-celular": "Outro", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro" });
-  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
+  acao(m, "locais-abrir");
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-pc": "   ", "hl-celular": "Outro" }));
+  salvarLocais(m);
   assert.deepEqual(m.r("__cfg"), []);
   assert.ok(m.r("__brindes").includes("Escreva o nome do local."));
+  assert.ok(m.r("folhaAtual.L"), "a folha continua aberta");
 });
 
 test("+ Adicionar: local.<id novo> com a ordem depois do ultimo; vazio nao cria", () => {
   const m = carregar();
-  m.semTrava(); acao(m, "locais-abrir");
+  acao(m, "locais-abrir");
   m.preencher({ "hl-novo": "  " });
-  m.semTrava(); acao(m, "locais-novo");
+  acao(m, "locais-novo");
   assert.deepEqual(m.r("__cfg"), []);
   assert.ok(m.r("__brindes").includes("Escreva o nome do local."));
-  m.preencher({ "hl-pc": "No PC", "hl-celular": "No celular", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro", "hl-novo": "No sítio" });
-  m.semTrava(); acao(m, "locais-novo");
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-novo": "No sítio" }));
+  acao(m, "locais-novo");
   const g = m.r("__cfg");
   assert.equal(g.length, 1);
   const [chave, obj] = Object.entries(g[0])[0];
@@ -427,53 +503,87 @@ test("+ Adicionar: local.<id novo> com a ordem depois do ultimo; vazio nao cria"
   assert.deepEqual(obj, { nome: "No sítio", ordem: 7 });
   assert.equal(m.r("locais().length"), 7);
   assert.equal(m.r("locais()[6][1]"), "No sítio");
+  assert.match(m.html(), /value="No sítio"/, "a folha continua aberta, com o local novo");
+  assert.match(m.html(), /id="hl-novo"[^>]*value=""/);
+  assert.equal(m.r("__brindes").pop(), "Local criado.");
 });
 
 test("Remover: confirma com o numero de tarefas abertas e grava null; nao mexe em tarefa", () => {
   const m = carregar({ itens: [solto("a", { contexto: "rua" }), solto("b", { contexto: "rua" }), solto("c", { contexto: "rua", feitoEm: 5 }), solto("d", { contexto: "casa" })] });
-  m.semTrava(); acao(m, "locais-abrir");
-  m.semTrava(); acao(m, "locais-remover", { id: "rua" });
+  acao(m, "locais-abrir");
+  acao(m, "locais-remover", { id: "rua" });
   assert.match(m.html(), /Remover o local “Na rua”\? 2 tarefas abertas estavam nele e passam a valer como “Qualquer lugar”\./);
   assert.deepEqual(m.r("__cfg"), []);
-  m.r("confirmarSim()");
+  sim(m);
   assert.deepEqual(m.r("__cfg"), [{ "local.rua": null }]);
   assert.equal(m.r('localVivo("rua")'), false);
   assert.equal(m.r("__gravou.length"), 0);
   assert.equal(m.it("a").contexto, "rua", "a tarefa continua com o id velho");
+  assert.ok(m.r("folhaAtual.L") && !m.html().includes('id="hl-rua"'), "volta para a folha dos locais, sem ele");
   // uma tarefa so, e nenhuma
-  m.semTrava(); acao(m, "locais-remover", { id: "casa" });
+  acao(m, "locais-remover", { id: "casa" });
   assert.match(m.html(), /1 tarefa aberta estava nele e passa a valer como “Qualquer lugar”\./);
-  m.semTrava(); acao(m, "locais-remover", { id: "pc" });
+  m.r("fecharFolha()");
+  acao(m, "locais-remover", { id: "pc" });
   assert.match(m.html(), /Nenhuma tarefa aberta estava nele\./);
 });
 
 test("sem nenhum local, a folha mostra so o campo novo", () => {
   const m = carregar();
   m.r('PV.cfg = Object.fromEntries(LOCAIS_DE_FABRICA.map(l => ["local." + l.id, null]))');
-  m.semTrava(); acao(m, "locais-abrir");
+  acao(m, "locais-abrir");
   assert.ok(!m.html().includes("locais-remover"));
-  assert.match(m.html(), /placeholder="Novo local"/);
+  assert.match(m.html(), /Nenhum local/);
+  assert.match(m.html(), /id="hl-novo"/);
 });
 
-test("tarefa de local apagado: aparece em Tudo, em nenhum chip; ficha em Qualquer lugar; nome vazio", () => {
-  const m = carregar({ itens: [solto("a", { contexto: "rua" }), solto("b", { contexto: "casa" }), solto("c")] });
-  m.r('PV.cfg = { "local.rua": null }; T.rota = "acoes"; T.sub = "proximas"; T.ctx = ""');
-  const tudo = m.r("telaAcoes()");
-  for (const t of ["Item a", "Item b", "Item c"]) assert.ok(tudo.includes(t), t);
-  assert.ok(!tudo.includes('data-ctx="rua"'), "sem chip do local apagado");
-  assert.equal(m.r('nomeCtx("rua")'), "");
-  assert.ok(!/<span class="etq"><\/span>/.test(tudo), "nada de etiqueta vazia");
-  m.r('T.ctx = "casa"');
-  const casa = m.r("telaAcoes()");
-  assert.ok(casa.includes("Item b") && !casa.includes("Item a") && !casa.includes("Item c"));
-  m.r('T.ctx = "rua"');
-  const velho = m.r("telaAcoes()");
-  for (const t of ["Item a", "Item b", "Item c"]) assert.ok(velho.includes(t), "filtro preso a um local apagado vale como Tudo: " + t);
-  m.r('abrirEdicao("a")');
-  const ficha = m.html();
-  const trilho = ficha.match(/<div class="trilho lugares" id="e-ctx".*?<\/div>/)[0];
-  assert.ok(!trilho.includes('data-c="rua"'));
-  assert.equal((trilho.match(/aria-pressed="true"/g) || []).length, 0, "nenhum lugar vivo marcado = Qualquer lugar");
+test("Salvar com texto em Novo local cria o local no mesmo Banco.cfg, junto com os nomes mudados", () => {
+  const m = carregar();
+  acao(m, "locais-abrir");
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-pc": "No computador", "hl-novo": "  No sítio " }));
+  salvarLocais(m);
+  const g = m.r("__cfg");
+  assert.equal(g.length, 1, "uma chamada so");
+  assert.deepEqual(g[0]["local.pc"], { nome: "No computador", ordem: 1 });
+  const novos = Object.entries(g[0]).filter(([k]) => k !== "local.pc");
+  assert.equal(novos.length, 1);
+  assert.match(novos[0][0], /^local\./);
+  assert.deepEqual(novos[0][1], { nome: "No sítio", ordem: 7 });
+});
+
+test("Salvar com Novo local vazio nao cria nada", () => {
+  const m = carregar();
+  acao(m, "locais-abrir");
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-novo": "   " }));
+  salvarLocais(m);
+  assert.deepEqual(m.r("__cfg"), []);
+});
+
+test("Locais com dois aparelhos: Salvar compara com o que a folha mostrou ao abrir", () => {
+  const m = carregar();
+  acao(m, "locais-abrir");
+  // outro aparelho renomeia o PC e cria um local
+  m.r('PV.cfg = Object.assign({}, PV.cfg, { "local.pc": { nome: "Outro nome", ordem: 1 }, "local.novo": { nome: "Criado fora", ordem: 9 } })');
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-casa": "Na casa" }));  // sem campo para "novo": a folha nunca o mostrou
+  salvarLocais(m);
+  assert.deepEqual(m.r("__cfg"), [{ "local.casa": { nome: "Na casa", ordem: 5 } }], "so a linha que ele mexeu; o PC do outro aparelho fica");
+  assert.ok(!m.r("__brindes").includes("Escreva o nome do local."));
+});
+
+test("Remover guarda os nomes digitados e a folha volta com eles, confirmando ou nao", () => {
+  const m = carregar();
+  acao(m, "locais-abrir");
+  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-pc": "Meu computador", "hl-novo": "Rascunho" }));
+  acao(m, "locais-remover", { id: "rua" });
+  assert.match(m.html(), /Remover o local/);
+  sim(m);
+  assert.match(m.html(), /id="hl-pc" value="Meu computador"/);
+  assert.match(m.html(), /id="hl-novo"[^>]*value="Rascunho"/);
+  assert.ok(!m.html().includes('id="hl-rua"'));
+  acao(m, "locais-remover", { id: "casa" });
+  m.r("fecharFolha()");  // Cancelar
+  assert.match(m.html(), /id="hl-pc" value="Meu computador"/);
+  assert.ok(m.html().includes('id="hl-casa"'));
 });
 
 /* ---------- rotinas com periodo no editor da grade ---------- */
@@ -481,7 +591,7 @@ const blocoR = (inicio, fim, nome, tipo = "tarefas") => ({ inicio, fim, nome, ti
 const semanaR = porDia => Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(d => [String(d), porDia[d] || []]));
 const FERIAS = { nome: "Férias", de: "2026-12-08", ate: "2027-01-31", dias: semanaR({ 4: [blocoR("08:00", "10:00", "Praia")] }) };
 const PASCOA = { nome: "Páscoa", de: "2027-03-28", ate: "2027-04-04", dias: semanaR({}) };
-const abrirComRotinas = cfg => { const m = comRelogio(carregar()); m.r(`PV.cfg = ${JSON.stringify(cfg)}; abrirGrade()`); return m; };
+const abrirComRotinas = cfg => { const m = comRelogio(); m.r(`PV.cfg = ${J(cfg)}; abrirGrade()`); return m; };
 /* os campos como a folha os mostra agora, na rotina escolhida (o que esta no estado G) */
 const camposAtuais = (m, mud = {}) => {
   const G = m.r("folhaAtual.G"), R = G.rotina === "normal" ? null : G.rotinas[G.rotina];
@@ -495,15 +605,15 @@ const rotinaEscolhida = m => m.r("folhaAtual.G.rotina");
 test("rotinas: abre na rotina que vale hoje; a fileira Rotina tem Normal, cada rotina com o periodo curto e + Nova rotina", () => {
   const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.p": PASCOA });
   const h = m.html();
-  assert.match(h, /<span class="rotulo">Rotina <button type="button" class="ajuda" data-ajuda="rotinas"/);
+  assert.match(h, /<span class="rotulo">Rotina<\/span><button type="button" class="ajuda" data-ajuda="rotinas"/);
   assert.match(h, /data-acao="grade-rotina" data-r="normal" aria-selected="false">Normal</);
   assert.match(h, /data-acao="grade-rotina" data-r="f" aria-selected="true">Férias · 08\/12–31\/01</);
   assert.match(h, /data-acao="grade-rotina" data-r="p" aria-selected="false">Páscoa · 28\/03–04\/04</);
   assert.match(h, /data-acao="grade-rotina-nova">\+ Nova rotina</);
   emOrdemNaTela(h, [">Normal<", ">Férias · ", ">Páscoa · ", "+ Nova rotina", 'id="gr-rot-nome"', 'data-d="4" aria-selected="true"']);
-  assert.match(h, /<span class="rotulo">Nome<\/span><input type="text" id="gr-rot-nome" value="Férias">/);
-  assert.match(h, /<span class="rotulo">De<\/span><input type="date" id="gr-rot-de" value="2026-12-08">/);
-  assert.match(h, /<span class="rotulo">Até<\/span><input type="date" id="gr-rot-ate" value="2027-01-31">/);
+  assert.match(h, /for="gr-rot-nome">Nome<\/label><\/div><input type="text" id="gr-rot-nome" value="Férias">/);
+  assert.match(h, /for="gr-rot-de">De<\/label><\/div><input type="date" id="gr-rot-de" value="2026-12-08">/);
+  assert.match(h, /for="gr-rot-ate">Até<\/label><\/div><input type="date" id="gr-rot-ate" value="2027-01-31">/);
   assert.match(h, /data-acao="grade-rotina-apagar">Apagar rotina</);
   assert.match(h, /id="gr-n-0" value="Praia"/, "os blocos de quinta da rotina");
   assert.ok(!h.includes('id="gr-n-1"'));
@@ -518,6 +628,14 @@ test("rotinas: abre na rotina que vale hoje; a fileira Rotina tem Normal, cada r
   assert.ok(n.r("!!AJUDA.rotinas && AJUDA.rotinas[1].length > 40"));
 });
 
+test("rotinas: abrirRotina abre a grade direto na rotina; rotina que nao existe abre na de hoje", () => {
+  const m = comRelogio();
+  m.r(`PV.cfg = ${J({ "rotina.f": FERIAS, "rotina.p": PASCOA })}; abrirRotina("p")`);
+  assert.equal(rotinaEscolhida(m), "p");
+  m.r('fecharFolha(); abrirRotina("nao-existe")');
+  assert.equal(rotinaEscolhida(m), "f");
+});
+
 test("rotinas: a Normal do editor nao e a rotina que vale nos proximos dias", () => {
   const m = abrirComRotinas({ "rotina.f": FERIAS });
   acao(m, "grade-rotina", { r: "normal" });
@@ -528,8 +646,8 @@ test("rotinas: a Normal do editor nao e a rotina que vale nos proximos dias", ()
 });
 
 test("rotinas: + Nova rotina nasce como copia da Normal nos 7 dias, com nome e periodo vazios", () => {
-  const m = comRelogio(carregar());
-  m.r(`PV.cfg = { "grade.6": [${JSON.stringify(blocoR("10:00", "12:00", "Feira"))}] }; abrirGrade()`);
+  const m = comRelogio();
+  m.r(`PV.cfg = { "grade.6": [${J(blocoR("10:00", "12:00", "Feira"))}] }; abrirGrade()`);
   m.preencher(camposDaGrade({ 0: { n: "Manhã" } }));
   acao(m, "grade-rotina-nova");
   const G = m.r("folhaAtual.G"), id = G.rotina;
@@ -672,6 +790,27 @@ test("rotinas: dois toques rapidos em + Nova rotina criam uma so; em Apagar roti
   assert.ok(!f.html().includes("(apagar ao salvar)"));
 });
 
+/* No PC o Chromium manda um change a cada tecla num campo de data: o aviso de cruzamento e o periodo na pilula acompanham,
+   mas a folha nao e refeita (o campo em que ele digita seria trocado e a tecla seguinte se perderia). */
+test("rotinas: digitar De (um change por tecla) refaz so o aviso e o periodo da pilula; a segunda tecla cai no campo", () => {
+  const NATAL = { nome: "Natal", de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) };
+  const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.n": NATAL });
+  m.r("var __refez = 0; { const real = redesenharFolha; redesenharFolha = function () { __refez++; return real.apply(this, arguments); }; }");
+  assert.match(m.html(), /<div class="trecho" id="gr-rot-avisos"><p class="aviso-rotina">Cruza com “Natal”/);
+  m.preencher(camposAtuais(m, { "gr-rot-de": "2026-12-27", "gr-rot-ate": "2027-01-31" }));
+  m.r(`var __pilulas = [{ dataset: { r: "normal" }, innerHTML: "Normal" }, { dataset: { r: "f" }, innerHTML: "" }, { dataset: { r: "n" }, innerHTML: "Natal" }];
+    document.querySelectorAll = s => (s === '#folha [data-acao="grade-rotina"]' ? __pilulas : []);`);
+  const tecla = valor => {
+    if (m.r("__refez") === 0) m.campos["#gr-rot-ate"] = { value: valor };
+    m.noDocumento("change", { target: { id: "gr-rot-ate", value: valor } });
+  };
+  tecla("2027-01-03");
+  tecla("2027-01-30");
+  assert.deepEqual([m.r('folhaAtual.G.rotinas.f.ate'), m.r("__refez")], ["2027-01-30", 0]);
+  assert.equal(m.el("gr-rot-avisos").innerHTML, "", "de 27/12 em diante nao cruza mais com o Natal");
+  assert.deepEqual(m.r("__pilulas.map(p => p.innerHTML)"), ["Normal", "Férias · 27/12–30/01", "Natal"], "so a pilula da rotina escolhida muda");
+});
+
 test("rotinas: o aviso de cruzamento aparece, com quem vale no trecho em comum, e o salvar nao e recusado", () => {
   const NATAL = { nome: "Natal", de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) };
   const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.n": NATAL, "rotina.p": PASCOA });
@@ -721,109 +860,37 @@ test("rotinas: as abas, + Bloco, Remover e Copiar agem dentro da rotina escolhid
   assert.deepEqual(g[0]["rotina.f"].dias["6"], []);
 });
 
-test("rotinas: nomes com HTML aparecem como texto no editor", () => {
-  const m = abrirComRotinas({ "rotina.f": Object.assign({}, FERIAS, { nome: RUIM }), "rotina.n": { nome: RUIM, de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) } });
-  const h = m.html();
-  assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"));
+test("rotinas: nomes com HTML aparecem como texto no editor e no Hangar", () => {
+  const cfg = { "rotina.f": Object.assign({}, FERIAS, { nome: RUIM }), "rotina.n": { nome: RUIM, de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) } };
+  const m = abrirComRotinas(cfg);
+  for (const h of [m.html(), m.r("telaHangar()")]) assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"));
 });
 
-/* ---------- correcoes da revisao: locais e grade ---------- */
-const NOMES_FABRICA = { "hl-pc": "No PC", "hl-celular": "No celular", "hl-empresa": "Na empresa", "hl-rua": "Na rua", "hl-casa": "Em casa", "hl-carro": "No carro" };
-const SEM_LOCAIS = 'PV.cfg = Object.fromEntries(LOCAIS_DE_FABRICA.map(l => ["local." + l.id, null]))';
-
-test("Salvar com texto em Novo local cria o local no mesmo Banco.cfg, junto com os nomes mudados", () => {
-  const m = carregar();
-  m.semTrava(); acao(m, "locais-abrir");
-  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-pc": "No computador", "hl-novo": "  No sítio " }));
-  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
-  const g = m.r("__cfg");
-  assert.equal(g.length, 1, "uma chamada so");
-  assert.deepEqual(g[0]["local.pc"], { nome: "No computador", ordem: 1 });
-  const novos = Object.entries(g[0]).filter(([k]) => k !== "local.pc");
-  assert.equal(novos.length, 1);
-  assert.match(novos[0][0], /^local\./);
-  assert.deepEqual(novos[0][1], { nome: "No sítio", ordem: 7 });
-});
-
-test("Salvar com Novo local vazio nao cria nada", () => {
-  const m = carregar();
-  m.semTrava(); acao(m, "locais-abrir");
-  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-novo": "   " }));
-  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
-  assert.deepEqual(m.r("__cfg"), []);
-});
-
-test("frase do registro: primeiro nome novo de um local de fabrica e mudanca, nao criacao", () => {
-  const m = carregar();
-  const f = (alvo, a, b, acao) => m.r(`regFrasesLocal(${JSON.stringify({ alvo, acao, campos: { [alvo]: [a, b] } })})`);
-  assert.deepEqual(f("local.pc", null, { nome: "No computador", ordem: 1 }, "criou"), ["Mudou o local: No PC → No computador"]);
-  assert.deepEqual(f("local.zzz", null, { nome: "No sítio", ordem: 7 }, "criou"), ["Criou o local No sítio"]);
-});
-
-test("salvar a ficha de tarefa com local apagado nao regrava o contexto", async () => {
-  const m = carregar({ itens: [solto("a", { contexto: "rua" })] });
-  m.r('PV.cfg = { "local.rua": null }; abrirEdicao("a")');
-  m.preencher({ "e-titulo": "Item a novo", "e-nota": "", "e-lista": "proximas", "e-min": "", "e-quem": "", "e-quando": "", "e-dia": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" });
-  m.semTrava(); await m.r('salvarItem("a")');
-  assert.equal(m.it("a").titulo, "Item a novo");
-  assert.equal(m.it("a").contexto, "rua", "o id velho fica como estava");
-  // trocar de verdade ainda grava
-  m.r('abrirEdicao("a"); ACOES_TRIAGEM["ficha-ctx"]({ c: "casa" })');
-  m.preencher({ "e-titulo": "Item a novo", "e-nota": "", "e-lista": "proximas", "e-min": "", "e-quem": "", "e-quando": "", "e-dia": "", "e-plano": "", "e-escala": "", "e-prazo": "", "e-prazo-hora": "" });
-  m.semTrava(); await m.r('salvarItem("a")');
-  assert.deepEqual([m.it("a").contexto, m.it("a").contextos], ["casa", ["casa"]]);
-});
-
-test("Locais com dois aparelhos: Salvar compara com o que a folha mostrou ao abrir", () => {
-  const m = carregar();
-  m.semTrava(); acao(m, "locais-abrir");
-  // outro aparelho renomeia o PC e cria um local
-  m.r('PV.cfg = Object.assign({}, PV.cfg, { "local.pc": { nome: "Outro nome", ordem: 1 }, "local.novo": { nome: "Criado fora", ordem: 9 } })');
-  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-casa": "Na casa" }));  // sem campo para "novo": a folha nunca o mostrou
-  m.semTrava(); m.r('FORMS_HANGAR["locais-salvar"]()');
-  assert.deepEqual(m.r("__cfg"), [{ "local.casa": { nome: "Na casa", ordem: 5 } }], "so a linha que ele mexeu; o PC do outro aparelho fica");
-  assert.ok(!m.r("__brindes").includes("Escreva o nome do local."));
-});
-
-test("Remover guarda os nomes digitados e a folha volta com eles, confirmando ou nao", () => {
-  const m = carregar();
-  m.semTrava(); acao(m, "locais-abrir");
-  m.preencher(Object.assign({}, NOMES_FABRICA, { "hl-pc": "Meu computador", "hl-novo": "Rascunho" }));
-  m.semTrava(); acao(m, "locais-remover", { id: "rua" });
-  assert.match(m.html(), /Remover o local/);
-  m.r("confirmarSim()");
-  assert.match(m.html(), /id="hl-pc" value="Meu computador"/);
-  assert.match(m.html(), /id="hl-novo"[^>]*value="Rascunho"/);
-  assert.ok(!m.html().includes('id="hl-rua"'));
-  m.semTrava(); acao(m, "locais-remover", { id: "casa" });
-  m.r("fecharFolha()");  // Cancelar
-  assert.match(m.html(), /id="hl-pc" value="Meu computador"/);
-  assert.ok(m.html().includes('id="hl-casa"'));
-});
-
-test("mudar De ou Ate redesenha o aviso de cruzamento sem perder o digitado", () => {
+test("mudar De ou Ate refaz o aviso de cruzamento sem perder o digitado", () => {
   const NATAL = { nome: "Natal", de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) };
   const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.n": NATAL, "rotina.p": PASCOA });
   acao(m, "grade-rotina", { r: "p" });
   assert.ok(!m.html().includes("Cruza com"));
+  const antes = m.html();
   m.preencher(camposAtuais(m, { "gr-rot-nome": "Páscoa nova", "gr-rot-de": "2026-12-21", "gr-rot-ate": "2026-12-24" }));
   m.r('mudouPeriodoDaRotina({ id: "gr-rot-de" })');
-  assert.match(m.html(), /Cruza com “Natal”/);
-  assert.match(m.html(), /id="gr-rot-nome" value="Páscoa nova"/);
+  assert.match(m.el("gr-rot-avisos").innerHTML, /Cruza com “Natal”/);
+  assert.equal(m.html(), antes, "a folha nao e refeita: os campos ficam como ele os deixou");
+  assert.equal(m.r("folhaAtual.G.rotinas.p.nome"), "Páscoa nova", "o digitado foi para o estado");
 });
 
-test("sem nenhum local, o campo Onde some da ficha, da triagem, das Acoes e dos blocos da grade", () => {
-  const m = carregar({ itens: [solto("a"), solto("t", { lista: "entrada" })] });
-  m.r(SEM_LOCAIS);
-  m.r('abrirEdicao("a")');
-  assert.ok(!m.html().includes('id="e-ctx"'));
-  m.r('abrirTriagem("t")');
-  assert.ok(!m.html().includes("Onde:"));
-  m.r('T.rota = "acoes"; T.sub = "proximas"');
-  assert.ok(!m.r("telaAcoes()").includes("Filtrar por lugar"));
-  m.r("abrirGrade()");
-  assert.ok(!m.html().includes('data-acao="grade-ctx"'));
-  const c = carregar({ itens: [solto("a")] });
-  c.r('abrirEdicao("a")');
-  assert.ok(c.html().includes('id="e-ctx"'), "com locais, continua");
+/* ---------- registro e ajuda ---------- */
+test("Hangar: as acoes e os formularios estao registrados com os nomes do 3.0, e todo '?' tem explicacao", () => {
+  const m = comRelogio({ planos: [{ id: "p", destino: "P", escalas: [esc("e1")] }], itens: [{ id: "s", titulo: "S", depois: true }, solto("a", { rota: "saude" })] });
+  for (const k of m.r("Object.keys(ACOES_HANGAR)")) assert.equal(m.r(`ACOES[${J(k)}] === ACOES_HANGAR[${J(k)}]`), true, k);
+  for (const k of m.r("Object.keys(FORMS_HANGAR)")) assert.equal(m.r(`FORMS[${J(k)}] === FORMS_HANGAR[${J(k)}]`), true, k);
+  for (const k of ["grade-abrir", "locais-abrir", "locais-remover", "locais-novo", "grade-dia", "grade-rotina", "grade-rotina-nova", "grade-rotina-apagar", "grade-rotina-manter",
+    "grade-bloco", "grade-remover", "grade-ctx", "grade-copia-dia", "grade-copiar", "hangar-rota", "hangar-rota-apagar", "hangar-sub-nova", "hangar-sub-apagar", "passos-parados", "hg-rotina", "hg-arquivo"])
+    assert.equal(m.r(`typeof ACOES_HANGAR[${J(k)}]`), "function", k);
+  for (const k of ["grade-salvar", "locais-salvar", "hangar-rota-salvar", "hangar-nova-rota"]) assert.equal(m.r(`typeof FORMS_HANGAR[${J(k)}]`), "function", k);
+  m.r(`PV.cfg = { "rotina.f": ${J({ nome: "Férias", de: "2026-12-08", ate: "2027-01-31", dias: {} })} }`);
+  const telas = [m.r("telaHangar()")];
+  for (const abrir of ["abrirGrade()", 'abrirRota("saude")', "abrirLocais()", "abrirPassosParados()"]) { m.r("fecharTodasAsFolhas(); " + abrir); telas.push(m.html()); }
+  for (const h of telas) for (const [, k] of h.matchAll(/data-ajuda="([^"]+)"/g)) assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}]) && AJUDA[${J(k)}][1].length > 40`), k);
+  for (const h of telas) assert.ok(!/\p{Extended_Pictographic}/u.test(h), "sem emoji");
 });

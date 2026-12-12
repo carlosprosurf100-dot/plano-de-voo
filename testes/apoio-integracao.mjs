@@ -1,10 +1,12 @@
-// Apoio dos testes de integracao: a pagina inteira (telas + nuvem.js de verdade) num vm, com um Supabase
-// de mentira cujas respostas podem ser SEGURADAS (para simular pedidos em transito).
+// Apoio dos testes de integracao: a pagina inteira (a ORDEM do montar.py, com o nuvem.js de verdade) num vm,
+// com um Supabase de mentira cujas respostas podem ser SEGURADAS (para simular pedidos em transito).
+// So ficam de fora o endereco do banco (config.js, aqui um falso) e a partida da pagina (acoes.js).
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { ORDEM } from "./apoio-telas.mjs";
 
 const RAIZ = new URL("../src/", import.meta.url);
-const ARQUIVOS = ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "recorrencia.js", "registro.js", "ajuda.js", "agente-ia.js", "voo.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js", "nativo.js", "lugar.js", "nuvem.js"];
+const ARQUIVOS = ORDEM.filter(a => a !== "config.js" && a !== "acoes.js");
 
 export function guardaFalsa(inicial = {}) {
   const m = new Map(Object.entries(inicial));
@@ -23,7 +25,7 @@ export function portao() {
 }
 
 export function supabaseFalso() {
-  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map() };
+  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), processos: new Map() };
   const estado = { chamadas: [], ouvintes: [], leituras: portao(), gravacoes: portao(), foraDoAr: false,
     // gatilhos do banco de verdade: manter_mais_novo + proteger_plano (so para planos)
     gatilhosDePlano: true };
@@ -97,12 +99,11 @@ export function carregar({ sb = supabaseFalso(), guarda = guardaFalsa(), remendo
   const ctx = vm.createContext({ console, Date, setTimeout, clearTimeout, setInterval, clearInterval, document: documento, window: janela, performance: { now: () => 0 } });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8") + "; var NUVEM = { url: 'x', chave: 'y' };", ctx);
   for (const arq of ARQUIVOS) vm.runInContext(remendo(arq, readFileSync(new URL(arq, RAIZ), "utf8")), ctx, { filename: arq });
-  vm.runInContext(`var __brindes = [], __desfazer = null, __desenhou = 0, __foi = [];
-    var desenhar = () => { __desenhou++; }; var preencherFotos = () => {}; var imgFoto = id => '<img data-foto="' + esc(id) + '">';
+  vm.runInContext(`var __brindes = [], __desfazer = null, __desenhou = 0;
+    var desenhar = () => { __desenhou++; };
     var brinde = (t, f) => { __brindes.push(t); __desfazer = f || null; };
-    var navegarParaPlano = () => { T.rota = "planos"; __foi.push(T.planoAberto); };
-    // o mesmo que aoMudarDados (acoes.js), sem a arrumacao diaria
-    var aoMudarDados = () => { desenhar(); conferirAssistente(); atualizarFolhaViva(); };`, ctx);
+    // o que o aoMudarDados (acoes.js) faz com a tela, sem a arrumacao diaria e sem gerar as repeticoes sozinho
+    var aoMudarDados = () => { desenhar(); };`, ctx);
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" && typeof v.then !== "function" ? JSON.parse(JSON.stringify(v)) : v; };
   return {
     r, sb, ctx, campos, guarda,

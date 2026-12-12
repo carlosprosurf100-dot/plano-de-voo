@@ -2,7 +2,7 @@
 
     python montar.py && python publicar_site.py
 
-So vao para o ar: index.html, supabase.js e icone.png. O branch gh-pages e refeito do zero a
+So vao para o ar: index.html, supabase.js, icone.png e a pasta fontes/. O branch gh-pages e refeito do zero a
 cada publicacao (um commit so), entao nada de dev (previas, prints) vaza para o site.
 """
 from __future__ import annotations
@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
-ARQUIVOS = ["index.html", "supabase.js", "icone.png"]
+ARQUIVOS = ["index.html", "supabase.js", "icone.png", "fontes"]
 REMOTO = "https://github.com/carlosprosurf100-dot/plano-de-voo.git"
 
 
@@ -27,7 +27,11 @@ def main() -> None:
         raise SystemExit(f"rode python montar.py antes (faltam {faltando})")
     with tempfile.TemporaryDirectory() as tmp:
         for a in ARQUIVOS:
-            shutil.copy2(RAIZ / "dist" / a, Path(tmp) / a)
+            origem = RAIZ / "dist" / a
+            if origem.is_dir():
+                shutil.copytree(origem, Path(tmp) / a)
+            else:
+                shutil.copy2(origem, Path(tmp) / a)
         (Path(tmp) / ".nojekyll").write_text("")
         git("init", "-q", "-b", "gh-pages", cwd=tmp)
         git("add", ".", cwd=tmp)

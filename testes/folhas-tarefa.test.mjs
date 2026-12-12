@@ -1,0 +1,291 @@
+// As folhas da tarefa (src/folhas-tarefa.js): Agora, Dividir, Tempo! e o timer, Quando, Fim de bloco, o menu rapido
+// e Virar tarefa. A logica vem do agora.js do 3.0; a tela e a da cabine nova.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { carregar, RUIM } from "./apoio-telas.mjs";
+
+const J = JSON.stringify;
+const AGORA = new Date(2026, 11, 10, 12, 0).getTime();  // quinta, 10/12/2026, meio-dia
+const HOJE = "2026-12-10", AMANHA = "2026-12-11";
+const tarefa = (id, mais = {}) => Object.assign({ id, titulo: "Pagar boleto", lista: "proximas", plano: null, escala: null }, mais);
+const comTarefas = (its, agoraEm = AGORA) => carregar({ agoraEm, itens: its });
+const gravados = (m, id) => m.r(`__gravou.filter(g => g[0] === "item" && (${J(id)} === null || g[1].id === ${J(id)})).map(g => g[1])`);
+const ultimo = (m, id) => gravados(m, id).pop();
+const timer = m => m.r("__cfg.filter(c => 'timer' in c).map(c => c.timer)").pop();
+const aberta = m => m.r("folhaAtual !== null");
+const acao = (m, nome, d = {}) => { m.semTrava(); return m.r(`ACOES[${J(nome)}](${J(d)})`); };
+/* o que o Banco.item recebeu como opcao (o porAdiar) e o que o aparelho calou */
+const espiarBanco = m => m.r(`var __op = []; { const real = Banco.item; Banco.item = (it, o) => { __op.push(o || null); return real(it); }; }
+  var __parou = []; pararNoAparelho = k => { __parou.push(k); };`);
+
+/* ---------- Agora ---------- */
+test("Agora: Em 2 min, Definir tempo e Dividir; 2 min liga o timer com a tarefa e fecha", () => {
+  const m = comTarefas([tarefa("a")]);
+  m.r('abrirAgora("a")');
+  const h = m.html();
+  for (const t of ["Em 2 min", "Definir tempo", "Dividir"]) assert.ok(h.includes(t), t);
+  assert.match(h, /data-ajuda="agora"/);
+  acao(m, "agora-2", { id: "a" });
+  assert.deepEqual(timer(m), { fim: AGORA + 120000, minutos: 2, titulo: "Pagar boleto", item: "a", sub: null });
+  assert.equal(aberta(m), false);
+  assert.equal(m.r("__brindes").pop(), "Timer de 2 min ligado.");
+});
+
+test("Definir tempo: a pilula dos minutos da tarefa vem marcada; so de 1 a 600", () => {
+  const m = comTarefas([tarefa("a", { minutos: 25 })]);
+  m.r('abrirAgora("a")');
+  acao(m, "agora-definir");
+  const h = m.html();
+  for (const v of [5, 15, 25, 45, 60]) assert.match(h, new RegExp(`data-acao="agora-min" data-v="${v}" aria-pressed="${v === 25}"`), String(v));
+  assert.match(h, /id="a-min"[^>]*value="25"/);
+  for (const ruim of ["0", "601", "", "abc", "2.5"]) {
+    m.preencher({ "a-min": ruim });
+    m.semTrava(); m.r('FORMS["agora-tempo"]()');
+    assert.equal(timer(m), undefined, "recusou " + ruim);
+  }
+  assert.match(m.r("__brindes").pop(), /1 e 600/);
+  m.preencher({ "a-min": "600" });
+  m.semTrava(); m.r('FORMS["agora-tempo"]()');
+  assert.equal(timer(m).minutos, 600);
+  assert.equal(aberta(m), false);
+});
+
+test("Dividir: digitar + Enter cria o proximo passo; Fazer este liga o timer do passo com o titulo Tarefa › passo", () => {
+  const m = comTarefas([tarefa("a", { subtarefas: [{ id: "s1", texto: "ligar", feito: null }, { id: "s2", texto: "pagar", feito: 5 }] })]);
+  m.r('abrirAgora("a")');
+  acao(m, "agora-dividir", { id: "a" });
+  const h = m.html();
+  assert.match(h, /<h2>Dividir<\/h2>/);
+  assert.match(h, /data-acao="agora-passo" data-id="a" data-sub="s1"/);
+  assert.doesNotMatch(h, /data-acao="agora-passo" data-id="a" data-sub="s2"/, "passo feito nao tem Fazer este");
+  assert.match(h, /data-form="passo-novo"/);
+  m.preencher({ "e-sub-novo": "imprimir" });
+  m.r('var __foco = 0; document.querySelector("#folha #e-sub-novo").focus = () => { __foco++; }');
+  m.r('FORMS["passo-novo"]({})');
+  assert.deepEqual(m.it("a").subtarefas.map(s => s.texto), ["ligar", "pagar", "imprimir"]);
+  assert.deepEqual([m.campos["#e-sub-novo"].value, m.r("__foco")], ["", 1], "o foco volta ao campo");
+  assert.match(m.el("e-passos").innerHTML, /imprimir/, "a lista acompanha sem refazer a folha");
+  acao(m, "agora-passo", { id: "a", sub: "s1" });
+  assert.equal(m.r("!!folhaAtual.A && folhaAtual.A.vista"), "tempo");
+  assert.match(m.html(), /ligar/);
+  m.preencher({ "a-min": "15" });
+  m.semTrava(); m.r('FORMS["agora-tempo"]()');
+  const t = timer(m);
+  assert.deepEqual([t.item, t.sub, t.minutos, t.titulo], ["a", "s1", 15, "Pagar boleto › ligar"]);
+  assert.equal(aberta(m), false, "fecha a Agora e o Dividir");
+});
+
+/* ---------- o timer e o Tempo! ---------- */
+test("iniciarTimer guarda nulos sem tarefa; o fim com tarefa aberta abre Tempo!; sem tarefa, so o brinde", () => {
+  let m = comTarefas([]);
+  m.r('iniciarTimer(25, "foco")');
+  assert.deepEqual(timer(m), { fim: AGORA + 25 * 60000, minutos: 25, titulo: "foco", item: null, sub: null });
+  assert.match(m.r("blocoTimer()"), /data-acao="timer-parar"/);
+  m.r('ACOES["timer-parar"]({})');
+  assert.equal(m.r("PV.cfg.timer"), null);
+  assert.equal(m.r("blocoTimer()"), "");
+  m = comTarefas([tarefa("a")]);
+  m.r('PV.cfg = { timer: { fim: agora() - 1, minutos: 5, titulo: "Pagar boleto", item: "a", sub: null } }; atualizarCronometro()');
+  assert.match(m.html(), /Terminou Pagar boleto\?/);
+  for (const t of ["Feito", "Mais 5 min", "Ainda não"]) assert.ok(m.html().includes(t), t);
+  assert.equal(m.r("PV.cfg.timer"), null);
+  m = comTarefas([]);
+  m.r('PV.cfg = { timer: { fim: agora() - 1, minutos: 5, titulo: "foco", item: null, sub: null } }; atualizarCronometro()');
+  assert.equal(aberta(m), false);
+  assert.match(m.r("__brindes").pop(), /Tempo! “foco”/);
+});
+
+test("o fim do timer com outra folha aberta nao a derruba: Tempo! abre quando ela fecha", () => {
+  const m = comTarefas([tarefa("a")]);
+  m.r('abrirEdicao("a"); PV.cfg = { timer: { fim: agora() - 1, minutos: 5, titulo: "Pagar boleto", item: "a", sub: null } }; atualizarCronometro()');
+  assert.equal(m.r("!!folhaAtual.E"), true);
+  assert.match(m.r("__brindes").pop(), /Tempo! “Pagar boleto”/);
+  m.r("fecharFolha()");
+  assert.match(m.html(), /Terminou Pagar boleto\?/);
+  m.r('fecharFolha(); tempoPendente = { item: "a", sub: null, titulo: "velho" }; iniciarTimer(25, "novo", "a", null)');
+  assert.equal(m.r("tempoPendente"), null, "um timer novo apaga o Terminou? que esperava");
+});
+
+test("o Tempo! que esperou uma folha abre tambem quando ela fecha pelo voltar do Android", async () => {
+  const m = comTarefas([tarefa("a")]);
+  m.r('abrirEdicao("a"); PV.cfg = { timer: { fim: agora() - 1, minutos: 5, titulo: "Pagar boleto", item: "a", sub: null } }; atualizarCronometro()');
+  await m.esperar();
+  m.voltar();
+  assert.match(m.html(), /Terminou Pagar boleto\?/);
+  assert.equal(m.r("tempoPendente"), null);
+  const { lista, atual } = m.entradas();
+  assert.deepEqual([atual, lista[atual].estado], [1, { pv: 1 }], "o Tempo! ganha a sua entrada: o proximo voltar o fecha");
+  m.voltar();
+  assert.equal(aberta(m), false);
+});
+
+test("Tempo!: Feito com passo marca o passo; o ultimo conclui com um brinde so; sem passo conclui; Mais 5 min religa", () => {
+  const m = comTarefas([tarefa("a", { subtarefas: [{ id: "s1", texto: "ligar", feito: null }, { id: "s2", texto: "pagar", feito: null }] }), tarefa("b", { hoje: HOJE })]);
+  m.r('abrirTempo({ item: "a", sub: "s1", titulo: "Pagar boleto › ligar" })');
+  assert.match(m.html(), /Terminou Pagar boleto › ligar\?/);
+  acao(m, "tempo-feito");
+  assert.deepEqual([m.it("a").subtarefas[0].feito, m.it("a").feitoEm, aberta(m)], [AGORA, null, false]);
+  m.r('abrirTempo({ item: "a", sub: "s2", titulo: "x" })');
+  m.r("__brindes.length = 0");
+  acao(m, "tempo-feito");
+  assert.equal(m.it("a").feitoEm, AGORA);
+  assert.deepEqual(m.r("__brindes"), ["Todos os passos feitos · +250 milhas"]);
+  m.r('abrirTempo({ item: "b", sub: null, titulo: "Pagar boleto" })');
+  acao(m, "tempo-feito");
+  assert.equal(m.it("b").feitoEm, AGORA);
+  const n = comTarefas([tarefa("c")]);
+  n.r('abrirTempo({ item: "c", sub: "s9", titulo: "c › x" })');
+  acao(n, "tempo-mais");
+  assert.deepEqual(timer(n), { fim: AGORA + 300000, minutos: 5, titulo: "c › x", item: "c", sub: "s9" });
+  n.r('abrirTempo({ item: "c", sub: null, titulo: "c" }); PV.itens.get("c").feitoEm = 7');
+  n.r("__cfg.length = 0");
+  acao(n, "tempo-mais");
+  assert.deepEqual([n.r("__cfg"), aberta(n)], [[], false], "ja concluida: nao religa");
+});
+
+/* ---------- Quando ---------- */
+test("Quando: Amanha, Proximo bloco (so quando ha um bloco depois do da tarefa) e Escolher dia e hora", () => {
+  const m = comTarefas([tarefa("a", { hoje: HOJE, bloco: { dia: HOJE, id: "h0900" } }), tarefa("b"), tarefa("c", { hoje: HOJE, bloco: { dia: HOJE, id: "h1630" } })]);
+  m.r('abrirQuando("a")');
+  let h = m.html();
+  for (const t of [">Amanhã<", 'data-acao="quando-proximo">Próximo bloco<', ">Escolher dia e hora<"]) assert.ok(h.includes(t), t);
+  assert.match(h, /data-ajuda="quando"/);
+  m.r('fecharFolha(); abrirQuando("b")');
+  h = m.html();
+  assert.ok(h.includes("Amanhã") && h.includes("Escolher dia e hora"));
+  assert.doesNotMatch(h, /data-acao="quando-proximo"/, "sem bloco");
+  const n = comTarefas([tarefa("c", { hoje: HOJE, bloco: { dia: HOJE, id: "h1630" } })], new Date(2026, 11, 10, 16, 40).getTime());
+  n.r('abrirQuando("c")');
+  assert.doesNotMatch(n.html(), />Próximo bloco</, "no ultimo bloco do dia nao ha proximo");
+  assert.match(n.html(), /data-acao="quando-proximo">Amanhã cedo</);
+});
+
+test("Quando: Amanha leva a hora para o dia seguinte, cala o aparelho e conta como adiada; escolher grava dia e hora", () => {
+  const m = comTarefas([tarefa("a", { quando: "2026-12-10T16:00", hoje: HOJE })]);
+  espiarBanco(m);
+  m.r('abrirQuando("a")');
+  acao(m, "quando-amanha");
+  const g = ultimo(m, "a");
+  assert.deepEqual([g.quando, g.hoje], ["2026-12-11T16:00", AMANHA]);
+  assert.deepEqual(m.r("__op").pop(), { porAdiar: true });
+  assert.deepEqual(m.r("__parou"), ["a@2026-12-10T16:00"]);
+  assert.match(m.r("__brindes").pop(), /^Adiada para /);
+  assert.equal(aberta(m), false);
+  const n = comTarefas([tarefa("b", { bloco: { dia: HOJE, id: "h1430" } })]);
+  n.r('abrirQuando("b")');
+  n.preencher({ "q-quando": "" });
+  n.semTrava(); n.r('FORMS["quando-escolher"]()');
+  assert.equal(n.r("__brindes").pop(), "Escolha o dia e a hora.");
+  n.preencher({ "q-quando": "2026-12-12T08:00" });
+  n.semTrava(); n.r('FORMS["quando-escolher"]()');
+  const b = ultimo(n, "b");
+  assert.deepEqual([b.quando, b.bloco, b.alarme], ["2026-12-12T08:00", null, "lembrete"]);
+});
+
+/* ---------- Fim de bloco ---------- */
+test("Fim de bloco lista as abertas do bloco; cada uma sai ao ser movida; a ultima fecha com Pista livre", () => {
+  const its = ["a", "b"].map(id => tarefa(id, { titulo: "Tarefa " + id, bloco: { dia: HOJE, id: "h0900" } }));
+  its.push(tarefa("c", { titulo: "Tarefa c", bloco: { dia: HOJE, id: "h1430" } }), tarefa("d", { titulo: "Tarefa d", bloco: { dia: HOJE, id: "h0900" }, feitoEm: 5 }));
+  const m = comTarefas(its);
+  m.r(`abrirFimDeBloco(${J(HOJE)}, "h0900")`);
+  let h = m.html();
+  assert.match(h, /<h2>Fim de bloco<\/h2>/);
+  assert.match(h, /Rotina e agenda do trabalho · 09:00–12:00/);
+  assert.deepEqual([...h.matchAll(/data-acao="fim-mover" data-id="([a-z])" data-para="proximo"/g)].map(x => x[1]).sort(), ["a", "b"]);
+  for (const t of ["Próximo bloco", "Dia e hora", "Qualquer hora"]) assert.ok(h.includes(t), t);
+  assert.match(h, /data-acao="editar" data-id="a"/);
+  acao(m, "fim-dh", { id: "a" });
+  assert.match(m.html(), /data-form="fim-marcar" data-id="a"/);
+  acao(m, "fim-mover", { id: "a", para: "qualquer" });
+  assert.equal(ultimo(m, "a").bloco, null);
+  assert.equal(aberta(m), true);
+  acao(m, "fim-mover", { id: "b", para: "proximo" });
+  assert.deepEqual(ultimo(m, "b").bloco, { dia: HOJE, id: "h1200" });
+  assert.equal(aberta(m), false);
+  assert.equal(m.r("__brindes").pop(), "Pista livre.");
+  const n = comTarefas([]);
+  n.r(`abrirFimDeBloco(${J(HOJE)}, "h0900")`);
+  assert.deepEqual([aberta(n), n.r("__brindes").pop()], [false, "Pista livre."]);
+});
+
+test("Fim de bloco: Dia e hora marca ali mesmo e toca insistente; Passar todas leva todas para o proximo bloco", () => {
+  const m = comTarefas(["a", "b"].map(id => tarefa(id, { hoje: HOJE, bloco: { dia: HOJE, id: "h0900" } })));
+  m.r(`abrirFimDeBloco(${J(HOJE)}, "h0900")`);
+  acao(m, "fim-dh", { id: "a" });
+  const form = (dia, hora) => `({ dataset: { id: "a" }, querySelector: s => (s.includes("dia") ? { value: ${J(dia)} } : { value: ${J(hora)} }) })`;
+  m.semTrava(); m.r(`FORMS["fim-marcar"](${form(HOJE, "11:00")})`);
+  assert.equal(m.r("__brindes").pop(), "Esse horário já passou.");
+  m.semTrava(); m.r(`FORMS["fim-marcar"](${form(AMANHA, "15:30")})`);
+  const a = ultimo(m, "a");
+  assert.deepEqual([a.quando, a.bloco, a.hoje, a.alarme], ["2026-12-11T15:30", null, AMANHA, "lembrete"]);
+  const n = comTarefas(["x", "y"].map(id => tarefa(id, { bloco: { dia: HOJE, id: "h0900" } })));
+  acao(n, "bloco-passar", { dia: HOJE, id: "h0900" });
+  for (const id of ["x", "y"]) assert.deepEqual(ultimo(n, id).bloco, { dia: HOJE, id: "h1200" });
+  assert.match(n.r("__brindes").pop(), /^2 tarefas passadas para /);
+});
+
+/* ---------- menu rapido ---------- */
+test("menu rapido: Hoje · Amanha · Agendar · Adiar · Lixo; Amanha grava o dia de amanha e tira a estrela", () => {
+  const m = comTarefas([tarefa("a", { hoje: HOJE, titulo: "Ligar para o banco" })]);
+  m.r('ACOES["menu-rapido"]({ id: "a" })');
+  const h = m.html();
+  for (const [v, t] of [["hoje", "Hoje"], ["amanha", "Amanhã"], ["agendar", "Agendar"], ["adiar", "Adiar"], ["lixo", "Lixo"]])
+    assert.match(h, new RegExp(`data-acao="rapido-${v}" data-id="a"[\\s\\S]*?<b>${t}</b>`), t);
+  assert.match(h, /Ligar para o banco/);
+  assert.match(h, /data-ajuda="menurapido"/);
+  acao(m, "rapido-amanha", { id: "a" });
+  const g = ultimo(m, "a");
+  assert.deepEqual([g.dia, g.hoje], [AMANHA, null]);
+  assert.equal(aberta(m), false);
+  assert.match(m.r("__brindes").pop(), /amanhã/i);
+  m.r("__desfazer()");
+  assert.deepEqual([m.it("a").dia, m.it("a").hoje], [null, HOJE]);
+});
+
+test("menu rapido: Hoje poe a estrela; Lixo com Desfazer; Adiar abre Quando; Agendar so com dia marca o dia", () => {
+  const m = comTarefas([tarefa("a"), tarefa("b"), tarefa("c"), tarefa("d")]);
+  m.r('ACOES["menu-rapido"]({ id: "a" })'); acao(m, "rapido-hoje", { id: "a" });
+  assert.equal(ultimo(m, "a").hoje, HOJE);
+  m.r('ACOES["menu-rapido"]({ id: "b" })'); acao(m, "rapido-lixo", { id: "b" });
+  assert.equal(ultimo(m, "b").lista, "lixo");
+  m.r("__desfazer()");
+  assert.equal(m.it("b").lista, "proximas");
+  m.r('ACOES["menu-rapido"]({ id: "c" })'); acao(m, "rapido-adiar", { id: "c" });
+  assert.equal(m.r("!!folhaAtual.Q && folhaAtual.id"), "c");
+  m.r("fecharTodasAsFolhas()");
+  m.r('ACOES["menu-rapido"]({ id: "d" })'); acao(m, "rapido-agendar", { id: "d" });
+  assert.match(m.html(), /id="r-dia"/);
+  m.preencher({ "r-dia": "2026-12-14", "r-hora": "" });
+  m.semTrava(); m.r('FORMS["rapido-data"]()');
+  assert.deepEqual([ultimo(m, "d").dia, ultimo(m, "d").quando], ["2026-12-14", null]);
+});
+
+/* ---------- Virar tarefa ---------- */
+test("Virar tarefa: o passo vai para Proximas acoes, com Desfazer; com dia e hora vira lembrete", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [{ id: "p", escalas: [{ id: "e1", nome: "E1", feita: false }] }], itens: [{ id: "s", titulo: "Pedir amostras" }, { id: "t", titulo: "Testar o tecido" }] });
+  acao(m, "virar-tarefa", { id: "s" });
+  assert.match(m.html(), /<h2>Virar tarefa<\/h2>/);
+  assert.match(m.html(), /Pedir amostras/);
+  acao(m, "vt", { modo: "sem" });
+  assert.deepEqual([ultimo(m, "s").lista, ultimo(m, "s").plano], ["proximas", "p"]);
+  assert.equal(m.r("__brindes").pop(), "Virou tarefa, sem data.");
+  m.r("__desfazer()");
+  assert.equal(m.it("s").lista, "passo");
+  acao(m, "virar-tarefa", { id: "t" });
+  m.preencher({ "vt-dia": "2026-12-12", "vt-hora": "09:00", "vt-alarme": "urgente" });
+  m.semTrava(); m.r('FORMS["vt-data"]()');
+  const t = ultimo(m, "t");
+  assert.deepEqual([t.lista, t.quando, t.alarme], ["proximas", "2026-12-12T09:00", "urgente"]);
+});
+
+test("o texto da tarefa e escapado em todas as folhas da tarefa", () => {
+  const m = comTarefas([tarefa("a", { titulo: RUIM, bloco: { dia: HOJE, id: "h0900" }, subtarefas: [{ id: "s1", texto: RUIM, feito: null }] })]);
+  for (const abrir of ['abrirAgora("a")', 'abrirQuando("a")', `abrirTempo({ item: "a", sub: null, titulo: ${J(RUIM)} })`, 'abrirMenuRapido("a")', 'abrirDividir("a")', `abrirFimDeBloco(${J(HOJE)}, "h0900")`]) {
+    m.r("fecharTodasAsFolhas(); " + abrir);
+    const h = m.html();
+    assert.ok(h.length > 0 && !h.includes("<img src=x"), abrir);
+    assert.ok(h.includes("&quot;&gt;&lt;img src=x"), abrir);
+    assert.ok(!/\p{Extended_Pictographic}/u.test(h), abrir + " sem emoji");
+    for (const [, k] of h.matchAll(/data-ajuda="([^"]+)"/g)) assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}]) && AJUDA[${J(k)}][1].length > 40`), "o ? " + k);
+  }
+});

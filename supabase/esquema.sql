@@ -56,10 +56,11 @@ end $$;
 alter table public.itens replica identity full;
 alter table public.planos replica identity full;  -- como em itens: a exclusao chega ao vivo aos outros aparelhos
 
--- fotos: bucket privado, cada um so na propria pasta (<id do dono>/arquivo)
+-- fotos: bucket privado, cada um so na propria pasta (<id do dono>/arquivo). Ate 50 MB por arquivo
+-- (era 20 MB; subiu com os anexos dos processos, 11/12/2026).
 insert into storage.buckets (id, name, public, file_size_limit)
-values ('fotos', 'fotos', false, 20971520)
-on conflict (id) do update set public = false, file_size_limit = 20971520;
+values ('fotos', 'fotos', false, 52428800)
+on conflict (id) do update set public = false, file_size_limit = 52428800;
 
 drop policy if exists "fotos do dono: ler" on storage.objects;
 drop policy if exists "fotos do dono: gravar" on storage.objects;
@@ -383,7 +384,7 @@ begin
                         and (ac = 'criou'
                              or coalesce(new.dados -> 'mudado', 'null'::jsonb) <> coalesce(old.dados -> 'mudado', 'null'::jsonb))
                    then (new.dados ->> 'mudado')::numeric::bigint end;
-        nome := case tg_table_name when 'itens' then 'titulo' when 'planos' then 'destino' else 'nome' end;
+        nome := case tg_table_name when 'itens' then 'titulo' when 'planos' then 'destino' when 'processos' then 'titulo' else 'nome' end;
         insert into public.historico (dono, tabela, alvo, acao, feito_em, aparelho, titulo, campos, origem, agente, via, lugar)
         values (quem, tg_table_name, coalesce(new.id, old.id), ac, fe, left(h ->> 'x-pv-aparelho', 40),
                 left(coalesce(new.dados ->> nome, old.dados ->> nome), 120), cs,
@@ -411,4 +412,36 @@ create trigger anotar_historico after insert or update or delete on public.tipos
   for each row execute function public.anotar_historico();
 drop trigger if exists anotar_historico on public.config;
 create trigger anotar_historico after insert or update on public.config
+  for each row execute function public.anotar_historico();
+
+-- ============================================================================
+-- Processos (11/12/2026): o que se acompanha ate terminar. Como os planos: cada um e uma linha com
+-- os dados inteiros, e vale a gravacao mais nova. Anexos vao para o bucket `fotos`.
+-- ============================================================================
+create table if not exists public.processos (
+  id     text primary key,
+  dono   uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  dados  jsonb not null,
+  mudado timestamptz not null default now()
+);
+
+alter table public.processos enable row level security;
+drop policy if exists "so o dono" on public.processos;
+create policy "so o dono" on public.processos for all to authenticated
+  using (dono = auth.uid()) with check (dono = auth.uid());
+revoke all on public.processos from anon;
+grant select, insert, update, delete on public.processos to authenticated;
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'processos') then
+    alter publication supabase_realtime add table public.processos;
+  end if;
+end $$;
+alter table public.processos replica identity full;  -- a exclusao chega ao vivo aos outros aparelhos
+
+drop trigger if exists manter_mais_novo on public.processos;
+create trigger manter_mais_novo before update on public.processos for each row execute function public.manter_mais_novo();
+drop trigger if exists anotar_historico on public.processos;
+create trigger anotar_historico after insert or update or delete on public.processos
   for each row execute function public.anotar_historico();

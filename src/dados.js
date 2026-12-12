@@ -4,7 +4,7 @@
    proprio dono le; o PC e o celular enxergam os mesmos dados. Sem banco (pagina
    aberta fora do Claude) roda em modo local, no navegador. */
 
-const PV = { itens: new Map(), planos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "",
+const PV = { itens: new Map(), planos: new Map(), processos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "",
   precisaEntrar: false, email: "", pendentes: 0,
   tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0 };  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
 const ATIVAS = ["entrada", "proximas", "aguardando", "umdia", "referencia"];
@@ -67,8 +67,11 @@ const abertos = lista => itensDe(lista).filter(i => !i.feitoEm);
 const planejadaParaDepois = (i, hoje = diaISO()) => !!((i.quando && String(i.quando).slice(0, 10) > hoje) || (i.dia && i.dia > hoje) || (i.hoje && i.hoje > hoje));
 /* A estrela de hoje manda. Uma estrela velha ou um dia que ja chegou so valem se nada a planejou para depois:
    o lembrete adiado para amanha tira a tarefa de hoje (09/12/2026). O prazo que chegou puxa por conta propria (fila.js). */
-const marcadaParaHoje = i => { const h = diaISO(); return i.hoje === h || (!!((i.hoje && i.hoje < h) || (i.dia && i.dia <= h)) && !planejadaParaDepois(i, h)); };
-const ehDeHoje = i => (marcadaParaHoje(i) || venceHoje(i, agora())) && ATIVAS.includes(i.lista) && i.lista !== "referencia";
+const marcadaParaHojeEm = (i, h) => { return i.hoje === h || (!!((i.hoje && i.hoje < h) || (i.dia && i.dia <= h)) && !planejadaParaDepois(i, h)); };
+const marcadaParaHoje = i => marcadaParaHojeEm(i, diaISO());
+/* ehDeHojeEm: a mesma regra para um dia dado (celebracao.js); o prazo que chegou conta pelo relogio de agora. */
+const ehDeHojeEm = (i, h) => (marcadaParaHojeEm(i, h) || venceHoje(i, agora())) && ATIVAS.includes(i.lista) && i.lista !== "referencia";
+const ehDeHoje = i => ehDeHojeEm(i, diaISO());
 function listaDeHoje() {
   return [...PV.itens.values()].filter(ehDeHoje)
     .sort((a, b) => (!!a.feitoEm - !!b.feitoEm) || (b.sapo - a.sapo) || (a.criado - b.criado));
@@ -78,6 +81,15 @@ const primeiraData = i => [i.quando, i.dia && i.dia > diaISO() ? i.dia : null].f
 const agendados = () => [...PV.itens.values()].filter(i => primeiraData(i) && !i.feitoEm && ATIVAS.includes(i.lista))
   .sort((a, b) => primeiraData(a).localeCompare(primeiraData(b)));
 const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_voo").sort((a, b) => b.criado - a.criado);
+/* Arrumacao diaria (a pagina chama uma vez por dia): o que foi concluido ate ontem vai para o arquivo, sem a estrela,
+   o dia e o sapo. A anotacao e o passo concluido nao saem do lugar (o passo continua no plano). */
+function guardarConcluidas() {
+  const corte = inicioDoDia();
+  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia") {
+    Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false });
+    Banco.item(i);
+  }
+}
 
 /* Dados de exemplo: so aparecem no modo local, quando ainda nao ha nada. */
 function EXEMPLOS() {

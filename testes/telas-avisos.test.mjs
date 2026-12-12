@@ -1,97 +1,233 @@
-// Testes das telas dos avisos (src/telas-avisos.js e as fichas em src/folhas.js), sem navegador:
-// o "documento" e de mentira e os campos da folha sao um mapa { "#e-titulo": { value } }.
+// As telas dos avisos insistentes (src/telas-avisos.js): o campo "Tipo de aviso" da ficha e do Virar tarefa, a linha da
+// nao confirmada que a faixa do Hoje desenha, a lista de tipos e o editor. As assercoes do 3.0 (telas-avisos.test.mjs) vem
+// para ca com os nomes de sempre; as da ficha velha, do "+" e da etiqueta "visto" ja moram no ficha.test, no
+// captura.test e no componentes.test.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import vm from "node:vm";
+import { carregar } from "./apoio-telas.mjs";
 
-const RAIZ = new URL("../src/", import.meta.url);
-function carregar() {
-  const campos = {};
-  const elemento = () => ({ innerHTML: "", outerHTML: "", hidden: false, dataset: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {} });
-  const els = {};
-  const documento = { campos, body: elemento(), activeElement: null, createElement: elemento,
-    getElementById: id => els[id] || (els[id] = elemento()),
-    querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [] };
-  const ctx = vm.createContext({ console, Date, setTimeout, clearTimeout, document: documento });
-  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "recorrencia.js", "registro.js", "ajuda.js", "agente-ia.js", "telas.js", "telas-planos.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js", "agora.js"])
-    vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
-  vm.runInContext(`var __ch = []; var desenhar = () => {}; var preencherFotos = () => {}; var brinde = (t, f) => { __ch.push(["brinde", t]); __desfazer = f; }; var __desfazer = null;
-    var Nativo = { P: null };
-    var Banco = { item: (it, o) => __ch.push(["item", copia(it), o || null]), resposta: x => __ch.push(["resposta", x]), tipo: (id, p) => { __ch.push(["tipo", id, copia(p)]); PV.tipos.set(id, p); } };
-    PV.pronto = true;`, ctx);
-  const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
-  return { r, campos, html: () => els.folha ? els.folha.innerHTML : "" };
+const J = JSON.stringify;
+const AGORA = new Date(2026, 11, 10, 12, 0).getTime();  // quinta, 10/12/2026, meio-dia
+const PASSOU = "2026-12-10T11:00";
+/* o banco de mentira ganha os tipos e as respostas; o aparelho que cala o aviso, anotado */
+function com(opts = {}) {
+  const m = carregar(Object.assign({ agoraEm: AGORA }, opts));
+  m.r(`var __tipos = [], __resp = [], __parou = [], __opcoes = [];
+    Banco.tipo = (id, p) => { __tipos.push([id, copia(p)]); PV.tipos.set(id, copia(p)); };
+    Banco.resposta = r => { __resp.push(r); PV.respostas.set(r.item + "@" + r.quando, r); };
+    { const real = Banco.item; Banco.item = (it, o) => { __opcoes.push(o || null); return real(it, o); }; }
+    pararNoAparelho = k => { __parou.push(k); };`);
+  return m;
 }
-const PASSOU = "2020-01-01T10:00";
-const tarefa = (mais = {}) => JSON.stringify(Object.assign({ id: "a", titulo: "Pagar boleto", nota: "", lista: "proximas", quando: PASSOU, feitoEm: null,
-  fotos: [], criado: 1, alarme: "urgente", sapo: false }, mais));
-function ficha(campos, valores) {
-  for (const k of Object.keys(campos)) delete campos[k];
-  for (const [k, v] of Object.entries(Object.assign({ "e-titulo": "Pagar boleto", "e-nota": "", "e-lista": "proximas", "e-ctx": "", "e-min": "", "e-quem": "",
-    "e-quando": PASSOU, "e-plano": "", "e-escala": "" }, valores))) campos["#" + k] = { value: v, checked: false };
-}
+const tarefa = (id, mais = {}) => Object.assign({ id, titulo: "Pagar boleto", lista: "proximas", plano: null, escala: null, quando: PASSOU, alarme: "urgente" }, mais);
+const acao = (m, nome, d = {}) => { m.semTrava(); return m.r(`ACOES_AVISOS[${J(nome)}](${J(d)})`); };
+const muda = (m, dados, v, evento = "change") => m.r(`mudouNoAviso({ dataset: ${J(dados)}, value: ${J(String(v))} }, ${J(evento)})`);
+const gravados = (m, id) => m.r(`__gravou.filter(g => g[0] === "item" && g[1].id === ${J(id)}).map(g => g[1])`);
 
-/* ---------- campo Tipo de aviso ---------- */
+/* ---------- o campo Tipo de aviso ---------- */
 test("nome de tipo com HTML aparece como texto, no campo e na lista de tipos", () => {
-  const { r, html } = carregar();
-  r(`PV.tipos.set("x", { ...copia(TIPOS_PADRAO.lembrete), nome: '<img src=x onerror="1">' })`);
-  const campo = r(`campoTipo("e", "x")`);
+  const m = com();
+  m.r(`PV.tipos.set("x", { ...copia(TIPOS_PADRAO.lembrete), nome: '<img src=x onerror="1">' })`);
+  const campo = m.r(`campoTipo("e", "x")`);
   assert.ok(!campo.includes("<img") && campo.includes("&lt;img") && /value="x" selected/.test(campo));
-  r("abrirTipos()");
-  assert.ok(!html().includes("<img") && html().includes("&lt;img"));
+  m.r("abrirTiposDeAviso()");
+  assert.ok(!m.html().includes("<img") && m.html().includes("&lt;img"));
 });
 
 test("id de tipo estranho nao quebra o HTML", () => {
-  const { r } = carregar();
-  r(`PV.tipos.set('"><b>', { ...copia(TIPOS_PADRAO.lembrete), nome: "n" })`);
-  assert.ok(!r(`campoTipo("e", "um")`).includes('"><b>'));
+  const m = com();
+  m.r(`PV.tipos.set('"><b>', { ...copia(TIPOS_PADRAO.lembrete), nome: "n" })`);
+  assert.ok(!m.r(`campoTipo("e", "um")`).includes('"><b>'));
 });
 
 test("campo: sem alarme mostra 'Um aviso so'; sequencia propria mostra 'So nesta tarefa' e o resumo; tipo apagado mostra Lembrete", () => {
-  const { r } = carregar();
-  assert.match(r(`campoTipo("e", undefined)`), /value="um" selected/);
-  const so = r(`campoTipo("e", copia(TIPOS_PADRAO.urgente))`);
+  const m = com();
+  assert.match(m.r(`campoTipo("e", undefined)`), /value="um" selected/);
+  const so = m.r(`campoTipo("e", copia(TIPOS_PADRAO.urgente))`);
   assert.match(so, /value="__so" selected/);
   assert.match(so, /14 avisos em 13 min/);
   assert.match(so, /data-acao="av-mudar-so"/);
-  assert.match(r(`campoTipo("e", "nao-existe")`), /value="lembrete" selected/);
+  assert.match(m.r(`campoTipo("e", "nao-existe")`), /value="lembrete" selected/);
 });
 
-/* ---------- tela Hoje ---------- */
-test("bloco de nao confirmadas: vazio sem pendencia; com uma, os tres botoes e o titulo como texto", () => {
-  const { r } = carregar();
-  assert.equal(r("blocoNaoConfirmados()"), "");
-  r(`PV.itens.set("a", ${tarefa({ titulo: "<b>oi</b>" })})`);
-  const h = r("blocoNaoConfirmados()");
+test("campoTipoDeAviso: o rotulo visivel, o '?' e os ids que a ficha e o Virar tarefa leem", () => {
+  const m = com();
+  const e = m.r(`campoTipoDeAviso({ alarme: "urgente" }, "e")`);
+  assert.match(e, /^<div id="e-campo-alarme" class="campo-alarme">/);
+  assert.match(e, /<label class="rotulo" for="e-alarme">Tipo de aviso<\/label><button type="button" class="ajuda" data-ajuda="tipoaviso"/);
+  assert.match(e, /<select id="e-alarme" data-av-campo="e">/);
+  assert.match(e, /value="urgente" selected/);
+  assert.match(e, /Só nesta tarefa…/);
+  const vt = m.r(`campoTipoDeAviso({ alarme: "lembrete" }, "vt")`);
+  assert.match(vt, /id="vt-campo-alarme"/);
+  assert.match(vt, /<select id="vt-alarme" data-av-campo="vt">/);
+  /* sem dizer onde, vale a folha aberta */
+  m.r(`PV.itens.set("a", novoItem(${J(tarefa("a"))})); abrirEdicao("a")`);
+  assert.match(m.r("campoTipoDeAviso({ alarme: 'lembrete' })"), /<select id="e-alarme"/);
+});
+
+/* ---------- a ficha e o Virar tarefa ---------- */
+test("ficha: sem hora, sem o campo; com hora e sem alarme, 'Um aviso so' no campo desta tela", () => {
+  const m = com({ itens: [tarefa("a", { quando: null, alarme: undefined }), tarefa("b", { alarme: undefined })] });
+  m.r('abrirEdicao("a")');
+  assert.equal(m.r("folhaAtual.E.alarme"), "lembrete");
+  assert.ok(!m.html().includes('id="e-alarme"'), "o tipo so faz sentido com hora");
+  m.r('abrirEdicao("b")');
+  assert.equal(m.r("folhaAtual.E.alarme"), "um");
+  assert.match(m.html(), /<div id="e-campo-alarme" class="campo-alarme">/);
+  assert.match(m.html(), /<select id="e-alarme" data-av-campo="e">[\s\S]*value="um" selected/);
+});
+
+test("ficha: trocar o tipo no campo muda a folha e vale ao salvar", async () => {
+  const m = com({ itens: [tarefa("a")] });
+  m.r('abrirEdicao("a")');
+  muda(m, { avCampo: "e" }, "lembrete");
+  assert.equal(m.r("folhaAtual.E.alarme"), "lembrete");
+  assert.match(m.r('document.getElementById("e-campo-alarme").innerHTML'), /value="lembrete" selected/, "o campo se refaz com o resumo do tipo novo");
+  m.preencher({});
+  await m.r('salvarItem("a")');
+  assert.equal(gravados(m, "a").pop().alarme, "lembrete");
+});
+
+test("'So nesta tarefa': abre o editor por cima da ficha com a copia do tipo; salvar volta para a ficha com o digitado e a sequencia", async () => {
+  const m = com({ itens: [tarefa("a")] });
+  m.r('abrirEdicao("a"); var __ficha = folhaAtual');
+  m.preencher({ "e-titulo": "digitado e nao salvo", "e-alarme": "__so" });
+  muda(m, { avCampo: "e" }, "__so");
+  assert.equal(m.r("folhaAtual.Av.so"), true);
+  assert.equal(m.r("folhaAtual.Av.plano.passos.length"), 14);
+  assert.match(m.html(), /<h2>Só nesta tarefa<\/h2>/);
+  assert.ok(!m.html().includes('id="av-nome"'), "a sequencia so desta tarefa nao tem nome");
+  assert.equal(m.r("__ficha.E.titulo"), "digitado e nao salvo", "a ficha guardou o digitado ao sair da tela");
+  assert.equal(m.r("__ficha.E.alarme"), "urgente", "escolher 'So nesta' nao troca o tipo antes de salvar");
+  muda(m, { avRapido: "bipes" }, 2);
+  acao(m, "av-salvar");
+  assert.equal(m.r("folhaAtual === __ficha"), true);
+  assert.equal(m.r("folhaAtual.E.alarme.passos.length"), 6);
+  assert.match(m.html(), /value="__so" selected/);
+  assert.match(m.html(), /data-acao="av-mudar-so"/);
+  assert.match(m.html(), /digitado e nao salvo/);
+  assert.deepEqual(m.r("__tipos"), [], "a sequencia de uma tarefa nao vira tipo");
+  // fechar o editor sem salvar volta para a ficha e mantem o que valia
+  acao(m, "av-mudar-so");
+  muda(m, { avRapido: "bipes" }, 9);
+  m.r("fecharFolha()");
+  assert.equal(m.r("folhaAtual === __ficha"), true);
+  assert.equal(m.r("folhaAtual.E.alarme.passos.length"), 6);
+  // salvar a tarefa grava a sequencia dela
+  m.preencher({ "e-alarme": "__so" });
+  await m.r('salvarItem("a")');
+  const it = gravados(m, "a").pop();
+  assert.equal(it.alarme.passos.length, 6);
+  assert.equal(it.titulo, "digitado e nao salvo");
+  m.r('abrirEdicao("a")');
+  assert.match(m.html(), /value="__so" selected/, "a ficha aberta de novo mostra a sequencia propria");
+  muda(m, { avCampo: "e" }, "lembrete");
+  assert.equal(m.r("folhaAtual.E.alarme"), "lembrete", "voltar a um tipo deixa a sequencia propria");
+});
+
+test("Virar tarefa: o campo e o do tipo de aviso, e 'So nesta tarefa' vale para a tarefa que nasce", () => {
+  const m = com({ planos: [{ id: "p", escalas: [{ id: "e1", nome: "E1", feita: false }] }], itens: [{ id: "s", titulo: "Pedir amostras" }] });
+  m.semTrava(); m.r('ACOES["virar-tarefa"]({ id: "s" })');
+  assert.match(m.html(), /<div id="vt-campo-alarme" class="campo-alarme" hidden>/, "sem hora, o tipo fica escondido");
+  assert.match(m.html(), /<select id="vt-alarme" data-av-campo="vt">[\s\S]*value="lembrete" selected/);
+  m.preencher({ "vt-dia": "2026-12-12", "vt-hora": "09:00", "vt-alarme": "__so" });
+  muda(m, { avCampo: "vt" }, "__so");
+  assert.equal(m.r("folhaAtual.Av.so"), true);
+  assert.equal(m.r("pilhaDeFolhas[pilhaDeFolhas.length - 2].VT.alarme"), "lembrete", "o '__so' do campo nunca vira o tipo");
+  muda(m, { avRapido: "suaves" }, 1);
+  acao(m, "av-sim");  // o lembrete tem bipes subindo: reduzir pergunta antes
+  acao(m, "av-salvar");
+  assert.equal(m.r("typeof folhaAtual.VT.alarme"), "object");
+  assert.match(m.html(), /id="vt-hora" value="09:00"/, "a hora digitada continua");
+  assert.match(m.html(), /<div id="vt-campo-alarme" class="campo-alarme">/, "com a hora, o tipo aparece");
+  m.preencher({ "vt-dia": "2026-12-12", "vt-hora": "09:00", "vt-alarme": "__so" });
+  m.semTrava(); m.r('FORMS["vt-data"]()');
+  const t = gravados(m, "s").pop();
+  assert.deepEqual([t.lista, t.quando, typeof t.alarme, t.alarme.passos.length], ["proximas", "2026-12-12T09:00", "object", 1]);
+});
+
+test("Virar tarefa: sem hora, o tipo de aviso fica escondido; escrever a hora mostra, apagar esconde", () => {
+  const m = com({ planos: [{ id: "p", escalas: [{ id: "e1", nome: "E1", feita: false }] }], itens: [{ id: "s", titulo: "Ler o contrato" }] });
+  m.semTrava(); m.r('ACOES["virar-tarefa"]({ id: "s" })');
+  assert.match(m.html(), /<div id="vt-campo-alarme" class="campo-alarme" hidden>/);
+  const caixa = 'document.getElementById("vt-campo-alarme").hidden';
+  m.preencher({ "vt-dia": "2030-02-01", "vt-hora": "09:00" });
+  m.r('mudouNoAviso({ id: "vt-hora", dataset: {}, value: "09:00" }, "input")');
+  assert.equal(m.r(caixa), false, "com hora, ele aparece");
+  m.preencher({ "vt-dia": "2030-02-01", "vt-hora": "" });
+  m.r('mudouNoAviso({ id: "vt-hora", dataset: {}, value: "" }, "change")');
+  assert.equal(m.r(caixa), true, "sem hora de novo, some");
+  assert.equal(m.r("avDoAviso({ id: 'vt-hora', dataset: {}, closest: () => ({}) })"), true, "o ouvinte da pagina escuta a hora do Virar tarefa");
+  m.r('folhaAtual.VT.hora = "09:00"; redesenharFolha()');
+  assert.match(m.html(), /<div id="vt-campo-alarme" class="campo-alarme">/, "redesenhada com hora, aparece");
+  /* a hora digitada vale: virou lembrete com o tipo escolhido */
+  m.preencher({ "vt-dia": "2030-02-01", "vt-hora": "09:00", "vt-alarme": "lembrete" });
+  m.semTrava(); m.r('FORMS["vt-data"]()');
+  const t = gravados(m, "s").pop();
+  assert.deepEqual([t.quando, t.alarme], ["2030-02-01T09:00", "lembrete"]);
+});
+
+/* ---------- a ficha: datas e tipo ao salvar (do 3.0) ---------- */
+test("mudar a data ou o tipo na ficha vale; apagar a data tambem", async () => {
+  const m = com({ itens: [tarefa("a")] });
+  m.r('abrirEdicao("a")');
+  muda(m, { avCampo: "e" }, "lembrete");
+  m.preencher({ "e-quando": "2099-05-05T08:00", "e-alarme": "lembrete" });
+  await m.r('salvarItem("a")');
+  let it = gravados(m, "a").pop();
+  assert.equal(it.quando, "2099-05-05T08:00");
+  assert.equal(it.alarme, "lembrete");
+  const n = com({ itens: [tarefa("a")] });
+  n.r('abrirEdicao("a")');
+  n.preencher({ "e-quando": "" });
+  await n.r('salvarItem("a")');
+  it = gravados(n, "a").pop();
+  assert.equal(it.quando, null, "apagar a data apaga o lembrete");
+});
+
+test("tarefa antiga so com a data (sem hora) nao perde a data ao salvar o titulo, e nao ganha tipo de aviso", async () => {
+  const m = com({ itens: [tarefa("a", { quando: "2099-05-05", alarme: undefined })] });
+  m.r('abrirEdicao("a")');
+  assert.match(m.html(), /value="2099-05-05T09:00"/);
+  assert.match(m.html(), /value="um" selected/, "o campo mostra Um aviso so");
+  m.preencher({ "e-titulo": "x", "e-quando": "2099-05-05T09:00", "e-alarme": "um" });
+  await m.r('salvarItem("a")');
+  const it = gravados(m, "a").pop();
+  assert.equal(it.titulo, "x");
+  assert.equal(it.quando, "2099-05-05");
+  assert.equal("alarme" in it, false, "lembrete que ja existia continua com um aviso so");
+});
+
+/* ---------- a linha da nao confirmada (a faixa e do Hoje) ---------- */
+test("linha da nao confirmada: Feito, Adiar e Visto, com o titulo como texto; a faixa do Hoje usa esta linha", () => {
+  const m = com({ itens: [tarefa("a", { titulo: "<b>oi</b>" })] });
+  const h = m.r('blocoNaoConfirmada(PV.itens.get("a"))');
   for (const x of ["feito", "visto"]) assert.ok(h.includes(`data-acao="aviso-resp" data-id="a" data-r="${x}"`), x);
   assert.ok(h.includes('data-acao="aviso-adiar"') && h.includes("&lt;b&gt;oi") && !h.includes("<b>oi</b>"));
-  assert.match(h, /Não confirmada/);
+  assert.match(h, /data-acao="editar" data-id="a"/);
+  const faixa = m.r("blocoNaoConfirmados()");
+  assert.match(faixa, /Não confirmada/);
+  assert.match(faixa, /data-acao="aviso-resp" data-id="a" data-r="feito"/);
+  assert.ok(!faixa.includes("hj-aviso-"), "com esta linha, a faixa nao usa a de reserva");
+  assert.match(m.r("telaHoje()"), /data-acao="aviso-resp" data-id="a"/);
 });
 
-test("nao confirmada tem Escolher horario e abre a folha", () => {
-  const { r, html } = carregar();
-  r(`var __parou = []; var pararNoAparelho = k => __parou.push(k); PV.itens.set("a", ${tarefa()}); ACOES_AVISOS["aviso-adiar"]({ id: "a" });`);
-  const h = r("blocoNaoConfirmados()");
+test("nao confirmada tem Escolher horario e abre a folha Quando", () => {
+  const m = com({ itens: [tarefa("a")] });
+  acao(m, "aviso-adiar", { id: "a" });
+  const h = m.r('blocoNaoConfirmada(PV.itens.get("a"))');
   for (const t of ["10 min", "1 hora", "Amanhã", "Escolher horário"]) assert.ok(h.includes(t), t);
   assert.ok(h.includes('data-acao="aviso-horario" data-id="a"'));
-  r(`botoesMudaramEm = 0; ACOES_AVISOS["aviso-horario"]({ id: "a" })`);
-  assert.equal(r("folhaAtual !== null && folhaAtual.Q === true"), true);
-  assert.match(html(), /Escolher dia e hora/);
-  assert.ok(!r("blocoNaoConfirmados()").includes('data-r="adiado"'), "a linha de adiar fechou");
-  // escolher grava o horario como adiado e cala a hora antiga
-  r(`document.campos["#q-quando"] = { value: "2099-01-02T08:00" }; botoesMudaramEm = 0; FORMS_AGORA["quando-escolher"]()`);
-  const [, it, op] = r("__ch.find(c => c[0] === 'item')");
-  assert.equal(it.quando, "2099-01-02T08:00");
-  assert.deepEqual(op, { porAdiar: true });
-  assert.deepEqual(r("__parou"), ["a@" + PASSOU]);
+  acao(m, "aviso-horario", { id: "a" });
+  assert.match(m.html(), /<h2>Quando<\/h2>/);
+  assert.ok(!m.r('blocoNaoConfirmada(PV.itens.get("a"))').includes('data-r="adiado"'), "a linha de adiar fechou");
 });
 
-test("adiar no bloco abre as quatro opcoes so daquela tarefa", () => {
-  const { r } = carregar();
-  r(`PV.itens.set("a", ${tarefa()}); PV.itens.set("b", ${tarefa({ id: "b" })}); ACOES_AVISOS["aviso-adiar"]({ id: "a" });`);
-  const h = r("blocoNaoConfirmados()");
+test("adiar na linha abre as quatro opcoes so daquela tarefa", () => {
+  const m = com({ itens: [tarefa("a"), tarefa("b")] });
+  acao(m, "aviso-adiar", { id: "a" });
+  const h = m.r("blocoNaoConfirmados()");
   for (const o of ["10", "60", "amanha"]) assert.ok(h.includes(`data-id="a" data-r="adiado" data-o="${o}"`), o);
   assert.ok(h.includes('data-acao="aviso-horario" data-id="a"'));
   assert.ok(!h.includes('data-acao="aviso-horario" data-id="b"'));
@@ -99,303 +235,251 @@ test("adiar no bloco abre as quatro opcoes so daquela tarefa", () => {
 });
 
 test("as tres respostas chegam ao banco do jeito certo", () => {
-  const { r } = carregar();
-  r(`var __parou = []; var pararNoAparelho = k => __parou.push(k); PV.itens.set("a", ${tarefa()}); responderAviso("a", "visto");`);
-  assert.deepEqual(r("__ch.filter(c => c[0] !== 'brinde')"), [["resposta", { item: "a", quando: PASSOU, resposta: "visto" }]]);
-  r(`__ch.length = 0; responderAviso("a", "feito");`);
-  const [, feito, opFeito] = r("__ch.find(c => c[0] === 'item')");
-  assert.ok(feito.feitoEm > 0); assert.equal(opFeito, null);
+  const m = com({ itens: [tarefa("a")] });
+  acao(m, "aviso-resp", { id: "a", r: "visto" });
+  assert.deepEqual(m.r("__resp"), [{ item: "a", quando: PASSOU, resposta: "visto" }]);
+  assert.equal(m.r("__gravou.length"), 0);
+  assert.equal(m.r("__brindes").pop(), "Visto. A tarefa continua aberta.");
+  acao(m, "aviso-resp", { id: "a", r: "feito" });
+  assert.ok(gravados(m, "a").pop().feitoEm > 0);
+  assert.match(m.r("__brindes").pop(), /\+250 milhas/, "Feito conclui pela ficha (milhas e celebracao)");
   for (const opcao of ["10", "60", "amanha"]) {
-    r(`__ch.length = 0; PV.itens.set("a", ${tarefa()}); var __antes = agora(); responderAviso("a", "adiado", "${opcao}");`);
-    const [, it, op] = r("__ch.find(c => c[0] === 'item')");
-    assert.deepEqual(op, { porAdiar: true });
+    const a = com({ itens: [tarefa("a")] });
+    acao(a, "aviso-resp", { id: "a", r: "adiado", o: opcao });
+    const it = gravados(a, "a").pop();
+    assert.deepEqual(a.r("__opcoes").pop(), { porAdiar: true });
     assert.equal(it.feitoEm, null);
-    assert.ok(new Date(it.quando).getTime() > Date.now(), opcao + " " + it.quando);
-    if (opcao === "amanha") assert.ok(it.quando.endsWith("T10:00"));
+    assert.ok(it.quando > PASSOU, opcao + " " + it.quando);
+    if (opcao === "amanha") assert.equal(it.quando, "2026-12-11T11:00");
+    if (opcao === "10") assert.equal(it.quando, "2026-12-10T12:10");
+    assert.deepEqual(a.r("__parou"), ["a@" + PASSOU], "cala a hora antiga, a que estava tocando");
+    assert.match(a.r("__brindes").pop(), /^Adiada para /);
   }
-  assert.deepEqual(r("__parou"), Array(5).fill("a@" + PASSOU));  // sempre a hora antiga, a que estava tocando
+  assert.deepEqual(m.r("__parou"), ["a@" + PASSOU, "a@" + PASSOU]);
 });
 
-test("responder a uma tarefa que sumiu ou sem data nao faz nada", () => {
-  const { r } = carregar();
-  r(`responderAviso("nao-existe", "feito"); PV.itens.set("a", ${tarefa({ quando: null })}); responderAviso("a", "visto");`);
-  assert.deepEqual(r("__ch"), []);
+test("responder a uma tarefa que sumiu ou sem data nao faz nada; resposta ou opcao desconhecida tambem nao", () => {
+  const m = com({ itens: [tarefa("a", { quando: null }), tarefa("b")] });
+  m.r('responderAviso("nao-existe", "feito"); responderAviso("a", "visto")');
+  acao(m, "aviso-resp", { id: "b", r: "adiado", o: "999" });
+  acao(m, "aviso-resp", { id: "b", r: "qualquer" });
+  assert.deepEqual([m.r("__gravou"), m.r("__resp")], [[], []]);
 });
 
-test("etiqueta 'visto' so no lembrete atual e com a tarefa aberta", () => {
-  const { r } = carregar();
-  r(`PV.respostas.set("a@${PASSOU}", { resposta: "visto" }); PV.respostas.set("b@${PASSOU}", { resposta: "encerrado" });`);
-  assert.match(r(`etiquetas(${tarefa()})`), />visto</);
-  assert.doesNotMatch(r(`etiquetas(${tarefa({ quando: "2099-01-01T10:00" })})`), />visto</);
-  assert.doesNotMatch(r(`etiquetas(${tarefa({ feitoEm: 5 })})`), />visto</);
-  assert.doesNotMatch(r(`etiquetas(${tarefa({ id: "b" })})`), />visto</);
-});
-
-/* ---------- ficha velha ---------- */
-test("ficha aberta as 10:00, adiada em outro aparelho para 10:14, e so o titulo salvo: a data nova fica", async () => {
-  const { r, campos } = carregar();
-  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
-  r(`PV.itens.set("a", ${tarefa({ quando: "2020-01-01T10:14", alarme: "lembrete" })});`);  // chegou ao vivo
-  ficha(campos, { "e-titulo": "Titulo novo" });
-  await r("salvarItem('a')");
-  const [, it] = r("__ch.find(c => c[0] === 'item')");
-  assert.equal(it.titulo, "Titulo novo");
-  assert.equal(it.quando, "2020-01-01T10:14");
-  assert.equal(it.alarme, "lembrete");
-});
-
-test("mudar a data ou o tipo na ficha vale; apagar a data tambem", async () => {
-  const { r, campos } = carregar();
-  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a"); folhaAtual.E.alarme = "lembrete";`);
-  ficha(campos, { "e-quando": "2099-05-05T08:00" });
-  await r("salvarItem('a')");
-  let it = r("__ch.find(c => c[0] === 'item')")[1];
-  assert.equal(it.quando, "2099-05-05T08:00");
-  assert.equal(it.alarme, "lembrete");
-  r(`__ch.length = 0; PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
-  ficha(campos, { "e-quando": "" });
-  await r("salvarItem('a')");
-  it = r("__ch.find(c => c[0] === 'item')")[1];
-  assert.equal(it.quando, null);
-});
-
-test("tarefa antiga so com a data (sem hora) nao perde a data ao salvar o titulo", async () => {
-  const { r, campos, html } = carregar();
-  r(`PV.itens.set("a", ${tarefa({ quando: "2099-05-05", alarme: undefined })}); abrirEdicao("a");`);
-  assert.match(html(), /value="2099-05-05T09:00"/);
-  ficha(campos, { "e-titulo": "x", "e-quando": "2099-05-05T09:00" });
-  await r("salvarItem('a')");
-  const it = r("__ch.find(c => c[0] === 'item')")[1];
-  assert.equal(it.quando, "2099-05-05");
-  assert.equal("alarme" in it, false);  // lembrete que ja existia continua com um aviso so
-});
-
-test("ficha: tarefa sem data comeca em Lembrete e esconde o campo; com data e sem alarme, um aviso so", () => {
-  const { r, html } = carregar();
-  r(`PV.itens.set("a", ${tarefa({ quando: null, alarme: undefined })}); abrirEdicao("a");`);
-  assert.equal(r("folhaAtual.E.alarme"), "lembrete");
-  assert.match(html(), /id="e-campo-alarme"[^>]* hidden/);
-  r(`PV.itens.set("b", ${tarefa({ id: "b", alarme: undefined })}); abrirEdicao("b");`);
-  assert.equal(r("folhaAtual.E.alarme"), "um");
-  assert.doesNotMatch(html(), /id="e-campo-alarme"[^>]* hidden/);
-});
-
-test("desfazer age sobre a tarefa atual, nao sobre a copia antiga", () => {
-  const { r } = carregar();
-  r(`PV.itens.set("a", ${tarefa()}); alternarConclusao("a"); PV.itens.set("a", ${tarefa({ titulo: "mudou em outro aparelho", feitoEm: 9 })}); __ch.length = 0; __desfazer();`);
-  let it = r("__ch.find(c => c[0] === 'item')")[1];
-  assert.equal(it.titulo, "mudou em outro aparelho"); assert.equal(it.feitoEm, null);
-  r(`PV.itens.set("a", ${tarefa()}); mandarParaOLixo("a"); PV.itens.delete("a"); PV.arquivo = [${tarefa({ titulo: "do arquivo", lista: "lixo" })}]; __ch.length = 0; __desfazer();`);
-  it = r("__ch.find(c => c[0] === 'item')")[1];
-  assert.equal(it.titulo, "do arquivo"); assert.equal(it.lista, "proximas");
-  // sem copia nova em lugar nenhum, usa a que tinha
-  r(`PV.arquivo = []; PV.itens.set("a", ${tarefa()}); mandarParaOLixo("a"); PV.itens.delete("a"); __ch.length = 0; __desfazer();`);
-  assert.equal(r("__ch.find(c => c[0] === 'item')")[1].lista, "proximas");
-});
-
-test("lembrete criado pelo '+' leva o tipo escolhido", async () => {
-  const { r, campos } = carregar();
-  r(`abrirCaptura("lembrete")`);
-  assert.equal(r("C.alarme"), "lembrete");
-  campos["#folha #c-texto"] = campos["#c-texto"] = { value: "Ligar" };
-  campos["#c-quando"] = { value: "2099-01-01T10:00" };
-  r(`C.alarme = "urgente"`);
-  await r("capturar()");
-  const it = r("__ch.find(c => c[0] === 'item')")[1];
-  assert.equal(it.alarme, "urgente"); assert.equal(it.quando, "2099-01-01T10:00");
-});
-
-/* ---------- editor ---------- */
-test("editor: nao salva com erro, mostra o motivo, e nao perde o que foi digitado", () => {
-  const { r, campos, html } = carregar();
-  r(`abrirEditorDeTipo({ id: "x", plano: { ...copia(TIPOS_PADRAO.lembrete), nome: "" }, aoSalvar: p => __ch.push(["salvou", p]) })`);
-  campos["#av-nome"] = { value: "   " };
-  r(`ACOES_AVISOS["av-salvar"]({})`);
-  assert.deepEqual(r("__ch.filter(c => c[0] === 'salvou')"), []);
-  assert.match(html(), /Dê um nome/);
-  campos["#av-nome"] = { value: ' Meu "tipo" ' };
-  r(`ACOES_AVISOS["av-salvar"]({})`);
-  assert.equal(r("__ch.find(c => c[0] === 'salvou')[1].nome"), 'Meu "tipo"');
-});
-
-test("editor: ajuste que apaga algo pergunta antes; 'nao' mantem e 'sim' muda", () => {
-  const { r, html } = carregar();
-  r(`abrirEditorDeTipo({ id: "lembrete", plano: copia(TIPOS_PADRAO.lembrete), aoSalvar() {} })`);
-  r(`mudouNoAviso({ dataset: { avRapido: "suaves" }, value: "1" }, "change")`);
-  assert.equal(r("folhaAtual.Av.plano.passos.length"), 3);
-  assert.match(html(), /data-acao="av-sim"/);
-  r(`ACOES_AVISOS["av-nao"]({})`);
-  assert.equal(r("folhaAtual.Av.plano.passos.length"), 3);
-  assert.doesNotMatch(html(), /data-acao="av-sim"/);
-  r(`mudouNoAviso({ dataset: { avRapido: "suaves" }, value: "1" }, "change"); ACOES_AVISOS["av-sim"]({});`);
-  assert.equal(r("folhaAtual.Av.plano.passos.length"), 1);
-  r(`mudouNoAviso({ dataset: { avRapido: "bipes" }, value: "3" }, "change")`);
-  assert.equal(r("folhaAtual.Av.plano.passos.length"), 4);  // nada a perder: muda direto
-});
-
-test("editor: aviso por aviso muda, adiciona (ate 20) e tira (deixa pelo menos 1)", () => {
-  const { r } = carregar();
-  r(`abrirEditorDeTipo({ id: "lembrete", plano: copia(TIPOS_PADRAO.lembrete), aoSalvar() {} })`);
-  const muda = (k, c, v) => r(`mudouNoAviso({ dataset: { avK: "${k}", avC: "${c}" }, value: "${v}" }, "change")`);
-  muda(1, "espera", 7); muda(1, "bipes", 9); muda(2, "jeito", "vibrar");
-  assert.deepEqual(r("folhaAtual.Av.plano.passos.slice(1)"), [{ espera: 7, jeito: "bipar", bipes: 9 }, { espera: 5, jeito: "vibrar", bipes: 0 }]);
-  muda(2, "jeito", "furar");
-  assert.equal(r("folhaAtual.Av.plano.passos[2].bipes"), 1);
-  muda(1, "bipes", ""); muda(1, "espera", "abc");
-  assert.deepEqual(r("folhaAtual.Av.plano.passos[1]"), { espera: 7, jeito: "bipar", bipes: 9 });  // valor vazio nao estraga
-  r(`for (let k = 0; k < 30; k++) ACOES_AVISOS["av-mais"]({})`);
-  assert.equal(r("folhaAtual.Av.plano.passos.length"), 20);
-  r(`for (let k = 0; k < 30; k++) ACOES_AVISOS["av-tirar"]({ k: "0" })`);
-  assert.deepEqual(r("folhaAtual.Av.plano.passos.map(p => p.espera)"), [0]);
-  r(`mudouNoAviso({ dataset: { avRepetir: "vezes" }, value: "4" }, "change"); ACOES_AVISOS["av-simbolo"]({ s: "sirene" });`);
-  assert.deepEqual(r("[folhaAtual.Av.plano.repetir.vezes, folhaAtual.Av.plano.simbolo]"), [4, "sirene"]);
-});
-
-test("editor: fabrica tem 'Voltar ao padrao' e nao tem 'Apagar'; tipo criado e o contrario; 'um' nao abre", () => {
-  const { r, html } = carregar();
-  r(`abrirTipos(); ACOES_AVISOS["av-editar"]({ id: "urgente" });`);
-  assert.ok(html().includes('data-acao="av-padrao"') && !html().includes('data-acao="av-apagar"'));
-  r(`mudouNoAviso({ dataset: { avRapido: "bipes" }, value: "2" }, "change"); ACOES_AVISOS["av-padrao"]({});`);
-  assert.equal(r("folhaAtual.Av.plano.passos.length"), 14);
-  r(`PV.tipos.set("x", { ...copia(TIPOS_PADRAO.lembrete), nome: "Meu" }); ACOES_AVISOS["av-editar"]({ id: "x" });`);
-  assert.ok(!html().includes('data-acao="av-padrao"') && html().includes('data-acao="av-apagar"'));
-  r(`ACOES_AVISOS["av-apagar"]({})`);  // o primeiro toque so pergunta
-  assert.deepEqual(r("__ch.filter(c => c[0] === 'tipo')"), []);
-  r(`ACOES_AVISOS["av-sim"]({})`);
-  assert.equal(r("__ch.find(c => c[0] === 'tipo')[2].apagado"), true);
-  r(`abrirTipos(); ACOES_AVISOS["av-editar"]({ id: "um" })`);
-  assert.equal(r("folhaAtual.Av === undefined"), true);
-});
-
-test("criar um tipo novo grava com id proprio e volta para a lista", () => {
-  const { r, campos, html } = carregar();
-  r(`abrirTipos(); ACOES_AVISOS["av-novo"]({});`);
-  campos["#av-nome"] = { value: "Remédio" };
-  r(`ACOES_AVISOS["av-salvar"]({})`);
-  const [, id, p] = r("__ch.find(c => c[0] === 'tipo')");
-  assert.ok(id && !["lembrete", "urgente", "um"].includes(id));
-  assert.equal(p.nome, "Remédio");
-  assert.ok(html().includes("Remédio") && html().includes('data-acao="av-novo"'));
-});
-
-test("'So nesta tarefa': abre o editor com a copia do tipo, e volta para a ficha com o que estava digitado", () => {
-  const { r, campos } = carregar();
-  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
-  ficha(campos, { "e-titulo": "digitado e nao salvo" });
-  r(`document.querySelectorAll = () => Object.entries(document.campos).map(([k, v]) => Object.assign(v, { id: k.slice(1), type: "text" }))`);
-  r(`var __ficha = folhaAtual; mudouNoAviso({ dataset: { avCampo: "e" }, value: "__so" }, "change");`);
-  assert.equal(r("folhaAtual.Av.plano.passos.length"), 14);
-  campos["#e-titulo"].value = "apagado ao trocar de folha";
-  r(`mudouNoAviso({ dataset: { avRapido: "bipes" }, value: "2" }, "change"); ACOES_AVISOS["av-salvar"]({});`);
-  assert.equal(r("folhaAtual === __ficha"), true);
-  assert.equal(r("folhaAtual.E.alarme.passos.length"), 6);
-  assert.equal(campos["#e-titulo"].value, "digitado e nao salvo");
-  // fechar o editor sem salvar volta para a ficha e mantem o que valia
-  r(`ACOES_AVISOS["av-mudar-so"]({}); mudouNoAviso({ dataset: { avRapido: "bipes" }, value: "9" }, "change"); fecharFolha();`);
-  assert.equal(r("folhaAtual === __ficha"), true);
-  assert.equal(r("folhaAtual.E.alarme.passos.length"), 6);
-  r(`mudouNoAviso({ dataset: { avCampo: "e" }, value: "lembrete" }, "change")`);
-  assert.equal(r("folhaAtual.E.alarme"), "lembrete");
-});
-
-test("Testar e Parar so aparecem no app do celular", () => {
-  const { r, html } = carregar();
-  r(`abrirEditorDeTipo({ id: "urgente", plano: copia(TIPOS_PADRAO.urgente), aoSalvar() {} })`);
-  assert.ok(!html().includes("av-testar"));
-  r(`var __t = []; Nativo.P = { testar: async o => __t.push(o.plano.passos.length), pararTeste: async () => __t.push("parou") };
-     redesenharFolha(); ACOES_AVISOS["av-testar"]({}); ACOES_AVISOS["av-parar"]({});`);
-  assert.ok(html().includes('data-acao="av-testar"') && html().includes('data-acao="av-parar"'));
-  assert.deepEqual(r("__t"), [14, "parou"]);
-  r(`ACOES_AVISOS["av-testar"]({}); fecharFolha();`);
-  assert.deepEqual(r("__t"), [14, "parou", 14, "parou"]);  // fechar o editor corta o teste
-});
-
-test("todos os '?' dos avisos tem explicacao", () => {
-  const { r } = carregar();
-  for (const k of ["tipoaviso", "naoconfirmada", "jeitos", "repetiraviso", "repetir"]) assert.equal(r(`Array.isArray(AJUDA["${k}"]) && AJUDA["${k}"][1].length > 20`), true, k);
-  assert.match(r("AJUDA.naoconfirmada[1]"), /Escolher horário abre a folha Quando/, "o botao novo da linha de adiar tambem tem explicacao");
-});
-
-/* ---- achados da revisao de 30/11 ---- */
 test("toque duplo: o segundo nao vale para a tarefa que subiu para o mesmo lugar", () => {
   for (const resposta of ["feito", "visto"]) {
-    const { r } = carregar();
-    r(`PV.itens.set("a", ${tarefa()}); PV.itens.set("b", ${tarefa({ id: "b" })}); desenhar = () => { __html = blocoNaoConfirmados(); }; var __html = ""; desenhar(); botoesMudaramEm = 0;`);
-    r(`Banco.resposta = x => { __ch.push(["resposta", x]); PV.respostas.set(x.item + "@" + x.quando, x); };`);
-    r(`ACOES_AVISOS["aviso-resp"]({ id: "a", r: "${resposta}" }); ACOES_AVISOS["aviso-resp"]({ id: "b", r: "${resposta}" });`);
-    assert.equal(r("__ch.filter(c => c[0] === 'item' || c[0] === 'resposta').length"), 1, resposta);
-    r(`botoesMudaramEm -= 600; ACOES_AVISOS["aviso-resp"]({ id: "b", r: "${resposta}" });`);
-    assert.equal(r("__ch.filter(c => c[0] === 'item' || c[0] === 'resposta').length"), 2, resposta);
+    const m = com({ itens: [tarefa("a"), tarefa("b")] });
+    acao(m, "aviso-resp", { id: "a", r: resposta });
+    m.r(`ACOES_AVISOS["aviso-resp"]({ id: "b", r: "${resposta}" })`);
+    assert.equal(m.r("__gravou.length + __resp.length"), 1, resposta);
+    acao(m, "aviso-resp", { id: "b", r: resposta });
+    assert.equal(m.r("__gravou.length + __resp.length"), 2, resposta);
   }
 });
 
 test("toque duplo em Adiar nao escolhe '1 hora' sem querer", () => {
-  const { r } = carregar();
-  r(`PV.itens.set("a", ${tarefa()}); desenhar = () => blocoNaoConfirmados(); desenhar(); botoesMudaramEm = 0;`);
-  r(`ACOES_AVISOS["aviso-adiar"]({ id: "a" }); ACOES_AVISOS["aviso-resp"]({ id: "a", r: "adiado", o: "60" });`);
-  assert.equal(r("__ch.filter(c => c[0] === 'item').length"), 0);
-  r(`botoesMudaramEm -= 600; ACOES_AVISOS["aviso-resp"]({ id: "a", r: "adiado", o: "60" });`);
-  assert.equal(r("__ch.filter(c => c[0] === 'item').length"), 1);
+  const m = com({ itens: [tarefa("a")] });
+  acao(m, "aviso-adiar", { id: "a" });
+  m.r('ACOES_AVISOS["aviso-resp"]({ id: "a", r: "adiado", o: "60" })');
+  assert.equal(m.r("__gravou.length"), 0);
+  acao(m, "aviso-resp", { id: "a", r: "adiado", o: "60" });
+  assert.equal(m.r("__gravou.length"), 1);
 });
 
 test("a lista que muda sozinha (resposta em outro aparelho) tambem protege o toque; redesenhar igual, nao", () => {
-  const { r } = carregar();
-  r(`PV.itens.set("a", ${tarefa()}); PV.itens.set("b", ${tarefa({ id: "b" })}); blocoNaoConfirmados(); botoesMudaramEm = 0; blocoNaoConfirmados();`);
-  assert.equal(r("botoesMudaramEm"), 0);
-  r(`PV.respostas.set("a@${PASSOU}", {}); blocoNaoConfirmados();`);
-  assert.ok(r("botoesMudaramEm") > 0);
+  const m = com({ itens: [tarefa("a"), tarefa("b")] });
+  m.r("blocoNaoConfirmados(); botoesMudaramEm = 0; blocoNaoConfirmados()");
+  assert.equal(m.r("botoesMudaramEm"), 0);
+  m.r(`PV.respostas.set("a@${PASSOU}", {}); blocoNaoConfirmados()`);
+  assert.ok(m.r("botoesMudaramEm") > 0);
 });
 
-test("Concluir numa ficha velha nao reabre a tarefa concluida em outro aparelho (e o contrario)", () => {
-  const { r, html } = carregar();
-  r(`PV.itens.set("a", ${tarefa()}); abrirEdicao("a");`);
-  assert.match(html(), /data-acao="concluir"[^>]*data-para="feita"/);
-  r(`PV.itens.set("a", ${tarefa({ feitoEm: 9 })}); alternarConclusao("a", "feita");`);
-  assert.equal(r("PV.itens.get('a').feitoEm"), 9);
-  assert.deepEqual(r("__ch.filter(c => c[0] === 'item')"), []);
-  r(`abrirEdicao("a")`);
-  assert.match(html(), /data-acao="concluir"[^>]*data-para="aberta"/);
-  r(`alternarConclusao("a", "aberta")`);
-  assert.equal(r("PV.itens.get('a').feitoEm"), null);
-  r(`alternarConclusao("a", "feita")`);
-  assert.ok(r("PV.itens.get('a').feitoEm") > 0);
+/* ---------- a lista de tipos e o editor ---------- */
+test("lista de tipos: Lembrete e Urgente primeiro, 'Um aviso so' sem abrir; abrir pelo Ajustes (av-tipos)", () => {
+  const m = com();
+  m.r(`PV.tipos.set("r", { ...copia(TIPOS_PADRAO.lembrete), nome: "Remédio" })`);
+  acao(m, "av-tipos");
+  const h = m.html();
+  assert.match(h, /<h2>Tipos de aviso<\/h2>/);
+  assert.match(h, /data-ajuda="tipoaviso"/);
+  const ordem = [...h.matchAll(/<b>([^<]+)<\/b>/g)].map(x => x[1]);
+  assert.deepEqual(ordem, ["Lembrete", "Urgente", "Remédio", "Um aviso só"]);
+  assert.match(h, /<div class="escolha parada">/);
+  assert.ok(!h.includes('data-acao="av-editar" data-id="um"'));
+  assert.match(h, /<svg/);
+  assert.match(h, /data-acao="av-novo">Criar um tipo</);
+  assert.equal(m.r("folhaAtual.viva"), true);
+  assert.equal(m.r("ACOES['av-tipos'] === ACOES_AVISOS['av-tipos'] && typeof abrirTiposDeAviso"), "function");
+});
+
+test("editor: nao salva com erro, mostra o motivo, e nao perde o que foi digitado", () => {
+  const m = com();
+  m.r(`abrirEditorDeTipo({ id: "x", plano: { ...copia(TIPOS_PADRAO.lembrete), nome: "" }, aoSalvar: p => __tipos.push(["salvou", p]) })`);
+  m.campos["#av-nome"] = { value: "   " };
+  acao(m, "av-salvar");
+  assert.deepEqual(m.r("__tipos"), []);
+  assert.match(m.html(), /Dê um nome/);
+  m.campos["#av-nome"] = { value: ' Meu "tipo" ' };
+  acao(m, "av-salvar");
+  assert.equal(m.r("__tipos[0][1].nome"), 'Meu "tipo"');
+  assert.equal(m.r("folhaAtual"), null);
+  assert.equal(m.r("__brindes").pop(), "Tipo de aviso salvo.");
+});
+
+test("editor: ajuste que apaga algo pergunta antes; 'nao' mantem e 'sim' muda", () => {
+  const m = com();
+  m.r(`abrirEditorDeTipo({ id: "lembrete", plano: copia(TIPOS_PADRAO.lembrete), aoSalvar() {} })`);
+  muda(m, { avRapido: "suaves" }, 1);
+  assert.equal(m.r("folhaAtual.Av.plano.passos.length"), 3);
+  assert.match(m.html(), /data-acao="av-sim"/);
+  acao(m, "av-nao");
+  assert.equal(m.r("folhaAtual.Av.plano.passos.length"), 3);
+  assert.doesNotMatch(m.html(), /data-acao="av-sim"/);
+  muda(m, { avRapido: "suaves" }, 1); acao(m, "av-sim");
+  assert.equal(m.r("folhaAtual.Av.plano.passos.length"), 1);
+  muda(m, { avRapido: "bipes" }, 3);
+  assert.equal(m.r("folhaAtual.Av.plano.passos.length"), 4);  // nada a perder: muda direto
+});
+
+test("editor: aviso por aviso muda, adiciona (ate 20) e tira (deixa pelo menos 1)", () => {
+  const m = com();
+  m.r(`abrirEditorDeTipo({ id: "lembrete", plano: copia(TIPOS_PADRAO.lembrete), aoSalvar() {} })`);
+  acao(m, "av-detalhes");
+  assert.match(m.html(), /aria-expanded="true"/);
+  assert.match(m.html(), /id="av-e1"/);
+  const passo = (k, c, v) => muda(m, { avK: String(k), avC: c }, v);
+  passo(1, "espera", 7); passo(1, "bipes", 9); passo(2, "jeito", "vibrar");
+  assert.deepEqual(m.r("folhaAtual.Av.plano.passos.slice(1)"), [{ espera: 7, jeito: "bipar", bipes: 9 }, { espera: 5, jeito: "vibrar", bipes: 0 }]);
+  passo(2, "jeito", "furar");
+  assert.equal(m.r("folhaAtual.Av.plano.passos[2].bipes"), 1);
+  passo(1, "bipes", ""); passo(1, "espera", "abc");
+  assert.deepEqual(m.r("folhaAtual.Av.plano.passos[1]"), { espera: 7, jeito: "bipar", bipes: 9 });  // valor vazio nao estraga
+  for (let k = 0; k < 30; k++) acao(m, "av-mais");
+  assert.equal(m.r("folhaAtual.Av.plano.passos.length"), 20);
+  for (let k = 0; k < 30; k++) acao(m, "av-tirar", { k: "0" });
+  assert.deepEqual(m.r("folhaAtual.Av.plano.passos.map(p => p.espera)"), [0]);
+  muda(m, { avRepetir: "vezes" }, 4); acao(m, "av-simbolo", { s: "sirene" });
+  assert.deepEqual(m.r("[folhaAtual.Av.plano.repetir.vezes, folhaAtual.Av.plano.simbolo]"), [4, "sirene"]);
+});
+
+test("editor: arrastar a faixa so mostra o numero; soltar ajusta", () => {
+  const m = com();
+  m.r(`abrirEditorDeTipo({ id: "lembrete", plano: copia(TIPOS_PADRAO.lembrete), aoSalvar() {} })`);
+  m.r('var __mostra = document.getElementById("av-v-intervalo"); __mostra.dataset = { unidade: " min" }');
+  m.r('mudouNoAviso({ dataset: { avRapido: "intervalo", avMostra: "av-v-intervalo" }, value: "9" }, "input")');
+  assert.equal(m.r("__mostra.textContent"), "9 min");
+  assert.equal(m.r("folhaAtual.Av.plano.passos[1].espera"), 5, "arrastando nao muda o plano");
+  m.r('mudouNoAviso({ dataset: { avRapido: "intervalo", avMostra: "av-v-intervalo" }, value: "9" }, "change")');
+  assert.deepEqual(m.r("folhaAtual.Av.plano.passos.map(p => p.espera)"), [0, 9, 9]);
+});
+
+test("editor: fabrica tem 'Voltar ao padrao' e nao tem 'Apagar'; tipo criado e o contrario; 'um' nao abre", () => {
+  const m = com();
+  m.r("abrirTiposDeAviso()");
+  acao(m, "av-editar", { id: "urgente" });
+  assert.ok(m.html().includes('data-acao="av-padrao"') && !m.html().includes('data-acao="av-apagar"'));
+  muda(m, { avRapido: "bipes" }, 2); acao(m, "av-padrao");
+  assert.equal(m.r("folhaAtual.Av.plano.passos.length"), 14);
+  m.r("fecharFolha()");
+  assert.match(m.html(), /<h2>Tipos de aviso<\/h2>/, "fechar o editor volta para a lista");
+  m.r(`PV.tipos.set("x", { ...copia(TIPOS_PADRAO.lembrete), nome: "Meu" })`);
+  acao(m, "av-editar", { id: "x" });
+  assert.ok(!m.html().includes('data-acao="av-padrao"') && m.html().includes('data-acao="av-apagar"'));
+  acao(m, "av-apagar");  // o primeiro toque so pergunta
+  assert.deepEqual(m.r("__tipos"), []);
+  assert.match(m.html(), /Quem usa este tipo passa a usar o Lembrete\./);
+  acao(m, "av-sim");
+  assert.equal(m.r("__tipos[0][1].apagado"), true);
+  assert.match(m.html(), /<h2>Tipos de aviso<\/h2>/);
+  assert.ok(!m.html().includes(">Meu<"), "a lista se refaz sem o tipo apagado");
+  assert.match(m.r("__brindes").pop(), /^Tipo apagado/);
+  acao(m, "av-editar", { id: "um" });
+  assert.equal(m.r("folhaAtual.Av === undefined"), true);
+});
+
+test("criar um tipo novo grava com id proprio e volta para a lista com ele", () => {
+  const m = com();
+  m.r("abrirTiposDeAviso()");
+  acao(m, "av-novo");
+  assert.match(m.html(), /id="av-nome"/);
+  m.campos["#av-nome"] = { value: "Remédio" };
+  acao(m, "av-salvar");
+  const [id, p] = m.r("__tipos[0]");
+  assert.ok(id && !["lembrete", "urgente", "um"].includes(id));
+  assert.equal(p.nome, "Remédio");
+  assert.ok(m.html().includes("Remédio") && m.html().includes('data-acao="av-novo"'));
+});
+
+test("toque duplo: Salvar fecha o editor e o segundo toque nao abre o tipo que estava embaixo", () => {
+  const m = com();
+  m.r("abrirTiposDeAviso()");
+  acao(m, "av-editar", { id: "lembrete" });
+  acao(m, "av-salvar");
+  m.r('ACOES_AVISOS["av-editar"]({ id: "urgente" })');
+  assert.equal(m.r("folhaAtual.Av === undefined"), true);
+  assert.equal(m.r("__tipos.length"), 1);
+});
+
+test("o desenho da sequencia e SVG, com o minuto de cada aviso e a legenda", () => {
+  const m = com();
+  const g = m.r("graficoDoPlano(copia(TIPOS_PADRAO.urgente))");
+  assert.match(g, /<svg class="av-seq"[^>]* role="img" aria-label="14 avisos em 13 min · fura o silencioso no 5º · repete 3 vezes"/);
+  assert.equal((g.match(/<g class="av-col /g) || []).length, 14);
+  assert.match(g, /<g class="av-col vibrar">/);
+  assert.match(g, /<g class="av-col furar">/);
+  assert.match(g, /<text[^>]*>13<\/text>/, "o minuto do ultimo aviso");
+  assert.ok(!/<i>|<span class="av-col/.test(g), "sem blocos de HTML: so o SVG");
+  assert.match(g, /só vibra/);
+  assert.match(g, /fura o silencioso/);
 });
 
 test("numeros fora do limite sao ajustados (um numero enorme travava o app)", () => {
-  const { r } = carregar();
-  r(`abrirEditorDeTipo({ id: "lembrete", plano: copia(TIPOS_PADRAO.lembrete), aoSalvar() {} })`);
-  const muda = (dados, v) => r(`mudouNoAviso({ dataset: ${JSON.stringify(dados)}, value: "${v}" }, "change")`);
-  muda({ avK: "1", avC: "bipes" }, 99999999); muda({ avK: "1", avC: "espera" }, 99999999);
-  assert.deepEqual(r("folhaAtual.Av.plano.passos[1]"), { espera: 120, jeito: "bipar", bipes: 20 });
-  muda({ avK: "1", avC: "bipes" }, -5); muda({ avK: "1", avC: "espera" }, 0); muda({ avK: "0", avC: "espera" }, 9);
-  assert.deepEqual(r("folhaAtual.Av.plano.passos.slice(0, 2)"), [{ espera: 0, jeito: "bipar", bipes: 1 }, { espera: 1, jeito: "bipar", bipes: 1 }]);
-  muda({ avK: "1", avC: "jeito" }, "vibrar"); muda({ avK: "1", avC: "bipes" }, 7);
-  assert.equal(r("folhaAtual.Av.plano.passos[1].bipes"), 0);
-  muda({ avRepetir: "vezes" }, 500); muda({ avRepetir: "espera" }, 0);
-  assert.deepEqual(r("folhaAtual.Av.plano.repetir"), { espera: 1, vezes: 10 });
+  const m = com();
+  m.r(`abrirEditorDeTipo({ id: "lembrete", plano: copia(TIPOS_PADRAO.lembrete), aoSalvar() {} })`);
+  muda(m, { avK: "1", avC: "bipes" }, 99999999); muda(m, { avK: "1", avC: "espera" }, 99999999);
+  assert.deepEqual(m.r("folhaAtual.Av.plano.passos[1]"), { espera: 120, jeito: "bipar", bipes: 20 });
+  muda(m, { avK: "1", avC: "bipes" }, -5); muda(m, { avK: "1", avC: "espera" }, 0); muda(m, { avK: "0", avC: "espera" }, 9);
+  assert.deepEqual(m.r("folhaAtual.Av.plano.passos.slice(0, 2)"), [{ espera: 0, jeito: "bipar", bipes: 1 }, { espera: 1, jeito: "bipar", bipes: 1 }]);
+  muda(m, { avK: "1", avC: "jeito" }, "vibrar"); muda(m, { avK: "1", avC: "bipes" }, 7);
+  assert.equal(m.r("folhaAtual.Av.plano.passos[1].bipes"), 0);
+  muda(m, { avRepetir: "vezes" }, 500); muda(m, { avRepetir: "espera" }, 0);
+  assert.deepEqual(m.r("folhaAtual.Av.plano.repetir"), { espera: 1, vezes: 10 });
+  assert.equal(m.r("entre(1e12, 0, 20)"), 20);
+  assert.match(m.html(), /<svg class="av-seq" width="72"/, "o desenho continua com o tamanho certo");
 });
 
-/* ---------- o dia sem hora, na Ficha ---------- */
-test("Ficha: salvar so o titulo nao mexe no dia, mesmo mudado em outro aparelho", () => {
-  const { r, campos } = carregar();
-  r(`PV.itens.set("a", ${tarefa({ dia: "2099-01-10" })}); abrirEdicao("a")`);
-  r(`PV.itens.get("a").dia = "2099-02-20"`);
-  ficha(campos, { "e-titulo": "Novo titulo", "e-dia": "2099-01-10" });
-  r(`salvarItem("a")`);
-  assert.deepEqual([r(`PV.itens.get("a").titulo`), r(`PV.itens.get("a").dia`)], ["Novo titulo", "2099-02-20"]);
+test("Testar e Parar so aparecem no app do celular; fechar o editor corta o teste", () => {
+  const m = com();
+  m.r(`abrirEditorDeTipo({ id: "urgente", plano: copia(TIPOS_PADRAO.urgente), aoSalvar() {} })`);
+  assert.ok(!m.html().includes("av-testar"));
+  m.r(`var __t = []; Nativo.P = { testar: async o => __t.push(o.plano.passos.length), pararTeste: async () => __t.push("parou") }; redesenharFolha()`);
+  acao(m, "av-testar"); acao(m, "av-parar");
+  assert.ok(m.html().includes('data-acao="av-testar"') && m.html().includes('data-acao="av-parar"'));
+  assert.deepEqual(m.r("__t"), [14, "parou"]);
+  acao(m, "av-testar"); m.r("fecharFolha()");
+  assert.deepEqual(m.r("__t"), [14, "parou", 14, "parou"]);
 });
 
-test("Ficha: preencher ou limpar o dia muda so o dia; lembrete e estrela continuam como estavam", () => {
-  const { r, campos, html } = carregar();
-  r(`PV.itens.set("a", ${tarefa({ dia: null, hoje: "2020-01-01" })}); abrirEdicao("a")`);
-  assert.match(html(), /Fazer no dia \(não toca\)/);
-  assert.match(html(), /Lembrete: dia e hora \(toca\)/);
-  ficha(campos, { "e-dia": "2099-01-10" });
-  campos["#e-hoje"] = { value: "", checked: true };
-  r(`salvarItem("a")`);
-  assert.deepEqual(r(`(({ dia, quando, hoje }) => [dia, quando, hoje])(PV.itens.get("a"))`), ["2099-01-10", PASSOU, "2020-01-01"]);
-  r(`abrirEdicao("a")`);
-  ficha(campos, { "e-dia": "" });
-  r(`salvarItem("a")`);
-  assert.deepEqual(r(`(({ dia, quando, hoje }) => [dia, quando, hoje])(PV.itens.get("a"))`), [null, PASSOU, null]);
+test("o ouvinte da pagina so escuta os campos dos avisos (o campo do tipo e os do editor)", () => {
+  const m = com();
+  m.r(`abrirEditorDeTipo({ id: "lembrete", plano: copia(TIPOS_PADRAO.lembrete), aoSalvar() {} })`);
+  assert.equal(m.r("avDoAviso({ id: 'e-titulo', dataset: {}, closest: () => ({}) })"), false);
+  assert.equal(m.r("avDoAviso({ id: 'av-intervalo', dataset: { avRapido: 'intervalo' }, closest: () => ({}) })"), true);
+  assert.equal(m.r("avDoAviso({ id: 'e-alarme', dataset: { avCampo: 'e' }, closest: () => ({}) })"), true);
+  assert.equal(m.r("avDoAviso({ id: 'av-intervalo', dataset: { avRapido: 'intervalo' }, closest: () => null })"), false, "fora da folha, nada");
+});
+
+test("todos os '?' dos avisos tem explicacao, e ela fala dos Ajustes", () => {
+  const m = com({ itens: [tarefa("a")] });
+  for (const k of ["tipoaviso", "naoconfirmada", "jeitos", "repetiraviso", "repetir"]) assert.equal(m.r(`Array.isArray(AJUDA["${k}"]) && AJUDA["${k}"][1].length > 20`), true, k);
+  assert.match(m.r("AJUDA.naoconfirmada[1]"), /Escolher horário abre a folha Quando/, "o botao da linha de adiar tambem tem explicacao");
+  assert.match(m.r("AJUDA.tipoaviso[1]"), /Ajustes/);
+  m.r(`var __Np = Nativo.P; Nativo.P = { testar: async () => {}, pararTeste: async () => {} }`);
+  const telas = [];
+  for (const abrir of ["abrirTiposDeAviso()", `abrirEditorDeTipo({ id: "urgente", plano: copia(TIPOS_PADRAO.urgente), aoSalvar() {} })`]) {
+    m.r("fecharTodasAsFolhas(); " + abrir + "; if (folhaAtual.Av) { folhaAtual.Av.aberto = true; redesenharFolha(); }"); telas.push(m.html());
+  }
+  telas.push(m.r('campoTipoDeAviso({ alarme: copia(TIPOS_PADRAO.urgente) }, "e") + blocoNaoConfirmada(PV.itens.get("a"))'));
+  for (const h of telas) for (const [, k] of h.matchAll(/data-ajuda="([^"]+)"/g)) assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}]) && AJUDA[${J(k)}][1].length > 40`), k);
+  for (const h of telas) assert.ok(!/\p{Extended_Pictographic}/u.test(h), "sem emoji");
 });

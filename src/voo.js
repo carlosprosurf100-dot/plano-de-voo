@@ -48,10 +48,13 @@ function oQueFoiTocado(p, rotas, W, H, x, y) {
   return escala ? { escala: escala.id } : null;
 }
 
+/* As cores sao os tokens do estilo.css, lidos na hora (o tema pode ter mudado); a rota e o magenta da marca. */
+const VOO_CORES = { ceu: "--ceu", tinta: "--tinta", tinta2: "--tinta-2", rota: "--magenta", nuvem: "--nuvem", brava: "--nuvem-brava",
+  verde: "--verde", ambar: "--ambar", folha: "--folha", linha: "--linha" };
 function coresDoTema() {
-  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
-  return { ceu: v("--ceu"), tinta: v("--tinta"), tinta2: v("--tinta-2"), rota: v("--rota"), nuvem: v("--nuvem"), brava: v("--nuvem-brava"),
-    verde: v("--verde"), ambar: v("--ambar"), folha: v("--folha"), linha: v("--linha") };
+  const cs = getComputedStyle(document.documentElement), cores = {};
+  for (const [k, token] of Object.entries(VOO_CORES)) cores[k] = cs.getPropertyValue(token).trim();
+  return cores;
 }
 
 /* As nuvens e o relogio sao da pagina, nao de cada mapa: a tela e redesenhada a
@@ -195,10 +198,12 @@ function ligarMapa(canvas, aoTocarEscala, aoTocarPlano) {
       if (parado) desenhar(performance.now());
     },
     parar() { vivo = false; window.removeEventListener("resize", aoRedimensionar); },
+    /* onde o aviao esta agora (no meio do voo, entre o de partida e o alvo) e de que plano */
+    posicao() { return { plano: plano ? plano.id : null, pos }; },
   };
 }
 
-/* Rota pequena e parada, para o cartao de cada plano. */
+/* Rota pequena e parada, para o cartao de cada plano: so tokens (var(--...)), nenhum estilo solto. */
 function miniRota(p) {
   const W = 300, H = 74, n = p.escalas.length, prog = progressoDoPlano(p);
   const pt = t => pontoDaRota(t, W, H).map(v => v.toFixed(1)).join(" ");
@@ -207,8 +212,8 @@ function miniRota(p) {
   const escalas = p.escalas.map((e, i) => ponto(posicaoDaEscala(i, n), e.feita ? "var(--verde)" : "var(--tinta-2)", 7)).join("");
   const riscos = p.tempestades.filter(s => !s.resolvida).length;
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-    <path d="${caminho(1)}" fill="none" stroke="var(--rota)" stroke-width="2" stroke-dasharray="4 5" opacity=".6" vector-effect="non-scaling-stroke"/>
-    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--rota)" stroke-width="3" vector-effect="non-scaling-stroke"/>
-    ${escalas}${ponto(1, "var(--rota)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
-  </svg>${riscos ? `<span class="etq amb" style="position:absolute;right:8px;top:8px;background:var(--folha)">${riscos} tempestade${riscos > 1 ? "s" : ""}</span>` : ""}`;
+    <path d="${caminho(1)}" fill="none" stroke="var(--magenta)" stroke-width="2" stroke-dasharray="4 5" opacity=".6" vector-effect="non-scaling-stroke"/>
+    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--magenta)" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    ${escalas}${ponto(1, "var(--magenta)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
+  </svg>${riscos ? `<span class="etq amb pl-risco">${riscos} tempestade${riscos > 1 ? "s" : ""}</span>` : ""}`;
 }

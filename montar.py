@@ -6,9 +6,11 @@ Sai:
   dist/plano-de-voo.html  a pagina que e publicada como artefato
   dist/previa.html        a mesma pagina com cabecalho proprio, para abrir no navegador
   dist/app.js             so o JavaScript, conferido no fim com node --check
+  dist/fontes/            as fontes (vendor/fontes), tambem em dist-app/fontes para o app
 
 Recusa montar se um nome de primeiro nivel (function, class, const, let, var) aparece em dois
-lugares, e falha se o node --check recusar dist/app.js.
+lugares, e falha se o node --check recusar dist/app.js. Um modulo ainda vazio (so o comentario)
+entra na ORDEM sem problema.
 """
 import json
 import re
@@ -19,7 +21,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 SRC, DIST = RAIZ / "src", RAIZ / "dist"
-ORDEM = ["config.js", "dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "recorrencia.js", "anotacoes.js", "registro.js", "ajuda.js", "agente-ia.js", "voo.js", "telas.js", "telas-planos.js", "hangar.js", "folhas.js", "assistente.js", "telas-avisos.js", "telas-registro.js", "agora.js", "programa.js", "nativo.js", "lugar.js", "nuvem.js", "entrar.js", "visor.js", "arrastar.js", "acoes.js"]
+ORDEM = ["config.js", "dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "recorrencia.js", "anotacoes.js", "registro.js", "agente-ia.js", "celebracao.js", "processos.js", "semana.js", "busca.js", "ajuda.js", "nucleo.js", "componentes.js", "efeitos.js", "gestos.js", "voo.js", "captura.js", "triagem.js", "telas-entrada.js", "ficha.js", "folhas-tarefa.js", "telas-hoje.js", "telas-semana.js", "telas-acoes.js", "telas-planos.js", "assistente.js", "hangar.js", "telas-avisos.js", "telas-processos.js", "telas-memoria.js", "telas-registro.js", "revisao.js", "ajustes.js", "voz.js", "nativo.js", "lugar.js", "nuvem.js", "entrar.js", "visor.js", "arrastar.js", "acoes.js"]
 
 # os tipos de aviso de fabrica: um arquivo so, usado pela pagina, pelo app Android e pelo Ditado
 TIPOS = (SRC / "tipos-padrao.json").read_text(encoding="utf-8")
@@ -41,6 +43,9 @@ pagina = (SRC / "pagina.html").read_text(encoding="utf-8").replace("/*CSS*/", cs
 
 DIST.mkdir(exist_ok=True)
 (DIST / "supabase.js").write_bytes((RAIZ / "vendor" / "supabase.js").read_bytes())
+# as fontes vao como arquivos ao lado (estilo.css as pede em fontes/): o celular sem internet nao cai na fonte do sistema
+FONTES = RAIZ / "vendor" / "fontes"
+shutil.copytree(FONTES, DIST / "fontes", dirs_exist_ok=True)
 if (RAIZ / "plano-de-voo.ico").exists() and not (DIST / "icone.png").exists():
     print("aviso: gere dist/icone.png a partir de plano-de-voo.ico (Pillow)")
 (DIST / "plano-de-voo.html").write_text(pagina, encoding="utf-8")
@@ -66,6 +71,7 @@ APP.mkdir(exist_ok=True)
 for nome in ("index.html", "supabase.js", "icone.png"):
     if (DIST / nome).exists():
         (APP / nome).write_bytes((DIST / nome).read_bytes())
+shutil.copytree(FONTES, APP / "fontes", dirs_exist_ok=True)
 
 # a pagina inteira tem de abrir: o que escapar da conta de nomes acima aparece aqui
 node = shutil.which("node")

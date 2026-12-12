@@ -90,23 +90,7 @@ function iaEtiqueta(i) {
   return `<span class="etq ceu">${esc(txt)}</span>`;
 }
 
-/* ---------- a aba Com IA ---------- */
-function iaBotoes(i) {
-  const ia = iaDe(i), id = esc(i.id), b = (acao, rot, forte) => `<button class="bt${forte ? " forte" : ""}" data-acao="${acao}" data-id="${id}">${rot}</button>`;
-  const link = iaLinkSeguro(ia.link);
-  if (ia.estado === "mandar") return b("ia-copiar", "Copiar pedido") + b("ia-mandei", "Mandei", true);
-  if (ia.estado === "com") return (link ? `<a class="bt" href="${esc(link)}" target="_blank" rel="noopener">Abrir conversa</a>` : "") + (iaUltimoAjuste(i) ? `<button class="bt" data-acao="ia-copiar" data-id="${id}" data-o="ajustes">Copiar ajustes</button>` : "") + b("ia-pronto", "Ficou pronto", true);
-  return b("ia-ajustes", "Pedir ajustes") + b("ia-aprovar", "Aprovar", true);
-}
-function iaCartao(i) {
-  const ia = iaDe(i);
-  return `<div class="ia-item">${ficha(i)}<div class="av-botoes ia-botoes">${ia.estado === "com" ? `<span class="sub">${esc(ia.agente || "agente")} · ${iaDiasCom(i)}</span>` : ""}${iaBotoes(i)}</div></div>`;
-}
-function telaComIA() {
-  const g = iaGrupos(agora());
-  const corpo = IA_ESTADOS.filter(e => g[e].length).map(e => `<div class="rotulo" style="margin-top:8px">${IA_ROTULO[e]} · ${g[e].length}</div>${g[e].map(iaCartao).join("")}`).join("");
-  return secao("Com IA", "comia", corpo || vazio("Nenhuma tarefa com agente", "Na triagem, escolha “Um agente de IA pode fazer”; ou, na ficha de uma tarefa, a seção Agente de IA."));
-}
+/* A aba Com IA (iaBotoes, iaCartao, telaComIA) mora no telas-acoes.js. */
 
 /* ---------- a seção da Ficha ---------- */
 function iaSecaoDaFicha(it) {
@@ -209,19 +193,24 @@ const ACOES_IA = {
     const it = iaVivo({ id: f.id }, "revisar", "com"); if (!it) return fecharFolha();
     iaPedirAjustes(it, texto, agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Ajuste pedido. Use Copiar ajustes para mandar ao agente.");
   },
-  /* na Ficha: primeiro salva o que ele escreveu, como as outras acoes da Ficha */
+  /* na Ficha: primeiro salva o que ele escreveu, como as outras acoes da Ficha. salvarItem ja fecha a ficha: fechar de
+     novo fecharia a folha de baixo (o dia da Semana, a torre). Aqui so a tela e a folha de baixo sao refeitas. */
   async "ia-marcar"(d) {
     if (toqueRepetido()) return;
     botoesMudaram();
     if (!(await salvarItem(d.id))) return;
     const it = acharItem(d.id); if (!it || iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
-    iaMarcar(it, {}, agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Marcada para um agente de IA.");
+    iaMarcar(it, {}, agora()); Banco.item(it); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Marcada para um agente de IA.");
   },
   async "ia-tirar"(d) {
     if (toqueRepetido()) return;
     botoesMudaram();
     if (!(await salvarItem(d.id))) return;
     const it = acharItem(d.id); if (!it || !iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
-    iaTirar(it); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Voltou a ser uma próxima ação.");
+    iaTirar(it); Banco.item(it); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Voltou a ser uma próxima ação.");
   },
 };
+function iaRefazerDepoisDaFicha() {
+  desenhar();
+  if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
+}

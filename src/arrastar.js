@@ -20,7 +20,8 @@ let engolirCliqueAte = 0, ouvindoAPagina = false, desenhoAdiado = false;
 
 const ehQuadrante = z => /^q[1-4]$/.test(z);
 /* Onde pode soltar: um quadrante aceita outro; a lista do plano so aceita ela mesma. */
-const ehBloco = z => z.startsWith("bloco:");
+/* "bloco:<id>" = o dia de hoje; "blocodia:<dia>:<id>" = um bloco de outro dia (Amanha, semTelaAmanha) */
+const ehBloco = z => z.startsWith("bloco:") || z.startsWith("blocodia:");
 const zonaAceita = (origem, alvo) => (ehQuadrante(origem) ? ehQuadrante(alvo) : ehBloco(origem) ? ehBloco(alvo) : alvo === origem);
 
 /* true = arrastando agora: quem ia desenhar desiste, e a tela e refeita quando ele soltar. */
@@ -192,6 +193,7 @@ function aoSoltar(zona, id, antesDeId) {
   if (ehQuadrante(zona)) soltarNaMatriz(id, zona);
   else if (zona.startsWith("ordem:")) soltarNaOrdem(zona, id, antesDeId);
   else if (zona.startsWith("passos:")) soltarPasso(zona, id, antesDeId);
+  else if (zona.startsWith("blocodia:")) { const [, dia, bloco] = zona.split(":"); semSoltarNoBloco(id, dia, bloco || ""); }
   else if (ehBloco(zona)) soltarNoBloco(id, zona.slice(6));
 }
 

@@ -29,7 +29,7 @@ function abrirVisor(ids, k) {
     el.id = "visor";
     el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "Foto");
     document.body.appendChild(el);
-    ligarGestos(el);
+    ligarGestosDoVisor(el);
     try { history.pushState({ visor: 1 }, "", location.href); } catch (e) { /* sem historico: fecha so pelo X */ }
   }
   V.ids = ids.slice();
@@ -43,12 +43,13 @@ function desenharVisor(el) {
   preencherFotos(el);
   const x = el.querySelector(".visor-x"); if (x) x.focus({ preventScroll: true });
 }
-/* peloVoltar: o historico ja saiu (voltar do Android ou do navegador). Senao, o visor tira a propria entrada. */
+/* peloVoltar: o historico ja saiu (voltar do Android ou do navegador). Senao, o visor tira a propria entrada pelo
+   nucleo, que conta a volta: o eco dela nao fecha a folha que abrir logo depois. */
 function fecharVisor(peloVoltar) {
   const el = document.getElementById("visor"); if (!el) return;
   el.remove();
   V.dedos.clear();
-  if (!peloVoltar && history.state && history.state.visor) { try { history.back(); } catch (e) { /* sem historico */ } }
+  if (!peloVoltar && history.state && history.state.visor) voltarNoHistorico(1);
 }
 function passarFoto(dir) {
   const k = V.k + dir, el = document.getElementById("visor");
@@ -76,7 +77,7 @@ function zoomEm(escala, cx, cy, el) {
   V.escala = nova;
   aplicarZoom(el);
 }
-function ligarGestos(el) {
+function ligarGestosDoVisor(el) {
   el.addEventListener("pointerdown", ev => {
     const palco = ev.target.closest && ev.target.closest(".visor-palco"); if (!palco) return;
     V.dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });

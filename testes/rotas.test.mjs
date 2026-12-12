@@ -122,3 +122,33 @@ test("contextosVivos tira os locais apagados e deixa o resto", () => {
   assert.deepEqual(r('contextosVivos(["carro"])'), []);
   assert.deepEqual(r("contextosVivos(undefined)"), []);
 });
+
+/* ---------- varios lugares por tarefa (vindos de lugares.test.mjs, que saiu na 4.0) ---------- */
+test("lugaresDe: o app velho que muda o contexto manda", () => {
+  const { r } = mundo();
+  assert.deepEqual(r('lugaresDe({ contexto: "pc", contextos: ["carro", "rua"] })'), ["pc"]);
+  assert.deepEqual(r('lugaresDe({ contexto: "", contextos: ["carro"] })'), []);
+  assert.deepEqual(r('lugaresDe({ contexto: "carro" })'), ["carro"]);
+  assert.deepEqual(r('lugaresDe({ contexto: "carro", contextos: ["carro", "rua"] })'), ["carro", "rua"]);
+  assert.deepEqual(r('lugaresDe({})'), []);
+});
+
+test("porLugares grava os dois campos sem repetir", () => {
+  const { r } = mundo();
+  assert.deepEqual(r('porLugares({}, ["carro", "carro", "rua"])'), { contextos: ["carro", "rua"], contexto: "carro" });
+  assert.deepEqual(r('porLugares({ contexto: "pc", contextos: ["pc"] }, [])'), { contextos: [], contexto: "" });
+});
+
+test("lugaresVivos e nomesDosLugares ignoram local apagado", () => {
+  const { r } = mundo({ cfg: { "local.rua": null } });
+  assert.deepEqual(r('lugaresVivos({ contexto: "carro", contextos: ["carro", "rua"] })'), ["carro"]);
+  assert.equal(r('nomesDosLugares({ contexto: "carro", contextos: ["carro", "casa"] })'), "No carro · Em casa");
+  assert.equal(r('nomesDosLugares({ contexto: "rua", contextos: ["rua"] })'), "");
+});
+
+test("novoItem com contexto e sem contextos guarda o invariante", () => {
+  const { r } = mundo();
+  assert.deepEqual(r('(({ contexto, contextos }) => ({ contexto, contextos }))(novoItem({ contexto: "celular" }))'), { contexto: "celular", contextos: ["celular"] });
+  assert.deepEqual(r('(({ contexto, contextos }) => ({ contexto, contextos }))(novoItem({}))'), { contexto: "", contextos: [] });
+  assert.deepEqual(r('novoItem({ contexto: "casa", contextos: ["casa", "carro"] }).contextos'), ["casa", "carro"]);
+});

@@ -15,7 +15,7 @@ function guardaFalsa(inicial = {}) {
 /* Supabase de mentira: guarda tabelas em memoria, devolve dados CONGELADOS (como o real),
    pode ficar "fora do ar" e deixa o teste simular um evento ao vivo de outro aparelho. */
 function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {}) {
-  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), historico: new Map() };
+  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), historico: new Map(), processos: new Map() };
   const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, juntarCfg: false, aoSubir: null, semRetorno: false, cabecalhos: [] };
   const congela = o => { if (o === null || typeof o !== "object") return o; Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") congela(v); return o; };
   const resposta = data => (estado.foraDoAr ? { data: null, error: { message: "sem rede" } } : { data: congela(JSON.parse(JSON.stringify(data))), error: null });
@@ -1208,4 +1208,217 @@ test("banco local: historico devolve null", async () => {
   await L.ligar(() => {});
   assert.equal(await L.historico({ tabela: "itens", alvo: "x", limite: 50 }), null);
   assert.equal(await L.primeiraVezDoAparelho("aaaa"), null);
+});
+
+/* ---------- processos (11/12/2026): uma tabela como a dos planos; vale a gravacao mais nova ---------- */
+const linhaProcesso = (id, campos = {}) => {
+  const dados = Object.assign({ id, titulo: "t " + id, mudado: 1000 }, campos);
+  return { id, dono: "u1", dados, mudado: new Date(dados.mudado).toISOString() };
+};
+
+test("processo: grava na tabela processos com dados e mudado, aparece na tela e fica no cache", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  const { B, PV, r } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  r("B.processo({ id: 'pr1', titulo: 'Renovar o passaporte', mudado: 1000 });");
+  await varias();
+  const linha = sb.tabelas.processos.get("pr1");
+  assert.deepEqual([linha.id, linha.dono, linha.dados.titulo], ["pr1", "u1", "Renovar o passaporte"]);
+  assert.ok(linha.dados.mudado > 1000, "mudado sempre aumenta");
+  assert.equal(linha.mudado, new Date(linha.dados.mudado).toISOString());
+  assert.deepEqual(cabecalhosDe(sb, "processos", "pr1").filter(c => c[0] === "x-pv-origem"), [["x-pv-origem", "site"]]);
+  assert.equal(PV.processos.get("pr1").titulo, "Renovar o passaporte");
+  assert.equal(JSON.parse(guarda.getItem("pv:cache")).processos[0].titulo, "Renovar o passaporte");
+  // relogio adiantado em outro aparelho: a mudanca daqui ainda passa a frente (o banco recusaria a mais velha)
+  sb.aoVivo("processos", linhaProcesso("pr2", { mudado: 9e12 }), "INSERT");
+  r("var m = copia(PV.processos.get('pr2')); m.mudado = 1; B.processo(m);");
+  assert.ok(PV.processos.get("pr2").mudado > 9e12);
+  await varias();
+  sb.estado.foraDoAr = true;
+  const dois = carregar(sb, guarda);  // app reaberto sem internet
+  await dois.B.ligar(() => {});
+  assert.deepEqual([dois.PV.pronto, dois.PV.processos.get("pr1").titulo], [true, "Renovar o passaporte"]);
+});
+
+test("processo: a leitura do banco traz os processos, mais novos primeiro, ate 1000", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.processos.set("a", linhaProcesso("a", { titulo: "A" }));
+  sb.tabelas.processos.set("b", linhaProcesso("b", { titulo: "B", mudado: 2000 }));
+  const pedidos = [], original = sb.from;
+  sb.from = nome => {
+    const q = original.call(sb, nome);
+    if (nome === "processos") for (const m of ["select", "order", "limit"]) { const f = q[m]; q[m] = (...a) => { pedidos.push([m, ...a]); return f.apply(q, a); }; }
+    return q;
+  };
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  assert.deepEqual(JSON.parse(JSON.stringify(pedidos)), [["select", "id,dados"], ["order", "mudado", { ascending: false }], ["limit", 1000]]);
+  assert.deepEqual([...PV.processos.keys()], ["b", "a"]);
+  assert.doesNotThrow(() => r("PV.processos.get('a').titulo = 'da para mexer'"));
+  sb.tabelas.processos.delete("a");
+  await B.atualizar();
+  assert.deepEqual([...PV.processos.keys()], ["b"]);
+});
+
+test("processo: editado, apagado ou recebido durante a leitura nao e desfeito pela foto antiga", async () => {
+  const sb = supabaseFalso();
+  for (const id of ["editado", "apagado", "outro", "ganhou"]) sb.tabelas.processos.set(id, linhaProcesso(id));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  const soltar = segurarLeitura(sb, "processos");
+  const leitura = B.atualizar();
+  r("var p = PV.processos.get('editado'); p.titulo = 'novo'; B.processo(p); B.apagarProcesso('apagado'); B.processo({ id: 'criado', titulo: 'c' });");
+  sb.aoVivo("processos", linhaProcesso("outro", { titulo: "de outro aparelho", mudado: 5000 }));
+  sb.aoVivo("processos", { id: "ganhou" }, "DELETE");
+  await varias(20);
+  soltar();
+  await leitura;
+  assert.deepEqual([...PV.processos.keys()].sort(), ["criado", "editado", "outro"]);
+  assert.deepEqual([PV.processos.get("editado").titulo, PV.processos.get("outro").titulo], ["novo", "de outro aparelho"]);
+});
+
+test("processo ao vivo: entra, o mais novo vence, a exclusao chega e o que esta na fila daqui vale", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  sb.tabelas.processos.set("a", linhaProcesso("a", { titulo: "original", mudado: 5000 }));
+  const { B, PV, r } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  assert.ok(sb.estado.ouvintes.some(o => o.tabela === "processos"), "escuta a tabela processos");
+  sb.aoVivo("processos", linhaProcesso("n", { titulo: "novo do celular", mudado: 6000 }), "INSERT");
+  assert.equal(PV.processos.get("n").titulo, "novo do celular");
+  assert.equal(JSON.parse(guarda.getItem("pv:cache")).processos.find(p => p.id === "n").titulo, "novo do celular");
+  sb.aoVivo("processos", linhaProcesso("a", { titulo: "do PC", mudado: 7000 }));
+  assert.equal(PV.processos.get("a").titulo, "do PC");
+  sb.aoVivo("processos", linhaProcesso("a", { titulo: "atrasada", mudado: 4000 }));
+  assert.equal(PV.processos.get("a").titulo, "do PC");
+  sb.aoVivo("processos", { id: "n" }, "DELETE");
+  assert.equal(PV.processos.has("n"), false);
+  // sem internet: o eco do banco e a exclusao de outro aparelho nao desfazem a mudanca que esta na fila
+  sb.estado.foraDoAr = true;
+  r("var a = PV.processos.get('a'); a.titulo = 'meu, offline'; B.processo(a);");
+  await varias();
+  sb.aoVivo("processos", linhaProcesso("a", { titulo: "eco do servidor", mudado: 9e12 }));
+  sb.aoVivo("processos", { id: "a" }, "DELETE");
+  assert.equal(PV.processos.get("a").titulo, "meu, offline");
+});
+
+test("processo na fila (editado ou apagado sem internet) vale por cima da leitura e sobe quando a rede volta", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  sb.tabelas.processos.set("a", linhaProcesso("a"));
+  sb.tabelas.processos.set("b", linhaProcesso("b", { titulo: "do banco" }));
+  const { B, PV, r } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  B.apagarProcesso("a");
+  r("var b = PV.processos.get('b'); b.titulo = 'meu, offline'; B.processo(b);");
+  await varias();
+  assert.deepEqual(JSON.parse(guarda.getItem("pv:fila")).map(o => [o.tabela, o.id, !!o.apagar]), [["processos", "a", true], ["processos", "b", false]]);
+  sb.estado.foraDoAr = false;
+  await B.atualizar();  // le o banco (que ainda tem os dois) sem mandar a fila
+  assert.deepEqual([PV.processos.has("a"), PV.processos.get("b").titulo], [false, "meu, offline"]);
+  await B.voltouRede();
+  assert.deepEqual([sb.tabelas.processos.has("a"), sb.tabelas.processos.get("b").dados.titulo, PV.pendentes], [false, "meu, offline", 0]);
+});
+
+test("processo: sair da conta limpa; cache de antes dos processos abre do mesmo jeito", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.processos.set("a", linhaProcesso("a"));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(PV.processos.size, 1);
+  await B.sair();
+  assert.equal(PV.processos.size, 0);
+  const guarda = guardaFalsa({ "pv:cache": JSON.stringify({ dono: "u1", itens: [], planos: [], cfg: {}, tipos: [], respostas: [] }) });
+  sb.estado.foraDoAr = true;
+  const velho = carregar(sb, guarda);
+  await velho.B.ligar(() => {});
+  assert.deepEqual([velho.PV.pronto, velho.PV.processos.size], [true, 0]);
+});
+
+test("modo local: processo grava, volta ao abrir e se apaga", async () => {
+  const guarda = guardaFalsa();
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, localStorage: guarda });
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "anotacoes.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  const r = codigo => vm.runInContext(codigo, ctx);
+  r(`var L = criarBancoLocal(); L.processo({ id: "pr1", titulo: "Passaporte" });`);
+  assert.equal(JSON.parse(guarda.getItem("plano-de-voo:v1")).processos[0].titulo, "Passaporte");
+  r("PV.processos = new Map();");
+  await r("criarBancoLocal().ligar(() => {})");
+  // so um processo guardado ja e dado da pessoa: nao volta aos exemplos
+  assert.deepEqual([r("PV.processos.get('pr1').titulo"), r("PV.itens.size")], ["Passaporte", 0]);
+  r(`L.apagarProcesso("pr1")`);
+  assert.deepEqual([r("PV.processos.size"), JSON.parse(guarda.getItem("plano-de-voo:v1")).processos.length], [0, 0]);
+});
+
+/* Arquivo sem tipo (o navegador nao reconheceu): sobe como application/octet-stream com a extensao dele, limpa; antes ele
+   virava image/png e o caminho terminava em .png (um PDF que abria como imagem quebrada). A imagem com tipo, como sempre. */
+test("upload: sem tipo, application/octet-stream e a extensao do proprio arquivo (limpa, senao bin); com tipo, como sempre", async () => {
+  const sb = supabaseFalso(), subiu = [];
+  sb.storage = { from: () => ({ upload: async (caminho, blob, opcoes) => { subiu.push([caminho, opcoes.contentType]); return { data: {}, error: null }; } }) };
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  for (const arq of [{ type: "", name: "Contrato Final.PDF" }, { type: "", name: "backup.tar.gz" }, { type: "", name: "sem-extensao" }, { type: "", name: "x.<i>m+g" },
+    { type: "", name: "x.$$$" }, { type: "" }, { type: "image/jpeg", name: "foto.heic" }, { type: "image/png" }, { type: "application/pdf", name: "a.pdf" }]) await B.fotos.upload(arq);
+  assert.deepEqual(subiu.map(([c, t]) => [/^u1\/[a-z0-9]+(\..*)$/.exec(c)[1], t]), [
+    [".pdf", "application/octet-stream"], [".gz", "application/octet-stream"], [".bin", "application/octet-stream"], [".img", "application/octet-stream"],
+    [".bin", "application/octet-stream"], [".bin", "application/octet-stream"], [".jpg", "image/jpeg"], [".png", "image/png"], [".pdf", "application/pdf"]]);
+});
+
+/* A tabela processos ainda nao existe no banco (ou a leitura dela falhou): o resto da leitura vale, os processos ficam
+   como estavam, e o app nao diz "Sem conexao". */
+test("processos: erro ao ler a tabela nao derruba a leitura; o resto chega e os processos de antes ficam", async t => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  sb.tabelas.processos.set("p1", linhaProcesso("p1", { titulo: "Antes" }));
+  const avisos = t.mock.method(console, "warn", () => {});
+  const original = sb.from;
+  let falhar = false;
+  sb.from = nome => {
+    const q = original.call(sb, nome);
+    if (nome === "processos" && falhar) q.then = (ok, erro) => Promise.resolve({ data: null, error: { message: 'relation "processos" does not exist' } }).then(ok, erro);
+    return q;
+  };
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(PV.processos.get("p1").titulo, "Antes");
+  falhar = true;
+  sb.tabelas.itens.set("b", linhaItem("b"));
+  assert.equal(await B.atualizar(), true, "a leitura deu certo");
+  assert.deepEqual([[...PV.itens.keys()].sort(), PV.processos.get("p1").titulo, PV.erro, B.dadosFrescos()], [["a", "b"], "Antes", "", true]);
+  assert.equal(avisos.mock.callCount(), 1, "o erro fica anotado no console");
+  const novo = carregar(sb);  // aberto do zero, sem nada guardado: abre sem processos
+  await novo.B.ligar(() => {});
+  assert.deepEqual([novo.PV.pronto, novo.PV.processos.size, novo.PV.erro, [...novo.PV.itens.keys()].sort()], [true, 0, "", ["a", "b"]]);
+});
+
+/* Sair da conta: nada do dono anterior fica na memoria da pagina (o arquivo de concluidos e lixo, o e-mail, o erro, a
+   conta da fila e os enderecos assinados das fotos). */
+test("sair da conta limpa tambem o arquivo, o e-mail, o erro, a conta da fila e os enderecos das fotos", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("v", linhaItem("v", { lista: "feito" }));
+  let assinou = 0;
+  sb.storage = { from: () => ({ createSignedUrl: async c => { assinou++; return { data: { signedUrl: "https://x/" + c }, error: null }; } }) };
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  await B.buscarArquivo();
+  await B.fotos.url("u1/a.png");
+  Object.assign(PV, { erro: "algum erro", pendentes: 3 });
+  assert.deepEqual([PV.arquivo.length, PV.email, assinou], [1, "c@x.com", 1]);
+  await B.sair();
+  assert.deepEqual([PV.arquivo.length, PV.email, PV.erro, PV.pendentes], [0, "", "", 0]);
+  await B.fotos.url("u1/a.png");
+  assert.equal(assinou, 2, "o endereco assinado do dono anterior nao e reaproveitado");
+});
+
+/* As gravacoes guardadas no aparelho sao do dono (Banco.quem). Sair da conta nao as apaga (seria perder a prova): o sair
+   nem toca no IndexedDB. */
+test("quem: o dono que esta na conta, null depois de sair; sair nao toca no IndexedDB das gravacoes", async () => {
+  const sb = supabaseFalso();
+  const { B, ctx } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(B.quem(), "u1");
+  let tocou = 0;
+  ctx.indexedDB = new Proxy({}, { get() { tocou++; return () => { tocou++; }; } });
+  await B.sair();
+  assert.deepEqual([B.quem(), tocou], [null, 0]);
 });

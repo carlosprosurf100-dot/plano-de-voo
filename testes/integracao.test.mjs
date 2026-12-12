@@ -1,12 +1,10 @@
-// A pagina inteira (telas + nuvem.js de verdade) contra um Supabase de mentira com a rede lenta:
-// recargas que cruzam com envios, e relogios diferentes entre aparelhos. Veio da revisao de 01/12/2026.
+// A pagina inteira (nuvem.js de verdade) contra um Supabase de mentira com a rede lenta: recargas que cruzam com
+// envios, e relogios diferentes entre aparelhos. Veio da revisao de 01/12/2026. O rascunho e as escalas sao gravados
+// direto (o que o assistente gravava); o que o assistente mostra durante a recarga e testado com o assistente.js.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assentar, carregar, portao } from "./apoio-integracao.mjs";
 
-const acao = (m, nome, d = {}) => { m.semTrava(); m.r(`ACOES_ASSISTENTE[${JSON.stringify(nome)}](${JSON.stringify(d)})`); };
-const escala = (m, nome) => { m.preencher({ "w-escala": nome }); m.semTrava(); m.r('FORMS_ASSISTENTE["w-escala"]({})'); m.preencher({ "w-escala": "" }); };
-const P1 = destino => ({ "w-destino": destino, "w-porque": "", "w-data": "", "w-rumo": "" });
 const nomes = p => p.escalas.map(e => e.nome);
 const linha = (id, dados) => ({ id, dono: "u1", lista: dados.lista, dados: Object.assign({ id }, dados), mudado: new Date(dados.mudado).toISOString() });
 
@@ -26,38 +24,37 @@ async function recargaCruzada(m) {
   await assentar();
 }
 
-test("recarga cruzada com o envio: a escala ja guardada continua na tela, no assistente e no banco", async () => {
+/* o que o assistente gravava: o rascunho e cada escala nova na frente */
+const rascunho = (m, id, destino) => m.r(`Banco.plano(novoPlano({ id: ${JSON.stringify(id)}, destino: ${JSON.stringify(destino)}, estado: "rascunho", rasc: { passo: 2, textos: { escala: "" } } }))`);
+const escala = (m, id, nome) => m.r(`{ const p = copia(PV.planos.get(${JSON.stringify(id)})); p.escalas.unshift({ id: novoId(), nome: ${JSON.stringify(nome)}, feita: false }); Banco.plano(p); }`);
+
+test("recarga cruzada com o envio: a escala ja guardada continua na tela e no banco", async () => {
   const m = carregar();
   await m.r("Banco.ligar(aoMudarDados)");
-  m.r("abrirAssistente({})");
-  m.preencher(P1("Abrir uma loja"));
-  acao(m, "w-seguir");
-  const id = m.r("folhaAtual.W.p.id");
-  escala(m, "Escala A");
+  rascunho(m, "R", "Abrir uma loja");
+  escala(m, "R", "Escala A");
   await assentar();
   m.sb.estado.gravacoes.fechar();
   m.r('Banco.item(novoItem({ id: "tarefa", titulo: "t", lista: "proximas" }))');  // em transito
-  escala(m, "Escala B");                                                         // na fila, atras dela
+  escala(m, "R", "Escala B");                                                     // na fila, atras dela
   await recargaCruzada(m);
-  assert.deepEqual([nomes(m.pl(id)), nomes(m.r("folhaAtual.W.p"))], [["Escala B", "Escala A"], ["Escala B", "Escala A"]]);
-  escala(m, "Escala C");
+  assert.deepEqual(nomes(m.pl("R")), ["Escala B", "Escala A"]);
+  escala(m, "R", "Escala C");
   await assentar(12);
-  assert.deepEqual(nomes(m.sb.tabelas.planos.get(id).dados), ["Escala C", "Escala B", "Escala A"]);
+  assert.deepEqual(nomes(m.sb.tabelas.planos.get("R").dados), ["Escala C", "Escala B", "Escala A"]);
 });
 
-test("recarga cruzada com o envio: o rascunho novo nao some, e o assistente continua aberto com o texto", async () => {
+test("recarga cruzada com o envio: o rascunho novo nao some, e o que ele escreve depois vale", async () => {
   const m = carregar();
   await m.r("Banco.ligar(aoMudarDados)");
   m.sb.estado.gravacoes.fechar();
-  m.r('Banco.item(novoItem({ id: "tarefa", titulo: "t", lista: "proximas" })); abrirAssistente({})');
-  m.preencher(P1("Plano novo"));
-  acao(m, "w-seguir");
-  const id = m.r("folhaAtual.W.p.id");
-  m.preencher({ "w-escala": "ainda escrevendo" });
+  m.r('Banco.item(novoItem({ id: "tarefa", titulo: "t", lista: "proximas" }))');  // em transito
+  rascunho(m, "N", "Plano novo");                                                 // criado com a tarefa ainda subindo
   await recargaCruzada(m);
-  assert.deepEqual([m.r("!!(folhaAtual && folhaAtual.W)"), !!m.pl(id), m.r("__brindes")], [true, true, []]);
-  m.r("guardarAssistente()");
-  assert.equal(m.pl(id).rasc.textos.escala, "ainda escrevendo");
+  assert.deepEqual([!!m.pl("N"), m.pl("N") && m.pl("N").estado, m.r("__brindes")], [true, "rascunho", []]);
+  m.r('{ const p = copia(PV.planos.get("N")); p.rasc.textos.escala = "ainda escrevendo"; Banco.plano(p); }');
+  await assentar(12);
+  assert.deepEqual([m.pl("N").rasc.textos.escala, m.sb.tabelas.planos.get("N").dados.rasc.textos.escala], ["ainda escrevendo", "ainda escrevendo"]);
 });
 
 test("recarga cruzada com o envio: plano e tarefa apagados nao voltam; resposta e tipo novos continuam", async () => {
@@ -68,7 +65,9 @@ test("recarga cruzada com o envio: plano e tarefa apagados nao voltam; resposta 
   m.sb.tabelas.itens.set("toca", linha("toca", { titulo: "y", lista: "proximas", quando: passou, mudado: t }));
   await m.r("Banco.ligar(aoMudarDados)");
   m.sb.estado.gravacoes.fechar();
-  m.r(`apagarPlanoInteiro("P"); Banco.apagarItem("apagar"); Banco.resposta({ item: "toca", quando: "${passou}", resposta: "visto" });
+  // apagar o plano inteiro: os passos dele vao para o lixo e o plano sai (o que o 3.0 fazia em apagarPlanoInteiro)
+  m.r(`for (const i of acoesDoPlano("P")) if (i.lista === "passo") { i.lista = "lixo"; Banco.item(i); }
+    Banco.apagarPlano("P"); Banco.apagarItem("apagar"); Banco.resposta({ item: "toca", quando: "${passou}", resposta: "visto" });
     Banco.tipo("t1", Object.assign(copia(TIPOS_PADRAO.lembrete), { nome: "Novo tipo" }))`);
   await recargaCruzada(m);
   assert.deepEqual([m.r('PV.planos.has("P")'), m.r('PV.itens.has("s1")'), m.r('PV.itens.has("apagar")')], [false, false, false]);
@@ -81,9 +80,9 @@ test("relogio adiantado em outro aparelho: a mudanca feita aqui depois vale, no 
     dados: { id: "R", destino: "Rascunho", escalas: [{ id: "a", nome: "Do outro", feita: false }], chega: [], tempestades: [], diario: [], estado: "rascunho", criado: 1, mudado: adiante, rasc: { passo: 2 } } });
   m.sb.tabelas.itens.set("s", linha("s", { titulo: "passo", lista: "passo", plano: "R", escala: "a", feitoEm: null, fotos: [], mudado: adiante }));
   await m.r("Banco.ligar(aoMudarDados)");
-  m.r('abrirAssistente({ planoId: "R" })');
-  escala(m, "Minha escala");
-  m.r('fazerVirarTarefa("s", { modo: "sem" })');
+  // o que o assistente e o Virar tarefa gravavam: a escala nova na frente e o passo virando tarefa
+  m.r('var p = copia(PV.planos.get("R")); p.escalas.unshift({ id: "m", nome: "Minha escala", feita: false }); Banco.plano(p)');
+  m.r('var s = PV.itens.get("s"); virarTarefa(s, { modo: "sem" }); Banco.item(s)');
   await assentar(12);
   assert.deepEqual([nomes(m.sb.tabelas.planos.get("R").dados), nomes(m.pl("R"))], [["Minha escala", "Do outro"], ["Minha escala", "Do outro"]]);
   assert.deepEqual([m.sb.tabelas.itens.get("s").dados.lista, m.it("s").lista], ["proximas", "proximas"]);
