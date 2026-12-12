@@ -117,7 +117,7 @@ const AJUDA = {
   sequencia: ["Sequência", "Quantos dias seguidos você concluiu pelo menos uma tarefa. Um dia sem nada feito faz a conta recomeçar no dia seguinte."],
   resgate: ["Resgate", "Tarefas abertas que ninguém tocou há mais de 30 dias. Para cada uma, decida: ainda vale (fica), vai para Um dia ou vai para o lixo. Assim nada fica esquecido num canto."],
   deslizar: ["Deslizar", "Na lista, deslize uma tarefa para a direita para concluir (dá para desfazer no aviso de baixo). Para a esquerda abre o menu rápido: Hoje, Amanhã, Agendar, Adiar ou Lixo. Um arrasto mais vertical que horizontal só rola a tela."],
-  segurar: ["Segurar", "Segure uma tarefa um instante para arrastá-la: na matriz muda o quadrante, no Hoje muda o bloco, no plano muda a ordem. No PC, segurar abre o menu rápido."],
+  segurar: ["Segurar", "Segure uma tarefa um instante para arrastá-la: na matriz muda o quadrante, no Hoje muda o bloco, no plano muda a ordem. No PC, a tarefa que dá para arrastar se arrasta com o mouse; nas outras listas, segurar o botão do mouse abre o menu rápido."],
 };
 
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;

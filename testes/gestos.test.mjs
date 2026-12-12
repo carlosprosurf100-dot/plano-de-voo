@@ -73,3 +73,20 @@ test("com um arrasto em andamento, o deslizar desiste: soltar nao conclui; sem a
     if (!esperado.length) assert.equal(m.r("__ficha.style.transform"), "", nome + ": a ficha volta ao lugar");
   }
 });
+
+/* No PC, segurar o mouse numa ficha abre o menu rapido. Na ficha que se arrasta (dentro de uma zona: os blocos do Hoje, a
+   matriz), segurar parado um instante antes de arrastar abria o menu por cima do arrasto: ali o mouse so arrasta. O toque
+   segue com o arrastar.js (segurar e arrastar). */
+test("segurar com o mouse: abre o menu na ficha comum, nunca na que se arrasta; o toque nao muda", async () => {
+  const casos = [["mouse, ficha comum", "mouse", false, ["a"]], ["mouse, ficha que se arrasta", "mouse", true, []], ["toque, ficha que se arrasta", "touch", true, []], ["toque, ficha comum", "touch", false, []]];
+  for (const [nome, tipo, arrasta, esperado] of casos) {
+    const m = carregar();
+    m.r(`var __m = []; ACOES["menu-rapido"] = a => { __m.push(a.id); };
+      var __ouve = {}; var __raiz = { dataset: {}, addEventListener(t, fn) { __ouve[t] = fn; } }; ligarGestos(__raiz);
+      var __ficha = { dataset: { id: "a" }, style: {}, classList: { add() {}, remove() {} }, parentNode: null, offsetWidth: 0, setPointerCapture() {},
+        matches: s => ${arrasta} && s === "[data-solta] [data-arrasta]" };
+      __ouve.pointerdown({ target: { closest: () => __ficha }, isPrimary: true, pointerType: ${JSON.stringify(tipo)}, button: 0, pointerId: 1, clientX: 100, clientY: 100 });`);
+    await new Promise(ok => setTimeout(ok, 420));
+    assert.deepEqual(m.r("__m"), esperado, nome);
+  }
+});

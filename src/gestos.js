@@ -42,8 +42,10 @@ function ligarGestos(raiz) {
     const ficha = ev.target.closest && ev.target.closest("[data-deslizar]");
     if (!ficha || ev.isPrimary === false || (ev.pointerType === "mouse" && ev.button !== 0)) return;
     g = { ficha, id: ficha.dataset.id, x0: ev.clientX, y0: ev.clientY, t0: Date.now(), eixo: null, pointerId: ev.pointerId, toque: ev.pointerType !== "mouse", fundo: null, relogio: 0 };
-    // segurar no PC abre o menu; no celular quem cuida e o arrastar.js
-    if (!g.toque) g.relogio = setTimeout(() => { if (g && !g.eixo) { g.eixo = "segurar"; executarGesto("segurar", g.id); engoliu = Date.now(); } }, GES_SEGURAR);
+    /* segurar no PC abre o menu; no celular quem cuida e o arrastar.js. A ficha que se arrasta (dentro de uma zona) nao:
+       com o mouse parado um instante antes de arrastar, o menu abria por cima do arrasto. */
+    const arrastavel = typeof ficha.matches === "function" && ficha.matches("[data-solta] [data-arrasta]");
+    if (!g.toque && !arrastavel) g.relogio = setTimeout(() => { if (g && !g.eixo) { g.eixo = "segurar"; executarGesto("segurar", g.id); engoliu = Date.now(); } }, GES_SEGURAR);
   });
 
   raiz.addEventListener("pointermove", ev => {
