@@ -790,6 +790,27 @@ test("rotinas: dois toques rapidos em + Nova rotina criam uma so; em Apagar roti
   assert.ok(!f.html().includes("(apagar ao salvar)"));
 });
 
+/* No PC o Chromium manda um change a cada tecla num campo de data: o aviso de cruzamento e o periodo na pilula acompanham,
+   mas a folha nao e refeita (o campo em que ele digita seria trocado e a tecla seguinte se perderia). */
+test("rotinas: digitar De (um change por tecla) refaz so o aviso e o periodo da pilula; a segunda tecla cai no campo", () => {
+  const NATAL = { nome: "Natal", de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) };
+  const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.n": NATAL });
+  m.r("var __refez = 0; { const real = redesenharFolha; redesenharFolha = function () { __refez++; return real.apply(this, arguments); }; }");
+  assert.match(m.html(), /<div class="trecho" id="gr-rot-avisos"><p class="aviso-rotina">Cruza com “Natal”/);
+  m.preencher(camposAtuais(m, { "gr-rot-de": "2026-12-27", "gr-rot-ate": "2027-01-31" }));
+  m.r(`var __pilulas = [{ dataset: { r: "normal" }, innerHTML: "Normal" }, { dataset: { r: "f" }, innerHTML: "" }, { dataset: { r: "n" }, innerHTML: "Natal" }];
+    document.querySelectorAll = s => (s === '#folha [data-acao="grade-rotina"]' ? __pilulas : []);`);
+  const tecla = valor => {
+    if (m.r("__refez") === 0) m.campos["#gr-rot-ate"] = { value: valor };
+    m.noDocumento("change", { target: { id: "gr-rot-ate", value: valor } });
+  };
+  tecla("2027-01-03");
+  tecla("2027-01-30");
+  assert.deepEqual([m.r('folhaAtual.G.rotinas.f.ate'), m.r("__refez")], ["2027-01-30", 0]);
+  assert.equal(m.el("gr-rot-avisos").innerHTML, "", "de 27/12 em diante nao cruza mais com o Natal");
+  assert.deepEqual(m.r("__pilulas.map(p => p.innerHTML)"), ["Normal", "Férias · 27/12–30/01", "Natal"], "so a pilula da rotina escolhida muda");
+});
+
 test("rotinas: o aviso de cruzamento aparece, com quem vale no trecho em comum, e o salvar nao e recusado", () => {
   const NATAL = { nome: "Natal", de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) };
   const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.n": NATAL, "rotina.p": PASCOA });
@@ -845,15 +866,17 @@ test("rotinas: nomes com HTML aparecem como texto no editor e no Hangar", () => 
   for (const h of [m.html(), m.r("telaHangar()")]) assert.ok(!h.includes("<img src=x") && h.includes("&lt;img"));
 });
 
-test("mudar De ou Ate redesenha o aviso de cruzamento sem perder o digitado", () => {
+test("mudar De ou Ate refaz o aviso de cruzamento sem perder o digitado", () => {
   const NATAL = { nome: "Natal", de: "2026-12-20", ate: "2026-12-26", dias: semanaR({}) };
   const m = abrirComRotinas({ "rotina.f": FERIAS, "rotina.n": NATAL, "rotina.p": PASCOA });
   acao(m, "grade-rotina", { r: "p" });
   assert.ok(!m.html().includes("Cruza com"));
+  const antes = m.html();
   m.preencher(camposAtuais(m, { "gr-rot-nome": "Páscoa nova", "gr-rot-de": "2026-12-21", "gr-rot-ate": "2026-12-24" }));
   m.r('mudouPeriodoDaRotina({ id: "gr-rot-de" })');
-  assert.match(m.html(), /Cruza com “Natal”/);
-  assert.match(m.html(), /id="gr-rot-nome" value="Páscoa nova"/);
+  assert.match(m.el("gr-rot-avisos").innerHTML, /Cruza com “Natal”/);
+  assert.equal(m.html(), antes, "a folha nao e refeita: os campos ficam como ele os deixou");
+  assert.equal(m.r("folhaAtual.G.rotinas.p.nome"), "Páscoa nova", "o digitado foi para o estado");
 });
 
 /* ---------- registro e ajuda ---------- */

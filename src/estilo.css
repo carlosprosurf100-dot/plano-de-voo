@@ -176,6 +176,8 @@ img { max-width: 100%; }
 #balao b { display: block; margin-bottom: 4px; font-family: var(--titulo); letter-spacing: .06em; text-transform: uppercase; }
 
 .campo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* o envoltorio de um trecho que se refaz sozinho (a ficha, a grade): nao muda o desenho, so marca o lugar */
+.trecho { display: contents; }
 .rotulo-linha { display: flex; align-items: center; gap: 8px; min-height: 24px; }
 input[type="text"], input[type="email"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="number"], input[type="search"], select, textarea {
   width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); color: var(--tinta); }

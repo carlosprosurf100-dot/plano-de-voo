@@ -17,11 +17,12 @@ export const PLANO = { id: "p", destino: "Plano P", escalas: [esc("e1"), esc("e2
 
 /* agoraEm: o relogio parado nesse instante (ms), para as contas que dependem de hoje */
 export function carregar({ planos = [], itens = [], processos = [], agoraEm = null } = {}) {
-  const campos = {}, els = {}, ouvintes = {}, historia = [];
+  const campos = {}, els = {}, ouvintes = {}, ouvintesDoDocumento = {}, historia = [];
   const elemento = () => ({ innerHTML: "", outerHTML: "", textContent: "", hidden: false, dataset: {}, style: {}, querySelector: () => null, querySelectorAll: () => [],
     setAttribute() {}, removeAttribute() {}, remove() {}, appendChild() {}, focus() {}, addEventListener() {} });
   const documento = { body: elemento(), documentElement: elemento(), activeElement: null, createElement: elemento, getElementById: id => els[id] || (els[id] = elemento()),
-    querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [], addEventListener() {} };
+    querySelector: s => campos[s.replace("#folha ", "")] || null, querySelectorAll: () => [],
+    addEventListener: (tipo, fn) => { (ouvintesDoDocumento[tipo] = ouvintesDoDocumento[tipo] || []).push(fn); } };
   const janela = { innerWidth: 390, innerHeight: 800, scrollTo() {}, addEventListener: (tipo, fn) => { (ouvintes[tipo] = ouvintes[tipo] || []).push(fn); } };
   const avisar = (tipo, evento) => { for (const fn of ouvintes[tipo] || []) fn(evento); };
   /* um relogio de folha ou de brinde nao segura o processo do teste */
@@ -115,6 +116,8 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
     },
     /* um evento solto da janela, como o navegador mandaria */
     disparar(tipo, evento = {}) { avisar(tipo, evento); },
+    /* um evento que sobe ate o documento (change, input), com o alvo dele: { target: { id, value } } */
+    noDocumento(tipo, evento = {}) { for (const fn of ouvintesDoDocumento[tipo] || []) fn(evento); },
     /* o que esta escrito na folha aberta agora */
     preencher(valores) {
       for (const k of Object.keys(campos)) delete campos[k];

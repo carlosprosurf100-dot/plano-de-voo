@@ -131,6 +131,56 @@ test("Bloco de hoje poe a estrela; Qualquer hora tira; sem mexer, nada de bloco"
   assert.equal("bloco" in ultimo(m, "a"), false);
 });
 
+/* No PC, o Chromium manda um change a cada tecla num campo de data. Se a folha fosse refeita a cada uma, o campo seria
+   trocado por outro (com o foco em lugar nenhum) e a tecla seguinte se perderia: "1","5" no dia virava "01". A tecla so
+   cai no campo se ele ainda e o mesmo (a folha nao foi refeita desde a anterior). */
+function digitarNaFicha(m) {
+  m.r("var __refez = 0; { const real = redesenharFolha; redesenharFolha = function () { __refez++; return real.apply(this, arguments); }; }");
+  return (id, valor) => {
+    if (m.r("__refez") === 0) m.campos["#" + id] = { value: valor, checked: false };
+    m.noDocumento("change", { target: { id, value: valor } });
+  };
+}
+test("digitar a data no PC (um change por tecla): a folha nao e refeita, a segunda tecla cai no campo e os trechos acompanham", () => {
+  const m = comTarefas(tarefa("a", { hoje: HOJE }));
+  m.r('abrirEdicao("a")');
+  const antes = m.html(), tecla = digitarNaFicha(m);
+  m.preencher({});
+  tecla("e-dia", "2026-12-01");
+  tecla("e-dia", "2026-12-15");
+  assert.equal(m.r("folhaAtual.E.dia"), "2026-12-15", "a segunda tecla valeu");
+  assert.equal(m.r("__refez"), 0, "o campo em que ele digita nunca e refeito");
+  assert.equal(m.html(), antes);
+  assert.match(m.el("e-hoje-linha").innerHTML, /data-acao="ficha-hoje" aria-pressed="false"/, "dia futuro tira a estrela, na hora");
+  assert.match(antes, /<div class="trecho" id="e-hoje-linha"><div class="trilho" role="group" aria-label="Hoje">/);
+  // o lembrete: o tipo de aviso e a dica da grade aparecem sem refazer a folha
+  tecla("e-quando", "2026-12-10T09:00");
+  tecla("e-quando", "2026-12-10T14:30");
+  assert.deepEqual([m.r("folhaAtual.E.quando"), m.r("__refez")], ["2026-12-10T14:30", 0]);
+  assert.match(m.el("e-lembrete-extra").innerHTML, /id="e-alarme"/);
+  assert.match(m.el("e-bloco-trecho").innerHTML, /No bloco do horário/, "com horario, o Bloco so diz onde ele cai");
+  // o seletor do celular: um change so, pelo mesmo caminho
+  tecla("e-quando", "");
+  assert.equal(m.r("folhaAtual.E.quando"), "");
+  assert.doesNotMatch(m.el("e-lembrete-extra").innerHTML, /e-alarme/);
+});
+
+test("digitar o Outro dia do Bloco: so a lista de blocos acompanha; o campo da data fica", () => {
+  const m = comTarefas(tarefa("a"));
+  m.r('abrirEdicao("a"); ACOES["ficha-bloco-dia"]({ v: "outro" })');
+  assert.match(m.html(), /id="e-bloco-dia"/);
+  const tecla = digitarNaFicha(m), segunda = m.r('blocosDoDia("2026-12-14").map(b => b.id)');
+  assert.ok(segunda.length, "segunda-feira tem blocos na grade de fabrica");
+  m.preencher({});
+  tecla("e-bloco-dia", "2026-12-13");
+  tecla("e-bloco-dia", "2026-12-14");
+  assert.deepEqual([m.r("folhaAtual.E.blocoDia"), m.r("folhaAtual.E.blocoOutro"), m.r("__refez")], ["2026-12-14", true, 0]);
+  const lista = m.el("e-bloco-lista").innerHTML;
+  for (const id of segunda) assert.match(lista, new RegExp(`data-acao="ficha-bloco" data-v="${id}"`));
+  assert.doesNotMatch(lista, /e-bloco-dia/, "a lista refeita nao leva o campo da data");
+  assert.equal((m.el("e-bloco-trecho") || {}).innerHTML || "", "", "o Bloco inteiro (com o campo) nao foi refeito");
+});
+
 test("Onde e quanto: lugares, milhas, rota, subcategoria nova e sapo vao pelo estado da ficha", async () => {
   const m = comTarefas(tarefa("a"), tarefa("velho", { sapo: true, hoje: HOJE }));
   m.r('abrirEdicao("a")');
@@ -458,7 +508,12 @@ test("Fotos e anexos: tirar so vale ao salvar e nao derruba a foto que chegou po
   m.r('abrirEdicao("a")');
   assert.match(m.html(), /id="fx-anexos-a" open>/);
   assert.match(m.html(), /Abrir doc.pdf/);
-  m.r('ACOES["ficha-tirar"]({ k: "0" }); ACOES["ficha-tirar"]({ k: "1" })');  // a f1 e, depois de andar, o pdf
+  m.semTrava();
+  m.r('ACOES["ficha-tirar"]({ k: "0" })');  // a f1
+  m.r('ACOES["ficha-tirar"]({ k: "0" })');  // o segundo toque do mesmo dedo cairia na f2, que andou para o lugar
+  assert.match(m.html(), /data-acao="ficha-tirar" data-k="1"/, "o toque duplo tira um so");
+  m.semTrava();
+  m.r('ACOES["ficha-tirar"]({ k: "1" })');  // depois de andar, o pdf
   m.r('PV.itens.get("a").fotos.push("u/f3.png")');  // chegou de outro aparelho
   await m.r('salvarItem("a")');
   const g = ultimo(m, "a");

@@ -190,12 +190,15 @@ const fileiraDasRotinas = G => campo("Rotina", `<div class="trilho" role="tablis
 function camposDaRotina(G, R) {
   if (G.apagar.has(G.rotina)) return `<p class="sub">“${esc(nomeDaRotinaEditada(R))}” será apagada quando você tocar em Salvar.</p>` +
     rodape('<button type="button" class="bt" data-acao="grade-rotina-manter">Manter</button>');
-  const vivas = G.ordem.filter(id => !G.apagar.has(id)).map(id => Object.assign({ id }, G.rotinas[id]));
-  const avisos = cruzamentos(Object.assign({ id: G.rotina }, R), vivas)
-    .map(c => `<p class="aviso-rotina">Cruza com “${esc(nomeDaRotinaEditada(c.outra))}”: no trecho em comum vale “${esc(nomeDaRotinaEditada(c.vence))}”.</p>`).join("");
   return campo("Nome", `<input type="text" id="gr-rot-nome" value="${esc(R.nome)}">`) +
     `<div class="linha2">${campo("De", `<input type="date" id="gr-rot-de" value="${esc(R.de)}">`)}${campo("Até", `<input type="date" id="gr-rot-ate" value="${esc(R.ate)}">`)}</div>` +
-    avisos + rodape('<button type="button" class="bt perigo" data-acao="grade-rotina-apagar">Apagar rotina</button>');
+    `<div class="trecho" id="gr-rot-avisos">${avisosDaRotina(G, R)}</div>` + rodape('<button type="button" class="bt perigo" data-acao="grade-rotina-apagar">Apagar rotina</button>');
+}
+/* O aviso de cruzamento da rotina escolhida com as outras (refeito sozinho quando ele digita De ou Ate). */
+function avisosDaRotina(G, R) {
+  const vivas = G.ordem.filter(id => !G.apagar.has(id)).map(id => Object.assign({ id }, G.rotinas[id]));
+  return cruzamentos(Object.assign({ id: G.rotina }, R), vivas)
+    .map(c => `<p class="aviso-rotina">Cruza com “${esc(nomeDaRotinaEditada(c.outra))}”: no trecho em comum vale “${esc(nomeDaRotinaEditada(c.vence))}”.</p>`).join("");
 }
 /* Passa o que esta escrito nos campos para o estado, antes de qualquer redesenho (que apagaria o digitado). */
 function lerGrade(G = gradeEmEdicao()) {
@@ -218,8 +221,16 @@ function lerGrade(G = gradeEmEdicao()) {
   const l = campoDa("#gr-livre"); if (l) G.livre = l.value;
   return G;
 }
-/* De ou Ate mudou: le a folha e redesenha, para o aviso de cruzamento acompanhar sem esperar outro toque. */
-function mudouPeriodoDaRotina() { if (lerGrade()) redesenharFolha("#nenhum"); }
+/* De ou Ate mudou: o aviso de cruzamento e o periodo na pilula da rotina acompanham sem esperar outro toque. So eles sao
+   refeitos: no PC o Chromium manda um change a cada tecla num campo de data, e refazer a folha trocaria o campo em que ele
+   digita (a tecla seguinte se perderia). */
+function mudouPeriodoDaRotina() {
+  const G = lerGrade(), R = G && rotinaEditada(G);
+  if (!R || G.apagar.has(G.rotina)) return;
+  const avisos = document.getElementById("gr-rot-avisos");
+  if (avisos) avisos.innerHTML = avisosDaRotina(G, R);
+  for (const pilula of document.querySelectorAll('#folha [data-acao="grade-rotina"]')) if (pilula.dataset.r === G.rotina) pilula.innerHTML = rotuloDaRotina(G, G.rotina);
+}
 function hgDesenharGrade(G) {
   const R = rotinaEditada(G);
   const livre = campo("Horas livres num dia sem grade", `<input type="number" id="gr-livre" min="0" max="24" step="0.5" inputmode="decimal" value="${esc(G.livre)}">`, "livregrade") +

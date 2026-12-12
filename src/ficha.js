@@ -143,14 +143,19 @@ function fxCampoBloco(E) {
     const b = E.quando.slice(0, 10) === diaISO() ? blocoNaHora(E.quando) : null;
     return b ? `<p class="sub">No bloco do horário: ${esc(b.nome)} ${ajuda("bloco")}</p>` : "";
   }
-  const hoje = diaISO(), amanha = diaMais(agora(), 1), dia = E.blocoDia || "", bs = dia ? blocosDoDia(dia) : null;
+  const hoje = diaISO(), amanha = diaMais(agora(), 1), dia = E.blocoDia || "";
   const diaPil = (v, rot, on) => `<button type="button" class="pilula" data-acao="ficha-bloco-dia" data-v="${v}" aria-pressed="${on}">${rot}</button>`;
-  const pil = (v, rot) => `<button type="button" class="pilula" data-acao="ficha-bloco" data-v="${esc(v)}" aria-pressed="${v ? E.bloco === v && E.blocoEm === dia : !E.bloco}">${esc(rot)}</button>`;
   return `<div class="campo" id="e-bloco"><div class="rotulo-linha"><span class="rotulo">Bloco</span>${ajuda("bloco")}</div>
     <div class="trilho" role="group" aria-label="Dia do bloco">${diaPil("hoje", "Hoje", !E.blocoOutro && dia === hoje)}${diaPil("amanha", "Amanhã", !E.blocoOutro && dia === amanha)}${diaPil("outro", "Outro dia", !!E.blocoOutro)}</div>
     ${E.blocoOutro ? campo("Outro dia", `<input type="date" id="e-bloco-dia" min="${hoje}" value="${esc(dia)}">`) : ""}
-    <div class="trilho" role="group" aria-label="Bloco">${pil("", "Qualquer hora")}${(bs || []).map(b => pil(b.id, `${b.inicio} ${b.nome}`)).join("")}</div>
-    ${dia && !bs ? '<p class="sub">Nesse dia não há blocos na grade.</p>' : ""}</div>`;
+    <div class="trecho" id="e-bloco-lista">${fxListaDeBlocos(E)}</div></div>`;
+}
+/* Os blocos do dia escolhido no campo Bloco (refeitos sozinhos quando ele digita o Outro dia). */
+function fxListaDeBlocos(E) {
+  const dia = E.blocoDia || "", bs = dia ? blocosDoDia(dia) : null;
+  const pil = (v, rot) => `<button type="button" class="pilula" data-acao="ficha-bloco" data-v="${esc(v)}" aria-pressed="${v ? E.bloco === v && E.blocoEm === dia : !E.bloco}">${esc(rot)}</button>`;
+  return `<div class="trilho" role="group" aria-label="Bloco">${pil("", "Qualquer hora")}${(bs || []).map(b => pil(b.id, `${b.inicio} ${b.nome}`)).join("")}</div>
+    ${dia && !bs ? '<p class="sub">Nesse dia não há blocos na grade.</p>' : ""}`;
 }
 /* O tipo de aviso: o campo do telas-avisos.js (o <select id="e-alarme"> que o fxGuardar le, com "So nesta tarefa…"). */
 function fxCampoAlarme(it, E) { return campoTipoDeAviso(Object.assign({}, it, { alarme: E.alarme }), "e"); }
@@ -161,14 +166,32 @@ function fxCampoRepetir(E) {
     ${R.tipo === "semana" ? `<div class="trilho" role="group" aria-label="Dias da semana">${DIAS_DA_REPETICAO.map((n, d) => pil("ficha-repetir-dia", d, n, R.dias.includes(d))).join("")}</div>` : ""}
     ${R.tipo === "mes" ? campo("No dia do mês", `<input type="number" id="e-rep-dia" min="1" max="31" inputmode="numeric" value="${esc(R.diaDoMes || "")}">`) : ""}</div>`;
 }
-function fxCorpoQuando(it, E) {
+/* Os trechos do Quando que dependem do dia e do lembrete: cada um num envoltorio (.trecho) que fxRefazerQuando refaz. */
+const fxTrechoHoje = E => `<div class="trilho" role="group" aria-label="Hoje"><button type="button" class="pilula" data-acao="ficha-hoje" aria-pressed="${E.hoje}">${ICO.estrela}Fazer hoje</button>${ajuda("hoje")}</div>`;
+function fxTrechoLembrete(it, E) {
   const grade = E.quando ? avisoDaGrade(E.quando, E.ctxs || []) : "";
-  return `<div class="trilho" role="group" aria-label="Hoje"><button type="button" class="pilula" data-acao="ficha-hoje" aria-pressed="${E.hoje}">${ICO.estrela}Fazer hoje</button>${ajuda("hoje")}</div>` +
+  return (grade ? `<p class="sub" id="e-grade">${esc(grade)}</p>` : "") + (E.quando ? fxCampoAlarme(it, E) : "");
+}
+function fxCorpoQuando(it, E) {
+  return `<div class="trecho" id="e-hoje-linha">${fxTrechoHoje(E)}</div>` +
     campo("Fazer no dia (não toca)", `<input type="date" id="e-dia" value="${esc(E.dia)}">`, "dia") +
     campo("Lembrete: dia e hora (toca)", `<input type="datetime-local" id="e-quando" value="${esc(E.quando)}">`, "lembrete") +
-    (grade ? `<p class="sub" id="e-grade">${esc(grade)}</p>` : "") + (E.quando ? fxCampoAlarme(it, E) : "") +
+    `<div class="trecho" id="e-lembrete-extra">${fxTrechoLembrete(it, E)}</div>` +
     `<div class="linha2">${campo("Prazo", `<input type="date" id="e-prazo" value="${esc(E.prazo)}">`, "prazo")}${campo("Hora do prazo", `<input type="time" id="e-prazo-hora" value="${esc(E.prazoHora)}">`)}</div>` +
-    fxCampoBloco(E) + (E.rep ? fxCampoRepetir(E) : "");
+    `<div class="trecho" id="e-bloco-trecho">${fxCampoBloco(E)}</div>` + (E.rep ? fxCampoRepetir(E) : "");
+}
+/* Mexeu no dia, no lembrete ou no Outro dia do bloco: o estado acompanha e so os trechos que dependem deles sao refeitos
+   (a estrela, a dica da grade, o tipo de aviso, o Bloco). O campo em que ele digita nunca e refeito nem perde o foco:
+   no PC o Chromium manda um change a cada tecla num campo de data, e refazer a folha inteira jogava fora o resto do que
+   ele digitava (o "5" de "15" ia para lugar nenhum). O seletor do celular manda um change so, pelo mesmo caminho. */
+function fxRefazerQuando(f, campoId) {
+  const E = f.E, it = acharItem(f.id);
+  if (!it) return;
+  const trocar = (id, html) => { const el = document.getElementById(id); if (el) { el.innerHTML = html; mostrarEscolhidas(el); } };
+  trocar("e-hoje-linha", fxTrechoHoje(E));
+  trocar("e-lembrete-extra", fxTrechoLembrete(it, E));
+  if (campoId === "e-bloco-dia") trocar("e-bloco-lista", fxListaDeBlocos(E));  // o campo do Outro dia mora no Bloco
+  else trocar("e-bloco-trecho", fxCampoBloco(E));
 }
 
 /* ---------- Onde e quanto ---------- */
@@ -897,10 +920,12 @@ registrarAcoes({
   /* Fotos e anexos */
   "ficha-anexar"(d) { const id = d.id; if (Cap.fotos) escolherArquivos(a => fxAnexar(id, a)); },
   "ficha-tirar"(d) {
+    if (toqueRepetido()) return;  // o segundo toque tiraria o anexo que andou para o lugar
     fxMexer(E => {
       const k = Number(d.k);
       if (k < E.fotos.length) E.fotos.splice(k, 1); else E.anexos.splice(k - E.fotos.length, 1);
     });
+    botoesMudaram();
   },
   /* Historico: busca as linhas do item; a resposta so desenha se a ficha ainda e a mesma */
   async "ficha-hist"(d) {
@@ -977,12 +1002,13 @@ registrarForms({
   "passo-form"() { ACOES["passo-salvar"]({}); return "folha"; },
 });
 
-/* Mexeu no dia, no lembrete ou no Outro dia do bloco: a folha acompanha (a estrela, o bloco, o tipo de aviso). */
+/* Mexeu no dia, no lembrete ou no Outro dia do bloco: a folha acompanha (a estrela, o bloco, o tipo de aviso), sem
+   refazer o campo em que ele digita (fxRefazerQuando). */
 if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("change", ev => {
     const el = ev.target, f = fxAberta();
     if (!f || !el || !/^e-(dia|quando|bloco-dia)$/.test(el.id || "")) return;
     fxGuardar(f.E);
-    redesenharFolha("#nenhum");
+    fxRefazerQuando(f, el.id);
   });
 }
