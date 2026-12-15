@@ -69,7 +69,7 @@ function abrirEdicao(id) {
   const E0 = copia(it), ab = fxTela(E0), hoje = diaISO();
   const E = Object.assign(fxTela(it), { E0, ab, abertaEm: hoje, diaDoBloco: "", novaSub: false, subNome: "", ordenando: false, passoNovo: "",
     perguntaSerie: false, forcar: null, enviando: 0, hist: { estado: "nada", linhas: [] } });
-  E.blocoDia = E.blocoEm || hoje;  // o dia que o campo Bloco mostra; trocar nao grava nada
+  E.blocoDia = E.blocoEm || (E.dia > hoje ? E.dia : hoje);  // o dia que o campo Bloco mostra (o do bloco, ou o Fazer no dia que nao chegou)
   E.blocoOutro = E.blocoDia !== hoje && E.blocoDia !== diaMais(agora(), 1);
   const f = { E, id, cheia: true, classe: "ficha-tarefa", guardar() { fxGuardar(E); }, opcoesDosPassos: () => ({ ordenando: E.ordenando }) };
   f.desenhar = () => fxDesenhar(f);
@@ -109,13 +109,16 @@ function fxDesfazerDiaDoBloco(E) {
   if (E.diaDoBloco && E.dia === E.diaDoBloco) fxPoeDia(E, E.ab.dia, "");
   E.diaDoBloco = "";
 }
-/* Fazer hoje: marcar com bloco de outro dia volta o Bloco para hoje, sem bloco. */
+/* Fazer hoje: marcar com o Bloco num dia que nao chegou volta o Bloco (e o Fazer no dia, que anda com ele) para hoje,
+   sem bloco de outro dia. */
 function fxMudouHoje(E, marcou) {
-  E.hoje = !!marcou;
-  if (marcou && E.bloco && E.blocoEm > diaISO()) {
-    E.bloco = E.blocoEm = ""; E.blocoDia = diaISO(); E.blocoOutro = false;
+  const hoje = diaISO();
+  if (marcou && (E.blocoDia > hoje || (E.bloco && E.blocoEm > hoje))) {
     fxDesfazerDiaDoBloco(E);
+    if (E.dia > hoje) fxMudouDia(E, hoje);
+    E.bloco = E.blocoEm = ""; E.blocoDia = hoje; E.blocoOutro = false;
   }
+  E.hoje = !!marcou;
 }
 /* Fazer no dia, a mao: um dia que ainda nao chegou tira a estrela de hoje (a tarefa e daquele dia); com bloco de outro
    dia (ou de hoje, com o dia futuro), o Bloco vai para essa data, com o mesmo bloco se existir la, ou para Qualquer hora. */
@@ -139,13 +142,25 @@ function fxDiaDigitado(E, v) {
   Object.assign(E, E.antesDoDia);
   if (v !== E.dia) fxMudouDia(E, v);
 }
-/* A fileira de dia do Bloco: hoje, amanha, outro (abre o campo de data) ou a data. So muda quais blocos aparecem. */
+/* A fileira de dia do Bloco e o "quando" da tarefa (pedido do Carlos em 15/12/2026): Hoje, Amanha ou a data do Outro dia
+   vao tambem para o Fazer no dia, como se ele tivesse digitado la (fxMudouDia: um dia que nao chegou tira a estrela de
+   hoje; o bloco vai junto se existir no dia novo, senao sai). O prazo nunca muda, mesmo vencido. Outro dia sozinho so abre
+   o campo da data. No PC a data do Outro dia chega tecla a tecla: o estado sai de quando ele comecou a digitar
+   (fxDiaDigitado), e um dia do meio que ja passou nao vale. */
 function fxEscolherDiaDoBloco(E, v) {
   const hoje = diaISO(), amanha = diaMais(agora(), 1);
   if (v === "outro") { E.blocoOutro = true; if (E.blocoDia === hoje || E.blocoDia === amanha) E.blocoDia = ""; return; }
-  const dia = v === "hoje" ? hoje : v === "amanha" ? amanha : /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && v >= hoje ? v : "";
-  E.blocoDia = dia;
-  E.blocoOutro = (v !== "hoje" && v !== "amanha") || (dia !== hoje && dia !== amanha);
+  if (v === "hoje" || v === "amanha") {
+    const dia = v === "hoje" ? hoje : amanha;
+    if (E.dia !== dia) fxMudouDia(E, dia);
+    if (E.bloco && E.blocoEm > hoje && E.blocoEm !== dia) E.bloco = E.blocoEm = "";
+    E.blocoDia = dia; E.blocoOutro = false;
+    return;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(v)) && v >= hoje) { fxDiaDigitado(E, v); E.blocoDia = v; }
+  else { if (E.antesDoDia) Object.assign(E, E.antesDoDia); E.blocoDia = ""; }
+  E.blocoOutro = true;
+  fxPoeDia(E, E.dia, E.diaDoBloco);  // o campo Fazer no dia mostra o dia (o fxGuardar le os dois campos)
 }
 function fxCampoBloco(E) {
   if (!ATIVAS.includes(E.ab.lista) || E.ab.lista === "referencia") return "";
@@ -796,14 +811,14 @@ registrarAcoes({
   /* Quando */
   "ficha-hoje"() { fxMexer(E => fxMudouHoje(E, !E.hoje)); },
   "ficha-bloco-dia"(d) { fxMexer(E => fxEscolherDiaDoBloco(E, d.v)); },
-  /* Escolher um bloco de hoje poe a estrela; um bloco de outro dia tira a estrela e poe o dia em Fazer no dia (os dois
-     mostram a mesma coisa). Voltar para hoje ou para Qualquer hora tira o dia que o bloco tinha posto. */
+  /* Escolher um bloco de hoje poe a estrela; um bloco de outro dia tira a estrela e o dia dele ja esta em Fazer no dia (a
+     fileira de dia o pos, fxEscolherDiaDoBloco). Qualquer hora so tira o bloco: o dia que a fileira mostra continua. */
   "ficha-bloco"(d) {
     fxMexer(E => {
       E.bloco = d.v || ""; E.blocoEm = E.bloco ? E.blocoDia : "";
       const futuro = !!E.bloco && E.blocoEm > diaISO();
       if (!futuro) fxDesfazerDiaDoBloco(E);
-      if (E.bloco) { E.hoje = !futuro; if (futuro) fxPoeDia(E, E.blocoEm, E.blocoEm); }
+      if (E.bloco) { E.hoje = !futuro; if (futuro && E.dia !== E.blocoEm) fxPoeDia(E, E.blocoEm, E.blocoEm); }
     });
   },
   /* Nao, Todo dia, Toda semana ou Todo mes: a semana comeca no dia da semana da ancora, o mes no dia dela */
@@ -1023,5 +1038,5 @@ if (typeof document !== "undefined" && document.addEventListener) {
     fxRefazerQuando(f, el.id);
   });
   /* o campo do dia perdeu o foco: a proxima mudanca nele comeca de onde as coisas estao agora */
-  document.addEventListener("focusout", ev => { const el = ev.target, f = fxAberta(); if (f && el && el.id === "e-dia") f.E.antesDoDia = null; });
+  document.addEventListener("focusout", ev => { const el = ev.target, f = fxAberta(); if (f && el && /^e-(bloco-)?dia$/.test(el.id || "")) f.E.antesDoDia = null; });
 }

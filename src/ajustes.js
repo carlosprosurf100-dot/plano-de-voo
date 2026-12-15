@@ -10,7 +10,7 @@
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.0";
+const VERSAO = "4.1";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";

@@ -197,13 +197,53 @@ test("digitar o dia no PC da o mesmo resultado que o seletor do celular: o bloco
   assert.equal(teclado.m.r("folhaAtual.E.antesDoDia"), null);
 });
 
+/* Pedido de 15/12/2026: tocar Amanha no Bloco ja muda o Fazer no dia, sem precisar escolher um bloco; o prazo fica
+   como esta, mesmo vencido. A fileira passa a ser o "quando": Hoje, Amanha ou Outro dia vao para o Fazer no dia. */
+test("Bloco: tocar Amanha poe amanha em Fazer no dia e tira a estrela; o prazo vencido fica como esta", async () => {
+  const m = comTarefas(tarefa("a", { hoje: HOJE, prazo: "2026-12-08" }));
+  m.r('abrirEdicao("a")');
+  m.r('ACOES["ficha-bloco-dia"]({ v: "amanha" })');
+  assert.equal(m.r("__gravou.length"), 0, "so grava ao salvar");
+  const h = m.html();
+  assert.match(h, /id="e-dia" value="2026-12-11"/, "Fazer no dia = amanha");
+  assert.match(h, /data-acao="ficha-hoje" aria-pressed="false"/, "a estrela de hoje sai");
+  assert.match(h, /data-acao="ficha-bloco-dia" data-v="amanha" aria-pressed="true">Amanhã</);
+  assert.match(h, /data-acao="ficha-bloco" data-v="" aria-pressed="true">Qualquer hora</, "sem bloco escolhido");
+  assert.match(h, /id="e-prazo" value="2026-12-08"/, "o prazo nao muda");
+  await m.r('salvarItem("a")');
+  const g = ultimo(m, "a");
+  assert.equal(g.dia, AMANHA);
+  assert.ok(!g.hoje || g.hoje > HOJE, "sem a estrela de hoje");
+  assert.equal(g.prazo, "2026-12-08");
+  assert.equal(g.bloco || null, null);
+});
+
+test("Bloco: Hoje depois de Amanha volta o Fazer no dia para hoje; um bloco de amanha que nao existe hoje sai", () => {
+  const m = comTarefas(tarefa("a"));
+  m.r('abrirEdicao("a"); ACOES["ficha-bloco-dia"]({ v: "amanha" }); ACOES["ficha-bloco"]({ v: "h0900" })');
+  assert.match(m.html(), /id="e-dia" value="2026-12-11"/);
+  m.r('ACOES["ficha-bloco-dia"]({ v: "hoje" })');
+  const h = m.html();
+  assert.match(h, /id="e-dia" value="2026-12-10"/, "Fazer no dia = hoje");
+  assert.match(h, /data-acao="ficha-bloco-dia" data-v="hoje" aria-pressed="true">Hoje</);
+  assert.deepEqual(m.r("[folhaAtual.E.bloco, folhaAtual.E.blocoEm]"), ["", ""], "o bloco de amanha nao fica para hoje");
+});
+
+test("a ficha de uma tarefa marcada para amanha abre com Amanha escolhido no Bloco", () => {
+  const m = comTarefas(tarefa("a", { dia: AMANHA }));
+  m.r('abrirEdicao("a")');
+  const h = m.html();
+  assert.match(h, /data-acao="ficha-bloco-dia" data-v="amanha" aria-pressed="true">Amanhã</);
+  assert.match(h, /data-acao="ficha-bloco-dia" data-v="hoje" aria-pressed="false">Hoje</);
+});
+
 test("digitar o Outro dia do Bloco: so a lista de blocos acompanha; o campo da data fica", () => {
   const m = comTarefas(tarefa("a"));
   m.r('abrirEdicao("a"); ACOES["ficha-bloco-dia"]({ v: "outro" })');
   assert.match(m.html(), /id="e-bloco-dia"/);
   const tecla = digitarNaFicha(m), segunda = m.r('blocosDoDia("2026-12-14").map(b => b.id)');
   assert.ok(segunda.length, "segunda-feira tem blocos na grade de fabrica");
-  m.preencher({});
+  m.preencher({ "e-dia": "" });  // a folha de verdade tem o Fazer no dia
   tecla("e-bloco-dia", "2026-12-13");
   tecla("e-bloco-dia", "2026-12-14");
   assert.deepEqual([m.r("folhaAtual.E.blocoDia"), m.r("folhaAtual.E.blocoOutro"), m.r("__refez")], ["2026-12-14", true, 0]);
@@ -211,6 +251,25 @@ test("digitar o Outro dia do Bloco: so a lista de blocos acompanha; o campo da d
   for (const id of segunda) assert.match(lista, new RegExp(`data-acao="ficha-bloco" data-v="${id}"`));
   assert.doesNotMatch(lista, /e-bloco-dia/, "a lista refeita nao leva o campo da data");
   assert.equal((m.el("e-bloco-trecho") || {}).innerHTML || "", "", "o Bloco inteiro (com o campo) nao foi refeito");
+  // o dia digitado tambem vai para o Fazer no dia (o campo e a estrela acompanham); o valor do meio, que ja passou, nao
+  assert.equal(m.r("folhaAtual.E.dia"), "2026-12-14");
+  assert.equal(m.campos["#e-dia"].value, "2026-12-14", "o campo Fazer no dia mostra a data");
+  assert.match(m.el("e-hoje-linha").innerHTML, /data-acao="ficha-hoje" aria-pressed="false"/);
+});
+
+test("digitar o Outro dia no PC: um dia do meio que ja passou nao mexe no Fazer no dia nem tira o bloco", () => {
+  const m = comTarefas();
+  const seg = m.r('blocosDoDia("2026-12-14").map(b => b.id)'), ter = m.r('blocosDoDia("2026-12-15").map(b => b.id)'), id = seg.find(x => ter.includes(x));
+  m.r(`PV.itens.set("a", novoItem(${J(tarefa("a", { hoje: "2026-12-14", dia: "2026-12-14", bloco: { dia: "2026-12-14", id } }))}))`);
+  m.r('abrirEdicao("a")');
+  assert.equal(m.r("folhaAtual.E.blocoOutro"), true, "abre no Outro dia, com a data do bloco");
+  const tecla = digitarNaFicha(m);
+  m.preencher({ "e-dia": "2026-12-14" });
+  tecla("e-bloco-dia", "2026-12-01");
+  tecla("e-bloco-dia", "2026-12-15");
+  assert.deepEqual(m.r("[folhaAtual.E.dia, folhaAtual.E.bloco, folhaAtual.E.blocoEm, folhaAtual.E.blocoOutro]"), ["2026-12-15", id, "2026-12-15", true]);
+  m.noDocumento("focusout", { target: { id: "e-bloco-dia" } });
+  assert.equal(m.r("folhaAtual.E.antesDoDia"), null, "perder o foco fecha a edicao");
 });
 
 test("Onde e quanto: lugares, milhas, rota, subcategoria nova e sapo vao pelo estado da ficha", async () => {

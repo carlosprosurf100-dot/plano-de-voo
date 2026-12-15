@@ -100,6 +100,16 @@ async function tudo() {
   escreve("#proc-pr-codigo", "2026-123456789"); escreve("#proc-pr-desc", "Primeira ligação");
   await envia("#proc-pr-codigo");
   diz("o processo novo ganhou o protocolo", proc().protocolos.length === 1 && proc().protocolos[0].codigo === "2026-123456789" && q(".proc-protocolos").innerText.includes("2026-123456789"));
+  // o Bloco da ficha e o "quando" (pedido de 15/12/2026): Amanha muda o Fazer no dia; Hoje traz de volta para hoje
+  await clica('#abas [data-ir="acoes"]'); await clica('[data-acao="acoes-sub"][data-v="todas"]');
+  await clica('.ficha .corpo', "Comprar pilhas para o controle");
+  await clica('#folha [data-acao="ficha-bloco-dia"][data-v="amanha"]');
+  diz("Amanhã no Bloco põe amanhã em Fazer no dia", q("#e-dia").value === diaMais(agora(), 1) &&
+    q('#folha [data-acao="ficha-bloco-dia"][data-v="amanha"]').getAttribute("aria-pressed") === "true", q("#e-dia").value);
+  await clica('#folha [data-acao="ficha-bloco-dia"][data-v="hoje"]');
+  diz("e Hoje traz o Fazer no dia para hoje", q("#e-dia").value === diaISO(), q("#e-dia").value);
+  await clica('[data-acao="salvar-item"]');
+  diz("salvo com o dia de hoje", pilhas().dia === diaISO() && !q("#veu"));
   // Hoje mostra a acao
   await clica('#abas [data-ir="hoje"]');
   diz("Hoje mostra a ação no cartão Agora", !!q(".agora-cartao") && q(".agora-cartao").innerText.includes("Comprar pilhas para o controle"));
