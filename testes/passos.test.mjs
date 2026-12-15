@@ -85,6 +85,31 @@ test("acertarMae: acerta só a mãe pedida; a outra mãe por acertar espera o ac
   assert.equal(m.it("m2").feitoEm, null);
 });
 
+/* ---------- a arrumacao do dia (fix round 1): o passo concluido espera a mae aberta ---------- */
+test("arrumação do dia: o passo concluído de uma mãe aberta fica com ela (a conta e o reabrir valem no dia seguinte) e vai para o arquivo junto com ela", async () => {
+  const DIA = 864e5;
+  const m = comBanco([t("m", { hoje: HOJE }), t("a", { pai: "m", ordem: 0 }), t("b", { pai: "m", ordem: 1 }), t("c", { pai: "m", ordem: 2 }),
+    t("lx", { lista: "lixo" }), t("orfa", { pai: "lx", ordem: 0, feitoEm: AGORA - DIA }), t("solta", { feitoEm: AGORA - DIA })]);
+  const concluir = async id => { m.semTrava(); await m.r(`ACOES.concluir({ id: ${J(id)} })`); };
+  const lista = id => m.r(`__gravou.filter(g => g[1].id === ${J(id)}).map(g => g[1].lista).pop() || PV.itens.get(${J(id)}).lista`);
+  await concluir("a");                       // dia 1
+  m.r(`__agora = ${AGORA + DIA}`);            // dia 2: a arrumacao do dia
+  m.r("guardarConcluidas()");
+  assert.equal(lista("a"), "proximas", "o passo concluido espera a mae aberta");
+  assert.deepEqual([lista("solta"), lista("orfa")], ["feito", "feito"], "a solta e o passo de uma mae no lixo vao para o arquivo");
+  assert.equal(m.r('contagemDePassos(PV.itens.get("m"))'), "1/3", "a conta continua inteira no dia seguinte");
+  await concluir("b");
+  m.r(`__agora = ${AGORA + DIA + 60000}`);
+  await concluir("c");                       // o ultimo: a mae se conclui
+  assert.equal(m.it("m").feitoEm, AGORA + DIA + 60000);
+  await concluir("m");                       // reabrir a mae no dia 2 reabre o ultimo passo, e so ele
+  assert.deepEqual(["m", "a", "b", "c"].map(id => m.it(id).feitoEm), [null, AGORA, AGORA + DIA, null]);
+  await concluir("c");
+  m.r(`__agora = ${AGORA + 2 * DIA}`);        // dia 3: a mae concluida leva os passos para o arquivo
+  m.r("guardarConcluidas()");
+  assert.deepEqual(["m", "a", "b", "c"].map(lista), ["feito", "feito", "feito", "feito"]);
+});
+
 /* ---------- a ordem (era o moverSubtarefa / moverSubtarefaPara) ---------- */
 test("ordemNovaDosPassos: as setas e o arrastar põem o passo no lugar e numeram 0, 1, 2; na ponta, fora do intervalo ou sem o passo, nada", () => {
   const r = mundo([{ id: "m" }, passo("a", 0), passo("b", 1, { nota: "n" }), passo("c", 2)]);

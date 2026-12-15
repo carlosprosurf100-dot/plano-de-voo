@@ -31,8 +31,10 @@ const semSecao = (id, titulo, chave, corpo, zona) => `<section class="secao" dat
 const semEtqCarga = (c, curta) => `<span class="etq${c.lotado ? " amb" : ""}">${fmtHoras(c.minutos)} de ${fmtHoras(c.livre)}${c.lotado && !curta ? " · não cabe" : ""}</span>`;
 
 /* ---------- Amanha ---------- */
+/* Amanha segue a regra do Hoje para os passos: a tarefa com passo aberto da o lugar ao passo da vez, com o nome dela em
+   cima (semTarefasDoDia com os passos). */
 function semTelaAmanha() {
-  const ms = agora(), dia = diaMais(ms, 1), lista = semTarefasDoDia(PV.itens.values(), dia, ms), carga = semCargaDoDia(dia, ms), bs = blocosDoDia(dia);
+  const ms = agora(), dia = diaMais(ms, 1), lista = semTarefasDoDia(PV.itens.values(), dia, ms, true), carga = semCargaDoDia(dia, ms, true), bs = blocosDoDia(dia);
   const cab = `<section class="cartao sem-cab"><div class="rotulo-linha"><span class="rotulo">Amanhã</span>${ajuda("amanha")}</div>` +
     `<h2 class="sem-data">${semDataPorExtenso(dia)}</h2><div class="meta">${semEtqCarga(carga)}<span class="etq">${plural(lista.length, "tarefa", "tarefas")}</span></div></section>`;
   const rapida = linhaRapida("amanha", "Algo para fazer amanhã…"), nada = vazio("Nada marcado para amanhã", "Escreva aqui embaixo ou arraste uma tarefa de Hoje.");

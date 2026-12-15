@@ -41,15 +41,19 @@ const acAbertasDa = sub => acSemMaes(sub === "todas" ? AC_LISTAS.flatMap(([l]) =
 /* ---------- Vencidos (pedido de 15/12/2026) ---------- */
 /* As abertas com o prazo que ja passou (prazoVencido, fila.js), da mais atrasada para a mais nova. Um dia nao entra (ali o
    prazo fica guardado e nao cobra), nem a anotacao. As planejadas para outro dia sairam do Hoje (prazoPuxaParaHoje) e
-   esperam aqui; o Hoje avisa delas (hjVencidasFora). */
+   esperam aqui; o Hoje avisa delas (hjVencidasFora). A tarefa com passo aberto da o lugar ao passo da vez (passos.js),
+   que entra com o prazo dela: a ordem e o grupo vem do dono do prazo (donoDoPrazo). */
 function acVencidas(agoraMs = agora()) {
-  return [...PV.itens.values()].filter(i => !i.feitoEm && ATIVAS.includes(i.lista) && i.lista !== "referencia" && i.lista !== "umdia" && prazoVencido(i, agoraMs))
-    .sort((a, b) => String(a.prazo).localeCompare(String(b.prazo)) || (a.criado - b.criado));
+  const itens = [...PV.itens.values()], prazo = i => String(donoDoPrazo(i, agoraMs, itens).prazo);
+  const vencidas = itens.filter(i => !i.feitoEm && ATIVAS.includes(i.lista) && i.lista !== "referencia" && i.lista !== "umdia" && prazoVencido(i, agoraMs));
+  return trocarMaesPelaVez(vencidas, itens).sort((a, b) => prazo(a).localeCompare(prazo(b)) || (a.criado - b.criado));
 }
+/* O prazo vencido do item puxa para o Hoje? O do passo da vez e o da mae. */
+const acPuxaParaHoje = (i, ms) => prazoPuxaParaHoje(donoDoPrazo(i, ms), ms);
 function acVencidos() {
   const ms = agora(), lista = acVencidas(ms);
   if (!lista.length) return secao("Vencidos", "vencidos", vazio("Nada vencido", "Nenhuma tarefa com o prazo vencido."));
-  const fora = lista.filter(i => !prazoPuxaParaHoje(i, ms)), noHoje = lista.filter(i => prazoPuxaParaHoje(i, ms));
+  const fora = lista.filter(i => !acPuxaParaHoje(i, ms)), noHoje = lista.filter(i => acPuxaParaHoje(i, ms));
   const grupo = (nome, d) => (d.length ? `<h3 class="rotulo">${nome} (${d.length})</h3>${fichas(d)}` : "");
   return secao("Vencidos", "vencidos", grupo("Marcadas para outro dia", fora) + grupo("No Hoje", noHoje));
 }
@@ -162,8 +166,9 @@ function acComFiltros(sub) {
     }).join("");
     return secao("Todas as ações", "todas", pilulasLigadas + (lista.length ? secoes : nada), filtrar);
   }
-  /* as concluidas hoje ficam riscadas embaixo; nao deslizam (deslizar reabriria sem aviso) */
-  const feitas = itensDe("proximas").filter(i => i.feitoEm && passaNosFiltros(i, f));
+  /* as concluidas hoje ficam riscadas embaixo; nao deslizam (deslizar reabriria sem aviso). So as de hoje: o passo
+     concluido antes espera a mae nas Proximas (esperaAMae, passos.js) e nao e de hoje */
+  const feitas = itensDe("proximas").filter(i => i.feitoEm && i.feitoEm >= inicioDoDia() && passaNosFiltros(i, f));
   return secao("Próximas ações", "proximas", pilulasLigadas + (lista.length ? fichas(lista) : nada) + linhaRapida("proximas", "Nova próxima ação…") +
     (feitas.length ? `<h3 class="rotulo">Concluídas hoje</h3>${fichas(feitas, { deslizar: false })}` : ""), filtrar);
 }
@@ -186,8 +191,7 @@ function acUmDia() {
 function acMatriz() {
   const agoraMs = agora(), por = { q1: [], q2: [], q3: [], q4: [] };
   for (const i of ordenarPorPontos(acSemMaes(abertos("proximas")), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
-  const deMae = i => { const m = maeDe(i); return m ? `<span class="de-mae">↳ ${esc(m.titulo) || "(sem título)"}</span>` : ""; };  // o passo leva o nome da mae
-  const linha = i => `<button type="button" class="linha" data-acao="editar" data-id="${esc(i.id)}" data-arrasta="${esc(i.id)}">${deMae(i)}${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</button>`;
+  const linha = i => `<button type="button" class="linha" data-acao="editar" data-id="${esc(i.id)}" data-arrasta="${esc(i.id)}">${linhaDaMae(i)}${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</button>`;
   const quad = ([q, titulo, dica]) => `<div class="quad ${q}" data-solta="${q}"><div class="quad-cab"><h3>${titulo}</h3>${ajuda("matriz-" + q)}</div><p class="sub">${dica}</p>` +
     (por[q].length ? por[q].map(linha).join("") : '<p class="sub apagado">Nenhuma ação</p>') + "</div>";
   return secao("Urgente × importante", "matriz", `<div class="matriz">${AC_QUADRANTES.map(quad).join("")}</div>` +

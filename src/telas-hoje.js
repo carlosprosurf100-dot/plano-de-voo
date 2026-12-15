@@ -358,7 +358,7 @@ function hjRevisaoAtrasada(ms) {
 /* A vencida que ele marcou para outro dia saiu do Hoje (prazoPuxaParaHoje, 15/12/2026): um aviso leva para a aba Vencidos,
    para ela nao sumir de vista. */
 function hjVencidasFora(ms) {
-  const n = acVencidas(ms).filter(i => !prazoPuxaParaHoje(i, ms) && !ehDeHoje(i)).length;
+  const n = acVencidas(ms).filter(i => !acPuxaParaHoje(i, ms) && !ehDeHoje(i)).length;  // o passo da vez, pelo prazo da mae
   if (!n) return "";
   return `<div class="aviso vencidas-fora"><span>${plural(n, "tarefa vencida marcada", "tarefas vencidas marcadas")} para outro dia.</span>` +
     `<span class="av-botoes">${ajuda("vencidos")}<button type="button" class="bt" data-ir="acoes" data-sub="vencidos">Ver</button></span></div>`;
@@ -420,8 +420,11 @@ function abrirDia135() {
   botoesMudaram();
   abrirFolha({ dia135: true, viva: true, desenhar: hjDesenharDia135 });
 }
+/* A tarefa com passo aberto da o lugar ao passo da vez, com o nome dela em cima, como no Hoje; os outros passos esperam a
+   vez deles (trocarMaesPelaVez, passos.js). */
 function hjDesenharDia135() {
-  const ms = agora(), prox = [...abertos("proximas"), ...abertos("entrada").filter(i => venceHoje(i, ms))], hoje = prox.filter(ehDeHoje);
+  const ms = agora(), itens = [...PV.itens.values()];
+  const prox = trocarMaesPelaVez([...abertos("proximas"), ...abertos("entrada").filter(i => venceHoje(i, ms))], itens, { soLiberados: true }), hoje = prox.filter(ehDeHoje);
   const n = t => hoje.filter(i => hjTamanho(i) === t).length, dia = diaISO(), blocos = blocosDoDia(dia) || [], livre = livreNoDia(dia, ms);
   const livreTotal = livre.geral + Object.values(livre.porContexto).reduce((s, v) => s + v, 0), tarefasMin = hoje.reduce((s, i) => s + (Number(i.minutos) || 30), 0);
   const grade = `<div class="dia-bloco">${blocos.length ? `<div class="rotulo-linha"><span class="rotulo">Seu dia</span>${ajuda("grade")}</div><ul class="dia-grade mono">${blocos.map(b =>
@@ -441,7 +444,7 @@ function hjDesenharDia135() {
 function hjLinhaDoDia135(i) {
   const id = esc(i.id), marcada = marcadaParaHoje(i);
   return `<div class="ficha dia-linha${i.sapo ? " sapo" : ""}"><button type="button" class="caixa" data-acao="dia-alternar" data-id="${id}" aria-pressed="${marcada}" aria-label="Pôr ou tirar de hoje">${ICO.estrela}</button>` +
-    `<button type="button" class="corpo" data-acao="dia-alternar" data-id="${id}" aria-label="Pôr ou tirar de hoje: ${esc(i.titulo)}"><span class="titulo">${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</span><span class="meta">${etiquetas(i)}</span></button>` +
+    `<button type="button" class="corpo" data-acao="dia-alternar" data-id="${id}" aria-label="Pôr ou tirar de hoje: ${esc(i.titulo)}">${linhaDaMae(i)}<span class="titulo">${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</span><span class="meta">${etiquetas(i)}</span></button>` +
     `<button type="button" class="dia-sapo" data-acao="dia-sapo" data-id="${id}" aria-pressed="${!!i.sapo}" title="Sapo do dia">SAPO</button></div>`;
 }
 /* Estrela ou sapo pela folha: grava, refaz a tela e a folha, e trava o toque duplo (o segundo desfaria o primeiro). */

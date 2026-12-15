@@ -234,3 +234,17 @@ test("Lixo: restaurar, e esvaziar com confirmacao; um brinde so, depois de apaga
   const vazio = tela(m);
   assert.ok(vazio.includes("Lixo vazio") && !vazio.includes('data-acao="esvaziar-lixo"'));
 });
+
+/* ---------- fix round 1: o passo concluido que espera a mae aberta ---------- */
+test("Concluidos: o passo concluido antes de hoje que espera a mae aberta aparece no dia dele, com Restaurar; o de hoje, so amanha, como as outras", () => {
+  const t = (id, mais) => Object.assign({ id, titulo: id, lista: "proximas", plano: null, escala: null }, mais);
+  const m = memoria([t("mae", { titulo: "Pagar boleto" }), t("ontem", { titulo: "Achar o código", pai: "mae", ordem: 0, feitoEm: AGORA - DIA }),
+    t("hoje", { titulo: "Pagar no app", pai: "mae", ordem: 1, feitoEm: AGORA - 60000 }), t("aberto", { pai: "mae", ordem: 2 }),
+    t("soltaOntem", { titulo: "Solta de ontem", feitoEm: AGORA - DIA })], "concluidos");
+  const h = tela(m);
+  emOrdem(h, "Ontem", "1 tarefa", "Achar o código");
+  assert.ok(!h.includes("Pagar no app") && !h.includes("Solta de ontem"), "o de hoje e a solta (que a arrumacao do dia guarda) ainda nao");
+  assert.match(h, /data-acao="restaurar" data-id="ontem"/);
+  m.r(`PV.arquivo = [novoItem(${J(t("ontem", { titulo: "Achar o código", lista: "feito", pai: "mae", feitoEm: AGORA - DIA }))})]`);
+  assert.equal((tela(m).match(/Achar o código/g) || []).length, 1, "sem repetir o que tambem esta no arquivo");
+});

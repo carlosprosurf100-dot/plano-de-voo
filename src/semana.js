@@ -20,9 +20,13 @@ function semCaiNoDia(i, D, agoraMs) {
   return i.dia === D || i.hoje === D;
 }
 
-/* As abertas do dia: primeiro as sem horario (sapo e pontos, a regra da fila), depois as com horario, na ordem do relogio. */
-function semTarefasDoDia(itens, diaISO, agoraMs) {
-  const dia = String(diaISO).slice(0, 10), caem = [...itens].filter(i => semAberta(i) && semCaiNoDia(i, dia, agoraMs));
+/* As abertas do dia: primeiro as sem horario (sapo e pontos, a regra da fila), depois as com horario, na ordem do relogio.
+   comPassos (Amanha): a regra do Hoje para os passos (deHojeComPassos, dados.js), no dia pedido: a tarefa com passo aberto
+   sai e o passo da vez entra quando ela cai no dia. A Semana fica sem: la se move a mae, e o dia dela e o que os passos
+   herdam. */
+function semTarefasDoDia(itens, diaISO, agoraMs, comPassos = false) {
+  const dia = String(diaISO).slice(0, 10), todos = [...itens], cai = i => semCaiNoDia(i, dia, agoraMs);
+  const caem = todos.filter(i => semAberta(i) && (comPassos ? deHojeComPassos(i, cai, todos, dia) : cai(i)));
   const soltas = ordenarPorPontos(caem.filter(i => !i.quando), agoraMs);
   const comHora = caem.filter(i => i.quando).sort((a, b) => String(a.quando).localeCompare(String(b.quando)) || (a.criado - b.criado));
   return [...soltas, ...comHora];
@@ -30,9 +34,9 @@ function semTarefasDoDia(itens, diaISO, agoraMs) {
 
 /* O que o dia pede e o que cabe: minutos das tarefas (30 quando nao tem) contra o tempo livre dos blocos de tarefas.
    Dia sem grade (fim de semana) vale o livreSemGrade (2 h). Hoje conta so o que ainda resta do dia. */
-function semCargaDoDia(diaISO, agoraMs) {
+function semCargaDoDia(diaISO, agoraMs, comPassos = false) {
   const dia = String(diaISO).slice(0, 10), l = livreNoDia(dia, agoraMs);
-  const minutos = semTarefasDoDia(PV.itens.values(), dia, agoraMs).reduce((s, i) => s + (Number(i.minutos) || SEM_MINUTOS_PADRAO), 0);
+  const minutos = semTarefasDoDia(PV.itens.values(), dia, agoraMs, comPassos).reduce((s, i) => s + (Number(i.minutos) || SEM_MINUTOS_PADRAO), 0);
   const livre = l.geral + Object.values(l.porContexto).reduce((s, v) => s + v, 0);
   return { minutos, livre, lotado: minutos > livre };
 }

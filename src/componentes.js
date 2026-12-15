@@ -47,12 +47,17 @@ function etiquetas(i) {
 }
 
 /* ---------- ficha de item (uma linha de lista) ---------- */
+/* "↳ <mae>" em cima do titulo do passo de uma tarefa (passos.js); "" quando nao e passo ou a mae esta no lixo. */
+function linhaDaMae(i) {
+  const mae = maeDe(i);
+  return mae ? `<span class="de-mae">↳ ${esc(mae.titulo) || "(sem título)"}</span>` : "";
+}
 /* modo: "normal" (concluir + estrela), "triar" (a caixa abre a triagem) ou "simples" (sem estrela).
    deslizar: a ficha aceita os gestos (gestos.js); arrastavel: pode ser arrastada para uma zona (arrastar.js).
    comMae: o passo de uma tarefa (passos.js) leva "↳ <mae>" em cima do titulo; a lista de dentro da mae nao precisa. */
 function fichaItem(i, { modo = "normal", etqExtra = "", arrastavel = false, deslizar = true, comMae = true } = {}) {
   const id = esc(i.id), feita = !!i.feitoEm, passo = i.lista === "passo", meta = etiquetas(i) + (etqExtra || "");
-  const mae = comMae ? maeDe(i) : null, deMae = mae ? `<span class="de-mae">↳ ${esc(mae.titulo) || "(sem título)"}</span>` : "";
+  const deMae = comMae ? linhaDaMae(i) : "";
   const caixa = modo === "triar"
     ? `<button type="button" class="caixa triar" data-acao="triar" data-id="${id}" aria-label="Fazer a triagem deste item">${ICO.seta}</button>`
     : `<button type="button" class="caixa" data-acao="concluir" data-id="${id}" aria-label="${feita ? "Reabrir" : "Concluir"}"><svg class="check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg></button>`;

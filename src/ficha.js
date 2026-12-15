@@ -675,13 +675,35 @@ function alternarSapo(id) {
 }
 
 /* ---------- lixo e excluir da serie ---------- */
-function fxMandarParaOLixo(id) {
+/* Para o lixo, com Desfazer. Os passos (passos.js):
+   - a mae leva os passos abertos dela (lixoCom: <mae>); o Desfazer devolve todos, e Restaurar a mae os traz de volta;
+   - o ultimo passo aberto, com os outros feitos: a mae se conclui agora, a vista (o brinde e a celebracao do concluir
+     dela), aqui mesmo, antes que o acerto da pagina a conclua calado com a hora do passo de antes. O Desfazer tira o
+     passo do lixo e reabre a mae;
+   - sem passo nenhum depois dele, a mae volta a ser uma tarefa comum (sem filhos, nada a acertar). */
+function fxMandarParaOLixo(id, bt) {
   const it = acharItem(id);
   if (!it) return;
-  const antes = it.lista;
+  const antes = it.lista, mae = maeDe(it), ms = agora();
+  const fechaAMae = !!mae && !mae.feitoEm && !it.feitoEm && ATIVAS.includes(mae.lista) &&
+    passosAbertosDe(mae.id).every(p => p.id === it.id) && filhosDe(mae.id).some(f => f.id !== it.id);
+  const eraDeHoje = fechaAMae && [it, mae].some(ehDeHoje);
   it.lista = "lixo";
   Banco.item(it);
-  brinde("Foi para o lixo.", () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); });
+  const levados = passosParaOLixo(it);
+  const voltar = () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); devolverPassos(levados); };
+  if (fechaAMae) {
+    const m = acharItem(mae.id) || mae;
+    m.feitoEm = ms;
+    Banco.item(m);
+    return fxDepoisDeConcluir(m, Object.assign({ eraDeHoje, desfazer: () => {
+      voltar();
+      const y = acharItem(mae.id);
+      if (y && y.feitoEm) { y.feitoEm = null; Banco.item(y); }
+      acertarMae(mae.id);
+    } }, fxOnde(bt)));
+  }
+  brinde(levados.length ? `Foi para o lixo, com ${plural(levados.length, "passo aberto", "passos abertos")}.` : "Foi para o lixo.", voltar);
 }
 /* O Lixo da ficha: na lixeira, apaga de vez; numa ocorrencia, pergunta o que excluir; o resto vai direto para o lixo. */
 function fxLixo(id) {
@@ -714,7 +736,8 @@ function fxExcluirDaSerie(id, modo) {
   if (!it) return fecharFolha();
   const s = serieDoItem(it), sid = s && it.serie.id, chave = "serie." + sid, antes = s && copia(s), sairam = [];
   const avanco = "gerada." + sid, avancoAntes = sid && PV.cfg[avanco] !== undefined ? PV.cfg[avanco] : null;
-  const sair = o => { sairam.push([o, o.lista]); o.lista = "lixo"; Banco.item(o); };
+  /* a ocorrencia que e mae leva os passos abertos dela (passosParaOLixo), e o Desfazer os devolve junto */
+  const sair = o => { sairam.push([o, o.lista]); o.lista = "lixo"; Banco.item(o); sairam.push(...passosParaOLixo(o)); };
   if (!s || modo === "esta") sair(it);
   else if (modo === "proximas") {
     const ate = somarDias(it.serie.data, -1);
@@ -730,7 +753,7 @@ function fxExcluirDaSerie(id, modo) {
   fxFecharFicha(id);
   desenhar();
   brinde("Foi para o lixo.", () => {
-    for (const [o, lista] of sairam) { const x = acharItem(o.id) || o; x.lista = lista; Banco.item(x); }
+    for (const [o, lista] of sairam) { const x = acharItem(o.id) || o; x.lista = lista; if (x.lixoCom) x.lixoCom = null; Banco.item(x); }
     if (s && modo === "proximas") Banco.cfg({ [chave]: antes });
     if (s && modo === "todas") Banco.cfg({ [chave]: antes, [avanco]: avancoAntes });
   });
@@ -921,18 +944,22 @@ registrarAcoes({
     if (x && x.lista === "passo" && typeof abrirVirarTarefa === "function") abrirVirarTarefa(d.id);
   },
   "lixo-ficha"(d) { if (toqueRepetido()) return; fxSairDoMenu(d.id); fxLixo(d.id); },
-  /* do ⋯ da ficha e da linha de Concluidos e Lixo (telas-memoria.js): a linha some, e o eco do toque cairia na de baixo */
+  /* do ⋯ da ficha e da linha de Concluidos e Lixo (telas-memoria.js): a linha some, e o eco do toque cairia na de baixo.
+     A mae que volta do lixo traz os passos que foram com ela (passosDoLixo); o passo que volta reabre a mae concluida. */
   restaurar(d) {
     const it = acharItem(d.id);
     if (!it || toqueRepetido()) return;
     botoesMudaram();
     fxSairDoMenu(d.id);
     fxFecharFicha(d.id);
-    Object.assign(it, { lista: "proximas", feitoEm: null });
+    const doLixo = it.lista === "lixo";
+    Object.assign(it, { lista: "proximas", feitoEm: null }, it.lixoCom ? { lixoCom: null } : {});
     Banco.item(it);
     PV.arquivo = PV.arquivo.filter(i => i.id !== it.id);
+    const passos = doLixo ? passosDoLixo(it.id) : [];
+    if (it.pai) acertarMae(it.pai);
     desenhar();
-    brinde("Voltou para as próximas ações.");
+    brinde(passos.length ? `Voltou para as próximas ações, com ${plural(passos.length, "passo", "passos")}.` : "Voltou para as próximas ações.");
   },
 });
 registrarForms({

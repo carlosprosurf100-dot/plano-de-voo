@@ -183,6 +183,66 @@ function ordemNovaDosPassos(maeId, id, pos, itens = PV.itens.values()) {
   return l.map((f, n) => (f.ordem === n ? null : Object.assign(copia(f), { ordem: n }))).filter(Boolean);
 }
 
+/* O passo concluido de uma mae aberta (das listas ativas) fica com ela: a arrumacao do dia nao o guarda, a lista e a
+   conta "1/3" dela continuam inteiras e reabrir a mae acha o ultimo passo. Vai para o arquivo com ela, na primeira
+   arrumacao depois que ela se concluir (guardarConcluidas, dados.js). */
+function esperaAMae(i) {
+  const mae = i && i.pai ? maeDe(i) : null;
+  return !!mae && !mae.feitoEm && ATIVAS.includes(mae.lista);
+}
+/* O passo concluido antes de hoje que ainda esta numa lista ativa (esperando a mae): o Concluidos da Memoria o mostra,
+   como mostraria se ele ja estivesse no arquivo. */
+const passoConcluidoAntes = (i, inicioMs = inicioDoDia()) => !!i && !!i.pai && !!i.feitoEm && i.feitoEm < inicioMs && ATIVAS.includes(i.lista);
+
+/* Onde a mae ainda apareceria (Vencidos, Montar o dia): a mae com passo aberto da o lugar ao passo da vez, que entra
+   onde ela estava. soLiberados: o passo que nao e o da vez (e nao e de hoje por si) espera a vez dele (Montar o dia, como
+   a torre). Sem repetir. */
+function trocarMaesPelaVez(lista, itens = PV.itens.values(), { soLiberados = false } = {}) {
+  const l = Array.isArray(itens) ? itens : [...itens], maes = maesComPassoAberto(l), vistos = new Set(), saida = [];
+  for (const i of lista) {
+    const x = maes.has(i.id) ? passoDaVez(i.id, l) : i;
+    if (!x || vistos.has(x.id) || (soLiberados && !passoLiberado(x, l))) continue;
+    vistos.add(x.id);
+    saida.push(x);
+  }
+  return saida;
+}
+/* De quem e o prazo que venceu (Vencidos): o dele; para o passo da vez sem prazo vencido, o da mae. */
+function donoDoPrazo(i, agoraMs = agora(), itens = PV.itens.values()) {
+  if (prazoVencido(i, agoraMs)) return i;
+  const mae = maeDe(i);
+  return mae && !mae.feitoEm && prazoVencido(mae, agoraMs) && (passoDaVez(mae.id, itens) || {}).id === i.id ? mae : i;
+}
+
+/* ---------- o lixo ---------- */
+/* A mae que vai para o lixo leva os passos abertos dela, marcados lixoCom: <mae> (voltam com ela). Os concluidos ficam
+   como estao. Grava; devolve [passo gravado, lista de antes], para o Desfazer. */
+function passosParaOLixo(mae) {
+  return passosAbertosDe(mae.id).map(p => {
+    const x = Object.assign(copia(p), { lista: "lixo", lixoCom: mae.id });
+    Banco.item(x);
+    return [x, p.lista];
+  });
+}
+/* O Desfazer: cada passo volta para a lista de antes, sem a marca. */
+function devolverPassos(pares) {
+  for (const [p, lista] of pares) Banco.item(Object.assign(copia(acharItem(p.id) || p), { lista, lixoCom: null }));
+}
+/* Restaurar a mae do lixo traz os passos que foram com ela (lixoCom), para Proximas acoes, sem a marca: os do aparelho e
+   os do arquivo (o lixo da Memoria). O passo jogado fora sozinho fica no lixo. Grava; devolve os ids. */
+function passosDoLixo(maeId) {
+  const vistos = new Set(), voltam = [];
+  for (const i of [...PV.itens.values(), ...PV.arquivo]) {
+    if (!i || vistos.has(i.id)) continue;
+    vistos.add(i.id);
+    if (i.lista === "lixo" && i.lixoCom === maeId) voltam.push(i);
+  }
+  for (const p of voltam) Banco.item(Object.assign(copia(p), { lista: "proximas", lixoCom: null }));
+  const ids = voltam.map(p => p.id);
+  PV.arquivo = PV.arquivo.filter(i => !ids.includes(i.id));
+  return ids;
+}
+
 /* Um link ou um timer do 4.2 que aponta um passo antigo (item + sub): o passo convertido ("p-<mae>-<passo>") se ele
    existe; senao, a tarefa. */
 function idDoPassoAntigo(itemId, subId) {

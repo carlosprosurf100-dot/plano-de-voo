@@ -126,8 +126,15 @@ function memAnotacoes() {
 
 /* ---------- Concluidos e Lixo ---------- */
 const memQuando = i => Number(i.feitoEm) || Number(i.mudado) || 0;
+/* O arquivo e, sem repetir, o passo concluido antes de hoje que espera a mae aberta numa lista ativa (esperaAMae,
+   passos.js): sem ele, o passo sumiria daqui ate a mae se concluir. */
+function memDosConcluidos() {
+  const lista = memDaLista("feito"), ids = new Set(lista.map(i => i.id));
+  for (const i of PV.itens.values()) if (passoConcluidoAntes(i) && !ids.has(i.id)) lista.push(i);
+  return lista;
+}
 function memConcluidos() {
-  const termo = memTermo(), lista = memDaLista("feito").filter(i => memCasa(i, termo)).sort((a, b) => memQuando(b) - memQuando(a));
+  const termo = memTermo(), lista = memDosConcluidos().filter(i => memCasa(i, termo)).sort((a, b) => memQuando(b) - memQuando(a));
   const dias = [];
   for (const i of lista) {
     const k = diaISO(new Date(memQuando(i))), d = dias[dias.length - 1];

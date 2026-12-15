@@ -96,6 +96,10 @@ CENAS = {
     "ficha-passo": ('var m = PV.itens.get("ex-4"); m.titulo = "%s"; Banco.item(m); abrirEdicao("p-ex-4-ex-s2");' % LONGO,
                     ['#folha .passo-de [data-acao="ficha-abrir-mae"]']),
     "dividir": ('abrirAgora("ex-4"); abrirDividir("ex-4", { fazer: true });', ["#folha .folha-cab h2|Dividir", '#folha [data-acao="agora-passo"]|Fazer este']),
+    # a tarefa com passo aberto da o lugar ao passo da vez, com o nome dela em cima: Vencidos e Montar o dia
+    "vencidos-passo": ('var m = PV.itens.get("ex-4"); m.titulo = "%s"; m.prazo = diaISO(new Date(agora() - 864e5)); Banco.item(m); __ir("acoes", "vencidos");' % LONGO,
+                       ['[data-acao="acoes-sub"][aria-pressed="true"]|Vencidos', '#palco [data-id="p-ex-4-ex-s2"] .de-mae']),
+    "dia135-passo": ('abrirDia135();', ["#folha .folha-cab h2|Montar o dia", '#folha [data-id="p-ex-4-ex-s2"] .de-mae']),
     "agora": ('abrirAgora("ex-4");', ["#folha .folha-cab h2|Agora", "#folha .escolhas"]),
     "quando": ('abrirQuando("ex-13");', ["#folha.pequena .folha-cab h2|Quando", "#q-quando"]),
     "tempo": ('abrirTempo({ item: "ex-4", sub: null, titulo: "Exemplo: revisar preços da coleção nova" });', ["#folha.pequena .folha-cab h2|Tempo!"]),

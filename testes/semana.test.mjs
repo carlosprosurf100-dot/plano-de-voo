@@ -197,3 +197,15 @@ test("as ajudas e os registros existem", () => {
   assert.equal(m.r('typeof FORMS.amanha'), "function");
   assert.equal(m.r('["amanha", "semana", "semdia"].every(k => !!AJUDA[k])'), true);
 });
+
+/* ---------- fix round 1: Amanha com o passo da vez ---------- */
+test("Amanhã: a mãe com passo aberto dá o lugar ao passo da vez, com ↳ (a regra do Hoje, para amanhã); a Semana continua com a mãe", () => {
+  const m = com([tarefa("mae", { titulo: "Pagar boleto", dia: AMANHA }), tarefa("p1", { pai: "mae", ordem: 0 }), tarefa("p2", { pai: "mae", ordem: 1 }),
+    tarefa("p3", { pai: "mae", ordem: 2, quando: AMANHA + "T09:00" }), tarefa("solta", { dia: AMANHA }), tarefa("outra", { dia: SABADO }), tarefa("o1", { pai: "outra", ordem: 0 })]);
+  assert.deepEqual(m.r(`semTarefasDoDia([...PV.itens.values()], ${J(AMANHA)}, ${AGORA}, true).map(i => i.id)`).sort(), ["p1", "p3", "solta"]);
+  assert.deepEqual(doDia(m, AMANHA).sort(), ["mae", "p3", "solta"], "a Semana fica como era: a mae, que se move ali");
+  const h = m.r("semTelaAmanha()");
+  assert.ok(!h.includes('data-id="mae"') && !h.includes('data-id="p2"') && !h.includes('data-id="o1"'));
+  assert.match(h, /<span class="de-mae">↳ Pagar boleto<\/span><span class="titulo">p1<\/span>/);
+  assert.match(h, /3 tarefas/);
+});

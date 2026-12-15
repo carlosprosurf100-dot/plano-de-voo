@@ -159,6 +159,28 @@ test("Hoje: o passo da vez herda o Vence hoje da mãe; o prazo próprio vale com
   assert.doesNotMatch(trecho(h, 'data-secao="parahoje"'), /data-id="p1"/);
 });
 
+/* ---------- fix round 1: o passo concluido que espera a mae, e Montar o dia com o passo da vez ---------- */
+test("o passo concluído ontem, esperando a mãe: nem aberto nem em Feitas no Hoje, nem na torre; deHoje e ehDeHoje dizem não", () => {
+  const m = com([tarefa("mae"), passo("ontem", 0, { feitoEm: AGORA - 864e5 }), passo("p2", 1)]);
+  assert.deepEqual(m.r("paraHoje().map(i => i.id)"), ["p2"]);
+  assert.ok(!trecho(tela(m), 'data-secao="').includes('data-id="ontem"'));
+  assert.deepEqual(m.r('[deHoje(PV.itens.get("ontem")), ehDeHoje(PV.itens.get("ontem"))]'), [false, false]);
+  assert.ok(!m.r('(() => { const x = missaoAgora("", 0, ""); return [x.missao, ...x.fila].filter(Boolean).map(i => i.id); })()').includes("ontem"));
+});
+
+test("Montar o dia: a mãe com passo aberto dá o lugar ao passo da vez (com ↳); o passo que não é o da vez espera, o de data própria entra", () => {
+  const m = com([tarefa("mae", { titulo: "Pagar boleto", hoje: null, minutos: 90 }), passo("p1", 0, { minutos: 10 }), passo("p2", 1), passo("p3", 2, { dia: HOJE }),
+    tarefa("solta", { hoje: null })]);
+  acao(m, "dia135");
+  const h = m.html();
+  assert.ok(!h.includes('data-id="mae"') && !h.includes('data-id="p2"'), "a mae e o passo que nao e o da vez ficam de fora");
+  for (const id of ["p1", "p3", "solta"]) assert.ok(h.includes(`data-id="${id}"`), id);
+  assert.match(h, /data-acao="dia-alternar" data-id="p1" aria-label="[^"]*"><span class="de-mae">↳ Pagar boleto<\/span><span class="titulo">p1<\/span>/);
+  assert.match(trecho(h, "5 pequenas"), /data-id="p1"/, "o tamanho e o do passo (10 min)");
+  acao(m, "dia-alternar", { id: "p1" });
+  assert.equal(m.it("p1").hoje, HOJE, "a estrela vai para o passo, como no Hoje");
+});
+
 /* ---------- o sinal do horario e a marca do relogio, do 3.0 ---------- */
 test("sinal do horário: neutro, âmbar, laranja e vermelho, com as fronteiras de 60 e 15 min", () => {
   const m = com([]);

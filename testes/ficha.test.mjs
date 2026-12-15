@@ -448,6 +448,72 @@ test("passos de antes do 4.3 que ficaram (tarefa arquivada, passo de plano): a f
   }
 });
 
+/* ---------- os passos e o lixo (fix round 1) ---------- */
+test("lixo no último passo aberto, com os outros feitos: a mãe se conclui agora, à vista (o brinde e a celebração dela); Desfazer tira o passo do lixo e reabre a mãe", () => {
+  const ontem = AGORA - 864e5;
+  const m = comTarefas(tarefa("a", { hoje: HOJE }), passo("f1", "a", 0, { feitoEm: ontem }), passo("f2", "a", 1), tarefa("b", { hoje: HOJE }));
+  espiar(m);
+  m.r('abrirEdicao("f2")');
+  m.semTrava(); m.r('ACOES["lixo-ficha"]({ id: "f2" })');
+  assert.equal(ultimo(m, "f2").lista, "lixo");
+  assert.equal(m.it("a").feitoEm, AGORA, "agora, e nao na hora do passo de ontem");
+  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas"], "o brinde do concluir da mae, com Desfazer");
+  assert.deepEqual(m.r("__celebrou").map(c => c[0]), [2]);
+  assert.equal(m.r("acertarMaes()"), 0, "o acerto da pagina nao tem o que mudar");
+  m.r("__desfazer()");
+  assert.deepEqual([m.it("f2").lista, m.it("a").feitoEm, m.it("f1").feitoEm], ["proximas", null, ontem]);
+  assert.equal(m.r("acertarMaes()"), 0);
+});
+
+test("lixo num passo: sem outro passo, a mãe volta a ser uma tarefa comum; com outro passo aberto, ela continua esperando", () => {
+  const m = comTarefas(tarefa("a", { hoje: HOJE }), passo("so", "a", 0), tarefa("c", { hoje: HOJE }), passo("c1", "c", 0), passo("c2", "c", 1));
+  m.semTrava(); m.r('ACOES["rapido-lixo"]({ id: "so" })');
+  assert.deepEqual([m.it("a").feitoEm, m.r("__brindes").pop()], [null, "Foi para o lixo."]);
+  assert.deepEqual([m.r('filhosDe("a")'), m.r('contagemDePassos(PV.itens.get("a"))')], [[], ""]);
+  assert.ok(m.r("paraHoje().map(i => i.id)").includes("a"), "de volta ao Hoje, por si");
+  m.semTrava(); m.r('ACOES["rapido-lixo"]({ id: "c2" })');
+  assert.deepEqual([m.it("c").feitoEm, m.r("__brindes").pop()], [null, "Foi para o lixo."]);
+});
+
+test("a mãe vai para o lixo com os passos abertos (lixoCom), num brinde só; os concluídos ficam; Desfazer devolve todos", () => {
+  const m = comTarefas(tarefa("a", { titulo: "Pagar boleto", hoje: HOJE }), passo("f1", "a", 0, { feitoEm: 5 }), passo("f2", "a", 1),
+    passo("f3", "a", 2, { lista: "aguardando" }), tarefa("b"));
+  m.r('abrirEdicao("a")');
+  m.semTrava(); m.r('ACOES["lixo-ficha"]({ id: "a" })');
+  assert.deepEqual(["a", "f2", "f3"].map(id => [ultimo(m, id).lista, ultimo(m, id).lixoCom || null]), [["lixo", null], ["lixo", "a"], ["lixo", "a"]]);
+  assert.deepEqual([m.it("f1").lista, m.it("f1").feitoEm], ["proximas", 5], "o concluido fica como estava");
+  assert.deepEqual(m.r("__brindes"), ["Foi para o lixo, com 2 passos abertos."]);
+  assert.deepEqual(m.r('acAbertasDa("todas").map(i => i.id)'), ["b"], "os passos nao ficam soltos nas listas");
+  assert.ok(!m.r("paraHoje().map(i => i.id)").includes("f2"));
+  m.r("__desfazer()");
+  assert.deepEqual(["a", "f2", "f3"].map(id => [m.it(id).lista, m.it(id).lixoCom || null]), [["proximas", null], ["proximas", null], ["aguardando", null]]);
+});
+
+test("Restaurar a mãe do lixo traz os passos que foram com ela, sem a marca; o passo jogado fora sozinho antes fica no lixo", () => {
+  const m = comTarefas(tarefa("a"), passo("sozinho", "a", 0), passo("f2", "a", 1), passo("f3", "a", 2));
+  m.semTrava(); m.r('ACOES["rapido-lixo"]({ id: "sozinho" })');
+  m.semTrava(); m.r('ACOES["rapido-lixo"]({ id: "a" })');
+  // a Memoria › Lixo: o que esta no lixo vem do arquivo (o banco de verdade nao guarda o lixo em PV.itens)
+  m.r('PV.arquivo = [...new Map(__gravou.filter(g => g[0] === "item" && g[1].lista === "lixo").map(g => [g[1].id, g[1]])).values()]');
+  assert.deepEqual(m.r('memDaLista("lixo").map(i => i.id)').sort(), ["a", "f2", "f3", "sozinho"]);
+  m.semTrava(); m.r('ACOES.restaurar({ id: "a" })');
+  assert.deepEqual(["a", "f2", "f3"].map(id => [m.it(id).lista, m.it(id).lixoCom || null]), [["proximas", null], ["proximas", null], ["proximas", null]]);
+  assert.deepEqual([m.r('PV.itens.has("sozinho")'), m.r('memDaLista("lixo").map(i => i.id)')], [false, ["sozinho"]]);
+  assert.equal(m.r("__brindes").pop(), "Voltou para as próximas ações, com 2 passos.");
+  assert.equal(m.r('passoDaVez("a").id'), "f2");
+});
+
+test("a ocorrência que é mãe leva os passos abertos para o lixo (Só esta), e o Desfazer os devolve", () => {
+  const m = comSerie();
+  m.r('PV.itens.set("p1", novoItem({ id: "p1", titulo: "p1", lista: "proximas", pai: "r-s1-20261210", ordem: 0 }))');
+  m.r('abrirEdicao("r-s1-20261210")');
+  m.semTrava(); m.r('ACOES["lixo-ficha"]({ id: "r-s1-20261210" })');
+  m.semTrava(); m.r('ACOES["serie-excluir"]({ id: "r-s1-20261210", v: "esta" })');
+  assert.deepEqual([ultimo(m, "p1").lista, ultimo(m, "p1").lixoCom], ["lixo", "r-s1-20261210"]);
+  m.r("__desfazer()");
+  assert.deepEqual([m.it("p1").lista, m.it("p1").lixoCom, m.it("r-s1-20261210").lista], ["proximas", null, "proximas"]);
+});
+
 /* ---------- concluir: um brinde so, celebracao depois de gravar ---------- */
 test("concluir numa tarefa com lembrete passado grava feitoEm; um brinde com Desfazer; celebra 2 e conta a sequencia", () => {
   const m = comTarefas(tarefa("a", { quando: "2026-12-10T09:00" }), tarefa("b", { hoje: HOJE }));

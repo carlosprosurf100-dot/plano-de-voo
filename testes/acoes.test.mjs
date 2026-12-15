@@ -700,7 +700,7 @@ test("Todas e Próximas: a mãe com passo aberto some, e os passos aparecem com 
     assert.ok(!h.includes('data-id="mae"'), s + ": a mae sai");
     for (const id of ["f1", "f2", "solta"]) assert.ok(h.includes(`data-id="${id}"`), s + ": " + id);
     assert.match(h, /<button type="button" class="corpo" data-acao="editar" data-id="f1"><span class="de-mae">↳ Pagar boleto<\/span><span class="titulo">Achar o código<\/span>/, s);
-    assert.equal((h.match(/class="de-mae"/g) || []).length, s === "todas" ? 2 : 3, s + ": so os passos levam o ↳ (nas Proximas, tambem o concluido, em Concluidas hoje)");
+    assert.equal((h.match(/class="de-mae"/g) || []).length, 2, s + ": so os passos abertos levam o ↳ (o concluido ha dias nao e de hoje)");
   }
   sub(m, "todas");
   assert.match(tela(m), /Próximas \(3\)/, "a conta das secoes nao conta a mae");
@@ -730,4 +730,31 @@ test("mãe no lixo: o passo vira tarefa solta nas listas, sem o ↳", () => {
   const h = tela(m);
   assert.ok(h.includes('data-id="f1"'));
   assert.ok(!h.includes("de-mae") && !h.includes("Pagar boleto"));
+});
+
+/* ---------- fix round 1: o passo concluido que espera a mae, e Vencidos com o passo da vez ---------- */
+test("o passo concluído antes de hoje, esperando a mãe nas Próximas, fica fora de Concluídas hoje (só as de hoje), das listas e de Vencidos", () => {
+  const m = com([{ id: "mae", prazo: "2026-12-09" }, { id: "velho", pai: "mae", ordem: 0, feitoEm: AGORA - 864e5 },
+    { id: "hojeFeito", pai: "mae", ordem: 1, feitoEm: AGORA - 60000 }, { id: "f3", pai: "mae", ordem: 2 }, { id: "solta", feitoEm: AGORA - 1000 }]);
+  sub(m, "proximas");
+  const h = tela(m), feitas = h.slice(h.indexOf("Concluídas hoje"));
+  assert.ok(h.includes("Concluídas hoje") && feitas.includes('data-id="hojeFeito"') && feitas.includes('data-id="solta"'));
+  assert.ok(!h.includes('data-id="velho"'), "o concluido ontem nao e de hoje");
+  for (const s of ["todas", "vencidos", "matriz"]) { sub(m, s); assert.ok(!tela(m).includes('data-id="velho"'), s); }
+});
+
+test("Vencidos: a mãe com passo aberto dá o lugar ao passo da vez, com ↳ e o prazo dela (ordem e grupo); o passo com prazo próprio entra uma vez", () => {
+  const m = com([{ id: "mae", titulo: "Pagar boleto", prazo: "2026-12-08" }, { id: "p1", pai: "mae", ordem: 0 }, { id: "p2", pai: "mae", ordem: 1, prazo: "2026-12-09" },
+    { id: "mae2", titulo: "Viagem", prazo: "2026-12-07", dia: "2026-12-20" }, { id: "q1", pai: "mae2", ordem: 0 }, { id: "q2", pai: "mae2", ordem: 1 },
+    { id: "outra", prazo: "2026-12-09" }]);
+  assert.deepEqual(m.r("acVencidas().map(i => i.id)"), ["q1", "p1", "p2", "outra"], "pelo prazo do dono: q1 leva o da mae2 (07/12), p1 o da mae (08/12)");
+  sub(m, "vencidos");
+  const h = tela(m), fora = h.slice(h.indexOf("Marcadas para outro dia"), h.indexOf("No Hoje")), noHoje = h.slice(h.indexOf("No Hoje"));
+  assert.match(trilho(h), />Vencidos · 4</);
+  assert.ok(!h.includes('data-id="mae"') && !h.includes('data-id="mae2"') && !h.includes('data-id="q2"'), "as maes e o passo que nao e o da vez ficam de fora");
+  assert.match(fora, /Marcadas para outro dia \(1\)[\s\S]*data-id="q1"[\s\S]*<span class="de-mae">↳ Viagem<\/span>/, "a mae2 foi planejada para depois: o passo dela espera com ela");
+  assert.match(noHoje, /No Hoje \(3\)[\s\S]*data-id="p1"[\s\S]*<span class="de-mae">↳ Pagar boleto<\/span>/);
+  assert.equal((h.match(/<div class="ficha[^"]*" data-id="p2"/g) || []).length, 1, "o passo com prazo proprio entra uma vez");
+  m.r('T.rota = "hoje"');
+  assert.match(m.r("telaHoje()"), /1 tarefa vencida marcada para outro dia/, "o aviso do Hoje conta o passo pelo prazo da mae");
 });

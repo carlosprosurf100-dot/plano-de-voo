@@ -74,21 +74,21 @@ const marcadaParaHoje = i => marcadaParaHojeEm(i, diaISO());
 const deHojePorSi = (i, h = diaISO(), agoraMs = agora()) =>
   !!(marcadaParaHojeEm(i, h) || prazoPuxaParaHoje(i, agoraMs) || (i.quando && String(i.quando).slice(0, 10) <= h));
 /* Os passos (passos.js) mudam o "de hoje" de tres jeitos: a mae com passo aberto sai (os passos aparecem no lugar dela),
-   o passo da vez (o primeiro aberto) herda o "de hoje" da mae aberta, e o passo concluido de uma mae de hoje continua de
-   hoje (aparece em Feitas: o passo pequeno feito tambem se ve). O passo com data propria vale por si.
+   o passo da vez (o primeiro aberto) herda o "de hoje" da mae aberta, e o passo concluido no dia h de uma mae de hoje
+   continua de hoje (aparece em Feitas: o passo pequeno feito tambem se ve). O passo com data propria vale por si.
    porSi: a regra de quem pergunta, para um item sozinho. Os passos so sao procurados quando a resposta depende deles. */
-function deHojeComPassos(i, porSi, itens) {
+function deHojeComPassos(i, porSi, itens, h) {
   const l = itens == null || Array.isArray(itens) ? itens : [...itens];  // um iteravel so se le uma vez
-  const mae = maeDe(i);
-  const vale = porSi(i) || (!!mae && porSi(mae) && (!!i.feitoEm || (!mae.feitoEm && (passoDaVez(mae.id, l) || {}).id === i.id)));
+  const mae = maeDe(i), feitoNoDia = !!i.feitoEm && (!h || diaISO(new Date(i.feitoEm)) === h);
+  const vale = porSi(i) || (!!mae && porSi(mae) && (feitoNoDia || (!i.feitoEm && !mae.feitoEm && (passoDaVez(mae.id, l) || {}).id === i.id)));
   return vale && !temPassoAberto(i, l);
 }
 /* De hoje, com os passos: o que o Hoje mostra (paraHoje, telas-hoje.js). itens: padrao PV.itens. */
-const deHoje = (i, h = diaISO(), agoraMs = agora(), itens) => deHojeComPassos(i, x => deHojePorSi(x, h, agoraMs), itens);
+const deHoje = (i, h = diaISO(), agoraMs = agora(), itens) => deHojeComPassos(i, x => deHojePorSi(x, h, agoraMs), itens, h);
 /* ehDeHojeEm: a mesma regra para um dia dado (celebracao.js), com as mesmas duas excecoes dos passos; o prazo que chegou
    conta pelo relogio de agora. */
 const ehDeHojeEm = (i, h) => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
-  deHojeComPassos(i, x => marcadaParaHojeEm(x, h) || venceHoje(x, agora()));
+  deHojeComPassos(i, x => marcadaParaHojeEm(x, h) || venceHoje(x, agora()), undefined, h);
 const ehDeHoje = i => ehDeHojeEm(i, diaISO());
 function listaDeHoje() {
   return [...PV.itens.values()].filter(ehDeHoje)
@@ -100,10 +100,11 @@ const agendados = () => [...PV.itens.values()].filter(i => primeiraData(i) && !i
   .sort((a, b) => primeiraData(a).localeCompare(primeiraData(b)));
 const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_voo").sort((a, b) => b.criado - a.criado);
 /* Arrumacao diaria (a pagina chama uma vez por dia): o que foi concluido ate ontem vai para o arquivo, sem a estrela,
-   o dia e o sapo. A anotacao e o passo concluido nao saem do lugar (o passo continua no plano). */
+   o dia e o sapo. A anotacao e o passo concluido nao saem do lugar (o passo continua no plano), e o passo concluido de
+   uma tarefa ainda aberta espera por ela (esperaAMae, passos.js): os dois vao juntos, depois que ela se concluir. */
 function guardarConcluidas() {
   const corte = inicioDoDia();
-  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia") {
+  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia" && !esperaAMae(i)) {
     Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false });
     Banco.item(i);
   }

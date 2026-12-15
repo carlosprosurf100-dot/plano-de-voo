@@ -159,6 +159,13 @@ public class AgendaTest {
     }
 
     @Test
+    public void widgetNaoContaOPassoConcluidoQueEsperaAMae() throws Exception {
+        // o passo concluido de uma mae aberta fica na lista ativa ate ela se concluir (guardarConcluidas): nao conta, e nao segura a vez
+        assertEquals(1, conta(mae(), passo("ontem", 0, "feitoEm", 5L), passo("b", 1)));
+        assertEquals(1, conta(mae(), passo("ontem", 0, "feitoEm", 5L, "dia", HOJE), passo("b", 1)));
+    }
+
+    @Test
     public void deHojePorSiEARegraDeSempre() throws Exception {
         assertTrue(Agenda.deHojePorSi(novo("hoje", HOJE), HOJE));
         assertTrue(Agenda.deHojePorSi(novo("dia", "2026-12-09"), HOJE));
