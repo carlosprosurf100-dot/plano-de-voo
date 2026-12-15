@@ -19,8 +19,8 @@
      nao perde a palavra que esta compondo).
    Os nomes do 3.0 ficam (telaAnotacoes, ACOES_ANOTACOES e os anot-*); o resto leva mem. */
 
-const MEM_SUBS = [["anotacoes", "Anotações"], ["concluidos", "Concluídos"], ["lixo", "Lixo"], ["registro", "Registro"]];
-const MEM_DICA = { anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
+const MEM_SUBS = [["anotacoes", "Anotações"], ["concluidos", "Concluídos"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
+const MEM_DICA = { anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", progresso: "Procurar…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
 /* o arquivo (concluidos e lixo): "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok"; memPedido: o pedido no ar */
 let memArquivo = "nao", memPedido = null;
 /* id da anotacao -> quando ele a abriu por aqui. So na tela: nunca vai para o banco */
@@ -161,7 +161,7 @@ function memLixo() {
 
 /* ---------- a tela ---------- */
 function memCorpo(sub = memSubAtual()) {
-  return sub === "concluidos" ? memConcluidos() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : memAnotacoes();
+  return sub === "concluidos" ? memConcluidos() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : memAnotacoes();
 }
 function telaMemoria() {
   const sub = memSubAtual();
@@ -209,7 +209,7 @@ const ACOES_ANOTACOES = {
    (registrarEntrada) e ao tocar na pilula; nunca ao desenhar. */
 function memAoEntrar() {
   const sub = memSubAtual();
-  if (sub === "concluidos" || sub === "lixo") return memPedirArquivo();
+  if (sub === "concluidos" || sub === "progresso" || sub === "lixo") return memPedirArquivo();
   if (sub === "registro") return carregarRegistro();
   return null;
 }

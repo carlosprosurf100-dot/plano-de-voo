@@ -178,11 +178,16 @@ function hjSegmentos(seg) {
 let hjAviaoEm = null, hjMilhasEm = null;
 /* As fichas do ceu: as milhas de hoje (so com alguma) e a sequencia de dias (cfg.sequencia), que so aparece com 2 dias ou
    mais e se o ultimo dia com algo feito foi hoje ou ontem (ontem: hoje ainda pode continuar). */
+/* Os dias seguidos da sequencia (cfg.sequencia) que valem agora: 0 abaixo de 2 dias ou se o ultimo dia feito nao foi hoje nem ontem. */
+function sequenciaVigente(ms) {
+  const hoje = diaDeAgora(ms), s = (PV.cfg || {}).sequencia;
+  return s && Number(s.dias) >= 2 && (s.dia === hoje || s.dia === diaMais(ms, -1)) ? Number(s.dias) : 0;
+}
 function hjFichasDoCeu(ms) {
   const hoje = diaDeAgora(ms), milhas = milhasDoDia(PV.itens.values(), hoje), de = hjMilhasEm === null || reduzMovimento() ? milhas : hjMilhasEm;
   hjMilhasEm = milhas;
   if (milhas && de !== milhas) hjRolarMilhas(de, milhas);
-  const s = (PV.cfg || {}).sequencia, dias = s && Number(s.dias) >= 2 && (s.dia === hoje || s.dia === diaMais(ms, -1)) ? Number(s.dias) : 0;
+  const dias = sequenciaVigente(ms);
   const fichas = (milhas ? `<span class="ceu-chip mono"><b class="ceu-milhas-n">${de}</b> milhas hoje</span>` : "") +
     (dias ? `<span class="ceu-chip mono">${plural(dias, "dia seguido", "dias seguidos")}</span>${ajuda("sequencia")}` : "");
   return fichas ? `<div class="ceu-fichas">${fichas}</div>` : "";

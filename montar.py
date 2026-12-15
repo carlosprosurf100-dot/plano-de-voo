@@ -21,7 +21,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
 SRC, DIST = RAIZ / "src", RAIZ / "dist"
-ORDEM = ["config.js", "dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "passos.js", "recorrencia.js", "anotacoes.js", "registro.js", "agente-ia.js", "celebracao.js", "processos.js", "semana.js", "busca.js", "ajuda.js", "nucleo.js", "componentes.js", "efeitos.js", "gestos.js", "voo.js", "captura.js", "triagem.js", "telas-entrada.js", "ficha.js", "folhas-tarefa.js", "telas-hoje.js", "telas-semana.js", "telas-acoes.js", "telas-planos.js", "assistente.js", "hangar.js", "telas-avisos.js", "telas-processos.js", "telas-memoria.js", "telas-registro.js", "revisao.js", "ajustes.js", "voz.js", "nativo.js", "lugar.js", "nuvem.js", "entrar.js", "visor.js", "arrastar.js", "acoes.js"]
+ORDEM = ["config.js", "dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "passos.js", "recorrencia.js", "anotacoes.js", "registro.js", "agente-ia.js", "celebracao.js", "processos.js", "semana.js", "busca.js", "ajuda.js", "nucleo.js", "componentes.js", "efeitos.js", "gestos.js", "voo.js", "captura.js", "triagem.js", "telas-entrada.js", "ficha.js", "folhas-tarefa.js", "telas-hoje.js", "telas-semana.js", "telas-acoes.js", "telas-planos.js", "assistente.js", "hangar.js", "telas-avisos.js", "telas-processos.js", "telas-memoria.js", "telas-progresso.js", "telas-registro.js", "revisao.js", "ajustes.js", "voz.js", "nativo.js", "lugar.js", "nuvem.js", "entrar.js", "visor.js", "arrastar.js", "acoes.js"]
 
 # os tipos de aviso de fabrica: um arquivo so, usado pela pagina, pelo app Android e pelo Ditado
 TIPOS = (SRC / "tipos-padrao.json").read_text(encoding="utf-8")
