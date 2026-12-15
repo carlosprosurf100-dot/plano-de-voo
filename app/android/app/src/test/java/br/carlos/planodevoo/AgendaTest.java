@@ -78,6 +78,97 @@ public class AgendaTest {
         assertEquals(2, Agenda.paraHoje(itens));
     }
 
+    /* ---------- os passos de uma tarefa (src/passos.js, 4.3): a mesma regra de deHoje, nas duas linguagens ---------- */
+    private static final String HOJE = "2026-12-10";
+    /** A tarefa-mae ("mae"), com a estrela de hoje, mais os campos pedidos. */
+    private static JSONObject mae(Object... mais) throws Exception {
+        JSONObject m = novo("id", "mae", "hoje", HOJE);
+        for (int k = 0; k < mais.length; k += 2) m.put((String) mais[k], mais[k + 1]);
+        return m;
+    }
+    /** Um passo da "mae": pai e ordem, sem data, mais os campos pedidos. */
+    private static JSONObject passo(String id, Object ordem, Object... mais) throws Exception {
+        JSONObject p = novo("id", id, "pai", "mae", "ordem", ordem);
+        for (int k = 0; k < mais.length; k += 2) p.put((String) mais[k], mais[k + 1]);
+        return p;
+    }
+    private static int conta(JSONObject... itens) {
+        JSONArray a = new JSONArray();
+        for (JSONObject i : itens) a.put(i);
+        return Agenda.paraHoje(a, HOJE);
+    }
+
+    @Test
+    public void widgetContaOPassoDaVez() throws Exception {
+        // a mae de hoje com 3 passos sem data: so o passo da vez conta, e a mae nao
+        assertEquals(1, conta(mae(), passo("a", 0), passo("b", 1), passo("c", 2)));
+        // mais um passo com o dia marcado para hoje, que nao e o da vez: conta tambem
+        assertEquals(2, conta(mae(), passo("a", 0), passo("b", 1), passo("c", 2), passo("d", 3, "dia", HOJE)));
+        // a mae sem data: nenhum passo sem data conta
+        assertEquals(0, conta(mae("hoje", JSONObject.NULL), passo("a", 0), passo("b", 1), passo("c", 2)));
+        // pelo widget de verdade (o dia do celular): a mesma conta
+        String hoje = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        JSONArray itens = new JSONArray().put(mae("hoje", hoje)).put(passo("a", 0)).put(passo("b", 1)).put(passo("c", 2)).put(passo("d", 3, "dia", hoje));
+        assertEquals(2, Agenda.paraHoje(itens));
+    }
+
+    @Test
+    public void widgetOPassoDaVezEOPrimeiroAbertoPelaOrdemEDepoisPeloMaisAntigo() throws Exception {
+        // um passo em Referencia nunca conta: quando ele e o da vez, nada conta; quando nao e, o da vez conta
+        assertEquals(0, conta(mae(), passo("ref", 0, "lista", "referencia"), passo("b", 1)));
+        assertEquals(1, conta(mae(), passo("ref", 1, "lista", "referencia"), passo("b", 0)));
+        // o feito sai da fila
+        assertEquals(1, conta(mae(), passo("feito", 0, "feitoEm", 5L), passo("ref", 2, "lista", "referencia"), passo("b", 1)));
+        // empate na ordem: o mais antigo (criado) e o da vez
+        assertEquals(1, conta(mae(), passo("ref", 0, "lista", "referencia", "criado", 2L), passo("b", 0, "criado", 1L)));
+        assertEquals(0, conta(mae(), passo("ref", 0, "lista", "referencia", "criado", 1L), passo("b", 0, "criado", 2L)));
+        // sem ordem que seja numero, vai para o fim
+        assertEquals(1, conta(mae(), passo("ref", JSONObject.NULL, "lista", "referencia"), passo("b", 5)));
+        assertEquals(1, conta(mae(), passo("ref", "0", "lista", "referencia"), passo("b", 5)));
+        // o passo do lixo nao entra na fila
+        assertEquals(1, conta(mae(), passo("lixo", 0, "lista", "lixo"), passo("b", 1)));
+    }
+
+    @Test
+    public void widgetMaeSemPassoAbertoContaPorSi() throws Exception {
+        assertEquals(1, conta(mae(), passo("a", 0, "feitoEm", 5L), passo("b", 1, "feitoEm", 6L)));  // ate o acerto concluir a mae
+        assertEquals(1, conta(mae(), passo("lixo", 0, "lista", "lixo")));  // o passo do lixo nao segura a mae
+        assertEquals(1, conta(mae()));
+    }
+
+    @Test
+    public void widgetPassoSoHerdaDaMaeAbertaForaDoLixo() throws Exception {
+        // mae concluida (com passo aberto, antes do acerto): o passo vale so por si
+        assertEquals(0, conta(mae("feitoEm", 9L), passo("a", 0)));
+        assertEquals(1, conta(mae("feitoEm", 9L), passo("a", 0, "hoje", HOJE)));
+        // mae no lixo: o passo e uma tarefa solta
+        assertEquals(0, conta(mae("lista", "lixo"), passo("a", 0)));
+        assertEquals(1, conta(mae("lista", "lixo"), passo("a", 0, "dia", HOJE)));
+        // mae que sumiu: idem
+        assertEquals(0, conta(passo("a", 0)));
+        assertEquals(1, conta(passo("a", 0, "quando", HOJE + "T09:00")));
+    }
+
+    @Test
+    public void widgetPrazoDaMaeQueChegouPassaParaOPassoDaVez() throws Exception {
+        assertEquals(1, conta(mae("hoje", JSONObject.NULL, "prazo", "2026-12-09"), passo("a", 0), passo("b", 1)));
+        // planejada para depois: o prazo vencido nao puxa a mae, nem o passo dela
+        assertEquals(0, conta(mae("hoje", JSONObject.NULL, "prazo", "2026-12-09", "dia", "2026-12-12"), passo("a", 0), passo("b", 1)));
+        // no Um dia o prazo fica guardado
+        assertEquals(0, conta(mae("hoje", JSONObject.NULL, "prazo", "2026-12-09", "lista", "umdia"), passo("a", 0)));
+    }
+
+    @Test
+    public void deHojePorSiEARegraDeSempre() throws Exception {
+        assertTrue(Agenda.deHojePorSi(novo("hoje", HOJE), HOJE));
+        assertTrue(Agenda.deHojePorSi(novo("dia", "2026-12-09"), HOJE));
+        assertTrue(Agenda.deHojePorSi(novo("quando", "2026-12-10T21:00"), HOJE));
+        assertTrue(Agenda.deHojePorSi(novo("prazo", "2026-12-10T18:00"), HOJE));
+        assertFalse(Agenda.deHojePorSi(novo("hoje", "2026-12-09", "dia", "2026-12-11"), HOJE));
+        assertFalse(Agenda.deHojePorSi(novo("prazo", "2026-12-09", "lista", "umdia"), HOJE));
+        assertFalse(Agenda.deHojePorSi(novo(), HOJE));
+    }
+
     @Test
     public void lembreteCriadoOfflineSobreviveAoConferidor() throws Exception {
         // o banco ainda nao tem "novo" (esta na fila do celular); a pagina ja o armou

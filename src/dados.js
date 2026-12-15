@@ -73,13 +73,14 @@ const marcadaParaHoje = i => marcadaParaHojeEm(i, diaISO());
    hoje ou de antes. */
 const deHojePorSi = (i, h = diaISO(), agoraMs = agora()) =>
   !!(marcadaParaHojeEm(i, h) || prazoPuxaParaHoje(i, agoraMs) || (i.quando && String(i.quando).slice(0, 10) <= h));
-/* Os passos (passos.js) mudam o "de hoje" de dois jeitos: a mae com passo aberto sai (os passos aparecem no lugar dela),
-   e o passo da vez (o primeiro aberto) herda o "de hoje" da mae aberta. O passo com data propria vale por si.
+/* Os passos (passos.js) mudam o "de hoje" de tres jeitos: a mae com passo aberto sai (os passos aparecem no lugar dela),
+   o passo da vez (o primeiro aberto) herda o "de hoje" da mae aberta, e o passo concluido de uma mae de hoje continua de
+   hoje (aparece em Feitas: o passo pequeno feito tambem se ve). O passo com data propria vale por si.
    porSi: a regra de quem pergunta, para um item sozinho. Os passos so sao procurados quando a resposta depende deles. */
 function deHojeComPassos(i, porSi, itens) {
   const l = itens == null || Array.isArray(itens) ? itens : [...itens];  // um iteravel so se le uma vez
   const mae = maeDe(i);
-  const vale = porSi(i) || (!!mae && !mae.feitoEm && porSi(mae) && (passoDaVez(mae.id, l) || {}).id === i.id);
+  const vale = porSi(i) || (!!mae && porSi(mae) && (!!i.feitoEm || (!mae.feitoEm && (passoDaVez(mae.id, l) || {}).id === i.id)));
   return vale && !temPassoAberto(i, l);
 }
 /* De hoje, com os passos: o que o Hoje mostra (paraHoje, telas-hoje.js). itens: padrao PV.itens. */

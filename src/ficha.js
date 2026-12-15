@@ -240,23 +240,19 @@ function fxCorpoOnde(E) {
   return h;
 }
 
-/* ---------- Passos ("Dividir"): valem na hora, nunca pelo Salvar ---------- */
-const fxPassoDe = (it, subId) => subtarefasDe(it).find(p => p.id === subId) || null;
-/* A lista dos passos e o Mudar ordem. fazer: a lista do Dividir da Agora, com Fazer este e sem editar. */
+/* ---------- Passos ("Dividir"): cada passo e uma tarefa (passos.js) e vale na hora, nunca pelo Salvar ---------- */
+/* Os passos da mae, como as linhas das listas (fichaItem simples: a caixa conclui, o titulo abre a ficha do passo), sem o
+   "↳" (a mae e esta). ordenando: as setas e o arrastar do Mudar ordem, que gravam a ordem. fazer: a lista do Dividir da
+   Agora, com Fazer este (a Agora do passo). */
 function fxListaDePassos(it, { fazer = false, ordenando = false } = {}) {
-  const subs = subtarefasDe(it), id = esc(it.id), ordem = ordenando && !fazer && subs.length >= 2;
-  const seta = (p, dir, rotulo, ico, ponta) => `<button type="button" class="bt-icone" data-acao="sub-mover" data-id="${id}" data-sub="${esc(p.id)}" data-dir="${dir}" aria-label="${rotulo} “${esc(p.texto)}”"${ponta ? " disabled" : ""}>${ico}</button>`;
-  const linhas = subs.map((p, k) => {
-    const feito = p.feito != null, sub = esc(p.id), texto = esc(p.texto), etq = rotulosDoPasso(p).map(r => `<span class="etq">${esc(r)}</span>`).join("");
-    const marca = `<button type="button" class="caixa" data-acao="sub-marcar" data-id="${id}" data-sub="${sub}" data-feito="${feito ? "" : "1"}" aria-pressed="${feito}" aria-label="${feito ? "Desmarcar" : "Marcar como feito"} “${texto}”"><svg class="check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg></button>`;
-    const corpo = fazer ? `<span class="passo-texto"><span class="t">${texto}</span>${etq}</span>`
-      : `<button type="button" class="passo-texto" data-acao="sub-editar" data-id="${id}" data-sub="${sub}"><span class="t">${texto}</span>${etq}</button>`;
-    const lado = fazer ? (feito ? "" : `<button type="button" class="bt" data-acao="agora-passo" data-id="${id}" data-sub="${sub}">Fazer este</button>`)
-      : ordem ? `<span class="setas">${seta(p, -1, "Subir", ICO.subir, k === 0)}${seta(p, 1, "Descer", ICO.descer, k === subs.length - 1)}</span>`
-      : `<button type="button" class="bt-icone tirar-passo" data-acao="sub-tirar" data-id="${id}" data-sub="${sub}" aria-label="Tirar o passo “${texto}”">${ICO.mais}</button>`;
-    return `<div class="passo-linha${feito ? " feito" : ""}"${ordem ? ` data-arrasta="${sub}"` : ""}>${marca}${corpo}${lado}</div>`;
+  const filhos = filhosDe(it.id), id = esc(it.id), ordem = ordenando && !fazer && filhos.length >= 2;
+  const seta = (f, dir, rotulo, ico, ponta) => `<button type="button" class="bt-icone" data-acao="passo-mover" data-id="${esc(f.id)}" data-dir="${dir}" aria-label="${rotulo} “${esc(f.titulo)}”"${ponta ? " disabled" : ""}>${ico}</button>`;
+  const linhas = filhos.map((f, k) => {
+    const lado = fazer ? (f.feitoEm ? "" : `<button type="button" class="bt" data-acao="agora-passo" data-id="${esc(f.id)}">Fazer este</button>`)
+      : ordem ? `<span class="setas">${seta(f, -1, "Subir", ICO.subir, k === 0)}${seta(f, 1, "Descer", ICO.descer, k === filhos.length - 1)}</span>` : "";
+    return `<div class="passo-linha"${ordem ? ` data-arrasta="${esc(f.id)}"` : ""}>${fichaItem(f, { modo: "simples", deslizar: false, comMae: false })}${lado}</div>`;
   }).join("");
-  const botaoOrdem = !fazer && subs.length >= 2 ? `<div class="passos-ordem"><button type="button" class="bt leve" data-acao="passos-ordem" data-id="${id}" aria-pressed="${!!ordenando}">${ordenando ? "Pronto" : "Mudar ordem"}</button>${ajuda("ordempassos")}</div>` : "";
+  const botaoOrdem = !fazer && filhos.length >= 2 ? `<div class="passos-ordem"><button type="button" class="bt leve" data-acao="passos-ordem" data-id="${id}" aria-pressed="${!!ordenando}">${ordenando ? "Pronto" : "Mudar ordem"}</button>${ajuda("ordempassos")}</div>` : "";
   return botaoOrdem + `<div class="passos-lista"${ordem ? ` data-solta="passos:${id}"` : ""}>${linhas}</div>`;
 }
 /* A lista e o campo do proximo passo: digitar + Enter cria o passo e o campo continua pronto para o seguinte. */
@@ -266,6 +262,13 @@ function blocoPassos(it, opcoes = {}) {
     <form class="rapido passo-novo" data-form="passo-novo" autocomplete="off"><input type="text" id="e-sub-novo" name="t" value="${esc(opcoes.rascunho || "")}" placeholder="Um passo desta tarefa" enterkeyhint="enter">
     <button class="bt" type="submit">+ passo</button></form></div>`;
 }
+/* Os passos antigos (item.subtarefas, de antes do 4.3) que nao viraram tarefa: a tarefa arquivada, a do plano, a que tinha
+   todos feitos. So para ler. */
+function fxPassosAntigos(it) {
+  const l = subtarefasDe(it).filter(s => s && typeof s === "object");
+  return l.length ? `<p class="sub">Passos de antes do 4.3, só para ler:</p><ul class="passos-antigos">${
+    l.map(s => `<li${s.feito != null ? ' class="feito"' : ""}>${esc(s.texto)}</li>`).join("")}</ul>` : "";
+}
 /* Refaz so a lista (e a conta) da folha de cima: o campo do proximo passo continua com o foco e o teclado. */
 function fxRedesenharPassos(id) {
   const f = folhaAtual, it = acharItem(id);
@@ -273,99 +276,39 @@ function fxRedesenharPassos(id) {
   const el = document.getElementById("e-passos");
   if (el) el.innerHTML = fxListaDePassos(it, f.opcoesDosPassos());
   const conta = document.getElementById("e-passos-conta");
-  if (conta) conta.textContent = contagemDeSubtarefas(it);
+  if (conta) conta.textContent = contagemDePassos(it);
   if (typeof ligarArrastar === "function") ligarArrastar();
 }
-/* Le o item vivo, aplica a regra pura e grava uma copia. fn(it) devolve { subtarefas, feitoEm? } (subtarefas.js) ou
-   null quando nada muda. */
-function fxMexerNosPassos(id, fn) {
-  const vivo = acharItem(id);
-  if (!vivo) return null;
-  const r = fn(vivo);
-  if (!r) { fxRedesenharPassos(id); return null; }
-  const novo = copia(vivo);
-  novo.subtarefas = r.subtarefas;
-  if ("feitoEm" in r) novo.feitoEm = r.feitoEm;
-  Banco.item(novo);
-  fxRedesenharPassos(id);
-  botoesMudaram();
-  return r;
-}
+/* + passo: um passo novo no fim da fila (novoPasso). Um passo aberto reabre a mae concluida, na hora (acertarMae). */
 function fxAdicionarPasso(id) {
-  const texto = String(valor("#e-sub-novo") || "").trim();
-  if (!texto || !id) return;
-  fxMexerNosPassos(id, it => ({ subtarefas: subtarefasDe(it).concat([novaSubtarefa(texto)]) }));
+  const texto = String(valor("#e-sub-novo") || "").trim(), mae = id ? acharItem(id) : null;
+  if (!texto || !mae) return;
+  Banco.criarItem(novoPasso(mae, texto));
+  acertarMae(mae.id);
   const c = document.querySelector("#folha #e-sub-novo");
   if (c) { c.value = ""; if (typeof c.focus === "function") c.focus({ preventScroll: true }); }
   if (folhaAtual && folhaAtual.E) folhaAtual.E.passoNovo = "";
   if (folhaAtual && folhaAtual.D) folhaAtual.D.rascunho = "";
+  fxRedesenharPassos(id);
+  botoesMudaram();
 }
-/* Marcar ou desmarcar um passo: o passo celebra pequeno; o ultimo conclui a tarefa (um brinde so, com Desfazer). */
-function fxMarcarPasso(id, subId, feito, bt) {
-  const it = acharItem(id), p = it && fxPassoDe(it, subId);
-  if (!p) return null;
-  const eraDeHoje = ehDeHoje(it), mudou = feito !== (p.feito != null);
-  const r = fxMexerNosPassos(id, x => (fxPassoDe(x, subId) ? marcarSubtarefa(x, subId, feito, agora()) : null));
-  if (!r || !feito || !mudou) return r;
-  if (r.concluiu) fxDepoisDeConcluir(acharItem(id), Object.assign({ eraDeHoje, texto: "Todos os passos feitos", desfazer: () => fxMexerNosPassos(id, x => marcarSubtarefa(x, subId, false, agora())) }, fxOnde(bt)));
-  else celebrar(NIVEIS.passo, fxOnde(bt));
-  return r;
+/* Grava a ordem nova dos passos (so os que mudaram) e refaz a lista. */
+function fxGravarOrdem(maeId, mudados) {
+  for (const f of mudados) Banco.item(f);
+  if (mudados.length) botoesMudaram();  // as setas mudam de lugar: o eco do toque nao vale
+  fxRedesenharPassos(maeId);
 }
 /* Soltou um passo arrastado (arrastar.js): antesDeId = o passo logo abaixo de onde caiu, ou null para o fim. */
-function soltarPasso(zona, subId, antesDeId) {
-  const itemId = zona.slice("passos:".length);
+function soltarPasso(zona, id, antesDeId) {
+  const maeId = zona.slice("passos:".length);
   if (toqueRepetido()) return;
-  fxMexerNosPassos(itemId, it => {
-    const resto = subtarefasDe(it).filter(p => p.id !== subId), j = antesDeId == null ? resto.length : resto.findIndex(p => p.id === antesDeId);
-    if (!fxPassoDe(it, subId) || j < 0) return null;
-    const nova = moverSubtarefaPara(it, subId, j);
-    return nova.map(p => p.id).join() === subtarefasDe(it).map(p => p.id).join() ? null : { subtarefas: nova };
-  });
+  const resto = filhosDe(maeId).filter(f => f.id !== id), j = antesDeId == null ? resto.length : resto.findIndex(f => f.id === antesDeId);
+  fxGravarOrdem(maeId, j < 0 ? [] : ordemNovaDosPassos(maeId, id, j));
 }
-
-/* ---------- a folha do Passo: texto, detalhes (com links) e fotos ---------- */
-const fxPassoAberto = () => (folhaAtual && folhaAtual.PS ? folhaAtual : null);
-function fxLinksDoPasso(texto) {
-  const links = linksDoTexto(texto);
-  return links.length ? `<div class="links">${links.map(u => `<a class="bt" href="${esc(u)}" target="_blank" rel="noopener">Abrir ${esc(u.replace(/^https?:\/\//i, "").split(/[/?#]/)[0].replace(/^www\./, "").slice(0, 40))}</a>`).join("")}</div>` : "";
-}
-function abrirPasso(itemId, subId) {
-  const it = acharItem(itemId), p = it && fxPassoDe(it, subId);
-  if (!p) return brinde("Este passo não existe mais.");
-  const PS = { item: itemId, sub: subId, texto: p.texto, nota: detalhesDoPasso(p), confirmar: false };
-  botoesMudaram();
-  abrirFolha({ PS, desenhar: () => fxDesenharPasso(PS), guardar() { if (temCampo("#p-texto")) { PS.texto = valor("#p-texto"); PS.nota = valor("#p-nota"); } } });
-}
-function fxDesenharPasso(PS) {
-  const vivo = acharItem(PS.item), q = vivo && fxPassoDe(vivo, PS.sub), cab = cabecalhoFolha("Passo", "passo");
-  if (!q) return cab + vazio("Não está mais aqui", "Este passo foi apagado em outro aparelho.") + rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
-  if (PS.confirmar) return cab + `<p class="pergunta">${esc(PS.texto)}</p><p class="sub">Apagar este passo? Os detalhes e as fotos dele vão junto.</p>` +
-    rodape('<button type="button" class="bt" data-acao="passo-apagar-nao">Cancelar</button><button type="button" class="bt perigo" data-acao="passo-apagar">Apagar passo</button>');
-  const fotos = fotosDoPasso(q).map(f => ({ caminho: f, tipo: "image/*", nome: "foto" })), feito = q.feito != null;
-  const anexar = Cap.fotos ? `<div class="av-botoes"><button type="button" class="bt" data-acao="passo-anexar">${ICO.foto}Anexar foto</button>${ajuda("foto")}</div>` : "";
-  return cab + `<form class="col" data-form="passo-form" autocomplete="off">${campo("Texto do passo", `<input type="text" id="p-texto" value="${esc(PS.texto)}" enterkeyhint="done">`)}
-    ${campo("Detalhes", `<textarea id="p-nota" rows="4" placeholder="Detalhes, links, o que precisar na hora de fazer…">${esc(PS.nota)}</textarea>`)}</form>
-    ${fxLinksDoPasso(PS.nota)}${blocoAnexos(fotos, "tirar-foto-passo")}${anexar}` +
-    `<div class="rodape entre"><button type="button" class="bt perigo" data-acao="passo-apagar">${ICO.lixo}Apagar</button><span class="lado">
-      <button type="button" class="bt" data-acao="passo-feito" data-feito="${feito ? "" : "1"}">${feito ? "Desfazer" : "Feito"}</button>
-      <button type="button" class="bt forte" data-acao="passo-salvar">Salvar</button></span></div>`;
-}
-function fxLerPasso(f) {
-  if (f.guardar) f.guardar();
-  return { texto: String(f.PS.texto || "").trim(), nota: String(f.PS.nota || "").trim() };
-}
-const fxPassoMudou = (p, lido) => p.texto !== lido.texto || detalhesDoPasso(p).trim() !== lido.nota;
-async function fxAnexarNoPasso(item, sub, arquivo) {
-  if (!arquivo || !Cap.fotos) return;
-  let caminho = null;
-  try { caminho = (await Cap.fotos.upload(arquivo)).id; } catch (e) { /* avisa abaixo */ }
-  if (!caminho) return brinde("Não consegui enviar a foto. Confira a internet e tente de novo.");
-  const it = acharItem(item), p = it && fxPassoDe(it, sub);
-  if (!p) return brinde("A foto subiu, mas o passo dela não está mais aqui.");
-  fxMexerNosPassos(item, x => ({ subtarefas: fotosDaSubtarefa(x, sub, fotosDoPasso(fxPassoDe(x, sub)).concat(caminho)) }));
-  const f = fxPassoAberto();
-  if (f && f.PS.item === item && f.PS.sub === sub) { f.guardar(); redesenharFolha("#nenhum"); }
-  brinde(`Foto anexada ao passo “${p.texto}”.`);
+/* A ficha de um passo: "Passo de", com o botao que abre a mae. */
+function fxCampoPassoDe(it, mae) {
+  return `<div class="campo passo-de"><div class="rotulo-linha"><span class="rotulo">Passo de</span>${ajuda("passo")}</div>
+    <button type="button" class="bt leve proc-link" data-acao="ficha-abrir-mae" data-id="${esc(it.id)}" aria-label="Abrir a tarefa-mãe: ${esc(mae.titulo)}"><span>↳ ${esc(mae.titulo) || "(sem título)"}</span>${ICO.seta}</button></div>`;
 }
 
 /* ---------- Ligacoes ---------- */
@@ -483,7 +426,13 @@ function fxDesenhar(f) {
     rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
   const L = E.ab.lista, id = esc(it.id), passo = L === "passo", origem = L === "origem", anot = L === "referencia", feita = !!it.feitoEm;
   const aviso = FX_AVISOS[L] ? `<p class="sub">${FX_AVISOS[L][0]} ${ajuda(FX_AVISOS[L][1])}</p>` : "";
-  const topo = campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) +
+  /* o passo de uma tarefa (passos.js) mostra a mae; so a tarefa aberta das listas ativas se divide (o passo nao: a vez dele
+     e a da mae); o que ficou dos passos antigos aparece so para ler */
+  const mae = maeDe(it), filhos = filhosDe(it.id), antigos = subtarefasDe(it).length > 0;
+  const dividir = !passo && !origem && !anot && !mae && ATIVAS.includes(L);
+  const corpoPassos = (dividir ? blocoPassos(it, { ordenando: E.ordenando, rascunho: E.passoNovo })
+    : filhos.length ? `<div id="e-passos">${fxListaDePassos(it, { ordenando: E.ordenando })}</div>` : "") + fxPassosAntigos(it);
+  const topo = campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) + (mae ? fxCampoPassoDe(it, mae) : "") +
     campo("Detalhes", `<textarea id="e-nota" rows="3" placeholder="Detalhes, links, telefone…">${esc(E.nota)}</textarea>`) + blocoLinks(it) +
     campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select>`, "lista") + aviso;
   const n = E.fotos.length + E.anexos.length, sid = s => `fx-${s}-${it.id}`;
@@ -491,8 +440,8 @@ function fxDesenhar(f) {
   const secoes = [
     passo || anot ? "" : secaoRecolhivel(sid("quando"), "Quando", fxCorpoQuando(it, E), fxTemQuando(E, it), "fquando"),
     secaoRecolhivel(sid("onde"), anot ? "Pasta" : "Onde e quanto", fxCorpoOnde(E), fxTemOnde(E), anot ? "ondeguardar" : "fonde"),
-    passo || origem || anot ? "" : secaoRecolhivel(sid("passos"), `Passos <span class="conta" id="e-passos-conta">${esc(contagemDeSubtarefas(it))}</span>`,
-      blocoPassos(it, { ordenando: E.ordenando, rascunho: E.passoNovo }), subtarefasDe(it).length > 0, "subtarefas"),
+    dividir || filhos.length || antigos ? secaoRecolhivel(sid("passos"), `Passos <span class="conta" id="e-passos-conta">${esc(contagemDePassos(it))}</span>`,
+      corpoPassos, filhos.length > 0 || antigos, "subtarefas") : "",
     anot ? "" : secaoRecolhivel(sid("ligacoes"), "Ligações", fxCorpoLigacoes(it, E), fxTemLigacoes(E, it), "fligacoes"),
     secaoRecolhivel(sid("anexos"), `Fotos e anexos${n ? ` <span class="conta">${n}</span>` : ""}`, `<div id="e-anexos">${fxBlocoAnexos(E)}</div>${anexar}`, n > 0, "anexos"),
     secaoRecolhivel(sid("hist"), "Histórico", `<div id="e-hist">${fxCorpoHistorico(it, E.hist)}</div>`, false, "historico"),
@@ -662,7 +611,11 @@ function fxDepoisDeConcluir(it, { eraDeHoje, desfazer, x, y, texto }) {
 /* Concluir ou reabrir. para ("feita" ou "aberta"): o que o botao dizia; se a tarefa ja ficou assim em outro aparelho,
    nada muda. fecha: o Concluir da ficha, que grava antes o que ele escreveu e fecha a ficha.
    Toque duplo: toda conclusao arma a trava (botoesMudaram) e toda entrada a respeita. Sem ela, o segundo toque reabria
-   a tarefa (a caixa da lista nao manda data-para) ou, com a lista ja reordenada, concluia a de baixo. */
+   a tarefa (a caixa da lista nao manda data-para) ou, com a lista ja reordenada, concluia a de baixo.
+   Os passos (passos.js): mae feita <=> todos os passos feitos, na hora, sem esperar o banco (acertarMae direto, so a mae
+   deste passo: o dado e daqui e acabou de ser gravado). Concluir a mae conclui antes os passos abertos, com a mesma hora e um brinde so;
+   concluir o ultimo passo conclui a mae antes da celebracao (o dia pode pousar), sem brinde a mais. Reabrir um passo
+   reabre a mae; reabrir a mae reabre o ultimo passo concluido. O Desfazer devolve tudo junto. */
 async function tocouEmConcluir(d, bt) {
   const id = d && d.id;
   if (!id || toqueRepetido()) return;
@@ -670,18 +623,32 @@ async function tocouEmConcluir(d, bt) {
   const it = acharItem(id);
   if (!it) return;
   if (d.para && (d.para === "feita") === !!it.feitoEm) { brinde(it.feitoEm ? "Já estava concluída." : "Já estava aberta."); return; }
+  const mae = maeDe(it);
+  const maeId = mae ? mae.id : null;
   if (it.feitoEm) {
-    it.feitoEm = null;
-    Banco.item(it);
+    reabrirComPassos(it);
+    acertarMae(maeId);
   } else {
-    const eraDeHoje = ehDeHoje(it);
-    it.feitoEm = agora();
-    Banco.item(it);
-    fxDepoisDeConcluir(it, Object.assign({ eraDeHoje, desfazer: () => { const x = acharItem(id) || it; x.feitoEm = null; Banco.item(x); } }, fxOnde(bt)));
+    const eraDeHoje = [it, ...passosAbertosDe(it.id)].some(ehDeHoje), ms = agora();
+    const passos = concluirComPassos(it, ms);
+    acertarMae(maeId, ms);
+    fxDepoisDeConcluir(it, Object.assign({ eraDeHoje, desfazer: () => {
+      for (const x of [acharItem(id) || it, ...passos.map(p => acharItem(p))]) if (x) { x.feitoEm = null; Banco.item(x); }
+      acertarMae(maeId);
+    } }, fxOnde(bt)));
   }
   botoesMudaram();  // a linha muda de lugar (as feitas vao para o fim): o eco do toque nao vale
   desenhar();
-  if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
+  fxDepoisDeMexer();
+}
+/* A folha de cima acompanha o que mudou nas tarefas: a viva se refaz; a ficha (a da mae, com a lista dos passos e o
+   Concluir dela) se refaz com o que ele escreveu; o Dividir refaz a lista. */
+function fxDepoisDeMexer() {
+  const f = folhaAtual;
+  if (!f) return;
+  if (f.viva) redesenharFolha("#nenhum");
+  else if (f.E) { fxGuardar(f.E); redesenharFolha("#nenhum"); }
+  else if (f.D) fxRedesenharPassos(f.id);
 }
 /* Estrela: poe em hoje ou tira. Um dia marcado que ainda nao chegou nunca se perde. */
 function alternarHoje(id) {
@@ -869,30 +836,7 @@ registrarAcoes({
     });
   },
   "ficha-sapo"() { fxMexer(E => { E.sapo = !E.sapo; }); },
-  /* Passos */
-  "sub-add"(d) { if (!toqueRepetido()) fxAdicionarPasso(d.id || (folhaAtual && folhaAtual.id)); },
-  "sub-marcar"(d, bt) { if (!toqueRepetido()) fxMarcarPasso(d.id, d.sub, !!d.feito, bt); },
-  "sub-editar"(d) { if (!toqueRepetido()) abrirPasso(d.id, d.sub); },
-  "sub-tirar"(d) {
-    if (toqueRepetido()) return;
-    const vivo = acharItem(d.id), p = vivo && fxPassoDe(vivo, d.sub), k = vivo ? subtarefasDe(vivo).findIndex(x => x.id === d.sub) : -1;
-    fxMexerNosPassos(d.id, it => (fxPassoDe(it, d.sub) ? { subtarefas: tirarSubtarefa(it, d.sub) } : null));
-    if (p && passoTemDetalhes(p)) brinde("Passo tirado, com os detalhes dele.", () => {  // devolve no mesmo lugar, se ainda nao voltou
-      fxMexerNosPassos(d.id, it => {
-        if (fxPassoDe(it, p.id)) return null;
-        const l = subtarefasDe(it).map(copia);
-        l.splice(Math.min(k, l.length), 0, copia(p));
-        return { subtarefas: l };
-      });
-    });
-  },
-  "sub-mover"(d) {
-    if (toqueRepetido()) return;
-    fxMexerNosPassos(d.id, it => {
-      const nova = moverSubtarefa(it, d.sub, Number(d.dir));
-      return nova.map(p => p.id).join() === subtarefasDe(it).map(p => p.id).join() ? null : { subtarefas: nova };
-    });
-  },
+  /* Passos: cada passo e uma tarefa (a caixa conclui pelo concluir, o titulo abre a ficha dele) */
   "passos-ordem"(d) {
     const f = fxAberta();
     if (!f || f.id !== d.id) return;
@@ -900,48 +844,19 @@ registrarAcoes({
     botoesMudaram();
     fxRedesenharPassos(d.id);
   },
-  "passo-salvar"() {
-    const f = fxPassoAberto();
-    if (!f || toqueRepetido()) return;
-    const lido = fxLerPasso(f);
-    if (!lido.texto) return brinde("O passo precisa de um texto.");
-    const sumiu = !fxPassoDe(acharItem(f.PS.item) || {}, f.PS.sub);
-    botoesMudaram();
-    fxMexerNosPassos(f.PS.item, it => { const p = fxPassoDe(it, f.PS.sub); return p && fxPassoMudou(p, lido) ? { subtarefas: editarSubtarefa(it, f.PS.sub, lido) } : null; });
-    fecharFolha();
-    if (sumiu) brinde("Este passo não existe mais.");
+  /* as setas do Mudar ordem: o passo troca de lugar com o vizinho e a ordem dos passos da mae e gravada */
+  "passo-mover"(d) {
+    if (toqueRepetido()) return;
+    const p = acharItem(d.id), maeId = p && p.pai;
+    if (!maeId) return;
+    const k = filhosDe(maeId).findIndex(f => f.id === d.id);
+    fxGravarOrdem(maeId, ordemNovaDosPassos(maeId, d.id, k + (Number(d.dir) || 0)));
   },
-  /* Feito/Desfazer: grava o que ele escreveu junto; o ultimo conclui a tarefa, com Desfazer */
-  "passo-feito"(d, bt) {
-    const f = fxPassoAberto();
-    if (!f || toqueRepetido()) return;
-    const lido = fxLerPasso(f), { item, sub } = f.PS, feito = !!d.feito;
-    if (!lido.texto) return brinde("O passo precisa de um texto.");
-    if (!fxPassoDe(acharItem(item) || {}, sub)) { fecharFolha(); return brinde("Este passo não existe mais."); }
-    botoesMudaram();
-    fxMexerNosPassos(item, it => { const p = fxPassoDe(it, sub); return p && fxPassoMudou(p, lido) ? { subtarefas: editarSubtarefa(it, sub, lido) } : null; });
-    fecharFolha();
-    fxMarcarPasso(item, sub, feito, bt);
-  },
-  /* Apagar: com detalhes ou fotos (ou o que ele digitou e nao salvou), pede confirmacao na propria folha */
-  "passo-apagar"() {
-    const f = fxPassoAberto();
-    if (!f || toqueRepetido()) return;
-    const { item, sub } = f.PS, it = acharItem(item), p = it && fxPassoDe(it, sub), lido = fxLerPasso(f);
-    if (p && !f.PS.confirmar && (passoTemDetalhes(p) || lido.nota)) { f.PS.confirmar = true; botoesMudaram(); return redesenharFolha(); }
-    fxMexerNosPassos(item, i => (fxPassoDe(i, sub) ? { subtarefas: tirarSubtarefa(i, sub) } : null));
-    fecharFolha();
-  },
-  "passo-apagar-nao"() { const f = fxPassoAberto(); if (!f) return; f.PS.confirmar = false; botoesMudaram(); redesenharFolha(); },
-  "passo-anexar"() { const f = fxPassoAberto(); if (f) { const { item, sub } = f.PS; escolherArquivos(a => fxAnexarNoPasso(item, sub, a)); } },
-  "tirar-foto-passo"(d) {
-    const f = fxPassoAberto();
-    if (!f || toqueRepetido()) return;  // o segundo toque tiraria a foto que andou para o lugar
-    const vivo = acharItem(f.PS.item), p = vivo && fxPassoDe(vivo, f.PS.sub), foto = p && fotosDoPasso(p)[Number(d.k)];
-    if (!foto) return;
-    fxMexerNosPassos(f.PS.item, it => { const q = fxPassoDe(it, f.PS.sub); return q ? { subtarefas: fotosDaSubtarefa(it, f.PS.sub, fotosDoPasso(q).filter(x => x !== foto)) } : null; });
-    f.guardar();
-    redesenharFolha("#nenhum");
+  /* Passo de: salva o que ele mudou na ficha do passo e abre a da mae (a de baixo, se ela ja estava aberta) */
+  async "ficha-abrir-mae"(d) {
+    const p = acharItem(d.id), mae = p && maeDe(p);
+    if (!mae || toqueRepetido()) return;
+    if (await salvarItem(d.id)) abrirEdicao(mae.id);
   },
   /* Fotos e anexos */
   "ficha-anexar"(d) { const id = d.id; if (Cap.fotos) escolherArquivos(a => fxAnexar(id, a)); },
@@ -1024,8 +939,6 @@ registrarForms({
   /* Enter no campo do proximo passo (ficha e Dividir): cria o passo e o campo continua pronto */
   "passo-novo"() { fxAdicionarPasso(folhaAtual && folhaAtual.id); return "folha"; },
   "ficha-sub-nova"() { ACOES["ficha-sub-nova"]({}); return "folha"; },
-  /* Enter no texto do passo salva */
-  "passo-form"() { ACOES["passo-salvar"]({}); return "folha"; },
 });
 
 /* Mexeu no dia, no lembrete ou no Outro dia do bloco: a folha acompanha (a estrela, o bloco, o tipo de aviso), sem

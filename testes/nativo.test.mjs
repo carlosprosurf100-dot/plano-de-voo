@@ -316,8 +316,8 @@ test("pedido espera os dados e abre a folha certa", () => {
   assert.deepEqual(r("__ab"), []);
   r("PV.pronto = true; tentarPendentes();");
   assert.deepEqual(r("__ab"), ["agora:x1"]);
-  r(`abrirLinkDoApp("planodevoo://item?id=x1&acao=quando&q=${Q}"); abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer&sub=s1")`);
-  assert.deepEqual(r("__ab").slice(1), ["quando:x1", "tempo:x1:s1:boleto"]);
+  r(`abrirLinkDoApp("planodevoo://item?id=x1&acao=quando&q=${Q}"); abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer")`);
+  assert.deepEqual(r("__ab").slice(1), ["quando:x1", "tempo:x1:null:boleto"]);
 });
 
 test("visto so com o mesmo quando e sem resposta", () => {
@@ -343,11 +343,15 @@ test("fim-timer com o timer vencido ainda na pagina: gasta o timer, sem segundo 
   assert.deepEqual([r("__ab"), r("__parouT"), r("tempoPendente"), r("PV.cfg.timer")], [["tempo:x1:null:boleto"], 1, null, null]);
 });
 
-test("fim-timer de um passo sem timer na pagina: titulo tarefa › passo", () => {
+test("link de um passo antigo (sub, do 4.2): abre a ficha do passo convertido, ou a da tarefa; sem sub, o Tempo! de sempre", () => {
   const r = carregar();
-  comPedido(r, { id: "x1", titulo: "boleto", quando: Q, subtarefas: [{ id: "s1", texto: "pagar", feito: null }] });
-  r(`PV.pronto = true; abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer&sub=s1"); abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer")`);
-  assert.deepEqual(r("__ab"), ["tempo:x1:s1:boleto › pagar", "tempo:x1:null:boleto"]);
+  comPedido(r, { id: "x1", titulo: "boleto", quando: Q });
+  r(`PV.pronto = true; abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer&sub=s1"); abrirLinkDoApp("planodevoo://item?id=x1&sub=s1")`);
+  assert.deepEqual(r("__ab"), ["ficha:x1", "ficha:x1"], "o passo antigo nao foi convertido: a ficha da tarefa");
+  r(`PV.itens.set("p-x1-s1", { id: "p-x1-s1", titulo: "pagar", pai: "x1", ordem: 0, lista: "proximas" }); abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer&sub=s1")`);
+  r(`location = { hash: "#item=x1&acao=fim-timer&sub=s1" }; T = { rota: "hoje" }; history = { replaceState() {} }; var escreverNoHistorico = f => f(), acertarEndereco = () => {}; lerItemDoEndereco()`);
+  r(`abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer")`);
+  assert.deepEqual(r("__ab").slice(2), ["ficha:p-x1-s1", "ficha:p-x1-s1", "tempo:x1:null:boleto"], "convertido: a ficha do passo, pelo app e pelo #item= do PC");
   assert.equal(r("__parouT"), 0);
 });
 
@@ -370,7 +374,7 @@ test("link velho de fim-timer nao para um timer mais novo", () => {
   // o mesmo item, o mesmo passo e vencido: esse sim e gasto
   r(`abrirLinkDoApp("planodevoo://item?id=x1&acao=fim-timer&sub=s1")`);
   assert.deepEqual([r("__parouT"), r("tempoPendente"), r("PV.cfg.timer")], [1, null, null]);
-  assert.deepEqual(r("__ab"), ["tempo:x1:s1:boleto › pagar", "tempo:x1:null:boleto", "tempo:x1:s1:boleto › pagar"]);
+  assert.deepEqual(r("__ab"), ["ficha:x1", "tempo:x1:null:boleto", "ficha:x1"]);
 });
 
 test("link de acao de tarefa ja feita abre a ficha", () => {

@@ -1,9 +1,12 @@
 "use strict";
 /* folhas-tarefa.js: as folhas pequenas de agir sobre uma tarefa, a mesma logica do agora.js do 3.0 na cabine nova.
-   - Agora: Em 2 min (timer curto), Definir tempo (de 1 a 600 min) e Dividir (os passos, com Fazer este).
-   - Dividir: a lista de passos; digitar + Enter cria o proximo e o campo continua pronto (blocoPassos, ficha.js).
-   - O timer de foco carrega a tarefa (e o passo) em cfg.timer; quando acaba, Tempo! pergunta se terminou. Com outra
-     folha aberta, ele espera ela fechar (tempoPendente, que o nucleo abre em fecharFolha).
+   - Agora: Em 2 min (timer curto), Definir tempo (de 1 a 600 min) e Dividir (os passos, com Fazer este). O passo de uma
+     tarefa (passos.js) e uma tarefa: tem a Agora dele, sem Dividir (a vez dele e a da mae).
+   - Dividir: a lista de passos; digitar + Enter cria o proximo e o campo continua pronto (blocoPassos, ficha.js). Fazer
+     este abre a Agora do passo.
+   - O timer de foco carrega a tarefa em cfg.timer; quando acaba, Tempo! pergunta se terminou. Com outra folha aberta,
+     ele espera ela fechar (tempoPendente, que o nucleo abre em fecharFolha). Um timer do 4.2 ainda pode levar `sub` (um
+     passo antigo): vale o passo convertido, ou a tarefa (idDoPassoAntigo).
    - Quando: Amanha, Proximo bloco (so com um bloco depois do da tarefa; no ultimo, Amanha cedo), Escolher dia e hora.
    - Fim de bloco: as tarefas que ficaram abertas no bloco, uma a uma (a linha tambem serve a faixa da aba Hoje).
    - Menu rapido (deslizar para a esquerda, ou segurar no PC): Hoje · Amanha · Agendar · Adiar · Lixo.
@@ -14,7 +17,7 @@ const FT_PILULAS = [5, 15, 25, 45, 60];
 
 registrarAjuda({
   menurapido: ["Menu rápido", "Para resolver a tarefa sem abrir a ficha. Hoje põe a estrela. Amanhã marca o dia de amanhã (ou leva a hora do lembrete para amanhã). Agendar escolhe o dia, e a hora se quiser que toque. Adiar abre Quando. Lixo manda para o lixo, com Desfazer."],
-  dividir: ["Dividir", "Quebre a tarefa em passos pequenos: escreva um, aperte Enter e já escreva o próximo. Cada passo vale na hora. Fazer este liga o timer só daquele passo; marcar o último conclui a tarefa."],
+  dividir: ["Dividir", "Quebre a tarefa em passos pequenos: escreva um, aperte Enter e já escreva o próximo. Cada passo vira uma tarefa e vale na hora. Fazer este abre o Agora daquele passo; concluir o último conclui a tarefa."],
 });
 
 /* ---------- Agora ---------- */
@@ -22,7 +25,7 @@ const ftAgoraAberta = () => (folhaAtual && folhaAtual.A ? folhaAtual : null);
 function abrirAgora(id) {
   const it = acharItem(id);
   if (!it) return;
-  const A = { vista: "menu", sub: null, min: it.minutos ? String(it.minutos) : "" };
+  const A = { vista: "menu", min: it.minutos ? String(it.minutos) : "" };
   botoesMudaram();
   abrirFolha({ id, A, desenhar: () => ftDesenharAgora(id, A), guardar() { if (temCampo("#a-min")) A.min = valor("#a-min"); } });
 }
@@ -30,22 +33,16 @@ function ftDesenharAgora(id, A) {
   const it = acharItem(id), cab = cabecalhoFolha("Agora", "agora");
   if (!it) return cab + vazio("Não está mais aqui", "Esta tarefa foi apagada em outro aparelho.");
   const i = esc(id), op = (acao, ico, titulo, sub) => `<button type="button" class="escolha" data-acao="${acao}" data-id="${i}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
-  if (A.vista === "menu") return cab + `<p class="pergunta">${esc(it.titulo)}</p><div class="escolhas">${op("agora-2", ICO.raio, "Em 2 min", "O que leva isso, faça na hora")}${
-    op("agora-definir", ICO.relogio, "Definir tempo", "Escolha os minutos de foco")}${op("agora-dividir", ICO.acoes, "Dividir", "Quebre em passos e escolha um")}</div>`;
-  const passo = A.sub && subtarefasDe(it).find(s => s.id === A.sub);
+  const mae = maeDe(it), topo = (mae ? `<p class="sub de-mae">↳ ${esc(mae.titulo)}</p>` : "") + `<p class="pergunta">${esc(it.titulo)}</p>`;
+  if (A.vista === "menu") return cab + topo + `<div class="escolhas">${op("agora-2", ICO.raio, "Em 2 min", "O que leva isso, faça na hora")}${
+    op("agora-definir", ICO.relogio, "Definir tempo", "Escolha os minutos de foco")}${mae ? "" : op("agora-dividir", ICO.acoes, "Dividir", "Quebre em passos e escolha um")}</div>`;
   const pil = m => `<button type="button" class="pilula" data-acao="agora-min" data-v="${m}" aria-pressed="${Number(A.min) === m}">${m}</button>`;
-  return cab + `<p class="pergunta">${esc(it.titulo)}</p>${passo ? `<p class="sub">Passo: ${esc(passo.texto)}</p>${ftDetalhesDoPasso(passo)}` : ""}
+  return cab + topo + `
     <div class="trilho" role="group" aria-label="Minutos">${FT_PILULAS.map(pil).join("")}${ajuda("timer")}</div>
     <form class="col" data-form="agora-tempo" autocomplete="off">${campo("Minutos (1 a 600)", `<input type="number" id="a-min" min="1" max="600" inputmode="numeric" value="${esc(A.min)}">`)}
     <div class="rodape entre"><button type="button" class="bt leve" data-acao="agora-voltar">${ICO.voltar}Voltar</button><button type="submit" class="bt forte">Começar</button></div></form>`;
 }
-/* O que o passo guarda (nota, links, fotos), para ler enquanto faz. Vazio quando nao guarda nada. */
-function ftDetalhesDoPasso(p) {
-  if (!p || !passoTemDetalhes(p)) return "";
-  const nota = detalhesDoPasso(p).trim(), fotos = fotosDoPasso(p).map(f => ({ caminho: f, tipo: "image/*", nome: "foto" }));
-  return `<div class="passo-detalhes">${nota ? `<p class="passo-nota">${esc(nota)}</p>` : ""}${fxLinksDoPasso(nota)}${blocoAnexos(fotos)}</div>`;
-}
-/* Liga o timer com o tempo do campo; o titulo e "tarefa › passo" quando e um passo. Fecha a Agora (e o Dividir). */
+/* Liga o timer com o tempo do campo; o titulo e "mae › passo" quando e o passo de uma tarefa. Fecha a Agora. */
 function ftComecar() {
   const f = ftAgoraAberta();
   if (!f || toqueRepetido()) return;
@@ -54,8 +51,7 @@ function ftComecar() {
   if (!/^\d+$/.test(texto) || min < 1 || min > 600) return brinde("Digite entre 1 e 600 minutos.");
   const it = acharItem(f.id);
   if (!it) return fecharFolha();
-  const passo = f.A.sub && subtarefasDe(it).find(s => s.id === f.A.sub);
-  iniciarTimer(min, passo ? `${it.titulo} › ${passo.texto}` : it.titulo, it.id, passo ? passo.id : null);
+  iniciarTimer(min, tituloComMae(it), it.id);
   fecharFolha();
   brinde(`Timer de ${min} min ligado.`);
 }
@@ -129,36 +125,25 @@ function abrirTempoPendente() {
   const it = acharItem(t.item);
   if (it && !it.feitoEm && ATIVAS.includes(it.lista)) abrirTempo(t);
 }
-/* A faixa do timer (a aba Hoje a mostra): o titulo, o tempo que falta, Ver passo (quando o passo guarda algo) e Parar. */
+/* A faixa do timer (a aba Hoje a mostra): o titulo, o tempo que falta e Parar. O passo tem a ficha dele (detalhes, links
+   e fotos), aberta pela lista como qualquer tarefa. */
 function blocoTimer() {
   const t = PV.cfg && PV.cfg.timer;
   if (!t || !t.fim) return "";
-  const it = t.item && t.sub ? acharItem(t.item) : null, p = it && fxPassoDe(it, t.sub), verPasso = !!p && passoTemDetalhes(p);
   return `<div class="cartao cronometro" id="cronometro"><div class="cron-txt"><span class="rotulo">Foco${t.titulo ? " · " + esc(String(t.titulo).slice(0, 40)) : ""}</span>
-    <span class="t mono" id="cronometro-t">--:--</span></div><div class="av-botoes">${verPasso ? '<button type="button" class="bt" data-acao="timer-passo">Ver passo</button>' : ""}
+    <span class="t mono" id="cronometro-t">--:--</span></div><div class="av-botoes">
     <button type="button" class="bt" data-acao="timer-parar">Parar</button>${ajuda("timer")}</div></div>`;
-}
-/* So para ler (o timer correndo): o texto do passo, os detalhes com links e as fotos. */
-function abrirVerPasso(itemId, subId) {
-  const it = acharItem(itemId), p = it && fxPassoDe(it, subId);
-  if (!p) return brinde("Este passo não existe mais.");
-  botoesMudaram();
-  abrirFolha({ VP: { item: itemId, sub: subId }, desenhar() {
-    const vivo = acharItem(itemId), q = vivo && fxPassoDe(vivo, subId);
-    return cabecalhoFolha("Passo", "verpasso") + (q ? `<p class="pergunta">${esc(q.texto)}</p>${ftDetalhesDoPasso(q)}` : '<p class="sub">Este passo não está mais aqui.</p>') +
-      rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
-  } });
 }
 
 /* ---------- Tempo! ---------- */
 const ftTempoAberto = () => (folhaAtual && folhaAtual.T0 ? folhaAtual : null);
-/* t: o cfg.timer que acabou ({ item, sub, titulo }) */
+/* t: o cfg.timer que acabou ({ item, sub, titulo }). O sub de um timer do 4.2 aponta um passo antigo: vale o passo
+   convertido, ou a tarefa. */
 function abrirTempo(t) {
-  const item = t.item, sub = t.sub || null, it = acharItem(item), titulo = String(t.titulo || (it && it.titulo) || "a tarefa");
+  const item = t.sub ? idDoPassoAntigo(t.item, t.sub) : t.item, it = acharItem(item), titulo = String(t.titulo || (it && it.titulo) || "a tarefa");
   botoesMudaram();
-  abrirFolha({ T0: { item, sub, titulo }, classe: "pequena", desenhar() {
-    const vivo = sub && acharItem(item), p = vivo ? fxPassoDe(vivo, sub) : null;  // o passo pode ter sido apagado com o timer correndo
-    return cabecalhoFolha("Tempo!", "tempo") + `<p class="pergunta">Terminou ${esc(titulo)}?</p>${ftDetalhesDoPasso(p)}` +
+  abrirFolha({ T0: { item, titulo }, classe: "pequena", desenhar() {
+    return cabecalhoFolha("Tempo!", "tempo") + `<p class="pergunta">Terminou ${esc(titulo)}?</p>` +
       rodape('<button type="button" class="bt leve" data-acao="tempo-ainda-nao">Ainda não</button><button type="button" class="bt" data-acao="tempo-mais">Mais 5 min</button><button type="button" class="bt forte" data-acao="tempo-feito">Feito</button>');
   } });
 }
@@ -352,43 +337,43 @@ registrarAcoes({
     if (toqueRepetido()) return;
     const it = acharItem(d.id);
     if (!it) return;
-    iniciarTimer(2, it.titulo, it.id);
+    iniciarTimer(2, tituloComMae(it), it.id);
     fecharFolha();
     brinde("Timer de 2 min ligado.");
   },
-  "agora-definir"() { const f = ftAgoraAberta(); if (!f) return; f.A.vista = "tempo"; f.A.sub = null; botoesMudaram(); redesenharFolha("#a-min"); },
+  "agora-definir"() { const f = ftAgoraAberta(); if (!f) return; f.A.vista = "tempo"; botoesMudaram(); redesenharFolha("#a-min"); },
   "agora-dividir"(d) { const f = ftAgoraAberta(); if (f || d.id) abrirDividir(d.id || f.id, { fazer: true }); },
-  /* Fazer este (no Dividir): a Agora de baixo passa a pedir o tempo daquele passo */
+  /* Fazer este (no Dividir): o Dividir e a Agora da mae saem, e a Agora do passo (uma tarefa) ja pede o tempo dele */
   "agora-passo"(d) {
-    if (folhaAtual && folhaAtual.D && folhaAtual.id === d.id) fecharFolha();
-    let f = ftAgoraAberta();
-    if (!f || f.id !== d.id) { abrirAgora(d.id); f = ftAgoraAberta(); }
+    const p = acharItem(d.id);
+    if (!p || toqueRepetido()) return;
+    if (folhaAtual && folhaAtual.D && folhaAtual.id === p.pai) fecharFolha();
+    if (folhaAtual && folhaAtual.A && folhaAtual.id === p.pai) fecharFolha();
+    abrirAgora(p.id);
+    const f = ftAgoraAberta();
     if (!f) return;
-    f.A.vista = "tempo"; f.A.sub = d.sub || null;
+    f.A.vista = "tempo";
     botoesMudaram();
     redesenharFolha("#a-min");
   },
-  "agora-voltar"() { const f = ftAgoraAberta(); if (!f) return; f.A.vista = "menu"; f.A.sub = null; botoesMudaram(); redesenharFolha("#nenhum"); },
+  "agora-voltar"() { const f = ftAgoraAberta(); if (!f) return; f.A.vista = "menu"; botoesMudaram(); redesenharFolha("#nenhum"); },
   "agora-min"(d) { const f = ftAgoraAberta(); if (!f) return; f.A.min = String(d.v); redesenharFolha("#nenhum"); },  // o que ele digitou ali sai, de proposito
   /* o timer */
   "timer-parar"() { pararTimer(); desenhar(); },
-  "timer-passo"() { const t = PV.cfg.timer; if (t && t.item && t.sub && !toqueRepetido()) abrirVerPasso(t.item, t.sub); },
+  /* Feito conclui pelo concluir da ficha: o passo leva junto a mae, se era o ultimo (passos.js) */
   "tempo-feito"(d, bt) {
     const f = ftTempoAberto();
     if (!f || toqueRepetido()) return;
-    const { item, sub } = f.T0;
+    const { item } = f.T0;
     fecharFolha();
-    if (!sub) return tocouEmConcluir({ id: item, para: "feita" }, bt);
-    if (!fxPassoDe(acharItem(item) || {}, sub)) return brinde("Este passo não existe mais.");  // apagado com o timer correndo
-    const r = fxMarcarPasso(item, sub, true, bt);
-    if (r && !r.concluiu) brinde("Passo feito.");
+    return tocouEmConcluir({ id: item, para: "feita" }, bt);
   },
   "tempo-mais"() {
     const f = ftTempoAberto();
     if (!f || toqueRepetido()) return;
     const it = acharItem(f.T0.item);  // so religa se a tarefa ainda esta aberta
     if (!it || it.feitoEm || !ATIVAS.includes(it.lista)) return fecharFolha();
-    iniciarTimer(5, f.T0.titulo, f.T0.item, f.T0.sub);
+    iniciarTimer(5, f.T0.titulo, f.T0.item);
     fecharFolha();
     brinde("Timer de 5 min ligado.");
   },

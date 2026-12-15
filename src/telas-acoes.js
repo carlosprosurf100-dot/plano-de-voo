@@ -33,8 +33,10 @@ registrarAjuda({
 
 /* A lista escolhida; uma que nao existe (a Com data do 3.0, num link velho) vale como Todas. */
 const acSubAtual = () => (AC_SUBS.some(([v]) => v === T.subs.acoes) ? T.subs.acoes : "todas");
+/* A tarefa com passo aberto sai das listas: os passos dela aparecem no lugar, com "↳ <mae>" em cima (passos.js). */
+const acSemMaes = lista => { const maes = maesComPassoAberto(); return lista.filter(i => !maes.has(i.id)); };
 /* As abertas que a lista mostra antes dos filtros: Todas junta as tres. */
-const acAbertasDa = sub => (sub === "todas" ? AC_LISTAS.flatMap(([l]) => abertos(l)) : abertos("proximas"));
+const acAbertasDa = sub => acSemMaes(sub === "todas" ? AC_LISTAS.flatMap(([l]) => abertos(l)) : abertos("proximas"));
 
 /* ---------- Vencidos (pedido de 15/12/2026) ---------- */
 /* As abertas com o prazo que ja passou (prazoVencido, fila.js), da mais atrasada para a mais nova. Um dia nao entra (ali o
@@ -166,24 +168,26 @@ function acComFiltros(sub) {
     (feitas.length ? `<h3 class="rotulo">Concluídas hoje</h3>${fichas(feitas, { deslizar: false })}` : ""), filtrar);
 }
 function acAguardando() {
-  const lista = abertos("aguardando");
+  const lista = acSemMaes(abertos("aguardando"));
   return secao("Aguardando", "aguardando", (lista.length ? fichas(lista) : vazio("Ninguém te deve nada", "O que você delegar ou pedir aparece aqui.")) +
     linhaRapida("aguardando", "Estou esperando… (de quem?)"));
 }
 /* Um dia nao leva a estrela: a estrela poe em hoje, e o que esta aqui ainda nao tem hora. */
 function acUmDia() {
-  const lista = abertos("umdia");
+  const lista = acSemMaes(abertos("umdia"));
   return secao("Um dia, talvez", "umdia", (lista.length ? fichas(lista, { modo: "simples" }) : vazio("Lista vazia", "Guarde aqui as vontades que ainda não têm hora.")) +
     linhaRapida("umdia", "Um dia eu quero…"));
 }
 
 /* ---------- a matriz ---------- */
 /* O quadrante vem das milhas e do prazo (fila.js); dentro dele, a ordem dos pontos. Cada quadrante e uma zona do
-   arrastar.js (data-solta="q1".."q4"): soltar noutro muda milhas ou prazo (soltarNaMatriz). Um toque abre a ficha. */
+   arrastar.js (data-solta="q1".."q4"): soltar noutro muda milhas ou prazo (soltarNaMatriz). Um toque abre a ficha. A
+   tarefa com passo aberto fica de fora: os passos dela entram como as outras. */
 function acMatriz() {
   const agoraMs = agora(), por = { q1: [], q2: [], q3: [], q4: [] };
-  for (const i of ordenarPorPontos(abertos("proximas"), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
-  const linha = i => `<button type="button" class="linha" data-acao="editar" data-id="${esc(i.id)}" data-arrasta="${esc(i.id)}">${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</button>`;
+  for (const i of ordenarPorPontos(acSemMaes(abertos("proximas")), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
+  const deMae = i => { const m = maeDe(i); return m ? `<span class="de-mae">↳ ${esc(m.titulo) || "(sem título)"}</span>` : ""; };  // o passo leva o nome da mae
+  const linha = i => `<button type="button" class="linha" data-acao="editar" data-id="${esc(i.id)}" data-arrasta="${esc(i.id)}">${deMae(i)}${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</button>`;
   const quad = ([q, titulo, dica]) => `<div class="quad ${q}" data-solta="${q}"><div class="quad-cab"><h3>${titulo}</h3>${ajuda("matriz-" + q)}</div><p class="sub">${dica}</p>` +
     (por[q].length ? por[q].map(linha).join("") : '<p class="sub apagado">Nenhuma ação</p>') + "</div>";
   return secao("Urgente × importante", "matriz", `<div class="matriz">${AC_QUADRANTES.map(quad).join("")}</div>` +

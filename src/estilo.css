@@ -463,27 +463,23 @@ textarea.ficha-titulo { min-height: 44px; resize: none; field-sizing: content; f
 .pilula > svg { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
 .pilula[aria-pressed="true"] > svg { fill: currentColor; }
 .serie-pergunta { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--magenta); }
-/* os passos: caixa de marcar (o mesmo check da ficha de lista), o texto que abre o passo e o tirar (ou as setas) */
+/* os passos da tarefa (cada um e uma tarefa: a linha e a das listas, .ficha) e as setas do Mudar ordem ao lado */
 .passos { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .passos-lista { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .passos-ordem { display: flex; align-items: center; gap: 8px; }
-.passo-linha { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; min-height: 48px; padding-right: 4px;
-  background: var(--folha); border: 1px solid var(--linha); border-radius: var(--raio-p); }
-.passo-linha .caixa { width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--tinta-2); display: grid; place-items: center; }
-.passo-linha .check { width: 22px; height: 22px; fill: none; stroke-width: 2; }
-.passo-linha .check circle { stroke: currentColor; transition: fill .3s ease-out, stroke .3s ease-out; }
-.passo-linha .check path { stroke: var(--sobre-cor); stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset .3s ease-out; }
-.passo-linha.feito .check circle { fill: var(--verde); stroke: var(--verde); }
-.passo-linha.feito .check path { stroke-dashoffset: 0; }
-.passo-linha.feito .passo-texto .t { text-decoration: line-through; color: var(--tinta-2); }
-.passo-texto { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; background: none; color: inherit; text-align: left; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
-.passo-texto .t { min-width: 0; overflow-wrap: anywhere; }
-.passo-linha .bt { padding: 6px 12px; }  /* a altura fica a do .bt: 44 px, o alvo de toque minimo */
-.tirar-passo svg { transform: rotate(45deg); }
-.setas { display: flex; }
+.passo-linha { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.passo-linha > .ficha { flex: 1 1 auto; min-width: 0; min-height: 48px; box-shadow: none; border: 1px solid var(--linha); }
+.passo-linha > .bt { flex: none; padding: 6px 12px; }  /* a altura fica a do .bt: 44 px, o alvo de toque minimo */
+.setas { display: flex; flex: none; }
+.tirar-passo svg { transform: rotate(45deg); }  /* o x de tirar (o + girado), no assistente */
 .setas .bt-icone[disabled] { opacity: .35; cursor: default; }
-.passo-detalhes { display: flex; flex-direction: column; gap: 8px; }
-.passo-nota { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* "↳ <mae>" em cima do titulo do passo (listas, Hoje, Agora) */
+.de-mae { font-size: .8rem; line-height: 1.2; color: var(--tinta-2); overflow-wrap: anywhere; }
+p.de-mae { margin: 0; }
+.quad .linha .de-mae { display: block; }  /* na Matriz, em cima do titulo */
+/* os passos antigos (antes do 4.3), so para ler */
+.passos-antigos { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.passos-antigos .feito { text-decoration: line-through; color: var(--tinta-2); }
 /* o historico do item */
 .hist-lista { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .hist-lista li { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid var(--linha); overflow-wrap: anywhere; }

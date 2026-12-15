@@ -689,3 +689,45 @@ test("Vencidos vazia: sem contagem no trilho e um aviso de nada vencido", () => 
   sub(m, "vencidos");
   assert.ok(tela(m).includes("Nada vencido"));
 });
+
+/* ---------- os passos de uma tarefa (passos.js, 4.3) ---------- */
+test("Todas e Próximas: a mãe com passo aberto some, e os passos aparecem com ↳ <mãe>; sem passo aberto, a mãe volta", () => {
+  const m = com([{ id: "mae", titulo: "Pagar boleto" }, { id: "f1", titulo: "Achar o código", pai: "mae", ordem: 0 },
+    { id: "f2", titulo: "Pagar no app", pai: "mae", ordem: 1 }, { id: "feito", pai: "mae", ordem: 2, feitoEm: 5 }, { id: "solta" }]);
+  for (const s of ["todas", "proximas"]) {
+    sub(m, s);
+    const h = tela(m);
+    assert.ok(!h.includes('data-id="mae"'), s + ": a mae sai");
+    for (const id of ["f1", "f2", "solta"]) assert.ok(h.includes(`data-id="${id}"`), s + ": " + id);
+    assert.match(h, /<button type="button" class="corpo" data-acao="editar" data-id="f1"><span class="de-mae">↳ Pagar boleto<\/span><span class="titulo">Achar o código<\/span>/, s);
+    assert.equal((h.match(/class="de-mae"/g) || []).length, s === "todas" ? 2 : 3, s + ": so os passos levam o ↳ (nas Proximas, tambem o concluido, em Concluidas hoje)");
+  }
+  sub(m, "todas");
+  assert.match(tela(m), /Próximas \(3\)/, "a conta das secoes nao conta a mae");
+  m.r('for (const id of ["f1", "f2"]) PV.itens.get(id).feitoEm = 5');
+  sub(m, "proximas");
+  const h = tela(m);
+  assert.ok(h.includes('data-id="mae"'), "sem passo aberto, a mae volta (ate o acerto conclui-la)");
+  assert.match(h, /<span class="etq">3\/3<\/span>/, "a mae mostra passos feitos / total");
+});
+
+test("Aguardando, Um dia e a Matriz também tiram a mãe com passo aberto; o passo entra na Matriz como as outras", () => {
+  const m = com([{ id: "esperando", lista: "aguardando", quem: "Ana" }, { id: "fe", pai: "esperando", ordem: 0 },
+    { id: "talvez", lista: "umdia" }, { id: "ft", pai: "talvez", ordem: 0 }, { id: "mae", milhas: 500 }, { id: "fm", pai: "mae", ordem: 0, milhas: 500 }]);
+  sub(m, "aguardando");
+  assert.ok(!tela(m).includes('data-id="esperando"'));
+  sub(m, "umdia");
+  assert.ok(!tela(m).includes('data-id="talvez"'));
+  sub(m, "matriz");
+  const h = tela(m);
+  assert.ok(!h.includes('data-id="mae"') && h.includes('data-id="fm"'));
+  assert.match(h, /data-id="fm" data-arrasta="fm"><span class="de-mae">↳ mae<\/span>fm<\/button>/, "na Matriz o passo tambem leva o nome da mae");
+});
+
+test("mãe no lixo: o passo vira tarefa solta nas listas, sem o ↳", () => {
+  const m = com([{ id: "mae", titulo: "Pagar boleto", lista: "lixo" }, { id: "f1", pai: "mae", ordem: 0 }]);
+  sub(m, "proximas");
+  const h = tela(m);
+  assert.ok(h.includes('data-id="f1"'));
+  assert.ok(!h.includes("de-mae") && !h.includes("Pagar boleto"));
+});

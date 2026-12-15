@@ -11,6 +11,8 @@ const tarefa = (id, mais = {}) => Object.assign({ id, titulo: "Pagar boleto", li
 const comTarefas = (...its) => carregar({ agoraEm: AGORA, itens: its });
 const gravados = (m, id) => m.r(`__gravou.filter(g => g[0] === "item" && g[1].id === ${J(id)}).map(g => g[1])`);
 const ultimo = (m, id) => gravados(m, id).pop();
+/* um passo da tarefa `pai` (passos.js): uma tarefa em Proximas com pai e ordem */
+const passo = (id, pai, ordem, mais = {}) => tarefa(id, Object.assign({ titulo: id, pai, ordem }, mais));
 const espiar = m => m.r(`var __celebrou = []; celebrar = (n, o) => { __celebrou.push([n, (o && o.texto) || "", __gravou.length]); };
   var __pousou = 0; pousarAviao = () => { __pousou++; };`);
 /* os dados de exemplo, como a previa mostra */
@@ -47,21 +49,22 @@ test("so abre a secao que tem conteudo: com dia e plano, Quando e Ligacoes", () 
   assert.match(h, /id="fx-ligacoes-ex-8" open>/);
   for (const s of ["onde", "passos", "anexos", "hist"]) assert.doesNotMatch(h, new RegExp(`id="fx-${s}-ex-8" open>`), s);
   assert.match(h, /<option value="ex-plano\|ex-e1" selected>/, "plano e escala num campo so");
-  // dois passos antigos, um feito (o exemplo ex-4 virou mae com passos no 4.3; a secao Passos ainda e a dos passos antigos)
-  m.r('fecharFolha(); PV.itens.get("ex-4").subtarefas = [{ id: "s1", texto: "Separar", feito: 1 }, { id: "s2", texto: "Comparar", feito: null }]; abrirEdicao("ex-4")');
+  // o exemplo ex-4 e mae de dois passos (passos.js), um feito: a secao Passos abre, com feitos/total
+  m.r('fecharFolha(); abrirEdicao("ex-4")');
   assert.match(m.html(), /id="fx-passos-ex-4" open><summary><span class="dobra-titulo">Passos <span class="conta" id="e-passos-conta">1\/2<\/span>/);
 });
 
-test("o texto do usuario e escapado no titulo, na nota e no passo", () => {
-  const m = comTarefas(tarefa("a", { titulo: RUIM, nota: "nota " + RUIM, quem: RUIM, subtarefas: [{ id: "s1", texto: RUIM, feito: null }] }));
+test("o texto do usuario e escapado no titulo, na nota, no passo e no Passo de", () => {
+  const m = comTarefas(tarefa("a", { titulo: RUIM, nota: "nota " + RUIM, quem: RUIM }), passo("f", "a", 0, { titulo: RUIM }));
   m.r('abrirEdicao("a")');
   const h = m.html();
   assert.ok(!h.includes("<img src=x"), "nada de tag do usuario");
   assert.ok((h.match(/&quot;&gt;&lt;img src=x onerror=1&gt;/g) || []).length >= 4, "titulo, nota, quem e passo");
   m.semTrava();
-  m.r('ACOES["sub-editar"]({ id: "a", sub: "s1" })');
-  assert.match(m.html(), /<h2>Passo<\/h2>/);
+  m.r('ACOES.editar({ id: "f" })');  // o titulo do passo abre a ficha dele, com a mae em Passo de
+  assert.match(m.html(), /<span class="rotulo">Passo de<\/span>/);
   assert.ok(!m.html().includes("<img src=x"));
+  assert.ok((m.html().match(/&quot;&gt;&lt;img src=x onerror=1&gt;/g) || []).length >= 2, "o titulo do passo e o da mae");
 });
 
 /* ---------- salvar: so o que mudou ---------- */
@@ -310,64 +313,139 @@ test("lista, minutos, quem e plano: so quando mudam; passo sem plano vira proxim
   assert.equal(m.r("__brindes").pop(), "Sem plano, o passo virou próxima ação.");
 });
 
-/* ---------- Passos (Dividir) ---------- */
-test("sub-add cria o passo e limpa o campo; marcar um passo celebra 1; marcar o ultimo conclui e celebra 2", () => {
-  const m = comTarefas(tarefa("a"), tarefa("b", { hoje: HOJE }));  // b continua aberta hoje: a nao e a ultima do dia
-  espiar(m);
+/* ---------- Passos (Dividir): cada passo e uma tarefa (passos.js) ---------- */
+test("Passos da mãe: os filhos pela ordem, cada um com a caixa de concluir e o título que abre a ficha dele, sem o ↳; a conta é feitos/total", () => {
+  const m = comTarefas(tarefa("a"), passo("f2", "a", 1), passo("f1", "a", 0, { feitoEm: 5 }), passo("f3", "a", 2, { prazo: AMANHA }), passo("lixo", "a", 3, { lista: "lixo" }));
   m.r('abrirEdicao("a")');
-  for (const t of ["ligar", "pagar"]) { m.preencher({ "e-sub-novo": t }); m.semTrava(); m.r('ACOES["sub-add"]({ id: "a" })'); }
-  const subs = m.it("a").subtarefas;
-  assert.deepEqual(subs.map(s => [s.texto, s.feito]), [["ligar", null], ["pagar", null]]);
-  assert.equal(m.campos["#e-sub-novo"].value, "", "o campo fica pronto para o proximo");
-  m.semTrava();
-  m.r(`ACOES["sub-marcar"]({ id: "a", sub: ${J(subs[0].id)}, feito: "1" })`);
-  assert.deepEqual(m.r("__celebrou").map(c => c[0]), [1]);
-  assert.equal(m.it("a").feitoEm, null);
-  m.semTrava();
-  m.r(`ACOES["sub-marcar"]({ id: "a", sub: ${J(subs[1].id)}, feito: "1" })`);
-  assert.equal(m.it("a").feitoEm, AGORA);
-  const c = m.r("__celebrou");
-  assert.deepEqual(c.map(x => x[0]), [1, 2]);
-  assert.equal(m.r(`__gravou[${c[1][2] - 1}][1].feitoEm`), AGORA, "a celebracao vem depois de gravar");
-  assert.equal(m.r("__brindes").pop(), "Todos os passos feitos · +250 milhas");
-  m.r("__desfazer()");
-  assert.equal(m.it("a").feitoEm, null);
-  assert.equal(m.it("a").subtarefas[1].feito, null, "o Desfazer desmarca so o ultimo");
+  const h = m.html(), lista = h.slice(h.indexOf('class="passos-lista"'), h.indexOf('data-form="passo-novo"'));
+  assert.match(h, /id="fx-passos-a" open><summary><span class="dobra-titulo">Passos <span class="conta" id="e-passos-conta">1\/3<\/span>/);
+  assert.deepEqual([...lista.matchAll(/<div class="ficha[^"]*" data-id="([^"]+)"/g)].map(x => x[1]), ["f1", "f2", "f3"], "pela ordem; o do lixo fica de fora");
+  for (const id of ["f1", "f2", "f3"]) {
+    assert.match(lista, new RegExp(`class="caixa" data-acao="concluir" data-id="${id}"`), id + ": a caixa conclui");
+    assert.match(lista, new RegExp(`class="corpo" data-acao="editar" data-id="${id}"`), id + ": o titulo abre a ficha dele");
+  }
+  assert.match(lista, /<div class="ficha feita" data-id="f1"/);
+  assert.match(lista, />prazo amanhã</, "o passo tem as etiquetas de uma tarefa");
+  assert.doesNotMatch(lista, /class="de-mae"|data-acao="hoje"|data-deslizar/, "sem o ↳ (a mae e esta), sem estrela, sem gesto");
+  m.semTrava(); m.r('ACOES.editar({ id: "f2" })');
+  assert.deepEqual([m.r("folhaAtual.id"), m.r("pilhaDeFolhas.length")], ["f2", 2], "a ficha do passo abre por cima da mae");
 });
 
-test("o formulario do Dividir: Enter cria o proximo passo e o campo continua pronto", () => {
-  const m = comTarefas(tarefa("a"));
+test("+ passo: Enter cria um passo (tarefa em Próximas, com pai e ordem = n), o campo fica pronto e a lista acompanha; a mãe concluída reabre", () => {
+  const m = comTarefas(tarefa("a", { rota: "saude" }), passo("f0", "a", 0), passo("f1", "a", 1));
   m.r('abrirEdicao("a")');
   assert.match(m.html(), /<form class="rapido passo-novo" data-form="passo-novo"/);
-  m.preencher({ "e-sub-novo": "separar a planilha" });
+  m.preencher({ "e-sub-novo": "  ligar no banco  " });
   m.r('var __foco = 0; Object.assign(document.querySelector("#folha #e-sub-novo"), { focus() { __foco++; } })');
   assert.equal(m.r('FORMS["passo-novo"]({})'), "folha", "nao redesenha a pagina inteira");
-  assert.deepEqual(m.it("a").subtarefas.map(s => s.texto), ["separar a planilha"]);
+  const novo = m.r('[...PV.itens.values()].find(i => i.titulo === "ligar no banco")');
+  assert.deepEqual([novo.lista, novo.pai, novo.ordem, novo.rota, novo.plano, novo.escala, novo.feitoEm], ["proximas", "a", 2, "saude", null, null, null]);
   assert.deepEqual([m.campos["#e-sub-novo"].value, m.r("__foco")], ["", 1]);
+  assert.match(m.el("e-passos").innerHTML, /ligar no banco/, "a lista acompanha sem refazer a folha");
+  assert.equal(m.el("e-passos-conta").textContent, "0/3");
+  const n = m.r("PV.itens.size");
+  m.preencher({ "e-sub-novo": "   " });
+  m.r('FORMS["passo-novo"]({})');
+  assert.equal(m.r("PV.itens.size"), n, "sem texto, nada");
+  // a mae concluida com todos os passos feitos: um passo aberto novo a reabre na hora (mae feita <=> passos feitos)
+  m.r("for (const i of PV.itens.values()) i.feitoEm = 7");  // a mae e os tres passos
+  m.preencher({ "e-sub-novo": "mais um" });
+  m.r('FORMS["passo-novo"]({})');
+  assert.equal(m.it("a").feitoEm, null);
 });
 
-test("os passos: abrir, salvar texto e detalhes, Feito no ultimo conclui; Mudar ordem com setas", () => {
-  const m = comTarefas(tarefa("a", { subtarefas: [{ id: "s1", texto: "ligar", feito: null }, { id: "s2", texto: "pagar", feito: null }] }), tarefa("b", { hoje: HOJE }));
-  espiar(m);
+test("Mudar ordem: as setas e o arrastar gravam a ordem nos filhos (0, 1, 2), só nos que mudaram; na ponta nada muda", () => {
+  const m = comTarefas(tarefa("a"), passo("x", "a", 0), passo("y", "a", 1), passo("z", "a", 2));
+  const ordem = () => m.r('filhosDe("a").map(i => i.id + ":" + i.ordem)');
   m.r('abrirEdicao("a")');
   assert.match(m.html(), /data-acao="passos-ordem" data-id="a"[^>]*>Mudar ordem</);
+  assert.doesNotMatch(m.html(), /data-acao="passo-mover"|data-solta="passos:a"/, "as setas so com o Mudar ordem");
   m.semTrava(); m.r('ACOES["passos-ordem"]({ id: "a" })');
-  m.semTrava(); m.r('ACOES["sub-mover"]({ id: "a", sub: "s2", dir: "-1" })');
-  assert.deepEqual(m.it("a").subtarefas.map(s => s.id), ["s2", "s1"]);
-  m.semTrava(); m.r('ACOES["sub-editar"]({ id: "a", sub: "s1" })');
-  assert.match(m.html(), /id="p-texto"[^>]*value="ligar"/);
-  m.preencher({ "p-texto": "ligar no banco", "p-nota": "0800 https://banco.exemplo/x" });
-  m.semTrava(); m.r('ACOES["passo-salvar"]({})');
-  let s1 = m.it("a").subtarefas.find(s => s.id === "s1");
-  assert.deepEqual([s1.texto, s1.nota], ["ligar no banco", "0800 https://banco.exemplo/x"]);
-  assert.equal(m.r("folhaAtual.id"), "a", "a ficha volta");
-  m.semTrava(); m.r('ACOES["sub-marcar"]({ id: "a", sub: "s2", feito: "1" })');
-  m.semTrava(); m.r('ACOES["sub-editar"]({ id: "a", sub: "s1" })');
+  const h = m.el("e-passos").innerHTML;
+  assert.match(h, /data-solta="passos:a"/);
+  for (const id of ["x", "y", "z"]) assert.match(h, new RegExp(`<div class="passo-linha" data-arrasta="${id}">`), id);
+  assert.match(h, /data-acao="passo-mover" data-id="x" data-dir="-1" aria-label="Subir “x”" disabled>/);
+  assert.match(h, /data-acao="passo-mover" data-id="z" data-dir="1" aria-label="Descer “z”" disabled>/);
+  assert.match(h, />Pronto</);
+  m.r("__gravou.length = 0");
+  m.semTrava(); m.r('ACOES["passo-mover"]({ id: "z", dir: "-1" })');
+  assert.deepEqual(ordem(), ["x:0", "z:1", "y:2"]);
+  assert.deepEqual(m.r("__gravou.map(g => g[1].id)").sort(), ["y", "z"], "so os que mudaram");
+  m.semTrava(); m.r('ACOES["passo-mover"]({ id: "x", dir: "-1" })');
+  assert.equal(m.r("__gravou.length"), 2, "o primeiro nao sobe mais");
+  // o arrastar: antesDeId = o passo logo abaixo de onde caiu; null = o fim
+  m.semTrava(); m.r('soltarPasso("passos:a", "x", null)');
+  assert.deepEqual(ordem(), ["z:0", "y:1", "x:2"]);
+  m.semTrava(); m.r('soltarPasso("passos:a", "x", "z")');
+  assert.deepEqual(ordem(), ["x:0", "z:1", "y:2"]);
+  m.semTrava(); m.r('soltarPasso("passos:a", "y", "sumiu")');
+  assert.deepEqual(ordem(), ["x:0", "z:1", "y:2"], "o passo de baixo sumiu: nada muda");
+});
+
+test("a ficha do passo: Passo de, com o botão que salva o que ele escreveu e abre a ficha da mãe; o passo não se divide", async () => {
+  const m = comTarefas(tarefa("a", { titulo: "Pagar boleto" }), passo("f", "a", 0, { titulo: "Achar o código" }));
+  m.r('abrirEdicao("f")');
+  const h = m.html();
+  assert.match(h, /<span class="rotulo">Passo de<\/span><button type="button" class="ajuda" data-ajuda="passo"/);
+  assert.match(h, /<button type="button" class="bt leve proc-link" data-acao="ficha-abrir-mae" data-id="f" aria-label="Abrir a tarefa-mãe: Pagar boleto"><span>↳ Pagar boleto<\/span>/);
+  assert.doesNotMatch(h, /id="fx-passos-f"|data-form="passo-novo"/, "o passo nao se divide: a vez dele e a da mae");
+  assert.equal((h.match(/<details class="dobra"/g) || []).length, 5);
+  m.preencher({ "e-titulo": "Achar o código de barras" });
+  m.semTrava();
+  await m.r('ACOES["ficha-abrir-mae"]({ id: "f" })');
+  assert.equal(m.it("f").titulo, "Achar o código de barras", "salvou o que ele escreveu");
+  assert.deepEqual([m.r("folhaAtual.id"), m.r("pilhaDeFolhas.length")], ["a", 1]);
+  // aberta pela lista da mae (por cima dela): volta para a ficha da mae que ja estava aberta, sem empilhar outra
+  m.semTrava(); m.r('ACOES.editar({ id: "f" })');
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES["ficha-abrir-mae"]({ id: "f" })');
+  assert.deepEqual([m.r("folhaAtual.id"), m.r("pilhaDeFolhas.length")], ["a", 1]);
+});
+
+test("concluir um passo pela caixa na ficha da mãe: a ficha acompanha; o último conclui a mãe na hora, com o brinde e a celebração do passo; Desfazer reabre os dois", async () => {
+  const m = comTarefas(tarefa("a"), passo("f1", "a", 0), passo("f2", "a", 1), tarefa("b", { hoje: HOJE }));  // b aberta hoje: nao e a ultima do dia
+  espiar(m);
+  m.r('abrirEdicao("a")');
+  m.semTrava(); await m.r('ACOES.concluir({ id: "f1" })');
+  assert.deepEqual([m.it("f1").feitoEm, m.it("a").feitoEm, m.r("folhaAtual.id")], [AGORA, null, "a"]);
+  assert.match(m.html(), /<div class="ficha feita" data-id="f1"/, "a ficha da mae se refaz");
+  assert.match(m.html(), /id="e-passos-conta">1\/2</);
+  m.semTrava(); await m.r('ACOES.concluir({ id: "f2" })');
+  assert.deepEqual([m.it("f2").feitoEm, m.it("a").feitoEm], [AGORA, AGORA], "o ultimo passo conclui a mae");
+  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas", "Feito · +250 milhas"], "um brinde por passo, nada a mais pela mae");
+  assert.deepEqual(m.r("__celebrou").map(c => c[0]), [2, 2]);
+  assert.match(m.html(), /data-acao="concluir" data-id="a" data-para="aberta" data-fecha="1">Reabrir</, "o rodape da mae acompanha");
+  m.r("__desfazer()");
+  assert.deepEqual([m.it("f2").feitoEm, m.it("a").feitoEm, m.it("f1").feitoEm], [null, null, AGORA], "Desfazer reabre o passo e a mae");
+});
+
+test("a ficha do passo é a de uma tarefa: título e detalhes salvam, o link dos detalhes vira botão; Concluir no último passo conclui a mãe", async () => {
+  const m = comTarefas(tarefa("a"), passo("f1", "a", 0, { feitoEm: 5 }), passo("f2", "a", 1), tarefa("b", { hoje: HOJE }));
+  espiar(m);
+  m.r('abrirEdicao("f2")');
+  m.preencher({ "e-titulo": "ligar no banco", "e-nota": "0800 https://banco.exemplo/x" });
+  await m.r('salvarItem("f2")');
+  assert.deepEqual([m.it("f2").titulo, m.it("f2").nota], ["ligar no banco", "0800 https://banco.exemplo/x"]);
+  m.r('abrirEdicao("f2")');
   assert.match(m.html(), /href="https:\/\/banco.exemplo\/x"/, "o link dos detalhes vira botao");
-  m.preencher({ "p-texto": "ligar no banco", "p-nota": "0800 https://banco.exemplo/x" });
-  m.semTrava(); m.r('ACOES["passo-feito"]({ feito: "1" })');
-  assert.equal(m.it("a").feitoEm, AGORA);
-  assert.deepEqual(m.r("__celebrou").map(c => c[0]), [1, 2]);
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES.concluir({ id: "f2", para: "feita", fecha: "1" })');
+  assert.deepEqual([m.it("f2").feitoEm, m.it("a").feitoEm, m.r("folhaAtual")], [AGORA, AGORA, null]);
+  assert.deepEqual(m.r("__celebrou").map(c => c[0]), [2]);
+});
+
+test("passos de antes do 4.3 que ficaram (tarefa arquivada, passo de plano): a ficha os mostra só para ler, sem caixa e sem + passo", () => {
+  const antigos = [{ id: "s1", texto: RUIM, feito: 3 }, { id: "s2", texto: "Comparar", feito: null }];
+  const m = carregar({ agoraEm: AGORA, itens: [tarefa("v", { lista: "feito", feitoEm: 5, subtarefas: antigos }), { id: "pp", subtarefas: antigos }] });
+  for (const id of ["v", "pp"]) {
+    m.r(`fecharTodasAsFolhas(); abrirEdicao(${J(id)})`);
+    const h = m.html();
+    assert.match(h, new RegExp(`id="fx-passos-${id}" open><summary><span class="dobra-titulo">Passos <span class="conta" id="e-passos-conta">1/2</span>`), id);
+    assert.match(h, /<ul class="passos-antigos"><li class="feito">&quot;&gt;&lt;img src=x onerror=1&gt;<\/li><li>Comparar<\/li><\/ul>/, id);
+    assert.doesNotMatch(h, /data-form="passo-novo"|data-acao="sub-|passos-ordem/, id + ": so para ler");
+  }
 });
 
 /* ---------- concluir: um brinde so, celebracao depois de gravar ---------- */

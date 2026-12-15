@@ -1,4 +1,5 @@
-// Passos dentro de uma tarefa (src/subtarefas.js). So contas, sem tela e sem banco.
+// Os passos antigos de uma tarefa (src/subtarefas.js): desde o 4.3 so se le o que ficou (item.subtarefas). As regras de
+// marcar, tirar, editar e mover passos foram para o modelo novo, em que cada passo e uma tarefa (passos.test.mjs).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -14,50 +15,10 @@ function mundo() {
 const item = (subs, extra = {}) => JSON.stringify(Object.assign({ id: "x", titulo: "x", feitoEm: null, subtarefas: subs }, extra));
 const sub = (id, feito = null) => ({ id, texto: id, feito });
 
-test("nova subtarefa corta o texto e nasce aberta com id", () => {
+test("subtarefasDe: a lista antiga, ou vazia quando nao ha (ou nao e lista)", () => {
   const { r } = mundo();
-  const s = r('novaSubtarefa("  ligar  ")');
-  assert.equal(s.texto, "ligar");
-  assert.equal(s.feito, null);
-  assert.ok(s.id);
-});
-
-test("marcar o ultimo passo conclui", () => {
-  const { r } = mundo();
-  const o = r(`marcarSubtarefa(${item([sub("a", 5), sub("b")])}, "b", true, 1000)`);
-  assert.equal(o.concluiu, true);
-  assert.equal(o.reabriu, false);
-  assert.equal(o.feitoEm, 1000);
-  assert.deepEqual(o.subtarefas.map(s => s.feito), [5, 1000]);
-});
-
-test("desmarcar reabre a tarefa concluida", () => {
-  const { r } = mundo();
-  const o = r(`marcarSubtarefa(${item([sub("a", 5), sub("b", 6)], { feitoEm: 6 })}, "b", false, 1000)`);
-  assert.equal(o.reabriu, true);
-  assert.equal(o.concluiu, false);
-  assert.equal(o.feitoEm, null);
-  assert.deepEqual(o.subtarefas.map(s => s.feito), [5, null]);
-});
-
-test("marcar com outros abertos nao conclui", () => {
-  const { r } = mundo();
-  const o = r(`marcarSubtarefa(${item([sub("a"), sub("b")])}, "a", true, 1000)`);
-  assert.equal(o.concluiu, false);
-  assert.equal(o.feitoEm, null);
-  assert.deepEqual(o.subtarefas.map(s => s.feito), [1000, null]);
-});
-
-test("passo desconhecido nao muda nada", () => {
-  const { r } = mundo();
-  const o = r(`marcarSubtarefa(${item([sub("a")])}, "zzz", true, 1000)`);
-  assert.deepEqual(o, { subtarefas: [sub("a")], feitoEm: null, concluiu: false, reabriu: false });
-});
-
-test("tirar o ultimo aberto nao conclui", () => {
-  const { r } = mundo();
-  assert.deepEqual(r(`tirarSubtarefa(${item([sub("a", 5), sub("b")])}, "b")`), [sub("a", 5)]);
-  assert.deepEqual(r(`tirarSubtarefa(${item([sub("a")])}, "a")`), []);
+  assert.deepEqual(r(`subtarefasDe(${item([sub("a", 5)])})`), [sub("a", 5)]);
+  for (const x of ["null", "{ id: 'y' }", "{ subtarefas: 'x' }"]) assert.deepEqual(r(`subtarefasDe(${x})`), [], x);
 });
 
 test("contagem 2/5 e vazia sem passos", () => {
@@ -68,10 +29,12 @@ test("contagem 2/5 e vazia sem passos", () => {
   assert.equal(r(`contagemDeSubtarefas({ id: "y" })`), "");
 });
 
-test("nao muda o item recebido", () => {
+test("so le: nao muda o item recebido, e nao sobrou regra que cria ou muda passo antigo", () => {
   const { r } = mundo();
   const ok = r(`(() => { const it = ${item([sub("a", 5), sub("b")])}; const antes = JSON.stringify(it);
-    marcarSubtarefa(it, "b", true, 9); marcarSubtarefa(it, "a", false, 9); tirarSubtarefa(it, "a"); contagemDeSubtarefas(it);
+    subtarefasDe(it); contagemDeSubtarefas(it);
     return JSON.stringify(it) === antes; })()`);
   assert.equal(ok, true);
+  for (const nome of ["novaSubtarefa", "marcarSubtarefa", "tirarSubtarefa", "editarSubtarefa", "moverSubtarefa", "moverSubtarefaPara", "fotosDaSubtarefa"])
+    assert.equal(r(`typeof ${nome}`), "undefined", nome);
 });

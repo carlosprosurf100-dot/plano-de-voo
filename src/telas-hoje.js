@@ -29,20 +29,21 @@ registrarAjuda({
 /* ---------- a regra do Hoje (3.0) ---------- */
 /* Primeiro o que vence hoje (ou ja venceu), depois o que nao tem hora (sapo no topo, o resto pelos pontos),
    depois o que tem hora, na ordem do relogio; feitas no fim. O que e de hoje e o deHoje (dados.js): a tarefa com passo
-   aberto sai, e o passo da vez entra no lugar dela (passos.js). */
+   aberto sai, o passo da vez entra no lugar dela (passos.js), com o "Vence hoje" dela, e o passo concluido hoje fica em
+   Feitas. */
 function paraHoje() {
   const hoje = diaISO(), agoraMs = agora(), itens = [...PV.itens.values()];
   const todas = itens.filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" && deHoje(i, hoje, agoraMs, itens) &&
     (!i.feitoEm || i.feitoEm >= inicioDoDia()));
-  const abertas = todas.filter(i => !i.feitoEm), vence = abertas.filter(i => venceHoje(i, agoraMs));
+  const abertas = todas.filter(i => !i.feitoEm), vence = abertas.filter(i => venceHojeComPassos(i, agoraMs, itens));
   const resto = abertas.filter(i => !vence.includes(i)), soltas = resto.filter(i => !i.quando), comHora = resto.filter(i => i.quando);
   const peloRelogio = (a, b) => String(a.quando || "").localeCompare(String(b.quando || "")) || (a.criado - b.criado);
   const feitas = todas.filter(i => i.feitoEm)
     .sort((a, b) => (!!a.quando - !!b.quando) || (!a.quando && !b.quando ? b.sapo - a.sapo : 0) || peloRelogio(a, b));
   return [...ordenarPorPontos(vence, agoraMs), ...ordenarPorPontos(soltas, agoraMs), ...comHora.sort(peloRelogio), ...feitas];
 }
-/* O grupo do topo do Hoje: o que ja venceu ou vence hoje, ainda aberto. */
-const hjVenceHoje = lista => lista.filter(i => venceHoje(i, agora()));
+/* O grupo do topo do Hoje: o que ja venceu ou vence hoje, ainda aberto (o passo da vez, pelo prazo da mae). */
+const hjVenceHoje = lista => { const ms = agora(), itens = [...PV.itens.values()]; return lista.filter(i => venceHojeComPassos(i, ms, itens)); };
 /* O Hoje em blocos: Vence hoje, Qualquer hora, um grupo por bloco da grade (na ordem do relogio) e as feitas. Cada
    aberta cai em exatamente um grupo. Dia sem grade: null. A ordem dentro de cada grupo e a de paraHoje. */
 function secoesDoHoje(agoraMs) {
@@ -89,11 +90,13 @@ function ceuDoDia(agoraMs) {
 
 /* ---------- a missao: a regra da torre ---------- */
 /* As proximas acoes e o que vence hoje na caixa de entrada, que cabem no lugar (ctx) e no tempo (min, 0 = sem limite),
-   pela ordem da torre (vence agora, sapo, pontos). quem: "" | "eu" | "ia". */
+   pela ordem da torre (vence agora, sapo, pontos). quem: "" | "eu" | "ia". A tarefa com passo aberto nunca e a missao: o
+   passo da vez e (e o passo com data propria de hoje); os outros passos esperam a vez deles (passoLiberado, passos.js). */
 function missaoAgora(ctx, min, quem) {
-  const agoraMs = agora(), local = ctxVivo(ctx), lim = Number(min) || 0;
+  const agoraMs = agora(), local = ctxVivo(ctx), lim = Number(min) || 0, itens = [...PV.itens.values()], maes = maesComPassoAberto(itens);
   const venceNaEntrada = abertos("entrada").filter(i => venceHoje(i, agoraMs));
-  const base = [...abertos("proximas"), ...venceNaEntrada].filter(i => (!lim || !i.minutos || i.minutos <= lim) && cabeNoLocal(i, local));
+  const base = [...abertos("proximas"), ...venceNaEntrada].filter(i => !maes.has(i.id) && passoLiberado(i, itens) &&
+    (!lim || !i.minutos || i.minutos <= lim) && cabeNoLocal(i, local));
   const fila = hjFiltroQuem(ordenarParaATorre(base, agoraMs), quem);
   return { missao: fila[0] || null, fila: fila.slice(1) };
 }
@@ -243,7 +246,7 @@ function hjFazerAgora(id) {
   if (!it || it.feitoEm || !ATIVAS.includes(it.lista)) { brinde("Esta tarefa já mudou."); return desenhar(); }
   const lim = Number(T.torre.min) || 0, min = Math.max(1, Math.min(Number(it.minutos) || 25, lim || 600));
   if (!marcadaParaHoje(it)) { porEmHoje(it); Banco.item(it); }
-  iniciarTimer(min, it.titulo, it.id);
+  iniciarTimer(min, tituloComMae(it), it.id);
   botoesMudaram();
   if (folhaAtual && folhaAtual.torre) fecharFolha();
   if (T.rota !== "hoje") navegar("hoje"); else desenhar();

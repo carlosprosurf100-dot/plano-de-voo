@@ -86,11 +86,16 @@ CENAS = {
     "matriz": ('__ir("acoes", "matriz");', ['[data-acao="acoes-sub"][aria-pressed="true"]|Matriz', ".matriz .quad.q3"]),
     "ficha": ('var it = PV.itens.get("ex-12"); it.nota = "Ver https://exemplo.com/um-endereco-bem-comprido-para-testar-a-quebra e guardar"; Banco.item(it); abrirEdicao("ex-12");',
               ["#folha.ficha-tarefa .ficha-corpo", "#folha textarea.ficha-titulo"]),
-    # os passos antigos, que a secao Passos da ficha ainda mostra (o exemplo ex-4 virou mae com passos no 4.3)
-    "ficha-passos": ('var it = PV.itens.get("ex-4"); it.subtarefas = [{ id: "ex-s1", texto: "Separar a planilha de custos", feito: agora() }, '
-                     '{ id: "ex-s2", texto: "Comparar com o preço do concorrente", feito: null, nota: "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar" }]; '
-                     'Banco.item(it); abrirEdicao("ex-4");',
-                     ["#folha.ficha-tarefa .passos-lista .passo-linha"]),
+    # os passos da tarefa (4.3): cada passo e uma tarefa, na lista da ficha da mae, com o titulo comprido e um link na nota
+    "ficha-passos": ('var p = PV.itens.get("p-ex-4-ex-s2"); p.titulo = "%s"; p.nota = "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar"; '
+                     'p.prazo = diaISO(); Banco.item(p); abrirEdicao("ex-4"); document.getElementById("fx-passos-ex-4").scrollIntoView();' % LONGO,
+                     ["#folha.ficha-tarefa .passos-lista .passo-linha .ficha", "#folha .dobra-titulo .conta|1/2"]),
+    "ficha-passos-ordem": ('Banco.item(novoItem({ id: "p-ex-4-x3", titulo: "%s", lista: "proximas", pai: "ex-4", ordem: 2, exemplo: true })); abrirEdicao("ex-4"); '
+                           'folhaAtual.E.ordenando = true; redesenharFolha("#nenhum"); document.getElementById("fx-passos-ex-4").scrollIntoView();' % LONGO,
+                           ['#folha .passos-lista[data-solta="passos:ex-4"] .passo-linha .setas', '#folha [data-acao="passos-ordem"]|Pronto']),
+    "ficha-passo": ('var m = PV.itens.get("ex-4"); m.titulo = "%s"; Banco.item(m); abrirEdicao("p-ex-4-ex-s2");' % LONGO,
+                    ['#folha .passo-de [data-acao="ficha-abrir-mae"]']),
+    "dividir": ('abrirAgora("ex-4"); abrirDividir("ex-4", { fazer: true });', ["#folha .folha-cab h2|Dividir", '#folha [data-acao="agora-passo"]|Fazer este']),
     "agora": ('abrirAgora("ex-4");', ["#folha .folha-cab h2|Agora", "#folha .escolhas"]),
     "quando": ('abrirQuando("ex-13");', ["#folha.pequena .folha-cab h2|Quando", "#q-quando"]),
     "tempo": ('abrirTempo({ item: "ex-4", sub: null, titulo: "Exemplo: revisar preços da coleção nova" });', ["#folha.pequena .folha-cab h2|Tempo!"]),

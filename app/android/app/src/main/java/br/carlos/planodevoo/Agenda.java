@@ -416,26 +416,84 @@ public final class Agenda {
         ctx.getSystemService(NotificationManager.class).createNotificationChannel(ch);
     }
 
-    /** Quantos itens sao "para hoje" e ainda estao abertos (para o widget). */
+    /** Quantos itens sao "para hoje" e ainda estao abertos (para o widget), no dia de hoje do celular. */
     static int paraHoje(JSONArray itens) {
-        Calendar c = Calendar.getInstance();
-        String hoje = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.getTime());
+        return paraHoje(itens, new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().getTime()));
+    }
+
+    /**
+     * A MESMA regra de deHoje (src/dados.js) com os passos (src/passos.js), em duas passadas. A primeira junta, por `pai`, os
+     * passos abertos fora do lixo (pela ordem e, no empate, pelo mais antigo): a mae com passo aberto nao conta, e o passo
+     * da vez (o primeiro aberto) herda o "de hoje" da mae aberta que nao esta no lixo. A segunda conta as abertas que nao
+     * sao Referencia com o mesmo predicado: de hoje por si (deHojePorSi) ou pelo passo da vez. Mude nas duas linguagens.
+     */
+    static int paraHoje(JSONArray itens, String hoje) {
+        Map<String, JSONObject> porId = new HashMap<>();
+        Map<String, List<JSONObject>> abertosDa = new HashMap<>();
+        for (int i = 0; itens != null && i < itens.length(); i++) {
+            JSONObject it = itens.optJSONObject(i);
+            if (it == null) continue;
+            String id = texto(it, "id"), pai = texto(it, "pai");
+            if (!id.isEmpty()) porId.put(id, it);
+            if (pai.isEmpty() || feita(it) || "lixo".equals(texto(it, "lista"))) continue;
+            List<JSONObject> l = abertosDa.get(pai);
+            if (l == null) abertosDa.put(pai, l = new ArrayList<>());
+            l.add(it);
+        }
+        for (List<JSONObject> l : abertosDa.values())
+            Collections.sort(l, (a, b) -> {
+                int c = Double.compare(ordemDoPasso(a), ordemDoPasso(b));
+                return c != 0 ? c : Long.compare(a.optLong("criado", 0), b.optLong("criado", 0));
+            });
         int n = 0;
         for (int i = 0; itens != null && i < itens.length(); i++) {
             JSONObject it = itens.optJSONObject(i);
-            if (it == null || (!it.isNull("feitoEm") && it.optLong("feitoEm", 0) > 0) || "referencia".equals(it.optString("lista"))) continue;
-            String h = it.isNull("hoje") ? "" : it.optString("hoje", "");
-            String d = it.isNull("dia") ? "" : it.optString("dia", "");  // dia marcado, sem hora (nao toca)
-            String q = it.isNull("quando") ? "" : it.optString("quando", "");
-            // prazo vencido ou de hoje puxa para hoje (nao toca), menos no Um dia (la ele fica guardado) e menos na tarefa planejada
-            // para depois, que espera na aba Vencidos (prazoPuxaParaHoje, em src/fila.js; 15/12/2026)
-            String pz = it.isNull("prazo") || "umdia".equals(it.optString("lista")) ? "" : it.optString("prazo", "");
-            // a estrela de hoje manda; estrela velha ou dia que chegou so valem se nada a planejou para depois (marcadaParaHoje, em src/dados.js)
-            String qd = q.length() >= 10 ? q.substring(0, 10) : "";
-            boolean depois = (!qd.isEmpty() && qd.compareTo(hoje) > 0) || (!d.isEmpty() && d.compareTo(hoje) > 0) || (!h.isEmpty() && h.compareTo(hoje) > 0);
-            boolean marcada = h.equals(hoje) || (((!h.isEmpty() && h.compareTo(hoje) < 0) || (!d.isEmpty() && d.compareTo(hoje) <= 0)) && !depois);
-            if (marcada || (!qd.isEmpty() && qd.compareTo(hoje) <= 0) || (pz.length() >= 10 && pz.substring(0, 10).compareTo(hoje) <= 0 && !depois)) n++;
+            if (it == null || feita(it) || "referencia".equals(it.optString("lista"))) continue;
+            if (abertosDa.containsKey(texto(it, "id"))) continue;  // a mae com passo aberto: os passos aparecem no lugar dela
+            if (deHojePorSi(it, hoje) || herdaDaMae(it, porId, abertosDa, hoje)) n++;
         }
         return n;
+    }
+
+    /** O passo da vez de uma mae aberta (fora do lixo) que e de hoje por si (maeDe e passoDaVez, em src/passos.js). */
+    private static boolean herdaDaMae(JSONObject it, Map<String, JSONObject> porId, Map<String, List<JSONObject>> abertosDa, String hoje) {
+        String pai = texto(it, "pai");
+        JSONObject mae = pai.isEmpty() ? null : porId.get(pai);
+        if (mae == null || "lixo".equals(texto(mae, "lista")) || feita(mae) || !deHojePorSi(mae, hoje)) return false;
+        List<JSONObject> l = abertosDa.get(pai);
+        return l != null && !l.isEmpty() && l.get(0) == it;
+    }
+
+    /** Concluida, como o widget sempre contou: feitoEm > 0. */
+    private static boolean feita(JSONObject it) {
+        return !it.isNull("feitoEm") && it.optLong("feitoEm", 0) > 0;
+    }
+
+    /** A posicao do passo; sem ordem que seja numero, vai para o fim (ordemDoPasso, em src/passos.js). */
+    private static double ordemDoPasso(JSONObject it) {
+        Object o = it.opt("ordem");
+        if (o instanceof Number) {
+            double d = ((Number) o).doubleValue();
+            if (!Double.isNaN(d) && !Double.isInfinite(d)) return d;
+        }
+        return Double.POSITIVE_INFINITY;
+    }
+
+    /**
+     * De hoje por si (deHojePorSi, em src/dados.js): a estrela ou o dia marcado (marcadaParaHojeEm), o prazo que chegou
+     * (prazoPuxaParaHoje, em src/fila.js) ou o lembrete de hoje ou de antes.
+     */
+    static boolean deHojePorSi(JSONObject it, String hoje) {
+        String h = it.isNull("hoje") ? "" : it.optString("hoje", "");
+        String d = it.isNull("dia") ? "" : it.optString("dia", "");  // dia marcado, sem hora (nao toca)
+        String q = it.isNull("quando") ? "" : it.optString("quando", "");
+        // prazo vencido ou de hoje puxa para hoje (nao toca), menos no Um dia (la ele fica guardado) e menos na tarefa planejada
+        // para depois, que espera na aba Vencidos (prazoPuxaParaHoje, em src/fila.js; 15/12/2026)
+        String pz = it.isNull("prazo") || "umdia".equals(it.optString("lista")) ? "" : it.optString("prazo", "");
+        // a estrela de hoje manda; estrela velha ou dia que chegou so valem se nada a planejou para depois (marcadaParaHoje, em src/dados.js)
+        String qd = q.length() >= 10 ? q.substring(0, 10) : "";
+        boolean depois = (!qd.isEmpty() && qd.compareTo(hoje) > 0) || (!d.isEmpty() && d.compareTo(hoje) > 0) || (!h.isEmpty() && h.compareTo(hoje) > 0);
+        boolean marcada = h.equals(hoje) || (((!h.isEmpty() && h.compareTo(hoje) < 0) || (!d.isEmpty() && d.compareTo(hoje) <= 0)) && !depois);
+        return marcada || (!qd.isEmpty() && qd.compareTo(hoje) <= 0) || (pz.length() >= 10 && pz.substring(0, 10).compareTo(hoje) <= 0 && !depois);
     }
 }

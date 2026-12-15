@@ -13,6 +13,8 @@ const gravados = (m, id) => m.r(`__gravou.filter(g => g[0] === "item" && (${J(id
 const ultimo = (m, id) => gravados(m, id).pop();
 const timer = m => m.r("__cfg.filter(c => 'timer' in c).map(c => c.timer)").pop();
 const aberta = m => m.r("folhaAtual !== null");
+/* um passo da tarefa `pai` (passos.js): uma tarefa em Proximas com pai e ordem */
+const passo = (id, pai, ordem, mais = {}) => tarefa(id, Object.assign({ titulo: id, pai, ordem }, mais));
 const acao = (m, nome, d = {}) => { m.semTrava(); return m.r(`ACOES[${J(nome)}](${J(d)})`); };
 /* o que o Banco.item recebeu como opcao (o porAdiar) e o que o aparelho calou */
 const espiarBanco = m => m.r(`var __op = []; { const real = Banco.item; Banco.item = (it, o) => { __op.push(o || null); return real(it); }; }
@@ -50,29 +52,43 @@ test("Definir tempo: a pilula dos minutos da tarefa vem marcada; so de 1 a 600",
   assert.equal(aberta(m), false);
 });
 
-test("Dividir: digitar + Enter cria o proximo passo; Fazer este liga o timer do passo com o titulo Tarefa › passo", () => {
-  const m = comTarefas([tarefa("a", { subtarefas: [{ id: "s1", texto: "ligar", feito: null }, { id: "s2", texto: "pagar", feito: 5 }] })]);
+test("Dividir: digitar + Enter cria o proximo passo (uma tarefa); Fazer este abre a Agora do passo, e o timer leva Mãe › passo", () => {
+  const m = comTarefas([tarefa("a"), passo("ligar", "a", 0), passo("pagar", "a", 1, { feitoEm: 5 })]);
   m.r('abrirAgora("a")');
   acao(m, "agora-dividir", { id: "a" });
   const h = m.html();
   assert.match(h, /<h2>Dividir<\/h2>/);
-  assert.match(h, /data-acao="agora-passo" data-id="a" data-sub="s1"/);
-  assert.doesNotMatch(h, /data-acao="agora-passo" data-id="a" data-sub="s2"/, "passo feito nao tem Fazer este");
+  assert.match(h, /data-acao="agora-passo" data-id="ligar">Fazer este</);
+  assert.doesNotMatch(h, /data-acao="agora-passo" data-id="pagar"/, "passo feito nao tem Fazer este");
+  assert.match(h, /class="corpo" data-acao="editar" data-id="ligar"/, "o titulo abre a ficha do passo");
+  assert.doesNotMatch(h, /passos-ordem/, "o Dividir nao muda a ordem");
   assert.match(h, /data-form="passo-novo"/);
   m.preencher({ "e-sub-novo": "imprimir" });
   m.r('var __foco = 0; document.querySelector("#folha #e-sub-novo").focus = () => { __foco++; }');
   m.r('FORMS["passo-novo"]({})');
-  assert.deepEqual(m.it("a").subtarefas.map(s => s.texto), ["ligar", "pagar", "imprimir"]);
+  assert.deepEqual(m.r('filhosDe("a").map(i => [i.titulo, i.ordem, i.lista])'), [["ligar", 0, "proximas"], ["pagar", 1, "proximas"], ["imprimir", 2, "proximas"]]);
   assert.deepEqual([m.campos["#e-sub-novo"].value, m.r("__foco")], ["", 1], "o foco volta ao campo");
   assert.match(m.el("e-passos").innerHTML, /imprimir/, "a lista acompanha sem refazer a folha");
-  acao(m, "agora-passo", { id: "a", sub: "s1" });
-  assert.equal(m.r("!!folhaAtual.A && folhaAtual.A.vista"), "tempo");
-  assert.match(m.html(), /ligar/);
+  acao(m, "agora-passo", { id: "ligar" });
+  assert.deepEqual([m.r("folhaAtual.id"), m.r("folhaAtual.A.vista"), m.r("pilhaDeFolhas.length")], ["ligar", "tempo", 1], "o Dividir e a Agora da mae saem");
+  assert.match(m.html(), /<p class="sub de-mae">↳ Pagar boleto<\/p><p class="pergunta">ligar<\/p>/);
   m.preencher({ "a-min": "15" });
   m.semTrava(); m.r('FORMS["agora-tempo"]()');
   const t = timer(m);
-  assert.deepEqual([t.item, t.sub, t.minutos, t.titulo], ["a", "s1", 15, "Pagar boleto › ligar"]);
-  assert.equal(aberta(m), false, "fecha a Agora e o Dividir");
+  assert.deepEqual([t.item, t.sub, t.minutos, t.titulo], ["ligar", null, 15, "Pagar boleto › ligar"]);
+  assert.equal(aberta(m), false);
+});
+
+test("Agora de um passo: sem Dividir (a vez dele e a da mae), com o ↳; Em 2 min leva Mãe › passo no timer", () => {
+  const m = comTarefas([tarefa("a"), passo("ligar", "a", 0)]);
+  m.r('abrirAgora("ligar")');
+  const h = m.html();
+  assert.doesNotMatch(h, /agora-dividir/);
+  assert.match(h, /data-acao="agora-2"/);
+  acao(m, "agora-2", { id: "ligar" });
+  assert.deepEqual(timer(m), { fim: AGORA + 120000, minutos: 2, titulo: "Pagar boleto › ligar", item: "ligar", sub: null });
+  m.r('abrirAgora("a")');
+  assert.match(m.html(), /data-acao="agora-dividir"/, "a mae continua com Dividir");
 });
 
 /* ---------- o timer e o Tempo! ---------- */
@@ -119,28 +135,45 @@ test("o Tempo! que esperou uma folha abre tambem quando ela fecha pelo voltar do
   assert.equal(aberta(m), false);
 });
 
-test("Tempo!: Feito com passo marca o passo; o ultimo conclui com um brinde so; sem passo conclui; Mais 5 min religa", () => {
-  const m = comTarefas([tarefa("a", { subtarefas: [{ id: "s1", texto: "ligar", feito: null }, { id: "s2", texto: "pagar", feito: null }] }), tarefa("b", { hoje: HOJE })]);
-  m.r('abrirTempo({ item: "a", sub: "s1", titulo: "Pagar boleto › ligar" })');
+test("Tempo!: Feito no passo conclui o passo; no ultimo, a mae junto, com um brinde so; sem passo conclui; Mais 5 min religa", () => {
+  const m = comTarefas([tarefa("a"), passo("ligar", "a", 0), passo("pagar", "a", 1), tarefa("b", { hoje: HOJE })]);
+  m.r('abrirTempo({ item: "ligar", sub: null, titulo: "Pagar boleto › ligar" })');
   assert.match(m.html(), /Terminou Pagar boleto › ligar\?/);
   acao(m, "tempo-feito");
-  assert.deepEqual([m.it("a").subtarefas[0].feito, m.it("a").feitoEm, aberta(m)], [AGORA, null, false]);
-  m.r('abrirTempo({ item: "a", sub: "s2", titulo: "x" })');
+  assert.deepEqual([m.it("ligar").feitoEm, m.it("a").feitoEm, aberta(m)], [AGORA, null, false]);
+  m.r('abrirTempo({ item: "pagar", sub: null, titulo: "x" })');
   m.r("__brindes.length = 0");
   acao(m, "tempo-feito");
-  assert.equal(m.it("a").feitoEm, AGORA);
-  assert.deepEqual(m.r("__brindes"), ["Todos os passos feitos · +250 milhas"]);
+  assert.deepEqual([m.it("pagar").feitoEm, m.it("a").feitoEm], [AGORA, AGORA], "o ultimo passo conclui a mae");
+  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas"]);
   m.r('abrirTempo({ item: "b", sub: null, titulo: "Pagar boleto" })');
   acao(m, "tempo-feito");
   assert.equal(m.it("b").feitoEm, AGORA);
   const n = comTarefas([tarefa("c")]);
-  n.r('abrirTempo({ item: "c", sub: "s9", titulo: "c › x" })');
+  n.r('abrirTempo({ item: "c", sub: null, titulo: "c › x" })');
   acao(n, "tempo-mais");
-  assert.deepEqual(timer(n), { fim: AGORA + 300000, minutos: 5, titulo: "c › x", item: "c", sub: "s9" });
+  assert.deepEqual(timer(n), { fim: AGORA + 300000, minutos: 5, titulo: "c › x", item: "c", sub: null });
   n.r('abrirTempo({ item: "c", sub: null, titulo: "c" }); PV.itens.get("c").feitoEm = 7');
   n.r("__cfg.length = 0");
   acao(n, "tempo-mais");
   assert.deepEqual([n.r("__cfg"), aberta(n)], [[], false], "ja concluida: nao religa");
+});
+
+test("Tempo! de um timer do 4.2 que levava um passo antigo (sub): vale o passo convertido, ou a tarefa", () => {
+  const m = comTarefas([tarefa("a"), passo("p-a-s1", "a", 0), tarefa("v")]);
+  m.r('abrirTempo({ item: "a", sub: "s1", titulo: "Pagar boleto › ligar" })');
+  assert.equal(m.r("folhaAtual.T0.item"), "p-a-s1");
+  acao(m, "tempo-mais");
+  assert.deepEqual([timer(m).item, timer(m).sub], ["p-a-s1", null]);
+  m.r('abrirTempo({ item: "v", sub: "s9", titulo: "v › x" })');  // o passo antigo nao foi convertido: a tarefa
+  acao(m, "tempo-feito");
+  assert.equal(m.it("v").feitoEm, AGORA);
+  // o fim do timer na pagina: abre o Tempo! do passo convertido
+  m.r('PV.cfg = { timer: { fim: agora() - 1, minutos: 5, titulo: "Pagar boleto › ligar", item: "a", sub: "s1" } }; atualizarCronometro()');
+  assert.deepEqual([m.r("folhaAtual.T0.item"), m.html().includes("Terminou Pagar boleto › ligar?")], ["p-a-s1", true]);
+  assert.match(m.r("blocoTimer() || 'sem timer'"), /sem timer/);
+  m.r('iniciarTimer(25, "foco", "a", "s1")');
+  assert.doesNotMatch(m.r("blocoTimer()"), /Ver passo|timer-passo/, "o passo tem a ficha dele: a faixa so tem Parar");
 });
 
 /* ---------- Quando ---------- */
@@ -279,8 +312,8 @@ test("Virar tarefa: o passo vai para Proximas acoes, com Desfazer; com dia e hor
 });
 
 test("o texto da tarefa e escapado em todas as folhas da tarefa", () => {
-  const m = comTarefas([tarefa("a", { titulo: RUIM, bloco: { dia: HOJE, id: "h0900" }, subtarefas: [{ id: "s1", texto: RUIM, feito: null }] })]);
-  for (const abrir of ['abrirAgora("a")', 'abrirQuando("a")', `abrirTempo({ item: "a", sub: null, titulo: ${J(RUIM)} })`, 'abrirMenuRapido("a")', 'abrirDividir("a")', `abrirFimDeBloco(${J(HOJE)}, "h0900")`]) {
+  const m = comTarefas([tarefa("a", { titulo: RUIM, bloco: { dia: HOJE, id: "h0900" } }), passo("f", "a", 0, { titulo: RUIM })]);
+  for (const abrir of ['abrirAgora("a")', 'abrirAgora("f")', 'abrirQuando("a")', `abrirTempo({ item: "a", sub: null, titulo: ${J(RUIM)} })`, 'abrirMenuRapido("a")', 'abrirDividir("a")', `abrirFimDeBloco(${J(HOJE)}, "h0900")`]) {
     m.r("fecharTodasAsFolhas(); " + abrir);
     const h = m.html();
     assert.ok(h.length > 0 && !h.includes("<img src=x"), abrir);

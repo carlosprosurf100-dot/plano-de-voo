@@ -229,19 +229,18 @@ function abrirPedido(ped) {
     Banco.resposta({ item: ped.id, quando: ped.q, resposta: "visto" });
     pararNoAparelho(ped.id + "@" + ped.q);
   }
+  /* o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo. So se for o mesmo timer (mesma
+     tarefa, mesmo passo) e ja vencido: um link velho nao para o timer que ele religou depois */
+  const t = PV.cfg && PV.cfg.timer;
+  const meu = ped.acao === "fim-timer" && !!t && t.item === ped.id && (t.sub || null) === (ped.sub || null) && t.fim <= agora();
+  if (meu) { tempoPendente = null; pararTimer(); }
+  /* o link de um passo antigo (sub, de um aviso ou timer do 4.2): desde o 4.3 o passo e uma tarefa. Abre a ficha do passo
+     convertido, ou a da tarefa (idDoPassoAntigo, passos.js) */
+  if (ped.sub) { abrirEdicao(idDoPassoAntigo(ped.id, ped.sub)); return; }
   if (ped.acao && it.feitoEm) { abrirEdicao(ped.id); return; }  // ja concluida: nem Agora, nem Quando, nem "terminou?"
   if (ped.acao === "agora") abrirAgora(ped.id);
   else if (ped.acao === "quando") abrirQuando(ped.id);
-  else if (ped.acao === "fim-timer") {
-    /* este link e o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo. So se for o mesmo
-       timer (mesma tarefa, mesmo passo) e ja vencido: um link velho nao para o timer que ele religou depois */
-    const t = PV.cfg && PV.cfg.timer;
-    const meu = !!t && t.item === ped.id && (t.sub || null) === (ped.sub || null) && t.fim <= agora();
-    const passo = ped.sub && subtarefasDe(it).find(x => x.id === ped.sub);
-    const titulo = meu && t.titulo ? String(t.titulo) : passo ? `${it.titulo} › ${passo.texto}` : it.titulo;
-    if (meu) { tempoPendente = null; pararTimer(); }
-    abrirTempo({ item: ped.id, sub: ped.sub, titulo });
-  }
+  else if (ped.acao === "fim-timer") abrirTempo({ item: ped.id, sub: null, titulo: meu && t.titulo ? String(t.titulo) : it.titulo });
   else abrirEdicao(ped.id);
 }
 /* A tarefa do link abre no lugar da folha de cima. O link #item= seguido com a pagina aberta empilhou a entrada dele

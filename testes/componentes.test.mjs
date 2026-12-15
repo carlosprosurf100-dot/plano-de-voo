@@ -34,6 +34,19 @@ test("fichaItem: feita risca e vira Reabrir; triar troca a caixa; simples tira a
   assert.match(m.r('fichaItem(PV.itens.get("e"), { etqExtra: "<span class=\\"etq\\">extra</span>" })'), /<span class="etq">extra<\/span>/);
 });
 
+test("fichaItem do passo de uma tarefa (passos.js): ↳ <mãe> em cima do título, escapado; comMae: false tira; mãe no lixo ou sumida, sem ↳", () => {
+  const m = carregar({ itens: [tarefa("m", { titulo: RUIM }), tarefa("f", { titulo: "Ligar", pai: "m", ordem: 0 }), tarefa("lx", { lista: "lixo" }),
+    tarefa("g", { pai: "lx", ordem: 0 }), tarefa("o", { pai: "sumiu", ordem: 0 })] });
+  const h = m.r('fichaItem(PV.itens.get("f"))');
+  assert.match(h, /<button type="button" class="corpo" data-acao="editar" data-id="f"><span class="de-mae">↳ &quot;&gt;&lt;img src=x onerror=1&gt;<\/span><span class="titulo">Ligar<\/span>/);
+  assert.ok(!h.includes("<img src=x"));
+  assert.ok(!m.r('fichaItem(PV.itens.get("f"), { comMae: false })').includes("de-mae"));
+  for (const id of ["g", "o", "m"]) assert.ok(!m.r(`fichaItem(PV.itens.get(${J(id)}))`).includes("de-mae"), id);
+  // a mae mostra passos feitos / total (o passo antigo, de antes do 4.3, so quando nao ha passos novos)
+  m.r('PV.itens.set("f2", novoItem({ id: "f2", titulo: "x", lista: "proximas", pai: "m", ordem: 1, feitoEm: 5 })); PV.itens.get("m").subtarefas = [{ id: "s", texto: "velho", feito: null }]');
+  assert.match(m.r('etiquetas(PV.itens.get("m"))'), /<span class="etq">1\/2<\/span>/);
+});
+
 test("fichas: a lista inteira, com as mesmas opcoes em cada ficha", () => {
   const m = carregar({ itens: [tarefa("a"), tarefa("b")] });
   const h = m.r('fichas([PV.itens.get("a"), PV.itens.get("b")], { deslizar: false })');

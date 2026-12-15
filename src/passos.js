@@ -62,6 +62,15 @@ function acertarMaes(agoraMs = agora()) {
   for (const m of [...fechar, ...reabrir]) Banco.item(m);
   return fechar.length + reabrir.length;
 }
+/* O acerto de uma mae so: a tela que acabou de concluir, reabrir ou criar um passo dela (o dado e daqui e acabou de ser
+   gravado). As outras maes esperam o acerto da pagina, com o banco lido agora ha pouco (acertarPassos). */
+function acertarMae(maeId, agoraMs = agora()) {
+  const mae = maeId ? acharItem(maeId) : null;
+  if (!mae) return 0;
+  const { fechar, reabrir } = maesParaAcertar([mae, ...filhosDe(maeId)], agoraMs);
+  for (const m of [...fechar, ...reabrir]) Banco.item(m);
+  return fechar.length + reabrir.length;
+}
 
 /* ---------- a conversao dos passos antigos ---------- */
 /* Pura: cada passo antigo vira um item, com id fixo, a ordem da lista, o texto, a nota, as fotos e o feito dele. A mae
@@ -99,4 +108,84 @@ function acertarPassos() {
   if (!podeGerarOcorrencias()) return;
   if (!migrouPassos) { migrouPassos = true; migrarPassos(); }
   acertarMaes();
+}
+
+/* ---------- nas telas (4.3): listas, torre, Hoje, concluir e reabrir, a ordem ---------- */
+/* As maes com passo aberto, numa passada so (as listas de Acoes, a Matriz e a torre tiram essas). */
+function maesComPassoAberto(itens = PV.itens.values()) {
+  const s = new Set();
+  for (const i of itens) if (i && i.pai && !i.feitoEm && i.lista !== "lixo") s.add(i.pai);
+  return s;
+}
+/* "1/2" na linha e na ficha da mae: passos feitos / total. Sem passos, os passos antigos (dados de antes do 4.3). */
+function contagemDePassos(i, itens = PV.itens.values()) {
+  const f = i ? filhosDe(i.id, itens) : [];
+  return f.length ? f.filter(x => x.feitoEm).length + "/" + f.length : contagemDeSubtarefas(i);
+}
+/* "Mae › passo", o titulo do timer de um passo; sem mae, o titulo dele. */
+function tituloComMae(i) {
+  const mae = maeDe(i);
+  return mae ? `${mae.titulo} › ${i.titulo}` : i.titulo;
+}
+/* O passo que pode ser feito agora (a torre e o cartao Agora): o da vez, ou o que e de hoje por si (data propria). Quem
+   nao e passo de uma mae aberta, sempre. */
+function passoLiberado(i, itens = PV.itens.values()) {
+  const mae = maeDe(i);
+  if (!mae || mae.feitoEm || i.feitoEm) return true;
+  return (passoDaVez(mae.id, itens) || {}).id === i.id || deHojePorSi(i);
+}
+/* "Vence hoje" no Hoje: o prazo dele, ou o da mae para o passo da vez (o prazo e da mae; o passo da vez a representa). */
+function venceHojeComPassos(i, agoraMs = agora(), itens = PV.itens.values()) {
+  if (venceHoje(i, agoraMs)) return true;
+  const mae = !i.feitoEm && maeDe(i);
+  return !!mae && venceHoje(mae, agoraMs) && (passoDaVez(mae.id, itens) || {}).id === i.id;
+}
+
+/* Concluir: os passos abertos (se ela e mae) se concluem antes, com a mesma hora, e depois ela (mae feita <=> todos os
+   passos feitos). Grava tudo e devolve os ids dos passos que concluiu: o Desfazer os reabre junto. */
+function concluirComPassos(it, agoraMs = agora()) {
+  const passos = passosAbertosDe(it.id);
+  for (const p of passos) Banco.item(Object.assign(copia(p), { feitoEm: agoraMs }));
+  it.feitoEm = agoraMs;
+  Banco.item(it);
+  return passos.map(p => p.id);
+}
+/* Reabrir: a mae que tem passos e nenhum aberto reabre junto o ultimo concluido (os concluidos na mesma hora voltam
+   juntos: o Concluir da mae fecha os abertos de uma vez). Grava e devolve os ids dos passos reabertos. */
+function reabrirComPassos(it) {
+  const filhos = filhosDe(it.id), hora = f => Number(f.feitoEm) || 0;
+  let voltam = [];
+  if (filhos.length && filhos.every(f => f.feitoEm)) {
+    const ultima = Math.max(...filhos.map(hora));
+    voltam = filhos.filter(f => hora(f) === ultima);
+  }
+  for (const p of voltam) Banco.item(Object.assign(copia(p), { feitoEm: null }));
+  it.feitoEm = null;
+  Banco.item(it);
+  return voltam.map(p => p.id);
+}
+
+/* Poe o item da posicao k na posicao j (fora do intervalo, vai para a ponta). Nunca perde nem repete item. */
+function colocarPasso(lista, k, j) {
+  if (k < 0 || !isFinite(j)) return lista;
+  const alvo = Math.max(0, Math.min(lista.length - 1, Math.trunc(j)));
+  if (alvo === k) return lista;
+  const [s] = lista.splice(k, 1);
+  lista.splice(alvo, 0, s);
+  return lista;
+}
+/* Mudar ordem: o passo `id` vai para a posicao `pos` (0 = primeiro) e os passos da mae ficam com ordem 0, 1, 2... Devolve
+   copias so dos que mudaram de ordem (quem grava e a tela); nada mudou de lugar, nada. */
+function ordemNovaDosPassos(maeId, id, pos, itens = PV.itens.values()) {
+  const l = filhosDe(maeId, itens), antes = l.map(f => f.id).join("\n");
+  colocarPasso(l, l.findIndex(f => f.id === id), Number(pos));
+  if (l.map(f => f.id).join("\n") === antes) return [];
+  return l.map((f, n) => (f.ordem === n ? null : Object.assign(copia(f), { ordem: n }))).filter(Boolean);
+}
+
+/* Um link ou um timer do 4.2 que aponta um passo antigo (item + sub): o passo convertido ("p-<mae>-<passo>") se ele
+   existe; senao, a tarefa. */
+function idDoPassoAntigo(itemId, subId) {
+  const convertido = "p-" + itemId + "-" + subId;
+  return subId && acharItem(convertido) ? convertido : itemId;
 }

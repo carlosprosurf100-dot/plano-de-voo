@@ -68,6 +68,97 @@ test("Hoje: tarefa com passos mostra o passo da vez no lugar dela; o passo com d
   assert.ok(m.r("paraHoje().filter(i => i.feitoEm).map(i => i.id)").includes("mae"));
 });
 
+/* ---------- os passos nas telas do Hoje (4.3, Task 2) ---------- */
+/* um passo da "mae": sem data propria, pela ordem */
+const passo = (id, ordem, mais = {}) => tarefa(id, Object.assign({ hoje: null, pai: "mae", ordem }, mais));
+const espiarFesta = m => m.r("var __cel = []; celebrar = (n, o) => { __cel.push([n, (o && o.texto) || '']); }; var __pousou = 0; pousarAviao = () => { __pousou++; };");
+
+test("Hoje: concluir o último passo pela caixa conclui a mãe na hora; cada passo ganha o seu brinde e celebração, o dia pousa; Desfazer reabre os dois", async () => {
+  const m = com([tarefa("mae", { titulo: "Pagar boleto" }), passo("p1", 0), passo("p2", 1)]);
+  espiarFesta(m);
+  tela(m);
+  m.semTrava(); await m.r('ACOES.concluir({ id: "p1" })');
+  assert.deepEqual([m.it("p1").feitoEm, m.it("mae").feitoEm], [AGORA, null]);
+  assert.deepEqual(m.r("paraHoje().filter(i => !i.feitoEm).map(i => i.id)"), ["p2"], "o seguinte entra logo depois");
+  m.semTrava(); await m.r('ACOES.concluir({ id: "p2" })');
+  assert.deepEqual([m.it("p2").feitoEm, m.it("mae").feitoEm], [AGORA, AGORA], "o ultimo passo conclui a mae na mesma acao");
+  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas", "Feito · +250 milhas"], "nada a mais pela mae");
+  assert.deepEqual(m.r("__cel"), [[2, "+250 milhas"], [3, "Dia pousado"]], "o ultimo de hoje pousa o dia pelo caminho de sempre");
+  assert.equal(m.r("__pousou"), 1);
+  assert.match(tela(m), /Dia pousado/);
+  m.r("__desfazer()");
+  assert.deepEqual([m.it("p2").feitoEm, m.it("mae").feitoEm, m.it("p1").feitoEm], [null, null, AGORA], "Desfazer reabre o passo, e a mae com ele");
+  assert.deepEqual(m.r("paraHoje().filter(i => !i.feitoEm).map(i => i.id)"), ["p2"]);
+});
+
+test("Hoje: o passo concluído hoje aparece em Feitas (riscado, com ↳) quando a mãe é de hoje; com a mãe sem data, só o que tem data própria", () => {
+  const m = com([tarefa("mae", { titulo: "Pagar boleto" }), passo("p1", 0, { feitoEm: AGORA - 60000 }), passo("p2", 1), passo("ontem", 2, { feitoEm: AGORA - 864e5 })]);
+  assert.deepEqual(m.r("paraHoje().map(i => [i.id, !!i.feitoEm])"), [["p2", false], ["p1", true]], "o concluido ontem nao volta");
+  const feitas = trecho(tela(m), 'data-secao="feitas"');
+  assert.match(feitas, /<div class="ficha feita" data-id="p1"[\s\S]*<span class="de-mae">↳ Pagar boleto<\/span>/);
+  assert.match(feitas, /1 · \+250 milhas/);
+  m.r('PV.itens.get("mae").hoje = null; PV.itens.get("p2").dia = "2026-12-10"; PV.itens.get("p2").feitoEm = Date.now() - 1000');
+  assert.deepEqual(m.r("paraHoje().map(i => i.id)"), ["p2"], "mae sem data: o passo feito sem data propria nao e de hoje");
+});
+
+test("concluir a mãe na ficha com 2 passos abertos conclui os 2 com a mesma hora e um brinde só; Desfazer reabre todos; reabrir a mãe reabre o último passo", async () => {
+  const antes = AGORA - 3600000;
+  const m = com([tarefa("mae"), passo("p1", 0, { feitoEm: antes }), passo("p2", 1), passo("p3", 2), tarefa("outra")]);
+  espiarFesta(m);
+  const horas = () => ["mae", "p1", "p2", "p3"].map(id => m.it(id).feitoEm);
+  m.r('abrirEdicao("mae")');
+  m.semTrava(); await m.r('ACOES.concluir({ id: "mae", para: "feita", fecha: "1" })');
+  assert.deepEqual(horas(), [AGORA, antes, AGORA, AGORA]);
+  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas"], "um brinde so");
+  assert.deepEqual(m.r("__cel").map(c => c[0]), [2], "o passo da vez era de hoje, mas a outra continua aberta");
+  assert.equal(m.r("acertarMaes()"), 0, "o acerto nao tem o que mudar: mae feita e todos os passos feitos");
+  m.r("__desfazer()");
+  assert.deepEqual(horas(), [null, antes, null, null], "Desfazer reabre a mae e os passos que ela fechou");
+  m.semTrava(); await m.r('ACOES.concluir({ id: "mae" })');
+  m.semTrava(); await m.r('ACOES.concluir({ id: "mae" })');  // a caixa de novo: reabre
+  assert.deepEqual(horas(), [null, antes, null, null], "reabrir a mae reabre o ultimo concluido (os dois da mesma hora, juntos)");
+  assert.equal(m.r("acertarMaes()"), 0);
+});
+
+test("Hoje: mãe no lixo: o passo com data própria aparece como tarefa solta, sem ↳; o sem data não herda nada", () => {
+  const m = com([tarefa("mae", { titulo: "Pagar boleto", lista: "lixo" }), passo("p1", 0), passo("p2", 1, { hoje: HOJE })]);
+  assert.deepEqual(ids(m), ["p2"]);
+  const h = tela(m), listas = trecho(h, 'data-secao="');
+  assert.ok(listas.includes('data-id="p2"'));
+  assert.ok(!h.includes("de-mae") && !h.includes("Pagar boleto"), "sem a linha ↳ quebrada");
+  assert.deepEqual(m.r('missaoAgora("", 0, "").missao.id'), "p2");
+});
+
+test("torre e cartão Agora: a missão pode ser o passo da vez (com o ↳), nunca a mãe com passo aberto; os outros passos esperam a vez", () => {
+  const m = com([tarefa("mae", { titulo: "Pagar boleto", milhas: 500 }), passo("p1", 0, { milhas: 500 }), passo("p2", 1, { milhas: 500 }), passo("p3", 2, { dia: HOJE }), tarefa("solta", { hoje: null })]);
+  const todas = () => m.r('(() => { const x = missaoAgora("", 0, ""); return x.missao ? [x.missao, ...x.fila].map(i => i.id) : []; })()');
+  assert.equal(todas()[0], "p1", "o passo da vez, que herda o de hoje da mae");
+  assert.deepEqual([...todas()].sort(), ["p1", "p3", "solta"], "a mae e o passo que nao e da vez ficam de fora; o de data propria entra");
+  const c = cartao(tela(m));
+  assert.match(c, /data-id="p1"[\s\S]*<span class="de-mae">↳ Pagar boleto<\/span>/);
+  assert.match(c, /data-acao="agora-fazer" data-id="p1"/);
+  m.r("abrirTorre()");
+  assert.ok(!m.html().includes('data-id="mae"') && !m.html().includes('data-id="p2"'));
+  // Fazer agora no passo: o timer leva Mae › passo
+  m.r("fecharTodasAsFolhas()");
+  acao(m, "agora-fazer", { id: "p1" });
+  assert.equal(timer(m).titulo, "Pagar boleto › p1");
+});
+
+test("Hoje: o passo da vez herda o Vence hoje da mãe; o prazo próprio vale como em qualquer tarefa; com e sem grade", () => {
+  const m = com([tarefa("mae", { hoje: null, prazo: "2026-12-09" }), passo("p1", 0), passo("p2", 1), passo("p3", 2, { prazo: HOJE, hoje: HOJE }), tarefa("solta")]);
+  const s = m.r("(() => { const e = secoesDoHoje(Date.now()); return { vence: e.vence.map(i => i.id), qualquer: e.qualquer.map(i => i.id) }; })()");
+  assert.deepEqual([...s.vence].sort(), ["p1", "p3"]);
+  assert.deepEqual(s.qualquer, ["solta"]);
+  assert.deepEqual(ids(m).slice(2), ["solta"], "o Vence hoje vem no topo do paraHoje");
+  assert.match(trecho(tela(m), 'data-secao="vence"', "Blocos do dia"), /data-id="p1"/);
+  m.r("__agora = new Date(2026, 11, 12, 12, 0).getTime()");  // sabado, sem grade
+  assert.equal(m.r("secoesDoHoje(Date.now())"), null);
+  const h = tela(m);
+  assert.match(trecho(h, 'data-secao="vence"', 'data-secao="parahoje"'), /data-id="p1"/);
+  assert.doesNotMatch(trecho(h, 'data-secao="parahoje"'), /data-id="p1"/);
+});
+
 /* ---------- o sinal do horario e a marca do relogio, do 3.0 ---------- */
 test("sinal do horário: neutro, âmbar, laranja e vermelho, com as fronteiras de 60 e 15 min", () => {
   const m = com([]);
