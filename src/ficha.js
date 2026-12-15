@@ -945,21 +945,22 @@ registrarAcoes({
   },
   "lixo-ficha"(d) { if (toqueRepetido()) return; fxSairDoMenu(d.id); fxLixo(d.id); },
   /* do ⋯ da ficha e da linha de Concluidos e Lixo (telas-memoria.js): a linha some, e o eco do toque cairia na de baixo.
-     A mae que volta do lixo traz os passos que foram com ela (passosDoLixo); o passo que volta reabre a mae concluida. */
+     Mae concluida <=> todos os passos concluidos (passos.js): a mae que volta traz os passos que foram com ela para o lixo
+     e os do arquivo, e reabre o ultimo concluido se nenhum ficou aberto (restaurarPassosDaMae); o passo que volta traz a
+     mae concluida ou arquivada de volta, aberta (restaurarMaeDoPasso). */
   restaurar(d) {
     const it = acharItem(d.id);
     if (!it || toqueRepetido()) return;
     botoesMudaram();
     fxSairDoMenu(d.id);
     fxFecharFicha(d.id);
-    const doLixo = it.lista === "lixo";
     Object.assign(it, { lista: "proximas", feitoEm: null }, it.lixoCom ? { lixoCom: null } : {});
     Banco.item(it);
     PV.arquivo = PV.arquivo.filter(i => i.id !== it.id);
-    const passos = doLixo ? passosDoLixo(it.id) : [];
-    if (it.pai) acertarMae(it.pai);
+    const doLixo = restaurarPassosDaMae(it.id);
+    restaurarMaeDoPasso(it);
     desenhar();
-    brinde(passos.length ? `Voltou para as próximas ações, com ${plural(passos.length, "passo", "passos")}.` : "Voltou para as próximas ações.");
+    brinde(doLixo ? `Voltou para as próximas ações, com ${plural(doLixo, "passo", "passos")}.` : "Voltou para as próximas ações.");
   },
 });
 registrarForms({

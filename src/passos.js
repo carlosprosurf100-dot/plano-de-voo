@@ -243,6 +243,53 @@ function passosDoLixo(maeId) {
   return ids;
 }
 
+/* ---------- Restaurar (Memoria: Concluidos e Lixo), sem quebrar "mae concluida <=> todos os passos concluidos" ---------- */
+/* Os passos de uma mae onde quer que estejam: no aparelho e no arquivo (o arquivo vem da Memoria; no modo local, o
+   concluido fica no aparelho), sem repetir; o do aparelho vale mais. */
+function passosGuardadosDe(maeId) {
+  const vistos = new Set(), l = [];
+  for (const i of [...PV.itens.values(), ...PV.arquivo]) {
+    if (!i || vistos.has(i.id)) continue;
+    vistos.add(i.id);
+    if (i.pai === maeId) l.push(i);
+  }
+  return l;
+}
+/* Os passos arquivados (Concluidos) de uma mae aberta voltam para a lista ativa, concluidos: o passo concluido espera a
+   mae aberta nas listas (esperaAMae), e a conta dela fica inteira. reabrir: os ids que voltam abertos. Grava. */
+function passosDoArquivo(maeId, reabrir = []) {
+  const ids = [];
+  for (const f of passosGuardadosDe(maeId)) {
+    const arquivado = f.lista === "feito", reabre = reabrir.includes(f.id);
+    if (!arquivado && !reabre) continue;
+    Banco.item(Object.assign(copia(f), arquivado ? { lista: "proximas" } : {}, reabre ? { feitoEm: null } : {}));
+    ids.push(f.id);
+  }
+  PV.arquivo = PV.arquivo.filter(i => !ids.includes(i.id));
+}
+/* A mae que volta (Restaurar, ela ja aberta): os passos que foram com ela para o lixo voltam (passosDoLixo, sempre: a
+   segunda tentativa tambem os acha), os do arquivo voltam para a lista, e, sem nenhum aberto, o ultimo concluido reabre
+   (os da mesma hora, juntos), como no Reabrir. O passo jogado fora sozinho fica no lixo. Devolve quantos vieram do lixo. */
+function restaurarPassosDaMae(maeId) {
+  const doLixo = passosDoLixo(maeId).length;
+  const filhos = passosGuardadosDe(maeId).filter(f => f.lista !== "lixo"), hora = f => Number(f.feitoEm) || 0;
+  if (!filhos.length) return doLixo;
+  const ultima = filhos.some(f => !f.feitoEm) ? null : Math.max(...filhos.map(hora));
+  passosDoArquivo(maeId, ultima === null ? [] : filhos.filter(f => hora(f) === ultima).map(f => f.id));
+  return doLixo;
+}
+/* O passo que volta (Restaurar) volta aberto: a mae dele, concluida ou arquivada, volta aberta para uma lista ativa, com
+   os outros passos guardados dela (mae aberta <=> algum passo aberto). A mae no lixo fica la: o passo vale sozinho. */
+function restaurarMaeDoPasso(passo) {
+  const mae = passo && passo.pai ? acharItem(passo.pai) : null;
+  if (!mae || mae.lista === "lixo") return;
+  if (mae.feitoEm || !ATIVAS.includes(mae.lista)) {
+    Banco.item(Object.assign(copia(mae), { feitoEm: null }, ATIVAS.includes(mae.lista) ? {} : { lista: "proximas" }));
+    PV.arquivo = PV.arquivo.filter(i => i.id !== mae.id);
+  }
+  passosDoArquivo(mae.id);
+}
+
 /* Um link ou um timer do 4.2 que aponta um passo antigo (item + sub): o passo convertido ("p-<mae>-<passo>") se ele
    existe; senao, a tarefa. */
 function idDoPassoAntigo(itemId, subId) {

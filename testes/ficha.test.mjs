@@ -514,6 +514,74 @@ test("a ocorrência que é mãe leva os passos abertos para o lixo (Só esta), e
   assert.deepEqual([m.it("p1").lista, m.it("p1").lixoCom, m.it("r-s1-20261210").lista], ["proximas", null, "proximas"]);
 });
 
+/* ---------- Restaurar com os passos (review 1): mae concluida <=> todos os passos concluidos ---------- */
+/* o arquivo como a Memoria o tem: itens de PV.arquivo (no banco de verdade, o concluido e o lixo nao ficam em PV.itens) */
+const noArquivo = (m, its) => m.r(`PV.arquivo = ${J(its)}.map(i => novoItem(i))`);
+const restaurar = (m, id) => { m.semTrava(); m.r(`ACOES.restaurar({ id: ${J(id)} })`); };
+const estado = (m, ids) => ids.map(id => m.r(`(x => x ? [x.lista, x.feitoEm] : null)(acharItem(${J(id)}))`));
+
+test("Restaurar um passo arquivado com a mãe arquivada: o passo reabre e a mãe volta aberta, com os outros passos dela; o acerto não tem o que mudar", () => {
+  const m = comTarefas(tarefa("outra"));
+  noArquivo(m, [tarefa("m", { lista: "feito", feitoEm: 100 }), passo("a", "m", 0, { lista: "feito", feitoEm: 90 }), passo("b", "m", 1, { lista: "feito", feitoEm: 100 })]);
+  restaurar(m, "b");
+  assert.deepEqual(estado(m, ["b", "m", "a"]), [["proximas", null], ["proximas", null], ["proximas", 90]], "a mae volta aberta; o passo concluido dela volta para a lista, concluido");
+  assert.deepEqual([m.r('filhosDe("m").map(f => f.id)'), m.r('contagemDePassos(acharItem("m"))')], [["a", "b"], "1/2"]);
+  assert.equal(m.r('PV.arquivo.filter(i => ["m", "a", "b"].includes(i.id)).length'), 0, "saem do arquivo");
+  assert.equal(m.r("acertarMaes()"), 0);
+  assert.match(m.r('fichaItem(acharItem("b"))'), /<span class="de-mae">↳ Pagar boleto<\/span>/, "a mae ativa: o passo volta com o nome dela");
+});
+
+test("Restaurar um passo arquivado com a mãe concluída hoje (ainda na lista): a mãe reabre", () => {
+  const m = comTarefas(tarefa("m", { feitoEm: 100 }), passo("a", "m", 0, { feitoEm: 90 }));
+  noArquivo(m, [passo("b", "m", 1, { lista: "feito", feitoEm: 100 })]);
+  restaurar(m, "b");
+  assert.deepEqual(estado(m, ["b", "m", "a"]), [["proximas", null], ["proximas", null], ["proximas", 90]]);
+  assert.equal(m.r("acertarMaes()"), 0);
+});
+
+test("Restaurar a mãe arquivada: os passos dela voltam do arquivo e o último concluído reabre (os da mesma hora, juntos)", () => {
+  const m = comTarefas(tarefa("outra"));
+  noArquivo(m, [tarefa("m", { lista: "feito", feitoEm: 100 }), passo("a", "m", 0, { lista: "feito", feitoEm: 90 }), passo("b", "m", 1, { lista: "feito", feitoEm: 100 }),
+    passo("c", "m", 2, { lista: "feito", feitoEm: 100 }), passo("x", "m", 3, { lista: "lixo" })]);
+  restaurar(m, "m");
+  assert.deepEqual(estado(m, ["m", "a", "b", "c"]), [["proximas", null], ["proximas", 90], ["proximas", null], ["proximas", null]]);
+  assert.deepEqual([m.r('filhosDe("m").map(f => f.id)'), m.r('passoDaVez("m").id')], [["a", "b", "c"], "b"]);
+  assert.equal(m.r('acharItem("x").lista'), "lixo", "o passo jogado fora sozinho fica no lixo");
+  assert.equal(m.r("acertarMaes()"), 0);
+});
+
+test("Restaurar a mãe concluída que estava no lixo, com os passos concluídos ainda nas listas: o último reabre, e o acerto não a fecha de novo", () => {
+  const m = comTarefas(tarefa("m", { lista: "lixo", feitoEm: AGORA - 1000 }), passo("a", "m", 0, { feitoEm: AGORA - 2000 }), passo("b", "m", 1, { feitoEm: AGORA - 1000 }));
+  restaurar(m, "m");
+  assert.deepEqual(estado(m, ["m", "a", "b"]), [["proximas", null], ["proximas", AGORA - 2000], ["proximas", null]]);
+  assert.equal(m.r("acertarMaes()"), 0, "Voltou para as proximas acoes, e fica");
+  assert.equal(m.it("m").feitoEm, null);
+});
+
+test("modo local (o concluído fica no aparelho): restaurar a mãe arquivada reabre o último passo e o acerto não a fecha de novo", () => {
+  const m = comTarefas(tarefa("m", { lista: "feito", feitoEm: 100 }), passo("a", "m", 0, { lista: "feito", feitoEm: 90 }), passo("b", "m", 1, { lista: "feito", feitoEm: 100 }));
+  m.r('Banco.item = it => { it.mudado = agora(); __gravou.push(["item", copia(it)]); PV.itens.set(it.id, it); }');  // o banco local guarda tudo
+  restaurar(m, "m");
+  assert.deepEqual(estado(m, ["m", "a", "b"]), [["proximas", null], ["proximas", 90], ["proximas", null]]);
+  assert.equal(m.r("acertarMaes()"), 0);
+  assert.equal(m.it("m").feitoEm, null);
+  // e o passo arquivado restaurado sozinho, com a mae arquivada no aparelho
+  const n = comTarefas(tarefa("m", { lista: "feito", feitoEm: 100 }), passo("a", "m", 0, { lista: "feito", feitoEm: 90 }), passo("b", "m", 1, { lista: "feito", feitoEm: 100 }));
+  n.r('Banco.item = it => { it.mudado = agora(); __gravou.push(["item", copia(it)]); PV.itens.set(it.id, it); }');
+  restaurar(n, "a");
+  assert.deepEqual(estado(n, ["a", "m", "b"]), [["proximas", null], ["proximas", null], ["proximas", 100]]);
+  assert.equal(n.r("acertarMaes()"), 0);
+});
+
+test("Restaurar uma mãe traz os passos marcados lixoCom sempre que existirem, mesmo quando ela não vem do lixo (a segunda tentativa)", () => {
+  const m = comTarefas(tarefa("outra"));
+  noArquivo(m, [tarefa("m", { lista: "feito", feitoEm: 100 }), passo("s", "m", 0, { lista: "lixo", lixoCom: "m" }), passo("so", "m", 1, { lista: "lixo" })]);
+  restaurar(m, "m");
+  assert.deepEqual(estado(m, ["m", "s", "so"]), [["proximas", null], ["proximas", null], ["lixo", null]]);
+  assert.equal(m.r('acharItem("s").lixoCom'), null);
+  assert.equal(m.r("__brindes").pop(), "Voltou para as próximas ações, com 1 passo.");
+});
+
 /* ---------- concluir: um brinde so, celebracao depois de gravar ---------- */
 test("concluir numa tarefa com lembrete passado grava feitoEm; um brinde com Desfazer; celebra 2 e conta a sequencia", () => {
   const m = comTarefas(tarefa("a", { quando: "2026-12-10T09:00" }), tarefa("b", { hoje: HOJE }));
