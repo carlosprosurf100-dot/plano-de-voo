@@ -188,3 +188,41 @@ test("migrarPassos: converte as abertas das listas ativas; de novo, 0 mães e o 
   assert.equal(m.it("p-m1-s3").titulo, "novo");
   assert.equal(m.r("PV.itens.size"), n0 + 4);
 });
+
+/* ---------- na pagina: acertarPassos (o aoMudarDados chama) ---------- */
+test("a aberta com todos os passos antigos feitos não é convertida e continua aberta, mesmo com o acerto", () => {
+  const sub = (id, feito) => ({ id, texto: "passo " + id, feito });
+  const m = carregar({ agoraEm: AGORA, itens: [
+    { id: "tudoFeito", lista: "proximas", plano: null, escala: null, subtarefas: [sub("s1", 100), sub("s2", 200)] },
+    { id: "meioFeito", lista: "proximas", plano: null, escala: null, subtarefas: [sub("s1", 100), sub("s2", null)] },
+  ] });
+  assert.equal(m.r("migrarPassos()"), 1);
+  m.r("acertarPassos()");  // a conversao (ja feita) e o acerto, como na abertura da pagina
+  assert.deepEqual([m.it("tudoFeito").feitoEm, m.it("tudoFeito").subtarefas.length], [null, 2]);
+  assert.deepEqual(m.r(`filhosDe("tudoFeito")`), []);
+  assert.deepEqual(m.r("__gravou.map(g => g[1].id).filter(id => id.includes('tudoFeito'))"), []);
+  assert.deepEqual(m.r(`filhosDe("meioFeito").map(i => i.id)`), ["p-meioFeito-s1", "p-meioFeito-s2"]);
+  assert.equal(m.it("meioFeito").feitoEm, null);
+});
+
+test("acertarPassos: com o banco lido há mais tempo que FRESCOR_PARA_GERAR, nem converte nem acerta; lido agora, faz os dois uma vez", () => {
+  const t = (id, mais = {}) => Object.assign({ id, lista: "proximas", plano: null, escala: null }, mais);
+  const m = carregar({ agoraEm: AGORA, itens: [
+    t("m1"), t("a1", { pai: "m1", ordem: 0, feitoEm: 100 }),                                        // o acerto fecharia
+    t("velha", { subtarefas: [{ id: "s1", texto: "x", feito: null }] }),                           // a conversao converteria
+  ] });
+  m.r("Banco.nuvem = true; PV.leuEm = agora() - FRESCOR_PARA_GERAR - 1");
+  m.r("acertarPassos()");
+  assert.deepEqual(m.r("__gravou"), []);
+  assert.equal(m.it("m1").feitoEm, null);
+  m.r("PV.leuEm = 0");  // nunca leu o banco (so o cache)
+  m.r("acertarPassos()");
+  assert.deepEqual(m.r("__gravou"), []);
+  m.r("PV.leuEm = agora()");
+  m.r("acertarPassos()");
+  assert.equal(m.it("m1").feitoEm, 100);
+  assert.deepEqual(m.r(`filhosDe("velha").map(i => i.id)`), ["p-velha-s1"]);
+  const n = m.r("__gravou.length");
+  m.r(`PV.itens.get("velha").subtarefas = [{ id: "s2", texto: "y", feito: null }]; acertarPassos()`);  // a conversao e uma vez por pagina
+  assert.equal(m.r("__gravou.length"), n);
+});

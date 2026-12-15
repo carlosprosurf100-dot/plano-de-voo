@@ -6,7 +6,7 @@
    - Hoje (deHoje, dados.js): a mae com passo aberto sai; o passo da vez (o primeiro aberto) aparece quando a mae e de
      hoje, e o passo com data propria aparece no dia dele, como qualquer tarefa.
    - Concluir: a mae aberta sem passo aberto se conclui sozinha, e reabrir um passo reabre a mae (maesParaAcertar; a
-     pagina aplica a cada mudanca de dados com acertarMaes, acoes.js).
+     pagina aplica a cada mudanca de dados, com o banco lido agora ha pouco: acertarPassos, chamado no aoMudarDados).
    - Os passos antigos (item.subtarefas, subtarefas.js) viram itens na primeira abertura do 4.3 (migrarPassos), com id
      fixo "p-<mae>-<passo>": converter de novo nao cria nada.
    As leituras recebem `itens` (qualquer iteravel de itens, lido uma vez so); o padrao e PV.itens.
@@ -72,16 +72,31 @@ function passosParaTarefas(mae, agoraMs = agora()) {
   return { filhos, mae: Object.assign(copia(mae), { subtarefas: [] }) };
 }
 /* Converte as tarefas abertas das listas ativas que ainda tem passos antigos: cria os passos que faltam (Banco.criarItem
-   nao mexe no que ja existe, aqui ou no banco) e grava a mae sem os passos antigos. A tarefa concluida fica como esta:
-   convertida, um passo que ficou aberto a reabriria sozinha. Devolve quantas maes converteu. */
+   nao mexe no que ja existe, aqui ou no banco) e grava a mae sem os passos antigos. Ficam como estao, com os passos
+   antigos: a tarefa concluida (convertida, um passo que ficou aberto a reabriria sozinha) e a aberta com todos os passos
+   feitos (convertida, o acerto a concluiria com a data do ultimo passo, e a arrumacao do dia a guardaria sem ele ter
+   concluido). Devolve quantas maes converteu. */
 function migrarPassos(agoraMs = agora()) {
   let n = 0;
   for (const it of [...PV.itens.values()]) {
-    if (!subtarefasDe(it).length || !ATIVAS.includes(it.lista) || it.feitoEm) continue;
+    const subs = subtarefasDe(it);
+    if (!subs.length || !ATIVAS.includes(it.lista) || it.feitoEm || subs.every(s => s.feito)) continue;
     const { filhos, mae } = passosParaTarefas(it, agoraMs);
     for (const f of filhos) Banco.criarItem(f);
     Banco.item(mae);
     n++;
   }
   return n;
+}
+
+/* ---------- na pagina: a cada mudanca de dados (aoMudarDados, acoes.js) ---------- */
+let migrouPassos = false;
+/* Com os dados prontos, a conta aberta e o banco lido agora ha pouco (podeGerarOcorrencias, a mesma condicao das
+   repeticoes): o cache, uma aba parada ou sem o ao vivo podem trazer a tarefa velha, e gravar a mae dela desfaria o que
+   mudou em outro aparelho. A conversao dos passos antigos roda uma vez por pagina; o acerto das maes, a cada mudanca,
+   grava so o que mudou, sem brinde. Quem conclui ou reabre um passo na tela chama acertarMaes direto. */
+function acertarPassos() {
+  if (!podeGerarOcorrencias()) return;
+  if (!migrouPassos) { migrouPassos = true; migrarPassos(); }
+  acertarMaes();
 }
