@@ -52,6 +52,20 @@ test("diasAtePrazo, diaDoPrazo e venceHoje", () => {
   assert.equal(r("venceHoje({}, Date.now())"), false);
 });
 
+test("o prazo vencido nao puxa para Hoje a tarefa planejada para depois (15/12/2026): ela espera na aba Vencidos", () => {
+  const { r } = mundo();
+  const puxa = c => r(`prazoPuxaParaHoje(${JSON.stringify(Object.assign({ lista: "proximas", prazo: "2026-12-08" }, c))}, Date.now())`);
+  assert.equal(puxa({}), true, "sem plano, o prazo vencido puxa");
+  assert.equal(puxa({ dia: "2026-12-11" }), false, "Fazer no dia amanha");
+  assert.equal(puxa({ hoje: "2026-12-11" }), false, "estrela de um dia que nao chegou (bloco de amanha)");
+  assert.equal(puxa({ quando: "2026-12-11T09:00" }), false, "lembrete amanha");
+  assert.equal(puxa({ dia: "2026-12-10" }), true, "Fazer no dia hoje");
+  assert.equal(r('ehDeHoje(novoItem({ id: "x", titulo: "x", lista: "proximas", prazo: "2026-12-08", dia: "2026-12-11", hoje: "2026-12-10" }))'), true,
+    "a estrela de hoje manda (pela estrela, nao pelo prazo)");
+  assert.equal(r('venceHoje({ lista: "proximas", prazo: "2026-12-10", dia: "2026-12-12" }, Date.now())'), false, "o prazo de hoje tambem");
+  assert.equal(r('prazoVencido({ prazo: "2026-12-08", dia: "2026-12-11" }, Date.now())'), true, "continua vencido (a aba Vencidos e a urgencia)");
+});
+
 test("caso 1, exame: G de saude com prazo amanha vem antes de M de trabalho sem prazo", () => {
   const { ordem } = mundo({ cfg: { "rota.trabalho": { nome: "Trabalho", peso: 3, ordem: 1, subs: [] } } });
   const exame = { rota: "saude", milhas: 500, prazo: "2026-12-11" }, reuniao = { rota: "trabalho", milhas: 250 };
@@ -409,7 +423,8 @@ test("ehDeHoje: o prazo de hoje puxa para hoje sem acender a estrela", () => {
 });
 
 /* 09/12/2026: o lembrete adiado para amanha nao tirava a tarefa do Hoje, porque o dia marcado (de hoje) ficava. */
-test("ehDeHoje: tarefa planejada para amanha (lembrete, dia ou estrela) nao e de hoje; a estrela de hoje e o prazo de hoje mandam", () => {
+/* 15/12/2026: o prazo que chegou tambem nao puxa a tarefa planejada para depois (ela vai para a aba Vencidos). */
+test("ehDeHoje: tarefa planejada para amanha (lembrete, dia ou estrela) nao e de hoje, nem com prazo de hoje; a estrela de hoje manda", () => {
   const { r } = mundo();
   comItens(r, [
     { id: "adiada", hoje: "2026-12-11", dia: "2026-12-10", quando: "2026-12-11T21:00" },
@@ -420,7 +435,7 @@ test("ehDeHoje: tarefa planejada para amanha (lembrete, dia ou estrela) nao e de
     { id: "venceHoje", hoje: "2026-12-11", quando: "2026-12-11T09:00", prazo: "2026-12-10" },
     { id: "comum", hoje: "2026-12-10" },
   ]);
-  assert.deepEqual(r("[...PV.itens.values()].filter(ehDeHoje).map(i => i.id).sort()"), ["comum", "estrelaDeHoje", "venceHoje"]);
+  assert.deepEqual(r("[...PV.itens.values()].filter(ehDeHoje).map(i => i.id).sort()"), ["comum", "estrelaDeHoje"]);
   assert.equal(r('marcadaParaHoje(PV.itens.get("adiada"))'), false);
   assert.equal(r('marcadaParaHoje(PV.itens.get("estrelaDeHoje"))'), true);
 });

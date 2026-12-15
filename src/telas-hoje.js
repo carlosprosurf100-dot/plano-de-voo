@@ -101,7 +101,21 @@ function missaoAgora(ctx, min, quem) {
 function hjMissao() {
   const { missao, fila } = missaoAgora(T.torre.ctx, T.torre.min, T.quem), todas = missao ? [missao, ...fila] : [];
   const escolhida = T.torre.id && todas.find(i => i.id === T.torre.id);
-  return escolhida ? { missao: escolhida, fila: todas.filter(i => i !== escolhida) } : { missao, fila };
+  if (escolhida) return { missao: escolhida, fila: todas.filter(i => i !== escolhida) };
+  /* Proximo (15/12/2026): as que ele pulou nesta sessao vao para o fim da fila, na ordem em que pulou; pulou todas, a
+     primeira que pulou volta a ser a missao. Nada se grava: ao abrir o app de novo, a fila e a da regra. */
+  const pulados = T.torre.pulados || [], frente = todas.filter(i => !pulados.includes(i.id));
+  const fim = pulados.map(id => todas.find(i => i.id === id)).filter(Boolean), ordem = [...frente, ...fim];
+  return { missao: ordem[0] || null, fila: ordem.slice(1) };
+}
+/* Proximo: a missao de agora vai para o fim da fila (T.torre.pulados) e a seguinte aparece, no cartao e na torre. */
+function hjProximaMissao() {
+  if (toqueRepetido()) return;
+  const { missao, fila } = hjMissao();
+  if (!missao || !fila.length) return;
+  T.torre.pulados = (T.torre.pulados || []).filter(id => id !== missao.id).concat(missao.id);
+  if (fila.every(i => T.torre.pulados.includes(i.id))) brinde("Você passou por todas. Voltando para a primeira que pulou.");
+  hjMudouAMissao();
 }
 function hjSemMissao() {
   if (ctxVivo(T.torre.ctx) || Number(T.torre.min) || T.quem) return `Nada cabe nesse lugar e nesse tempo. Tente ${T.quem ? "Tudo em Quem faz, " : ""}Qualquer lugar ou mais tempo.`;
@@ -142,6 +156,7 @@ function telaHoje() {
     typeof blocoAjustesDoCelular === "function" ? blocoAjustesDoCelular() : "",
     hjRevisaoAtrasada(ms),
     hjEntradaVelha(ms),
+    hjVencidasFora(ms),
     rotina ? `<p class="rotina-hoje">Rotina: ${esc(rotina.nome)}</p>` : "",
     hjFileiraQuem(lista),
     `<div class="hj-ferramentas"><button type="button" class="bt" data-acao="dia135">${ICO.agenda}Montar o dia 1-3-5</button>${ajuda("dia135")}</div>`,
@@ -203,7 +218,7 @@ function hjCartaoAgora() {
   const id = esc(missao.id);
   return `<section class="cartao agora-cartao" aria-label="Agora">${topo}${fichaItem(missao, { modo: "simples", deslizar: false })}
     <div class="agora-botoes"><button type="button" class="bt forte" data-acao="agora-fazer" data-id="${id}">${ICO.relogio}Fazer agora</button>${
-      fila.length ? '<button type="button" class="bt" data-acao="agora-trocar">Trocar</button>' : ""}<button type="button" class="bt" data-acao="agora-adiar" data-id="${id}">Adiar</button></div></section>`;
+      fila.length ? '<button type="button" class="bt" data-acao="agora-proximo">Próximo</button><button type="button" class="bt" data-acao="agora-trocar">Trocar</button>' : ""}<button type="button" class="bt" data-acao="agora-adiar" data-id="${id}">Adiar</button></div></section>`;
 }
 /* Os seletores do cartao (o evento change, pelo id): o lugar e o tempo valem para a sessao, no cartao e na torre. */
 function hjEscolheuNoCartao(el) {
@@ -258,7 +273,7 @@ function hjDesenharTorre(S) {
   const naFila = vistas.length ? `<div class="rotulo">Na fila</div><div class="fichas">${vistas.map(linha).join("")}</div>` +
     (fila.length > vistas.length ? '<button type="button" class="bt leve" data-acao="torre-mais">Ver mais</button>' : "") : "";
   return topo + `<div class="rotulo">Sua missão agora</div>${fichaItem(missao, { modo: "simples", deslizar: false })}` +
-    rodape(`<button type="button" class="bt" data-acao="agora-adiar" data-id="${id}">Adiar</button><button type="button" class="bt forte" data-acao="torre-ir" data-id="${id}">${ICO.relogio}Fazer agora</button>`) + naFila;
+    rodape(`<button type="button" class="bt" data-acao="agora-adiar" data-id="${id}">Adiar</button>${fila.length ? '<button type="button" class="bt" data-acao="agora-proximo">Próximo</button>' : ""}<button type="button" class="bt forte" data-acao="torre-ir" data-id="${id}">${ICO.relogio}Fazer agora</button>`) + naFila;
 }
 
 /* ---------- as faixas ---------- */
@@ -337,6 +352,14 @@ function hjRevisaoAtrasada(ms) {
   return `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span class="av-botoes">${ajuda("revisao")}<button type="button" class="bt" data-acao="revisao">${typeof revTextoDoBotao === "function" ? revTextoDoBotao() : "Fazer agora"}</button></span></div>`;
 }
 /* Nada fica invisivel: o que espera decisao na caixa de entrada ha 2 dias ou mais (dias do calendario). */
+/* A vencida que ele marcou para outro dia saiu do Hoje (prazoPuxaParaHoje, 15/12/2026): um aviso leva para a aba Vencidos,
+   para ela nao sumir de vista. */
+function hjVencidasFora(ms) {
+  const n = acVencidas(ms).filter(i => !prazoPuxaParaHoje(i, ms) && !ehDeHoje(i)).length;
+  if (!n) return "";
+  return `<div class="aviso vencidas-fora"><span>${plural(n, "tarefa vencida marcada", "tarefas vencidas marcadas")} para outro dia.</span>` +
+    `<span class="av-botoes">${ajuda("vencidos")}<button type="button" class="bt" data-ir="acoes" data-sub="vencidos">Ver</button></span></div>`;
+}
 function hjEntradaVelha(ms) {
   const hoje = diaDeAgora(ms), dias = i => (Number(i.criado) > 0 ? celDiasEntre(celDiaDe(i.criado), hoje) : 0);
   const velhos = abertos("entrada").filter(i => dias(i) >= 2);
@@ -545,6 +568,7 @@ registrarAcoes({
   /* o cartao Agora */
   "agora-fazer"(d) { hjFazerAgora(d.id); },
   "agora-trocar"() { if (!toqueRepetido()) abrirTorre(); },
+  "agora-proximo"() { hjProximaMissao(); },
   "agora-adiar"(d) { if (!toqueRepetido() && d.id) abrirQuando(d.id); },
   /* a torre */
   torre() { if (!toqueRepetido()) abrirTorre(); },

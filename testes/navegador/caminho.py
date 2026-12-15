@@ -303,6 +303,14 @@ async function tudo() {
     noPonto(ev("pointerup", bx, by)); await pausa(200);
     diz("arrastar para Qualquer hora limpa o bloco", PV.itens.get("ex-13").bloco === null, JSON.stringify(PV.itens.get("ex-13")));
   }
+  // 15/12/2026: Proximo no cartao Agora passa para a seguinte da fila; a aba Vencidos das Acoes abre
+  await clica('#abas [data-ir="hoje"]');
+  const missaoDoCartao = () => (q('.agora-cartao [data-acao="agora-fazer"]') || { dataset: {} }).dataset.id;
+  const antes = missaoDoCartao();
+  await clica('.agora-cartao [data-acao="agora-proximo"]');
+  diz("Próximo troca a missão do cartão Agora", !!antes && !!missaoDoCartao() && missaoDoCartao() !== antes, antes + " -> " + missaoDoCartao());
+  await clica('#abas [data-ir="acoes"]'); await clica('[data-acao="acoes-sub"][data-v="vencidos"]');
+  diz("a aba Vencidos abre", T.subs.acoes === "vencidos" && tem("vencidos"));
   // link com acao abre a folha Agora
   location.hash = "#item=ex-4&acao=agora"; await pausa(400);
   diz("o link com acao=agora abre a folha Agora", !!folhaAtual && !!folhaAtual.A && tem("em 2 min"), (document.querySelector("#folha") || {}).innerText);

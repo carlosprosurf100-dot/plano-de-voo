@@ -60,7 +60,9 @@ public class AgendaTest {
             .put(new JSONObject().put("lista", "proximas").put("hoje", "2999-01-01").put("dia", "2000-01-01").put("quando", "2999-01-01T21:00"))  // lembrete adiado para depois
             .put(new JSONObject().put("lista", "proximas").put("hoje", "2000-01-01").put("dia", "2999-01-01"))  // dia marcado para depois
             .put(new JSONObject().put("lista", "proximas").put("hoje", hoje).put("quando", "2999-01-01T09:00"))  // a estrela de hoje manda
-            .put(new JSONObject().put("lista", "proximas").put("hoje", "2999-01-01").put("prazo", "2000-01-01"))  // o prazo que venceu puxa
+            .put(new JSONObject().put("lista", "proximas").put("hoje", "2999-01-01").put("prazo", "2000-01-01"))  // planejada para depois: o prazo vencido nao puxa (15/12/2026)
+            .put(new JSONObject().put("lista", "proximas").put("dia", "2999-01-01").put("prazo", "2000-01-01"))  // Fazer no dia depois, idem
+            .put(new JSONObject().put("lista", "proximas").put("prazo", "2000-01-01"))  // sem plano, o prazo vencido puxa
             .put(new JSONObject().put("lista", "proximas").put("hoje", "2000-01-01"));  // estrela velha, nada depois
         assertEquals(3, Agenda.paraHoje(itens));
     }

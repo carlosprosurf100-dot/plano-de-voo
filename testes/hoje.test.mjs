@@ -630,3 +630,33 @@ test("conteúdo do usuário escapado: listas, cartão, faixas, torre, Montar o d
     assert.ok(!m.html().includes("<img src=x"), abrir);
   }
 });
+
+/* ---------- 15/12/2026: vencida planejada para outro dia sai do Hoje; Proximo no cartao Agora ---------- */
+test("Hoje: a vencida marcada para outro dia sai do Hoje e um aviso leva para a aba Vencidos", () => {
+  const m = com([tarefa("adiada", { hoje: null, prazo: "2026-12-08", dia: AMANHA }), tarefa("atrasada", { hoje: null, prazo: "2026-12-08" })]);
+  assert.deepEqual(ids(m), ["atrasada"]);
+  const h = tela(m);
+  assert.match(h, /1 tarefa vencida marcada para outro dia/);
+  assert.match(h, /data-ir="acoes" data-sub="vencidos"/);
+  const sem = com([tarefa("atrasada", { hoje: null, prazo: "2026-12-08" })]);
+  assert.doesNotMatch(tela(sem), /marcada para outro dia/, "sem vencida fora do Hoje, sem aviso");
+});
+
+test("cartão Agora: Próximo passa para a seguinte da fila; depois da última volta para a primeira que ele pulou", () => {
+  const m = com(["a", "b", "c"].map(id => tarefa(id)));
+  const missao = () => (/data-acao="agora-fazer" data-id="([^"]+)"/.exec(cartao(tela(m))) || [])[1];
+  assert.equal(missao(), "a");
+  assert.match(cartao(tela(m)), /data-acao="agora-proximo"[^>]*>Próximo</);
+  acao(m, "agora-proximo");
+  assert.equal(missao(), "b");
+  acao(m, "agora-proximo");
+  assert.equal(missao(), "c");
+  acao(m, "agora-proximo");
+  assert.equal(missao(), "a", "passou por todas: volta para a primeira que pulou");
+  assert.equal(gravados(m, "a").length + gravados(m, "b").length + gravados(m, "c").length, 0, "pular nao grava nada");
+  /* a torre tambem tem o Proximo, e a fila mostra a que ele pulou no fim */
+  acao(m, "agora-trocar");
+  assert.match(m.html(), /data-acao="agora-proximo"/);
+  const so = com([tarefa("x")]);
+  assert.doesNotMatch(cartao(tela(so)), /agora-proximo/, "com uma tarefa so, sem Proximo");
+});

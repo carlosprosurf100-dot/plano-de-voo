@@ -97,7 +97,7 @@ const AJUDA = {
   foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
 
   /* ---------- 4.0, cabine nova ---------- */
-  "agora-cartao": ["Agora", "A próxima missão, escolhida pela mesma regra da torre: primeiro o que vence agora, depois o sapo e o que rende mais milhas. Diga onde você está e quanto tempo tem. Fazer agora liga o timer; Trocar mostra as seguintes da fila; Adiar tira esta do caminho."],
+  "agora-cartao": ["Agora", "A próxima missão, escolhida pela mesma regra da torre: primeiro o que vence agora, depois o sapo e o que rende mais milhas. Diga onde você está e quanto tempo tem. Fazer agora liga o timer; Próximo passa para a seguinte da fila sem mexer nesta (ela vai para o fim e volta quando você passar por todas); Trocar mostra as seguintes da fila; Adiar tira esta do caminho."],
   amanha: ["Amanhã", "O que já está marcado para amanhã: dia marcado, lembrete, bloco, estrela ou prazo de amanhã. A linha rápida cria a tarefa com o dia de amanhã, e dá para arrastar para os blocos da grade de amanhã. Nada novo é gravado: são as mesmas tarefas, vistas de outro dia."],
   semana: ["Semana", "Os próximos sete dias lado a lado, com quantas tarefas e quantos minutos cada um tem, contra o tempo livre da sua grade. O dia que não cabe fica em âmbar. Toque num dia para ver a lista dele e mover tarefas para outro dia."],
   semdia: ["Sem dia", "As próximas ações que ainda não têm dia, na ordem dos pontos. Use Pôr em para escolher um dia da semana para cada uma, sem abrir a ficha."],

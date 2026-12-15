@@ -1,5 +1,5 @@
 "use strict";
-/* telas-acoes.js: a aba Acoes, com as listas Todas · Proximas · Aguardando · Um dia · Com IA · Matriz (a escolha mora em
+/* telas-acoes.js: a aba Acoes, com as listas Todas · Vencidos · Proximas · Aguardando · Um dia · Com IA · Matriz (a escolha mora em
    T.subs.acoes), a folha Filtrar e as pilulas dos filtros ligados.
 
    Todas junta as tres listas em secoes; Todas e Proximas tem o Filtrar (horario, data, categoria, lugar, quem faz e, so em
@@ -11,14 +11,15 @@
    virou a Semana do Hoje.
    Os nomes do 3.0 ficam (passaNosFiltros, filtrosLigados, filtroQuem, fileiraQuem, telaComIA...); o resto leva ac. */
 
-const AC_SUBS = [["todas", "Todas"], ["proximas", "Próximas"], ["aguardando", "Aguardando"], ["umdia", "Um dia"], ["comia", "Com IA"], ["matriz", "Matriz"]];
+const AC_SUBS = [["todas", "Todas"], ["vencidos", "Vencidos"], ["proximas", "Próximas"], ["aguardando", "Aguardando"], ["umdia", "Um dia"], ["comia", "Com IA"], ["matriz", "Matriz"]];
 const AC_LISTAS = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["umdia", "Um dia"]];
 /* grupo -> [campo de T, valores aceitos (null: rota ou lugar que exista)] */
 const AC_GRUPOS = { lista: ["fLista", ["proximas", "aguardando", "umdia"]], hora: ["fHora", ["com", "sem"]], data: ["fData", ["com", "sem"]], rota: ["fRota", null], ctx: ["ctx", null], quem: ["quem", ["eu", "ia"]] };
 const AC_QUADRANTES = [["q1", "Faça já", "urgente e importante"], ["q2", "Agende", "importante, sem pressa"], ["q3", "Delegue", "urgente, pouco importante"], ["q4", "Corte", "nem um nem outro"]];
 
 registrarAjuda({
-  acoes: ["Ações", "As suas ações em seis vistas. Todas junta Próximas, Aguardando e Um dia. Cada lista sozinha tem a linha para criar ali mesmo. Com IA acompanha o que está com um agente. Matriz separa as próximas em urgente e importante. As que têm data aparecem no Hoje, em Semana."],
+  acoes: ["Ações", "As suas ações em sete vistas. Todas junta Próximas, Aguardando e Um dia. Vencidos mostra as que passaram do prazo. Cada lista sozinha tem a linha para criar ali mesmo. Com IA acompanha o que está com um agente. Matriz separa as próximas em urgente e importante. As que têm data aparecem no Hoje, em Semana."],
+  vencidos: ["Vencidos", "As tarefas com o prazo que já passou, da mais atrasada para a mais nova. As que você marcou para outro dia (Fazer no dia, a estrela de um bloco ou um lembrete) saem do Hoje e esperam aqui até o dia chegar; as outras aparecem aqui e também no Hoje. Para tirar daqui, conclua ou mude o prazo na ficha. Um dia, talvez não entra: ali o prazo fica guardado."],
   "filtro-lista": ["Lista", "Só na aba Todas: escolhe de qual lista mostrar as ações, Próximas, Aguardando ou Um dia. Todas mostra as três, cada uma na sua seção."],
   "filtro-hora": ["Horário", "Com horário mostra só as ações com lembrete marcado (dia e hora, que toca). Sem horário mostra as outras. Prazo não conta aqui: ele é data, não lembrete."],
   "filtro-data": ["Data", "Com data mostra as ações que têm lembrete, dia marcado ou prazo. Sem data mostra as que não têm nenhum dos três, boas para escolher o que encaixar no dia."],
@@ -34,6 +35,22 @@ registrarAjuda({
 const acSubAtual = () => (AC_SUBS.some(([v]) => v === T.subs.acoes) ? T.subs.acoes : "todas");
 /* As abertas que a lista mostra antes dos filtros: Todas junta as tres. */
 const acAbertasDa = sub => (sub === "todas" ? AC_LISTAS.flatMap(([l]) => abertos(l)) : abertos("proximas"));
+
+/* ---------- Vencidos (pedido de 15/12/2026) ---------- */
+/* As abertas com o prazo que ja passou (prazoVencido, fila.js), da mais atrasada para a mais nova. Um dia nao entra (ali o
+   prazo fica guardado e nao cobra), nem a anotacao. As planejadas para outro dia sairam do Hoje (prazoPuxaParaHoje) e
+   esperam aqui; o Hoje avisa delas (hjVencidasFora). */
+function acVencidas(agoraMs = agora()) {
+  return [...PV.itens.values()].filter(i => !i.feitoEm && ATIVAS.includes(i.lista) && i.lista !== "referencia" && i.lista !== "umdia" && prazoVencido(i, agoraMs))
+    .sort((a, b) => String(a.prazo).localeCompare(String(b.prazo)) || (a.criado - b.criado));
+}
+function acVencidos() {
+  const ms = agora(), lista = acVencidas(ms);
+  if (!lista.length) return secao("Vencidos", "vencidos", vazio("Nada vencido", "Nenhuma tarefa com o prazo vencido."));
+  const fora = lista.filter(i => !prazoPuxaParaHoje(i, ms)), noHoje = lista.filter(i => prazoPuxaParaHoje(i, ms));
+  const grupo = (nome, d) => (d.length ? `<h3 class="rotulo">${nome} (${d.length})</h3>${fichas(d)}` : "");
+  return secao("Vencidos", "vencidos", grupo("Marcadas para outro dia", fora) + grupo("No Hoje", noHoje));
+}
 
 /* ---------- Quem faz (o filtro e T.quem, o mesmo do Hoje e da torre) ---------- */
 const filtroQuem = (lista, quem = T.quem) => (quem === "ia" ? lista.filter(i => !!iaDe(i)) : quem === "eu" ? lista.filter(i => !iaDe(i)) : lista);
@@ -116,8 +133,10 @@ function acDesenharFiltros() {
 /* ---------- a tela ---------- */
 function telaAcoes() {
   const sub = acSubAtual();
-  const trilho = `<nav class="ac-subs" aria-label="Listas de ações">${pilulas(AC_SUBS, sub, "acoes-sub")}${ajuda("acoes")}</nav>`;
+  const nVencidas = acVencidas().length, subs = AC_SUBS.map(([v, n]) => [v, v === "vencidos" && nVencidas ? `${n} · ${nVencidas}` : n]);
+  const trilho = `<nav class="ac-subs" aria-label="Listas de ações">${pilulas(subs, sub, "acoes-sub")}${ajuda("acoes")}</nav>`;
   const corpo = sub === "todas" || sub === "proximas" ? acComFiltros(sub)
+    : sub === "vencidos" ? acVencidos()
     : sub === "aguardando" ? acAguardando()
     : sub === "umdia" ? acUmDia()
     : sub === "comia" ? telaComIA()

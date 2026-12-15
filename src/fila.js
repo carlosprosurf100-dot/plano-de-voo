@@ -19,9 +19,11 @@ function diasAtePrazo(i, agoraMs) {
   const f = s => { const [a, m, d] = s.split("-").map(Number); return Date.UTC(a, m - 1, d); };
   return Math.round((f(dia) - f(diaDeAgora(agoraMs))) / 864e5);
 }
-/* O prazo que ja chegou puxa para Hoje, menos no Um dia, talvez: ali o prazo fica guardado e nao cobra.
-   A mesma regra mora em Agenda.paraHoje (Java). */
-const prazoPuxaParaHoje = (i, agoraMs) => i.lista !== "umdia" && !!diaDoPrazo(i) && diaDoPrazo(i) <= diaDeAgora(agoraMs);
+/* O prazo que ja chegou puxa para Hoje, menos no Um dia, talvez (ali o prazo fica guardado e nao cobra) e menos na tarefa
+   que ele planejou para depois: Fazer no dia, estrela ou lembrete num dia que ainda nao chegou (pedido de 15/12/2026). Essa
+   sai do Hoje e espera na aba Vencidos das Acoes. A mesma regra mora em Agenda.paraHoje (Java). */
+const prazoPuxaParaHoje = (i, agoraMs) => i.lista !== "umdia" && !!diaDoPrazo(i) && diaDoPrazo(i) <= diaDeAgora(agoraMs) &&
+  !planejadaParaDepois(i, diaDeAgora(agoraMs));
 const venceHoje = (i, agoraMs) => !i.feitoEm && prazoPuxaParaHoje(i, agoraMs);
 const URGENCIA_POR_DIA = [150, 100, 60, 40, 35, 30, 25, 20];
 function urgenciaDoPrazo(i, agoraMs) {

@@ -427,13 +427,14 @@ public final class Agenda {
             String h = it.isNull("hoje") ? "" : it.optString("hoje", "");
             String d = it.isNull("dia") ? "" : it.optString("dia", "");  // dia marcado, sem hora (nao toca)
             String q = it.isNull("quando") ? "" : it.optString("quando", "");
-            // prazo vencido ou de hoje puxa para hoje (nao toca), menos no Um dia: la ele fica guardado (prazoPuxaParaHoje, em src/fila.js)
+            // prazo vencido ou de hoje puxa para hoje (nao toca), menos no Um dia (la ele fica guardado) e menos na tarefa planejada
+            // para depois, que espera na aba Vencidos (prazoPuxaParaHoje, em src/fila.js; 15/12/2026)
             String pz = it.isNull("prazo") || "umdia".equals(it.optString("lista")) ? "" : it.optString("prazo", "");
             // a estrela de hoje manda; estrela velha ou dia que chegou so valem se nada a planejou para depois (marcadaParaHoje, em src/dados.js)
             String qd = q.length() >= 10 ? q.substring(0, 10) : "";
             boolean depois = (!qd.isEmpty() && qd.compareTo(hoje) > 0) || (!d.isEmpty() && d.compareTo(hoje) > 0) || (!h.isEmpty() && h.compareTo(hoje) > 0);
             boolean marcada = h.equals(hoje) || (((!h.isEmpty() && h.compareTo(hoje) < 0) || (!d.isEmpty() && d.compareTo(hoje) <= 0)) && !depois);
-            if (marcada || (!qd.isEmpty() && qd.compareTo(hoje) <= 0) || (pz.length() >= 10 && pz.substring(0, 10).compareTo(hoje) <= 0)) n++;
+            if (marcada || (!qd.isEmpty() && qd.compareTo(hoje) <= 0) || (pz.length() >= 10 && pz.substring(0, 10).compareTo(hoje) <= 0 && !depois)) n++;
         }
         return n;
     }

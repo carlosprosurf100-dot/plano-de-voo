@@ -656,3 +656,36 @@ test("todo controle novo tem o seu ?, com texto", () => {
   for (const k of ["acoes", "filtro-lista", "filtro-hora", "filtro-data", "filtro-rota", "filtro-lugar", "matriz-q1", "matriz-q2", "matriz-q3", "matriz-q4", "todas", "proximas", "aguardando", "umdia", "comia", "matriz", "filtros", "quemfaz"])
     assert.ok(m.r(`AJUDA[${J(k)}] && AJUDA[${J(k)}][0].length > 2 && AJUDA[${J(k)}][1].length > 40`), k);
 });
+
+/* ---------- Vencidos (pedido de 15/12/2026) ---------- */
+test("Vencidos: segunda no trilho, com a contagem; lista as abertas com prazo vencido, da mais atrasada; Um dia e feitas ficam de fora", () => {
+  const m = com([
+    { id: "ontem", prazo: "2026-12-09" },
+    { id: "semana", prazo: "2026-12-03", dia: "2026-12-11" },  // planejada para amanha: saiu do Hoje e espera aqui
+    { id: "espera", lista: "aguardando", quem: "Ana", prazo: "2026-12-08" },
+    { id: "talvez", lista: "umdia", prazo: "2026-12-01" },
+    { id: "feita", prazo: "2026-12-01", feitoEm: 5 },
+    { id: "futuro", prazo: "2026-12-20" },
+    { id: "semPrazo" },
+  ]);
+  const t = trilho(tela(m));
+  assert.ok(t.indexOf('data-v="todas"') < t.indexOf('data-v="vencidos"') && t.indexOf('data-v="vencidos"') < t.indexOf('data-v="proximas"'));
+  assert.ok(t.includes(">Vencidos · 3<"), "a contagem no trilho");
+  acao(m, "acoes-sub", { v: "vencidos" });
+  assert.equal(m.r("T.subs.acoes"), "vencidos");
+  const h = tela(m);
+  assert.ok(h.includes('data-ajuda="vencidos"'));
+  const pos = id => h.indexOf(`data-id="${id}"`);
+  for (const id of ["ontem", "semana", "espera"]) assert.ok(pos(id) > 0, id);
+  for (const id of ["talvez", "feita", "futuro", "semPrazo"]) assert.equal(pos(id), -1, id);
+  assert.ok(h.includes("Marcadas para outro dia (1)") && h.includes("No Hoje (2)"), "dois grupos");
+  assert.ok(pos("semana") < pos("espera") && pos("espera") < pos("ontem"), "fora do Hoje primeiro; dentro, da mais atrasada");
+  assert.ok(m.r("AJUDA.vencidos[1].length > 40"));
+});
+
+test("Vencidos vazia: sem contagem no trilho e um aviso de nada vencido", () => {
+  const m = com([{ id: "a", prazo: "2026-12-20" }]);
+  assert.ok(trilho(tela(m)).includes(">Vencidos<"));
+  sub(m, "vencidos");
+  assert.ok(tela(m).includes("Nada vencido"));
+});
