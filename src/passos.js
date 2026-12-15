@@ -1,0 +1,87 @@
+"use strict";
+/* passos.js (4.3): cada passo de uma tarefa e uma tarefa de verdade, na lista "proximas". `pai` guarda o id da
+   tarefa-mae e `ordem` a posicao; os dois moram nos dados do item (nada de lista nova nem coluna nova no banco). O passo
+   tem tudo o que uma tarefa tem (prazo, lembrete, Fazer no dia, milhas, nota e fotos) e nao leva plano nem escala: ele
+   pertence ao plano pela mae.
+   - Hoje (deHoje, dados.js): a mae com passo aberto sai; o passo da vez (o primeiro aberto) aparece quando a mae e de
+     hoje, e o passo com data propria aparece no dia dele, como qualquer tarefa.
+   - Concluir: a mae aberta sem passo aberto se conclui sozinha, e reabrir um passo reabre a mae (maesParaAcertar; a
+     pagina aplica a cada mudanca de dados com acertarMaes, acoes.js).
+   - Os passos antigos (item.subtarefas, subtarefas.js) viram itens na primeira abertura do 4.3 (migrarPassos), com id
+     fixo "p-<mae>-<passo>": converter de novo nao cria nada.
+   As leituras recebem `itens` (qualquer iteravel de itens, lido uma vez so); o padrao e PV.itens.
+   ("passo" de plano de voo e outra coisa: a lista "passo", planos.js. Por isso passosAbertosDe, e nao passosAbertos.) */
+
+/* A posicao do passo; sem ordem valida, ele vai para o fim. */
+const ordemDoPasso = i => (typeof i.ordem === "number" && isFinite(i.ordem) ? i.ordem : Infinity);
+
+/* Os passos de uma mae, menos os do lixo, pela ordem e, no empate, pelo mais antigo. */
+function filhosDe(maeId, itens = PV.itens.values()) {
+  const l = [];
+  if (maeId) for (const i of itens) if (i && i.pai === maeId && i.lista !== "lixo") l.push(i);
+  return l.sort((a, b) => (ordemDoPasso(a) - ordemDoPasso(b)) || ((a.criado || 0) - (b.criado || 0)));
+}
+const passosAbertosDe = (maeId, itens = PV.itens.values()) => filhosDe(maeId, itens).filter(i => !i.feitoEm);
+const temPassoAberto = (i, itens = PV.itens.values()) => !!i && passosAbertosDe(i.id, itens).length > 0;
+const ehMae = (i, itens = PV.itens.values()) => !!i && filhosDe(i.id, itens).length > 0;
+/* O passo que aparece no Hoje no lugar da mae: o primeiro aberto. Sem passo aberto, null. */
+const passoDaVez = (maeId, itens = PV.itens.values()) => passosAbertosDe(maeId, itens)[0] || null;
+/* A mae de um passo. null quando o item nao e passo, ou quando a mae sumiu ou foi para o lixo: ai o passo vale sozinho. */
+function maeDe(i) {
+  const m = i && i.pai ? acharItem(i.pai) : null;
+  return m && m.lista !== "lixo" ? m : null;
+}
+
+/* Um passo novo, no fim da fila da mae. Sem plano e sem escala: o passo pertence ao plano pela mae. */
+function novoPasso(mae, titulo, itens = PV.itens.values()) {
+  const ordens = filhosDe(mae.id, itens).map(f => f.ordem).filter(o => typeof o === "number" && isFinite(o));
+  return novoItem({ titulo: String(titulo == null ? "" : titulo).trim(), lista: "proximas", pai: mae.id,
+    ordem: ordens.length ? Math.max(...ordens) + 1 : 0, rota: mae.rota });
+}
+
+/* O que a mae tem de ser, pelos passos: a aberta sem passo aberto se conclui (na hora do ultimo passo concluido: em dois
+   aparelhos, a mesma conta da a mesma hora), e a concluida com passo aberto reabre. So as maes das listas ativas; o
+   passo no lixo nao conta. Devolve copias: quem grava e acertarMaes. */
+function maesParaAcertar(itens = PV.itens.values(), agoraMs = agora()) {
+  const todos = [...itens], porMae = new Map(), fechar = [], reabrir = [];
+  for (const f of todos) if (f && f.pai && f.lista !== "lixo") { if (!porMae.has(f.pai)) porMae.set(f.pai, []); porMae.get(f.pai).push(f); }
+  for (const m of todos) {
+    const filhos = m && porMae.get(m.id);
+    if (!filhos || !ATIVAS.includes(m.lista)) continue;
+    const aberto = filhos.some(f => !f.feitoEm);
+    if (!m.feitoEm && !aberto) {
+      const ultimo = Math.max(...filhos.map(f => Number(f.feitoEm) || 0));
+      fechar.push(Object.assign(copia(m), { feitoEm: ultimo > 0 ? ultimo : agoraMs }));
+    } else if (m.feitoEm && aberto) reabrir.push(Object.assign(copia(m), { feitoEm: null }));
+  }
+  return { fechar, reabrir };
+}
+/* Grava so as maes que o acerto muda, sem brinde (quem concluiu o ultimo passo ja ganhou o dele). Devolve quantas. */
+function acertarMaes(agoraMs = agora()) {
+  const { fechar, reabrir } = maesParaAcertar(PV.itens.values(), agoraMs);
+  for (const m of [...fechar, ...reabrir]) Banco.item(m);
+  return fechar.length + reabrir.length;
+}
+
+/* ---------- a conversao dos passos antigos ---------- */
+/* Pura: cada passo antigo vira um item, com id fixo, a ordem da lista, o texto, a nota, as fotos e o feito dele. A mae
+   volta sem os passos antigos. */
+function passosParaTarefas(mae, agoraMs = agora()) {
+  const filhos = subtarefasDe(mae).map((s, k) => novoItem({ id: "p-" + mae.id + "-" + s.id, titulo: s.texto, lista: "proximas", pai: mae.id, ordem: k,
+    nota: s.nota || "", fotos: copia(s.fotos) || [], feitoEm: s.feito || null, rota: mae.rota, criado: mae.criado, mudado: agoraMs }));
+  return { filhos, mae: Object.assign(copia(mae), { subtarefas: [] }) };
+}
+/* Converte as tarefas abertas das listas ativas que ainda tem passos antigos: cria os passos que faltam (Banco.criarItem
+   nao mexe no que ja existe, aqui ou no banco) e grava a mae sem os passos antigos. A tarefa concluida fica como esta:
+   convertida, um passo que ficou aberto a reabriria sozinha. Devolve quantas maes converteu. */
+function migrarPassos(agoraMs = agora()) {
+  let n = 0;
+  for (const it of [...PV.itens.values()]) {
+    if (!subtarefasDe(it).length || !ATIVAS.includes(it.lista) || it.feitoEm) continue;
+    const { filhos, mae } = passosParaTarefas(it, agoraMs);
+    for (const f of filhos) Banco.criarItem(f);
+    Banco.item(mae);
+    n++;
+  }
+  return n;
+}

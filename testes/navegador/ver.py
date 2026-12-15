@@ -86,7 +86,10 @@ CENAS = {
     "matriz": ('__ir("acoes", "matriz");', ['[data-acao="acoes-sub"][aria-pressed="true"]|Matriz', ".matriz .quad.q3"]),
     "ficha": ('var it = PV.itens.get("ex-12"); it.nota = "Ver https://exemplo.com/um-endereco-bem-comprido-para-testar-a-quebra e guardar"; Banco.item(it); abrirEdicao("ex-12");',
               ["#folha.ficha-tarefa .ficha-corpo", "#folha textarea.ficha-titulo"]),
-    "ficha-passos": ('var it = PV.itens.get("ex-4"); it.subtarefas[1].nota = "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar"; Banco.item(it); abrirEdicao("ex-4");',
+    # os passos antigos, que a secao Passos da ficha ainda mostra (o exemplo ex-4 virou mae com passos no 4.3)
+    "ficha-passos": ('var it = PV.itens.get("ex-4"); it.subtarefas = [{ id: "ex-s1", texto: "Separar a planilha de custos", feito: agora() }, '
+                     '{ id: "ex-s2", texto: "Comparar com o preço do concorrente", feito: null, nota: "Ver https://exemplo.com/precos-do-concorrente-com-um-endereco-bem-comprido e anotar" }]; '
+                     'Banco.item(it); abrirEdicao("ex-4");',
                      ["#folha.ficha-tarefa .passos-lista .passo-linha"]),
     "agora": ('abrirAgora("ex-4");', ["#folha .folha-cab h2|Agora", "#folha .escolhas"]),
     "quando": ('abrirQuando("ex-13");', ["#folha.pequena .folha-cab h2|Quando", "#q-quando"]),

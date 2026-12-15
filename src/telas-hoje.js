@@ -28,11 +28,11 @@ registrarAjuda({
 
 /* ---------- a regra do Hoje (3.0) ---------- */
 /* Primeiro o que vence hoje (ou ja venceu), depois o que nao tem hora (sapo no topo, o resto pelos pontos),
-   depois o que tem hora, na ordem do relogio; feitas no fim. */
+   depois o que tem hora, na ordem do relogio; feitas no fim. O que e de hoje e o deHoje (dados.js): a tarefa com passo
+   aberto sai, e o passo da vez entra no lugar dela (passos.js). */
 function paraHoje() {
-  const hoje = diaISO(), agoraMs = agora();
-  const todas = [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
-    (marcadaParaHoje(i) || prazoPuxaParaHoje(i, agoraMs) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
+  const hoje = diaISO(), agoraMs = agora(), itens = [...PV.itens.values()];
+  const todas = itens.filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" && deHoje(i, hoje, agoraMs, itens) &&
     (!i.feitoEm || i.feitoEm >= inicioDoDia()));
   const abertas = todas.filter(i => !i.feitoEm), vence = abertas.filter(i => venceHoje(i, agoraMs));
   const resto = abertas.filter(i => !vence.includes(i)), soltas = resto.filter(i => !i.quando), comHora = resto.filter(i => i.quando);

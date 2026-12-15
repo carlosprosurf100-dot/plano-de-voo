@@ -47,7 +47,8 @@ test("so abre a secao que tem conteudo: com dia e plano, Quando e Ligacoes", () 
   assert.match(h, /id="fx-ligacoes-ex-8" open>/);
   for (const s of ["onde", "passos", "anexos", "hist"]) assert.doesNotMatch(h, new RegExp(`id="fx-${s}-ex-8" open>`), s);
   assert.match(h, /<option value="ex-plano\|ex-e1" selected>/, "plano e escala num campo so");
-  m.r('fecharFolha(); abrirEdicao("ex-4")');  // dois passos, um feito
+  // dois passos antigos, um feito (o exemplo ex-4 virou mae com passos no 4.3; a secao Passos ainda e a dos passos antigos)
+  m.r('fecharFolha(); PV.itens.get("ex-4").subtarefas = [{ id: "s1", texto: "Separar", feito: 1 }, { id: "s2", texto: "Comparar", feito: null }]; abrirEdicao("ex-4")');
   assert.match(m.html(), /id="fx-passos-ex-4" open><summary><span class="dobra-titulo">Passos <span class="conta" id="e-passos-conta">1\/2<\/span>/);
 });
 

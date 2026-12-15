@@ -69,8 +69,25 @@ const planejadaParaDepois = (i, hoje = diaISO()) => !!((i.quando && String(i.qua
    o lembrete adiado para amanha tira a tarefa de hoje (09/12/2026). O prazo que chegou puxa por conta propria (fila.js). */
 const marcadaParaHojeEm = (i, h) => { return i.hoje === h || (!!((i.hoje && i.hoje < h) || (i.dia && i.dia <= h)) && !planejadaParaDepois(i, h)); };
 const marcadaParaHoje = i => marcadaParaHojeEm(i, diaISO());
-/* ehDeHojeEm: a mesma regra para um dia dado (celebracao.js); o prazo que chegou conta pelo relogio de agora. */
-const ehDeHojeEm = (i, h) => (marcadaParaHojeEm(i, h) || venceHoje(i, agora())) && ATIVAS.includes(i.lista) && i.lista !== "referencia";
+/* De hoje por si, a regra do Hoje (paraHoje): a estrela ou o dia marcado, o prazo que chegou (fila.js) ou o lembrete de
+   hoje ou de antes. */
+const deHojePorSi = (i, h = diaISO(), agoraMs = agora()) =>
+  !!(marcadaParaHojeEm(i, h) || prazoPuxaParaHoje(i, agoraMs) || (i.quando && String(i.quando).slice(0, 10) <= h));
+/* Os passos (passos.js) mudam o "de hoje" de dois jeitos: a mae com passo aberto sai (os passos aparecem no lugar dela),
+   e o passo da vez (o primeiro aberto) herda o "de hoje" da mae aberta. O passo com data propria vale por si.
+   porSi: a regra de quem pergunta, para um item sozinho. Os passos so sao procurados quando a resposta depende deles. */
+function deHojeComPassos(i, porSi, itens) {
+  const l = itens == null || Array.isArray(itens) ? itens : [...itens];  // um iteravel so se le uma vez
+  const mae = maeDe(i);
+  const vale = porSi(i) || (!!mae && !mae.feitoEm && porSi(mae) && (passoDaVez(mae.id, l) || {}).id === i.id);
+  return vale && !temPassoAberto(i, l);
+}
+/* De hoje, com os passos: o que o Hoje mostra (paraHoje, telas-hoje.js). itens: padrao PV.itens. */
+const deHoje = (i, h = diaISO(), agoraMs = agora(), itens) => deHojeComPassos(i, x => deHojePorSi(x, h, agoraMs), itens);
+/* ehDeHojeEm: a mesma regra para um dia dado (celebracao.js), com as mesmas duas excecoes dos passos; o prazo que chegou
+   conta pelo relogio de agora. */
+const ehDeHojeEm = (i, h) => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
+  deHojeComPassos(i, x => marcadaParaHojeEm(x, h) || venceHoje(x, agora()));
 const ehDeHoje = i => ehDeHojeEm(i, diaISO());
 function listaDeHoje() {
   return [...PV.itens.values()].filter(ehDeHoje)
@@ -103,8 +120,10 @@ function EXEMPLOS() {
       it({ id: "ex-1", titulo: "Exemplo: ideia de vitrine nova para o site", lista: "entrada" }),
       it({ id: "ex-2", titulo: "Exemplo: print do concorrente que vi no Instagram", lista: "entrada" }),
       it({ id: "ex-3", titulo: "Exemplo: ligar para a transportadora", lista: "proximas", hoje, sapo: true, contexto: "celular", minutos: 10, urgente: true, importante: true, quando: hoje + "T10:00" }),
-      it({ id: "ex-4", titulo: "Exemplo: revisar preços da coleção nova", lista: "proximas", hoje, contexto: "pc", minutos: 45, importante: true, prazo: hoje,
-        subtarefas: [{ id: "ex-s1", texto: "Separar a planilha de custos", feito: agora() }, { id: "ex-s2", texto: "Comparar com o preço do concorrente", feito: null }] }),
+      it({ id: "ex-4", titulo: "Exemplo: revisar preços da coleção nova", lista: "proximas", hoje, contexto: "pc", minutos: 45, importante: true, prazo: hoje }),
+      /* os passos do ex-4 (passos.js), com os ids que a conversao dos passos antigos daria */
+      it({ id: "p-ex-4-ex-s1", titulo: "Separar a planilha de custos", lista: "proximas", pai: "ex-4", ordem: 0, feitoEm: agora() }),
+      it({ id: "p-ex-4-ex-s2", titulo: "Comparar com o preço do concorrente", lista: "proximas", pai: "ex-4", ordem: 1 }),
       it({ id: "ex-5", titulo: "Exemplo: escolher 3 fornecedores para pedir amostra", lista: "proximas", contexto: "pc", minutos: 30, plano: p, escala: e1, importante: true }),
       it({ id: "ex-8", titulo: "Exemplo: enviar as medidas das modelos", lista: "proximas", dia: daqui(6), plano: p, escala: e1 }),
       it({ id: "ex-9", titulo: "Exemplo: pedir as peças-piloto", lista: "passo", plano: p, escala: e2 }),

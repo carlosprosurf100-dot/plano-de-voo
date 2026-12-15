@@ -4,16 +4,27 @@
    por conta propria. O historico (popstate, hashchange) e do nucleo; aqui, so o do visor. A ponte do Ditado e o
    aviso de lembrete moram no voz.js; a partida so os liga. */
 
-let varreuEm = "", lugarAquecido = false, entrouNaAbaDaPartida = false;
+let varreuEm = "", lugarAquecido = false, entrouNaAbaDaPartida = false, migrouPassos = false;
 
 /* ---------- arrumacao diaria (a regra, guardarConcluidas, mora no dados.js) ---------- */
 function varrer() {
   const dia = diaISO(); if (varreuEm === dia || !PV.pronto) return; varreuEm = dia;
   guardarConcluidas();
 }
+/* ---------- os passos (passos.js), com os dados prontos e a conta aberta ---------- */
+/* A conversao dos passos antigos, uma vez por pagina: so com o banco lido agora ha pouco, como as repeticoes (o cache pode
+   trazer a tarefa velha, e gravar a mae dele desfaria o que mudou em outro aparelho). O acerto das maes (a do ultimo passo
+   concluido se conclui, a do passo reaberto reabre), a cada mudanca, depois da primeira leitura do banco: grava so o
+   que mudou, sem brinde. */
+function acertarPassos() {
+  if (!PV.pronto || PV.precisaEntrar) return;
+  if (!migrouPassos && podeGerarOcorrencias()) { migrouPassos = true; migrarPassos(); }
+  if (!Banco.nuvem || PV.leuEm > 0) acertarMaes();
+}
 function aoMudarDados() {
   varrer();
   gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir e quando chegam dados (na nuvem, so logo depois de ler o banco)
+  acertarPassos();
   if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
   /* a aba aberta pelo endereco (#memoria, #planos) busca o que precisa, como se ele tivesse entrado nela: uma vez,
      com os dados e a conta prontos, e antes do desenho (a primeira tela ja mostra o "buscando") */

@@ -49,6 +49,25 @@ test("Hoje: lembrete de amanha com estrela velha ou de amanha fica de fora; com 
   assert.ok(listas.includes('data-id="estrelaDeHoje"'));
 });
 
+/* 4.3: cada passo e uma tarefa (passos.js). A tarefa com passo aberto sai do Hoje e o passo da vez (o primeiro aberto)
+   entra no lugar dela; o passo com dia proprio aparece no dia dele, como qualquer tarefa. */
+test("Hoje: tarefa com passos mostra o passo da vez no lugar dela; o passo com dia próprio também aparece", () => {
+  const p = (id, ordem, mais = {}) => tarefa(id, Object.assign({ hoje: null, pai: "mae", ordem }, mais));
+  const m = com([tarefa("mae"), p("p2", 1), p("p1", 0), p("p3", 2, { dia: HOJE }), tarefa("solta")]);
+  const abertas = () => m.r("paraHoje().filter(i => !i.feitoEm).map(i => i.id)").sort();
+  assert.deepEqual(abertas(), ["p1", "p3", "solta"]);
+  const listas = trecho(tela(m), 'data-secao="');
+  for (const id of ["p1", "p3", "solta"]) assert.ok(listas.includes(`data-id="${id}"`), id);
+  for (const id of ["mae", "p2"]) assert.ok(!listas.includes(`data-id="${id}"`), id);
+  // concluido o da vez, o seguinte entra no lugar dele
+  m.r(`{ const x = PV.itens.get("p1"); x.feitoEm = Date.now(); Banco.item(x); }`);
+  assert.deepEqual(abertas(), ["p2", "p3", "solta"]);
+  // concluido o ultimo, o acerto conclui a mae, que aparece nas feitas
+  m.r(`for (const id of ["p2", "p3"]) { const x = PV.itens.get(id); x.feitoEm = Date.now(); Banco.item(x); } acertarMaes();`);
+  assert.deepEqual(abertas(), ["solta"]);
+  assert.ok(m.r("paraHoje().filter(i => i.feitoEm).map(i => i.id)").includes("mae"));
+});
+
 /* ---------- o sinal do horario e a marca do relogio, do 3.0 ---------- */
 test("sinal do horário: neutro, âmbar, laranja e vermelho, com as fronteiras de 60 e 15 min", () => {
   const m = com([]);
