@@ -26,6 +26,12 @@ const temPassoAberto = (i, itens = PV.itens.values()) => !!i && passosAbertosDe(
 const ehMae = (i, itens = PV.itens.values()) => !!i && filhosDe(i.id, itens).length > 0;
 /* O passo que aparece no Hoje no lugar da mae: o primeiro aberto. Sem passo aberto, null. */
 const passoDaVez = (maeId, itens = PV.itens.values()) => passosAbertosDe(maeId, itens)[0] || null;
+/* Os ids das maes entre `itens` (quem tem passo fora do lixo): montado uma vez por tela, serve a muitas contas. */
+function idsDeMaes(itens = PV.itens.values()) {
+  const s = new Set();
+  for (const i of itens) if (i && i.pai && i.lista !== "lixo") s.add(i.pai);
+  return s;
+}
 /* A mae de um passo. null quando o item nao e passo, ou quando a mae sumiu ou foi para o lixo: ai o passo vale sozinho. */
 function maeDe(i) {
   const m = i && i.pai ? acharItem(i.pai) : null;

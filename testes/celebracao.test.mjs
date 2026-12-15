@@ -8,7 +8,9 @@ import { carregar } from "./apoio-telas.mjs";
 /* celebracao.js sozinho: ele e puro e carrega antes do nucleo */
 function puro() {
   const ctx = vm.createContext({});
-  vm.runInContext("globalThis.milhasDe = i => (i && [100, 250, 500].includes(i.milhas) ? i.milhas : 250);", ctx);  // a de rotas.js, que carrega antes
+  /* as de rotas.js e passos.js, que carregam antes */
+  vm.runInContext(`globalThis.milhasVoadas = (i, maes) => (maes && maes.has(i.id) ? 0 : [100, 250, 500].includes(i.milhas) ? i.milhas : i.plano ? 250 : 50);
+    globalThis.idsDeMaes = itens => new Set([...itens].filter(i => i.pai).map(i => i.pai));`, ctx);
   vm.runInContext(readFileSync(new URL("../src/celebracao.js", import.meta.url), "utf8") + "\nglobalThis.__e = { NIVEIS, atualizarSequencia, milhasDoDia, ultimaDoDia };", ctx);
   return ctx.__e;
 }
@@ -27,11 +29,18 @@ test("atualizarSequencia: dia seguinte soma, mesmo dia fica, buraco volta a 1", 
   assert.deepEqual({ ...atualizarSequencia({ sequencia: { dia: "2026-11-30", dias: 2 } }, "2026-12-01") }, { dia: "2026-12-01", dias: 3 }, "vira o mes");
 });
 
-test("milhasDoDia soma as milhas das feitas hoje (sem milhas vale 250)", () => {
+test("milhasDoDia soma as milhas voadas das feitas hoje (sem milhas, fora de plano 50, em plano 250)", () => {
   const { milhasDoDia } = puro(), hoje = "2026-12-11";
   const itens = [{ id: "a", milhas: 500, feitoEm: dia(hoje) }, { id: "b", milhas: 100, feitoEm: dia(hoje, 8) }, { id: "c", feitoEm: dia("2026-12-10") }, { id: "d", milhas: 500 }];
   assert.equal(milhasDoDia(itens, hoje), 600);
-  assert.equal(milhasDoDia([{ id: "x", feitoEm: dia(hoje) }], hoje), 250);
+  assert.equal(milhasDoDia([{ id: "x", feitoEm: dia(hoje) }], hoje), 50);
+  assert.equal(milhasDoDia([{ id: "x", plano: "p", feitoEm: dia(hoje) }], hoje), 250);
+});
+
+test("milhasDoDia: a mae concluida hoje conta 0 e os passos contam as proprias milhas (500 + 50)", () => {
+  const { milhasDoDia } = puro(), hoje = "2026-12-11", f = dia(hoje);
+  const itens = [{ id: "m", feitoEm: f }, { id: "a", pai: "m", milhas: 500, feitoEm: f }, { id: "b", pai: "m", feitoEm: f }];
+  assert.equal(milhasDoDia(itens, hoje), 550);
 });
 
 /* ultimaDoDia usa a regra real de "de hoje" (ehDeHojeEm, dados.js): conferida contra ehDeHoje */

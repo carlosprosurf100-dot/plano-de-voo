@@ -10,6 +10,7 @@ function mundo({ planos = [], itens = [], cfg = {} } = {}) {
   const ctx = vm.createContext({ console, Date });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
   for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "passos.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  vm.runInContext("var acharItem = id => PV.itens.get(id) || PV.arquivo.find(i => i.id === id);", ctx);  // o do nucleo.js, que precisa da tela
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
   r(`PV.cfg = ${JSON.stringify(cfg)}`);
   planos.forEach((p, k) => r(`PV.planos.set(${JSON.stringify(p.id)}, ${JSON.stringify(Object.assign({ destino: p.id, escalas: [], chega: [], estado: "em_voo", criado: k }, p))})`));
@@ -151,4 +152,32 @@ test("novoItem com contexto e sem contextos guarda o invariante", () => {
   assert.deepEqual(r('(({ contexto, contextos }) => ({ contexto, contextos }))(novoItem({ contexto: "celular" }))'), { contexto: "celular", contextos: ["celular"] });
   assert.deepEqual(r('(({ contexto, contextos }) => ({ contexto, contextos }))(novoItem({}))'), { contexto: "", contextos: [] });
   assert.deepEqual(r('novoItem({ contexto: "casa", contextos: ["casa", "carro"] }).contextos'), ["casa", "carro"]);
+});
+
+/* ---------- milhas voadas (4.3): fora de plano 50; o marcado vale sempre; a mae voa a soma dos passos ---------- */
+test("milhasVoadas: sem plano e sem milhas 50; marcado vale; com plano 250; passo de mae com plano 250; mae com passos 0", () => {
+  const { r, i } = mundo({ planos: [{ id: "p" }], itens: [{ id: "solta" }, { id: "g", milhas: 500 }, { id: "pl", plano: "p" }, { id: "m", plano: "p" },
+    { id: "f1", pai: "m", ordem: 0 }, { id: "f2", pai: "m", ordem: 1, milhas: 100 }, { id: "ms" }, { id: "s1", pai: "ms", ordem: 0 }, { id: "arq" }] });
+  const v = id => r(`milhasVoadas(${i(id)})`);
+  assert.equal(v("solta"), 50);
+  assert.equal(v("g"), 500);
+  assert.equal(v("pl"), 250);
+  assert.equal(v("f1"), 250, "o passo herda o plano da mae");
+  assert.equal(v("f2"), 100);
+  assert.equal(v("m"), 0, "a mae com passos");
+  assert.equal(v("ms"), 0);
+  assert.equal(v("s1"), 50, "passo de mae sem plano");
+  assert.equal(r(`planoDe(${i("f1")})`), "p");
+  assert.equal(r(`planoDe(${i("solta")})`), null);
+  assert.equal(r(`milhasDe(${i("solta")})`), 250, "milhasDe nao muda: a torre e os planos seguem com ele");
+});
+
+test("milhasVoadas: a mae no arquivo com os passos no arquivo tambem vale 0; um conjunto de maes montado uma vez serve a muitas", () => {
+  const { r, i } = mundo({ itens: [{ id: "x" }] });
+  r(`PV.arquivo = [novoItem({ id: "am", lista: "feito", feitoEm: 5 }), novoItem({ id: "a1", pai: "am", ordem: 0, lista: "feito", feitoEm: 5 }), novoItem({ id: "al", pai: "am", ordem: 1, lista: "lixo" })]`);
+  assert.equal(r(`milhasVoadas(PV.arquivo[0])`), 0);
+  assert.equal(r(`milhasVoadas(PV.arquivo[1])`), 50);
+  assert.equal(r(`milhasVoadas(${i("x")})`), 50);
+  assert.equal(r(`(() => { const maes = idsDeMaes([...PV.itens.values(), ...PV.arquivo]); return [milhasVoadas(PV.arquivo[0], maes), milhasVoadas(PV.arquivo[1], maes), maes.size]; })()`).join(), "0,50,1");
+  assert.equal(r(`milhasVoadas(PV.arquivo[0], [])`), 50, "uma lista de itens sem passos: nao e mae");
 });

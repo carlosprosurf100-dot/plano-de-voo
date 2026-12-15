@@ -107,5 +107,17 @@ function completarRota(p) {
   return p;
 }
 const milhasDe = i => (i && MILHAS.includes(i.milhas) ? i.milhas : 250);
+/* O plano de uma tarefa: o dela ou, sendo passo, o da mae. */
+const planoDe = i => (i && (i.plano || (maeDe(i) && maeDe(i).plano))) || null;
+/* As milhas que a tarefa voa ao concluir (a conta do progresso: brinde, dia, revisao, concluidos, equilibrio): a mae com
+   passos 0 (ela voa a soma dos passos); o valor marcado, sempre; sem marca, 250 em plano e 50 fora dele.
+   `maes`: os ids das maes (idsDeMaes), montado uma vez por tela; uma lista de itens tambem serve. Sem ele, olha as listas
+   e o arquivo, para a mae no arquivo valer 0 tambem. A torre, a Matriz e o peso dos planos seguem com milhasDe. */
+function milhasVoadas(i, maes) {
+  if (!i) return 0;
+  const ids = maes instanceof Set ? maes : idsDeMaes(maes || [...PV.itens.values(), ...PV.arquivo]);
+  if (ids.has(i.id)) return 0;
+  return MILHAS.includes(i.milhas) ? i.milhas : planoDe(i) ? 250 : 50;
+}
 const baseDasMilhas = m => (m === 100 ? 1 : m === 500 ? 4 : 2);
 const pesoDaRota = id => { const r = rotaPorId(id); return r && r.peso >= 1 && r.peso <= 3 ? r.peso : 2; };

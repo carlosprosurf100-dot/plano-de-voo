@@ -112,11 +112,11 @@ function revPassoEntrada() {
     `<div class="rev-botoes"><button type="button" class="bt forte" data-acao="triar">${ICO.seta}Esvaziar agora</button></div>`;
 }
 function revPassoFez(f, agoraMs) {
-  const l = revFeitasDaSemana(agoraMs), milhas = l.reduce((s, i) => s + milhasDe(i), 0);
+  const l = revFeitasDaSemana(agoraMs), maes = idsDeMaes([...PV.itens.values(), ...PV.arquivo]), milhas = l.reduce((s, i) => s + milhasVoadas(i, maes), 0);
   if (!l.length) return revAvisoDoArquivo(f) + vazio("Nada concluído nesta semana", "Tudo bem: a semana que vem começa nesta revisão.");
   return revAvisoDoArquivo(f) + `<p class="rev-numeros"><span><b class="mono">${l.length}</b> ${l.length === 1 ? "tarefa feita" : "tarefas feitas"}</span>` +
     `<span><b class="mono">${milhas}</b> milhas</span></p><p class="sub">Bom voo! Isto é o que você tirou do caminho nos últimos 7 dias.</p>` +
-    `<ul class="rev-feitas">${l.slice(0, REV_POR_LISTA).map(i => `<li><span>${esc(i.titulo) || "(sem título)"}</span><span class="etq">${milhasDe(i)} milhas</span></li>`).join("")}</ul>` +
+    `<ul class="rev-feitas">${l.slice(0, REV_POR_LISTA).map(i => `<li><span>${esc(i.titulo) || "(sem título)"}</span>${milhasVoadas(i, maes) ? `<span class="etq">${milhasVoadas(i, maes)} milhas</span>` : ""}</li>`).join("")}</ul>` +
     (l.length > REV_POR_LISTA ? `<p class="sub">E mais ${l.length - REV_POR_LISTA}.</p>` : "");
 }
 function revPassoResgate(f, agoraMs) {
@@ -268,7 +268,7 @@ function revAndar(passos) {
   folhaNoTopo();
   if (k === 1 && !S.celebrou) {
     const feitas = revFeitasDaSemana(agora());
-    if (feitas.length) { S.celebrou = true; celebrar(NIVEIS.tarefa, { texto: `+${feitas.reduce((s, i) => s + milhasDe(i), 0)} milhas` }); }
+    if (feitas.length) { const maes = idsDeMaes([...PV.itens.values(), ...PV.arquivo]), n = feitas.reduce((s, i) => s + milhasVoadas(i, maes), 0); S.celebrou = true; celebrar(NIVEIS.tarefa, n > 0 ? { texto: `+${n} milhas` } : {}); }
   }
 }
 /* Muda uma tarefa aberta da lista do passo; campos(it) diz o que muda ({} so toca; null nao faz nada). */

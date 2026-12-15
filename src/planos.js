@@ -125,13 +125,13 @@ function progressoDoPlano(p, vistos = []) {
 }
 /* Um plano que chega pesa a soma das milhas das tarefas dele, e nunca menos que uma tarefa media. */
 const pesoDoVoo = q => Math.max(250, acoesDoPlano(q.id).reduce((a, x) => a + milhasDe(x), 0));
-/* Milhas ja voadas: tarefas feitas do plano e de todo plano (fora rascunho) que chega nele, em qualquer nivel.
+/* Milhas ja voadas pelo plano (milhasVoadas, rotas.js, e a da tarefa): tarefas feitas do plano e de todo plano (fora rascunho) que chega nele, em qualquer nivel.
    `vistos` e um so para a conta inteira: o plano que chega por dois caminhos (losango) conta uma vez. */
-function milhasVoadas(p, vistos = new Set()) {
+function milhasVoadasDoPlano(p, vistos = new Set()) {
   if (!p || vistos.has(p.id)) return 0;
   vistos.add(p.id);
   return acoesDoPlano(p.id).filter(a => a.feitoEm).reduce((s, a) => s + milhasDe(a), 0)
-    + planosQueChegam(p.id).filter(q => q.estado !== "rascunho").reduce((s, q) => s + milhasVoadas(q, vistos), 0);
+    + planosQueChegam(p.id).filter(q => q.estado !== "rascunho").reduce((s, q) => s + milhasVoadasDoPlano(q, vistos), 0);
 }
 
 /* ---- listas e revisao ---- */

@@ -283,7 +283,7 @@ function plDiario(p) {
 }
 function telaPlano(p) {
   const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length, prox = trechoDaVez(p), voando = p.estado === "em_voo";
-  const pct = Math.round(progressoDoPlano(p) * 100), milhas = milhasVoadas(p), passou = voando && p.data && p.data < diaISO(), soltos = acoesDoPlano(p.id, null);
+  const pct = Math.round(progressoDoPlano(p) * 100), milhas = milhasVoadasDoPlano(p), passou = voando && p.data && p.data < diaISO(), soltos = acoesDoPlano(p.id, null);
   plLigarMapaDepois();
   const placa = p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${milhas > 0 ? ` · ${milhas} MILHAS VOADAS` : ""}${passou ? " · ESTIMATIVA PASSOU" : ""}`;
   const proxima = prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS";

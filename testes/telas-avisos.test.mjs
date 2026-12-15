@@ -242,7 +242,7 @@ test("as tres respostas chegam ao banco do jeito certo", () => {
   assert.equal(m.r("__brindes").pop(), "Visto. A tarefa continua aberta.");
   acao(m, "aviso-resp", { id: "a", r: "feito" });
   assert.ok(gravados(m, "a").pop().feitoEm > 0);
-  assert.match(m.r("__brindes").pop(), /\+250 milhas/, "Feito conclui pela ficha (milhas e celebracao)");
+  assert.match(m.r("__brindes").pop(), /\+50 milhas/, "Feito conclui pela ficha (milhas e celebracao)");
   for (const opcao of ["10", "60", "amanha"]) {
     const a = com({ itens: [tarefa("a")] });
     acao(a, "aviso-resp", { id: "a", r: "adiado", o: opcao });

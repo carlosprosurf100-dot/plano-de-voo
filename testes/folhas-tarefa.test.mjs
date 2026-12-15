@@ -145,7 +145,7 @@ test("Tempo!: Feito no passo conclui o passo; no ultimo, a mae junto, com um bri
   m.r("__brindes.length = 0");
   acao(m, "tempo-feito");
   assert.deepEqual([m.it("pagar").feitoEm, m.it("a").feitoEm], [AGORA, AGORA], "o ultimo passo conclui a mae");
-  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas"]);
+  assert.deepEqual(m.r("__brindes"), ["Feito · +50 milhas"]);
   m.r('abrirTempo({ item: "b", sub: null, titulo: "Pagar boleto" })');
   acao(m, "tempo-feito");
   assert.equal(m.it("b").feitoEm, AGORA);

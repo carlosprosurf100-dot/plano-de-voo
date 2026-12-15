@@ -413,7 +413,7 @@ test("concluir um passo pela caixa na ficha da mãe: a ficha acompanha; o últim
   assert.match(m.html(), /id="e-passos-conta">1\/2</);
   m.semTrava(); await m.r('ACOES.concluir({ id: "f2" })');
   assert.deepEqual([m.it("f2").feitoEm, m.it("a").feitoEm], [AGORA, AGORA], "o ultimo passo conclui a mae");
-  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas", "Feito · +250 milhas"], "um brinde por passo, nada a mais pela mae");
+  assert.deepEqual(m.r("__brindes"), ["Feito · +50 milhas", "Feito · +50 milhas"], "um brinde por passo, nada a mais pela mae");
   assert.deepEqual(m.r("__celebrou").map(c => c[0]), [2, 2]);
   assert.match(m.html(), /data-acao="concluir" data-id="a" data-para="aberta" data-fecha="1">Reabrir</, "o rodape da mae acompanha");
   m.r("__desfazer()");
@@ -457,7 +457,7 @@ test("lixo no último passo aberto, com os outros feitos: a mãe se conclui agor
   m.semTrava(); m.r('ACOES["lixo-ficha"]({ id: "f2" })');
   assert.equal(ultimo(m, "f2").lista, "lixo");
   assert.equal(m.it("a").feitoEm, AGORA, "agora, e nao na hora do passo de ontem");
-  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas"], "o brinde do concluir da mae, com Desfazer");
+  assert.deepEqual(m.r("__brindes"), ["Feito"], "o brinde do concluir da mae, sem linha de milhas (ela voa 0 e nenhum passo foi concluido junto)");
   assert.deepEqual(m.r("__celebrou").map(c => c[0]), [2]);
   assert.equal(m.r("acertarMaes()"), 0, "o acerto da pagina nao tem o que mudar");
   m.r("__desfazer()");
@@ -588,8 +588,8 @@ test("concluir numa tarefa com lembrete passado grava feitoEm; um brinde com Des
   espiar(m);
   m.r('ACOES.concluir({ id: "a" })');
   assert.equal(ultimo(m, "a").feitoEm, AGORA);
-  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas"]);
-  assert.deepEqual(m.r("__celebrou").map(c => [c[0], c[1]]), [[2, "+250 milhas"]]);
+  assert.deepEqual(m.r("__brindes"), ["Feito · +50 milhas"]);
+  assert.deepEqual(m.r("__celebrou").map(c => [c[0], c[1]]), [[2, "+50 milhas"]]);
   assert.deepEqual(m.r("__cfg").pop(), { sequencia: { dia: HOJE, dias: 1 } });
   m.r("__desfazer()");
   assert.equal(m.it("a").feitoEm, null);
@@ -608,7 +608,7 @@ test("toque duplo na caixa da lista: uma gravacao, a tarefa continua concluida, 
   m.r('ACOES.concluir({ id: "a" }); ACOES.concluir({ id: "a" })');  // a lista nao manda data-para
   assert.equal(gravados(m, "a").length, 1);
   assert.equal(m.it("a").feitoEm, AGORA, "o segundo toque nao reabre");
-  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas"]);
+  assert.deepEqual(m.r("__brindes"), ["Feito · +50 milhas"]);
   assert.equal(m.r("__celebrou").length, 1);
   m.r('ACOES.concluir({ id: "b" })');  // a lista se reordenou: o eco caiu na linha de baixo
   assert.deepEqual([gravados(m, "b"), m.r("__brindes").length], [[], 1], "nem conclui a vizinha, nem troca o Desfazer");
@@ -822,4 +822,13 @@ test("Fotos e anexos: tirar so vale ao salvar e nao derruba a foto que chegou po
   await m.r('salvarItem("a")');
   const g = ultimo(m, "a");
   assert.deepEqual([g.fotos, g.anexos], [["u/f2.png", "u/f3.png"], []]);
+});
+
+test("concluir a mãe com passos abertos: o brinde soma as milhas voadas dos passos (500 + 50), a mãe voa 0", async () => {
+  const m = comTarefas(tarefa("a", { hoje: HOJE }), passo("f1", "a", 0, { milhas: 500 }), passo("f2", "a", 1), tarefa("b", { hoje: HOJE }));
+  espiar(m);
+  m.semTrava(); await m.r('ACOES.concluir({ id: "a", para: "feita" })');
+  assert.deepEqual(m.r("__brindes"), ["Feito · +550 milhas"]);
+  assert.deepEqual(m.r("__celebrou").map(c => c[1]), ["+550 milhas"]);
+  assert.equal(m.r('milhasVoadas(PV.itens.get("a"))'), 0);
 });

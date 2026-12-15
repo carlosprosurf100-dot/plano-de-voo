@@ -319,9 +319,9 @@ test("milhas voadas soma em todos os niveis e termina em circulo", () => {
     { id: "d", estado: "rascunho", chega: [{ plano: "a", escala: null }] }],
     itens: [{ id: "1", plano: "a", lista: "feito", feitoEm: 1, milhas: 500 }, { id: "2", plano: "a" }, { id: "3", plano: "b", lista: "feito", feitoEm: 1 },
       { id: "4", plano: "c", lista: "feito", feitoEm: 1, milhas: 100 }, { id: "5", plano: "d", lista: "feito", feitoEm: 1, milhas: 500 }] });
-  assert.equal(r(`milhasVoadas(${p("a")})`), 500 + 250 + 100);
+  assert.equal(r(`milhasVoadasDoPlano(${p("a")})`), 500 + 250 + 100);
   r(`${p("a")}.chega = [{ plano: "c", escala: null }]`);
-  assert.equal(r(`milhasVoadas(${p("a")})`), 500 + 250 + 100);
+  assert.equal(r(`milhasVoadasDoPlano(${p("a")})`), 500 + 250 + 100);
 });
 
 test("destino final decola sem escala e sem voo", () => {
@@ -335,14 +335,14 @@ test("milhas voadas: em losango, o voo que chega por dois caminhos conta uma vez
     { id: "d", chega: [{ plano: "b", escala: null }, { plano: "c", escala: null }] }],
     itens: [{ id: "1", plano: "a", lista: "feito", feitoEm: 1, milhas: 100 }, { id: "2", plano: "b", lista: "feito", feitoEm: 1, milhas: 100 },
       { id: "3", plano: "c", lista: "feito", feitoEm: 1, milhas: 100 }, { id: "4", plano: "d", lista: "feito", feitoEm: 1, milhas: 500 }] });
-  assert.equal(r(`milhasVoadas(${p("a")})`), 100 + 100 + 100 + 500);
+  assert.equal(r(`milhasVoadasDoPlano(${p("a")})`), 100 + 100 + 100 + 500);
 });
 
 test("milhas voadas: plano ligado em duas escalas, ou direto e por outro voo, conta uma vez so", () => {
   const { r, p } = mundo({ planos: [{ id: "a", escalas: [esc("e1"), esc("e2")] }, { id: "b", chega: [{ plano: "a", escala: "e2" }] },
     { id: "q", chega: [{ plano: "a", escala: "e1" }, { plano: "a", escala: "e2" }, { plano: "b", escala: null }] }],
     itens: [{ id: "1", plano: "q", lista: "feito", feitoEm: 1, milhas: 500 }, { id: "2", plano: "b", lista: "feito", feitoEm: 1, milhas: 100 }] });
-  assert.equal(r(`milhasVoadas(${p("a")})`), 500 + 100);
+  assert.equal(r(`milhasVoadasDoPlano(${p("a")})`), 500 + 100);
 });
 
 /* ---------- vindos dos testes de tela do 3.0 (ficha, hoje e telas-planos), que sairam na 4.0 ---------- */

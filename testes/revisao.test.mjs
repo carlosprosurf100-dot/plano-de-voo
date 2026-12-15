@@ -128,7 +128,7 @@ test("passo 2: o que voce fez na semana, com as milhas (memoria e arquivo, sem o
   abrir(m);
   const h = ir(m, 2);
   assert.match(h, /<b class="mono">3<\/b> tarefas feitas/);
-  assert.match(h, /<b class="mono">850<\/b> milhas/);
+  assert.match(h, /<b class="mono">650<\/b> milhas/);
   assert.ok(h.includes(ruim(m)) && !h.includes("<img") && h.includes("Do arquivo") && !h.includes(">velha<") && !h.includes(">lx<"));
   assert.deepEqual(m.r("__celebrou").map(c => c[0]), [2], "celebra ao chegar");
   toque(m, "rev-voltar");

@@ -142,9 +142,10 @@ function memConcluidos() {
   }
   const cab = `<div class="mem-cab"><p class="sub">O que você já fez, dia a dia, com as milhas.</p>${ajuda("concluidos")}</div>` + memParcial();
   if (!dias.length) return cab + (termo ? vazio("Nada aqui", "Nenhum item com esse texto.") : vazio("Nada concluído por aqui", "O que você concluir vem para cá no dia seguinte, com as milhas do dia."));
-  const linha = i => memFicha(i, { caixa: memMarca(ICO.check, " feito"), lado: memRestaurar(i), extra: `<span class="etq">${milhasDe(i)} milhas</span>` });
+  const maes = idsDeMaes([...PV.itens.values(), ...PV.arquivo]);  // uma vez por tela: a mae no arquivo voa 0, os passos dela, os proprios
+  const linha = i => memFicha(i, { caixa: memMarca(ICO.check, " feito"), lado: memRestaurar(i), extra: milhasVoadas(i, maes) ? `<span class="etq">${milhasVoadas(i, maes)} milhas</span>` : "" });
   return cab + dias.map(d => {
-    const milhas = d.itens.reduce((s, i) => s + milhasDe(i), 0);
+    const milhas = d.itens.reduce((s, i) => s + milhasVoadas(i, maes), 0);
     return secao(esc(memRotuloDoDia(d.k)), "", `<div class="fichas">${d.itens.map(linha).join("")}</div>`,
       `<span class="mem-dia-conta mono">${plural(d.itens.length, "tarefa", "tarefas")} · ${milhas} milhas</span>`);
   }).join("");

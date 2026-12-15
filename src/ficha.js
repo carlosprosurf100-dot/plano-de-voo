@@ -597,14 +597,15 @@ function fxOnde(bt) {
 }
 /* Depois de gravar a conclusao: um brinde so (com Desfazer), a celebracao do nivel e a sequencia de dias.
    A ultima de hoje (so se ela era de hoje) pousa o dia. */
-function fxDepoisDeConcluir(it, { eraDeHoje, desfazer, x, y, texto }) {
-  const hoje = diaISO(), milhas = milhasDe(it), ultima = !!eraDeHoje && ultimaDoDia(PV.itens.values(), hoje);
+function fxDepoisDeConcluir(it, { eraDeHoje, desfazer, x, y, texto, milhas = milhasVoadas(it) }) {
+  const hoje = diaISO(), ultima = !!eraDeHoje && ultimaDoDia(PV.itens.values(), hoje);
   const seqAntes = (PV.cfg || {}).sequencia || null, seq = atualizarSequencia(PV.cfg, hoje), mudouSeq = JSON.stringify(seq) !== JSON.stringify(seqAntes);
-  brinde(`${texto || "Feito"} · +${milhas} milhas`, () => {
+  const ganho = milhas > 0 ? `+${milhas} milhas` : "";  // a mae que fecha sem passo concluido na hora voa 0: sem linha de milhas
+  brinde(ganho ? `${texto || "Feito"} · ${ganho}` : texto || "Feito", () => {
     desfazer();
     if (mudouSeq && !milhasDoDia(PV.itens.values(), hoje)) Banco.cfg({ sequencia: seqAntes });
   });
-  celebrar(ultima ? NIVEIS.dia : NIVEIS.tarefa, { x, y, texto: ultima ? "Dia pousado" : `+${milhas} milhas` });
+  celebrar(ultima ? NIVEIS.dia : NIVEIS.tarefa, { x, y, texto: ultima ? "Dia pousado" : ganho });
   if (ultima && typeof pousarAviao === "function") pousarAviao();
   if (mudouSeq) Banco.cfg({ sequencia: seq });
 }
@@ -632,7 +633,8 @@ async function tocouEmConcluir(d, bt) {
     const eraDeHoje = [it, ...passosAbertosDe(it.id)].some(ehDeHoje), ms = agora();
     const passos = concluirComPassos(it, ms);
     acertarMae(maeId, ms);
-    fxDepoisDeConcluir(it, Object.assign({ eraDeHoje, desfazer: () => {
+    const milhas = passos.length ? passos.reduce((s, p) => s + milhasVoadas(acharItem(p)), 0) : milhasVoadas(it);  // a mae voa a soma dos passos que este toque concluiu
+    fxDepoisDeConcluir(it, Object.assign({ milhas, eraDeHoje, desfazer: () => {
       for (const x of [acharItem(id) || it, ...passos.map(p => acharItem(p))]) if (x) { x.feitoEm = null; Banco.item(x); }
       acertarMae(maeId);
     } }, fxOnde(bt)));

@@ -92,13 +92,13 @@ function hgPedirArquivo() {
 /* Milhas das tarefas concluidas nos ultimos 7 dias, rota por rota (as listas e o arquivo, sem o lixo). Sem rota vem por
    ultimo, so quando tem milhas. A revisao semanal usa a mesma conta. */
 function equilibrioDasRotas(agoraMs = agora()) {
-  const corte = agoraMs - 7 * 864e5, vistos = new Set(), soma = new Map();
-  for (const i of [...PV.itens.values(), ...PV.arquivo]) {
+  const corte = agoraMs - 7 * 864e5, vistos = new Set(), soma = new Map(), todos = [...PV.itens.values(), ...PV.arquivo], maes = idsDeMaes(todos);
+  for (const i of todos) {
     if (vistos.has(i.id)) continue;
     vistos.add(i.id);
     if (!i.feitoEm || i.feitoEm < corte || i.lista === "lixo") continue;
     const rota = rotaDoItem(i);
-    soma.set(rota, (soma.get(rota) || 0) + milhasDe(i));
+    soma.set(rota, (soma.get(rota) || 0) + milhasVoadas(i, maes));
   }
   return [...rotas().map(r => ({ id: r.id, nome: r.nome, milhas: soma.get(r.id) || 0 })), ...(soma.get(null) ? [{ id: null, nome: "Sem rota", milhas: soma.get(null) }] : [])];
 }

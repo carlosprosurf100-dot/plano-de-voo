@@ -113,12 +113,12 @@ test("equilibrio das rotas: as milhas feitas nos ultimos 7 dias, rota por rota (
     solto("aberta", { rota: "saude" })] });
   m.r(`PV.arquivo = [${J(feita("t", 3 * dia, { rota: "trabalho", milhas: 100, lista: "feito" }))}, ${J(feita("lx", dia, { rota: "trabalho", lista: "lixo" }))},
     ${J(feita("a", dia, { rota: "saude", milhas: 500 }))}]`);
-  assert.deepEqual(m.r("equilibrioDasRotas()").map(x => [x.nome, x.milhas]), [["Trabalho", 100], ["Família", 0], ["Saúde", 750], ["Pessoal", 0]]);
+  assert.deepEqual(m.r("equilibrioDasRotas()").map(x => [x.nome, x.milhas]), [["Trabalho", 100], ["Família", 0], ["Saúde", 550], ["Pessoal", 0]], "sem milhas e sem plano, a tarefa voa 50");
   m.r(`PV.arquivo.push(${J(feita("sr", dia, { lista: "feito" }))})`);
-  assert.deepEqual(m.r("equilibrioDasRotas()").pop(), { id: null, nome: "Sem rota", milhas: 250 });
+  assert.deepEqual(m.r("equilibrioDasRotas()").pop(), { id: null, nome: "Sem rota", milhas: 50 });
   const h = trecho(m.r("telaHangar()"), "Equilíbrio das rotas");
   assert.match(h, /data-ajuda="equilibrio"/);
-  emOrdemNaTela(h, ["Trabalho", ">100<", "Saúde", ">750<", "Sem rota", ">250<", "Destinos finais sem voo andando: 0"]);
+  emOrdemNaTela(h, ["Trabalho", ">100<", "Saúde", ">550<", "Sem rota", ">50<", "Destinos finais sem voo andando: 0"]);
 });
 
 const toque = (m, nome, dados = {}) => { m.semTrava(); return m.r(`ACOES[${J(nome)}](${J(dados)})`); };
@@ -893,4 +893,11 @@ test("Hangar: as acoes e os formularios estao registrados com os nomes do 3.0, e
   for (const abrir of ["abrirGrade()", 'abrirRota("saude")', "abrirLocais()", "abrirPassosParados()"]) { m.r("fecharTodasAsFolhas(); " + abrir); telas.push(m.html()); }
   for (const h of telas) for (const [, k] of h.matchAll(/data-ajuda="([^"]+)"/g)) assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}]) && AJUDA[${J(k)}][1].length > 40`), k);
   for (const h of telas) assert.ok(!/\p{Extended_Pictographic}/u.test(h), "sem emoji");
+});
+
+test("equilibrio das rotas: a mae no arquivo com os passos no arquivo voa 0 e os passos, os proprios", () => {
+  const dia = 864e5, feita = (id, mais = {}) => solto(id, Object.assign({ feitoEm: AGORA - dia, rota: "saude", lista: "feito" }, mais));
+  const m = carregar({ agoraEm: AGORA, itens: [] });
+  m.r(`PV.arquivo = [${J(feita("m"))}, ${J(feita("a", { pai: "m", ordem: 0, milhas: 500 }))}, ${J(feita("b", { pai: "m", ordem: 1 }))}]`);
+  assert.equal(m.r("equilibrioDasRotas()").find(x => x.id === "saude").milhas, 550);
 });

@@ -82,8 +82,8 @@ test("Hoje: concluir o último passo pela caixa conclui a mãe na hora; cada pas
   assert.deepEqual(m.r("paraHoje().filter(i => !i.feitoEm).map(i => i.id)"), ["p2"], "o seguinte entra logo depois");
   m.semTrava(); await m.r('ACOES.concluir({ id: "p2" })');
   assert.deepEqual([m.it("p2").feitoEm, m.it("mae").feitoEm], [AGORA, AGORA], "o ultimo passo conclui a mae na mesma acao");
-  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas", "Feito · +250 milhas"], "nada a mais pela mae");
-  assert.deepEqual(m.r("__cel"), [[2, "+250 milhas"], [3, "Dia pousado"]], "o ultimo de hoje pousa o dia pelo caminho de sempre");
+  assert.deepEqual(m.r("__brindes"), ["Feito · +50 milhas", "Feito · +50 milhas"], "nada a mais pela mae");
+  assert.deepEqual(m.r("__cel"), [[2, "+50 milhas"], [3, "Dia pousado"]], "o ultimo de hoje pousa o dia pelo caminho de sempre");
   assert.equal(m.r("__pousou"), 1);
   assert.match(tela(m), /Dia pousado/);
   m.r("__desfazer()");
@@ -96,7 +96,7 @@ test("Hoje: o passo concluído hoje aparece em Feitas (riscado, com ↳) quando 
   assert.deepEqual(m.r("paraHoje().map(i => [i.id, !!i.feitoEm])"), [["p2", false], ["p1", true]], "o concluido ontem nao volta");
   const feitas = trecho(tela(m), 'data-secao="feitas"');
   assert.match(feitas, /<div class="ficha feita" data-id="p1"[\s\S]*<span class="de-mae">↳ Pagar boleto<\/span>/);
-  assert.match(feitas, /1 · \+250 milhas/);
+  assert.match(feitas, /1 · \+50 milhas/);
   m.r('PV.itens.get("mae").hoje = null; PV.itens.get("p2").dia = "2026-12-10"; PV.itens.get("p2").feitoEm = Date.now() - 1000');
   assert.deepEqual(m.r("paraHoje().map(i => i.id)"), ["p2"], "mae sem data: o passo feito sem data propria nao e de hoje");
 });
@@ -109,7 +109,7 @@ test("concluir a mãe na ficha com 2 passos abertos conclui os 2 com a mesma hor
   m.r('abrirEdicao("mae")');
   m.semTrava(); await m.r('ACOES.concluir({ id: "mae", para: "feita", fecha: "1" })');
   assert.deepEqual(horas(), [AGORA, antes, AGORA, AGORA]);
-  assert.deepEqual(m.r("__brindes"), ["Feito · +250 milhas"], "um brinde so");
+  assert.deepEqual(m.r("__brindes"), ["Feito · +100 milhas"], "um brinde so");
   assert.deepEqual(m.r("__cel").map(c => c[0]), [2], "o passo da vez era de hoje, mas a outra continua aberta");
   assert.equal(m.r("acertarMaes()"), 0, "o acerto nao tem o que mudar: mae feita e todos os passos feitos");
   m.r("__desfazer()");
@@ -308,7 +308,7 @@ test("Feitas fica recolhida, com quantas e as milhas do dia", () => {
   const m = com([tarefa("a"), tarefa("f1", { feitoEm: AGORA - 60000, milhas: 500 }), tarefa("f2", { feitoEm: AGORA - 120000 })]);
   const h = trecho(tela(m), 'data-secao="feitas"');
   assert.match(h, /<details class="dobra" id="hj-feitas">/, "fechada por padrao");
-  assert.match(h, /2 · \+750 milhas/);
+  assert.match(h, /2 · \+550 milhas/);
   assert.match(h, /data-ajuda="feitashoje"/);
 });
 
@@ -386,20 +386,20 @@ test("céu do dia: as milhas de hoje rolam do número de antes até o novo; com 
   const ceu = () => trecho(m.el("palco").innerHTML, 'class="ceu-do-dia', "</header>");
   const chip = n => new RegExp(`<span class="ceu-chip mono"><b class="ceu-milhas-n">${n}</b> milhas hoje</span>`);
   m.r("desenhar(); __quadro(); __quadro()");
-  assert.match(ceu(), chip(250));
+  assert.match(ceu(), chip(50));
   assert.deepEqual(m.r("__rolou"), [], "a primeira vez, sem rolar");
   m.semTrava();
   await m.r('ACOES.concluir({ id: "a" })');
-  assert.match(ceu(), chip(250), "desenha o de antes...");
+  assert.match(ceu(), chip(50), "desenha o de antes...");
   m.r("__quadro(); __quadro()");
-  assert.deepEqual(m.r("__rolou"), [[250, 750, "o numero do ceu"]], "...e rola ate o novo");
+  assert.deepEqual(m.r("__rolou"), [[50, 550, "o numero do ceu"]], "...e rola ate o novo");
   m.r("desenhar(); __quadro(); __quadro()");
   assert.equal(m.r("__rolou.length"), 1, "sem mudanca, sem rolar");
   m.r('window.matchMedia = () => ({ matches: true })');
   m.semTrava();
   await m.r('ACOES.concluir({ id: "b" })');
   m.r("__quadro(); __quadro()");
-  assert.match(ceu(), chip(1000), "movimento reduzido: so o valor final");
+  assert.match(ceu(), chip(600), "movimento reduzido: so o valor final");
   assert.equal(m.r("__rolou.length"), 1);
   const nada = com([tarefa("a")]);
   assert.doesNotMatch(nada.r("telaHoje()"), /milhas hoje/);
@@ -438,7 +438,7 @@ test("concluir pela lista do Hoje (toque ou gesto) e o da ficha: uma gravação,
     assert.equal(gravados(m, "a").length, 1, via);
     assert.ok(gravados(m, "a")[0].feitoEm, via);
     assert.equal(m.r("__brindes.length"), 1, via);
-    assert.match(m.r("__brindes[0]"), /\+250 milhas/);
+    assert.match(m.r("__brindes[0]"), /\+50 milhas/);
     assert.equal(m.r("__cel"), 1, via);
   }
 });
@@ -620,7 +620,7 @@ test("faixa das não confirmadas: Feito · Adiar · Horário · Visto", () => {
   const f = com([naoConfirmada("c"), naoConfirmada("d")]);
   acao(f, "hj-aviso-resp", { id: "c", r: "feito" });
   assert.ok(f.it("c").feitoEm);
-  assert.match(f.r("__brindes").pop(), /\+250 milhas/);
+  assert.match(f.r("__brindes").pop(), /\+50 milhas/);
   acao(f, "hj-aviso-horario", { id: "d" });
   assert.match(f.html(), /<h2>Quando<\/h2>/);
   /* resposta ou opcao desconhecida nao faz nada */
