@@ -124,3 +124,15 @@ test("a sequencia: a mesma leitura do ceu de Hoje (2+ dias, ontem ou hoje)", () 
   m.r(`PV.cfg.sequencia = { dia: "2026-12-10", dias: 3 }`);
   assert.match(tela(m), /3 dias seguidos/);
 });
+
+test("Progresso nao tem a caixa Procurar (nada a filtrar); as outras partes continuam com ela", () => {
+  const m = prog(BASE());
+  const h = tela(m);
+  assert.doesNotMatch(h, /id="mem-busca"/);
+  assert.doesNotMatch(h, /data-ajuda="membusca"/);
+  assert.equal(m.r("MEM_DICA.progresso"), undefined);
+  for (const sub of ["anotacoes", "concluidos", "lixo", "registro"]) {
+    m.r(`T.subs.memoria = ${J(sub)}`);
+    assert.match(tela(m), /id="mem-busca"/, sub);
+  }
+});
