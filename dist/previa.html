@@ -1582,9 +1582,11 @@ function diasAtePrazo(i, agoraMs) {
   const f = s => { const [a, m, d] = s.split("-").map(Number); return Date.UTC(a, m - 1, d); };
   return Math.round((f(dia) - f(diaDeAgora(agoraMs))) / 864e5);
 }
-/* O prazo que ja chegou puxa para Hoje, menos no Um dia, talvez: ali o prazo fica guardado e nao cobra.
-   A mesma regra mora em Agenda.paraHoje (Java). */
-const prazoPuxaParaHoje = (i, agoraMs) => i.lista !== "umdia" && !!diaDoPrazo(i) && diaDoPrazo(i) <= diaDeAgora(agoraMs);
+/* O prazo que ja chegou puxa para Hoje, menos no Um dia, talvez (ali o prazo fica guardado e nao cobra) e menos na tarefa
+   que ele planejou para depois: Fazer no dia, estrela ou lembrete num dia que ainda nao chegou (pedido de 15/12/2026). Essa
+   sai do Hoje e espera na aba Vencidos das Acoes. A mesma regra mora em Agenda.paraHoje (Java). */
+const prazoPuxaParaHoje = (i, agoraMs) => i.lista !== "umdia" && !!diaDoPrazo(i) && diaDoPrazo(i) <= diaDeAgora(agoraMs) &&
+  !planejadaParaDepois(i, diaDeAgora(agoraMs));
 const venceHoje = (i, agoraMs) => !i.feitoEm && prazoPuxaParaHoje(i, agoraMs);
 const URGENCIA_POR_DIA = [150, 100, 60, 40, 35, 30, 25, 20];
 function urgenciaDoPrazo(i, agoraMs) {
@@ -3440,7 +3442,7 @@ const AJUDA = {
   foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
 
   /* ---------- 4.0, cabine nova ---------- */
-  "agora-cartao": ["Agora", "A próxima missão, escolhida pela mesma regra da torre: primeiro o que vence agora, depois o sapo e o que rende mais milhas. Diga onde você está e quanto tempo tem. Fazer agora liga o timer; Trocar mostra as seguintes da fila; Adiar tira esta do caminho."],
+  "agora-cartao": ["Agora", "A próxima missão, escolhida pela mesma regra da torre: primeiro o que vence agora, depois o sapo e o que rende mais milhas. Diga onde você está e quanto tempo tem. Fazer agora liga o timer; Próximo passa para a seguinte da fila sem mexer nesta (ela vai para o fim e volta quando você passar por todas); Trocar mostra as seguintes da fila; Adiar tira esta do caminho."],
   amanha: ["Amanhã", "O que já está marcado para amanhã: dia marcado, lembrete, bloco, estrela ou prazo de amanhã. A linha rápida cria a tarefa com o dia de amanhã, e dá para arrastar para os blocos da grade de amanhã. Nada novo é gravado: são as mesmas tarefas, vistas de outro dia."],
   semana: ["Semana", "Os próximos sete dias lado a lado, com quantas tarefas e quantos minutos cada um tem, contra o tempo livre da sua grade. O dia que não cabe fica em âmbar. Toque num dia para ver a lista dele e mover tarefas para outro dia."],
   semdia: ["Sem dia", "As próximas ações que ainda não têm dia, na ordem dos pontos. Use Pôr em para escolher um dia da semana para cada uma, sem abrir a ficha."],
@@ -6843,7 +6845,21 @@ function missaoAgora(ctx, min, quem) {
 function hjMissao() {
   const { missao, fila } = missaoAgora(T.torre.ctx, T.torre.min, T.quem), todas = missao ? [missao, ...fila] : [];
   const escolhida = T.torre.id && todas.find(i => i.id === T.torre.id);
-  return escolhida ? { missao: escolhida, fila: todas.filter(i => i !== escolhida) } : { missao, fila };
+  if (escolhida) return { missao: escolhida, fila: todas.filter(i => i !== escolhida) };
+  /* Proximo (15/12/2026): as que ele pulou nesta sessao vao para o fim da fila, na ordem em que pulou; pulou todas, a
+     primeira que pulou volta a ser a missao. Nada se grava: ao abrir o app de novo, a fila e a da regra. */
+  const pulados = T.torre.pulados || [], frente = todas.filter(i => !pulados.includes(i.id));
+  const fim = pulados.map(id => todas.find(i => i.id === id)).filter(Boolean), ordem = [...frente, ...fim];
+  return { missao: ordem[0] || null, fila: ordem.slice(1) };
+}
+/* Proximo: a missao de agora vai para o fim da fila (T.torre.pulados) e a seguinte aparece, no cartao e na torre. */
+function hjProximaMissao() {
+  if (toqueRepetido()) return;
+  const { missao, fila } = hjMissao();
+  if (!missao || !fila.length) return;
+  T.torre.pulados = (T.torre.pulados || []).filter(id => id !== missao.id).concat(missao.id);
+  if (fila.every(i => T.torre.pulados.includes(i.id))) brinde("Você passou por todas. Voltando para a primeira que pulou.");
+  hjMudouAMissao();
 }
 function hjSemMissao() {
   if (ctxVivo(T.torre.ctx) || Number(T.torre.min) || T.quem) return `Nada cabe nesse lugar e nesse tempo. Tente ${T.quem ? "Tudo em Quem faz, " : ""}Qualquer lugar ou mais tempo.`;
@@ -6884,6 +6900,7 @@ function telaHoje() {
     typeof blocoAjustesDoCelular === "function" ? blocoAjustesDoCelular() : "",
     hjRevisaoAtrasada(ms),
     hjEntradaVelha(ms),
+    hjVencidasFora(ms),
     rotina ? `<p class="rotina-hoje">Rotina: ${esc(rotina.nome)}</p>` : "",
     hjFileiraQuem(lista),
     `<div class="hj-ferramentas"><button type="button" class="bt" data-acao="dia135">${ICO.agenda}Montar o dia 1-3-5</button>${ajuda("dia135")}</div>`,
@@ -6945,7 +6962,7 @@ function hjCartaoAgora() {
   const id = esc(missao.id);
   return `<section class="cartao agora-cartao" aria-label="Agora">${topo}${fichaItem(missao, { modo: "simples", deslizar: false })}
     <div class="agora-botoes"><button type="button" class="bt forte" data-acao="agora-fazer" data-id="${id}">${ICO.relogio}Fazer agora</button>${
-      fila.length ? '<button type="button" class="bt" data-acao="agora-trocar">Trocar</button>' : ""}<button type="button" class="bt" data-acao="agora-adiar" data-id="${id}">Adiar</button></div></section>`;
+      fila.length ? '<button type="button" class="bt" data-acao="agora-proximo">Próximo</button><button type="button" class="bt" data-acao="agora-trocar">Trocar</button>' : ""}<button type="button" class="bt" data-acao="agora-adiar" data-id="${id}">Adiar</button></div></section>`;
 }
 /* Os seletores do cartao (o evento change, pelo id): o lugar e o tempo valem para a sessao, no cartao e na torre. */
 function hjEscolheuNoCartao(el) {
@@ -7000,7 +7017,7 @@ function hjDesenharTorre(S) {
   const naFila = vistas.length ? `<div class="rotulo">Na fila</div><div class="fichas">${vistas.map(linha).join("")}</div>` +
     (fila.length > vistas.length ? '<button type="button" class="bt leve" data-acao="torre-mais">Ver mais</button>' : "") : "";
   return topo + `<div class="rotulo">Sua missão agora</div>${fichaItem(missao, { modo: "simples", deslizar: false })}` +
-    rodape(`<button type="button" class="bt" data-acao="agora-adiar" data-id="${id}">Adiar</button><button type="button" class="bt forte" data-acao="torre-ir" data-id="${id}">${ICO.relogio}Fazer agora</button>`) + naFila;
+    rodape(`<button type="button" class="bt" data-acao="agora-adiar" data-id="${id}">Adiar</button>${fila.length ? '<button type="button" class="bt" data-acao="agora-proximo">Próximo</button>' : ""}<button type="button" class="bt forte" data-acao="torre-ir" data-id="${id}">${ICO.relogio}Fazer agora</button>`) + naFila;
 }
 
 /* ---------- as faixas ---------- */
@@ -7079,6 +7096,14 @@ function hjRevisaoAtrasada(ms) {
   return `<div class="aviso"><span>Faz mais de uma semana desde a última revisão semanal.</span><span class="av-botoes">${ajuda("revisao")}<button type="button" class="bt" data-acao="revisao">${typeof revTextoDoBotao === "function" ? revTextoDoBotao() : "Fazer agora"}</button></span></div>`;
 }
 /* Nada fica invisivel: o que espera decisao na caixa de entrada ha 2 dias ou mais (dias do calendario). */
+/* A vencida que ele marcou para outro dia saiu do Hoje (prazoPuxaParaHoje, 15/12/2026): um aviso leva para a aba Vencidos,
+   para ela nao sumir de vista. */
+function hjVencidasFora(ms) {
+  const n = acVencidas(ms).filter(i => !prazoPuxaParaHoje(i, ms) && !ehDeHoje(i)).length;
+  if (!n) return "";
+  return `<div class="aviso vencidas-fora"><span>${plural(n, "tarefa vencida marcada", "tarefas vencidas marcadas")} para outro dia.</span>` +
+    `<span class="av-botoes">${ajuda("vencidos")}<button type="button" class="bt" data-ir="acoes" data-sub="vencidos">Ver</button></span></div>`;
+}
 function hjEntradaVelha(ms) {
   const hoje = diaDeAgora(ms), dias = i => (Number(i.criado) > 0 ? celDiasEntre(celDiaDe(i.criado), hoje) : 0);
   const velhos = abertos("entrada").filter(i => dias(i) >= 2);
@@ -7287,6 +7312,7 @@ registrarAcoes({
   /* o cartao Agora */
   "agora-fazer"(d) { hjFazerAgora(d.id); },
   "agora-trocar"() { if (!toqueRepetido()) abrirTorre(); },
+  "agora-proximo"() { hjProximaMissao(); },
   "agora-adiar"(d) { if (!toqueRepetido() && d.id) abrirQuando(d.id); },
   /* a torre */
   torre() { if (!toqueRepetido()) abrirTorre(); },
@@ -7510,7 +7536,7 @@ registrarForms({
 });
 
 "use strict";
-/* telas-acoes.js: a aba Acoes, com as listas Todas · Proximas · Aguardando · Um dia · Com IA · Matriz (a escolha mora em
+/* telas-acoes.js: a aba Acoes, com as listas Todas · Vencidos · Proximas · Aguardando · Um dia · Com IA · Matriz (a escolha mora em
    T.subs.acoes), a folha Filtrar e as pilulas dos filtros ligados.
 
    Todas junta as tres listas em secoes; Todas e Proximas tem o Filtrar (horario, data, categoria, lugar, quem faz e, so em
@@ -7522,14 +7548,15 @@ registrarForms({
    virou a Semana do Hoje.
    Os nomes do 3.0 ficam (passaNosFiltros, filtrosLigados, filtroQuem, fileiraQuem, telaComIA...); o resto leva ac. */
 
-const AC_SUBS = [["todas", "Todas"], ["proximas", "Próximas"], ["aguardando", "Aguardando"], ["umdia", "Um dia"], ["comia", "Com IA"], ["matriz", "Matriz"]];
+const AC_SUBS = [["todas", "Todas"], ["vencidos", "Vencidos"], ["proximas", "Próximas"], ["aguardando", "Aguardando"], ["umdia", "Um dia"], ["comia", "Com IA"], ["matriz", "Matriz"]];
 const AC_LISTAS = [["proximas", "Próximas"], ["aguardando", "Aguardando"], ["umdia", "Um dia"]];
 /* grupo -> [campo de T, valores aceitos (null: rota ou lugar que exista)] */
 const AC_GRUPOS = { lista: ["fLista", ["proximas", "aguardando", "umdia"]], hora: ["fHora", ["com", "sem"]], data: ["fData", ["com", "sem"]], rota: ["fRota", null], ctx: ["ctx", null], quem: ["quem", ["eu", "ia"]] };
 const AC_QUADRANTES = [["q1", "Faça já", "urgente e importante"], ["q2", "Agende", "importante, sem pressa"], ["q3", "Delegue", "urgente, pouco importante"], ["q4", "Corte", "nem um nem outro"]];
 
 registrarAjuda({
-  acoes: ["Ações", "As suas ações em seis vistas. Todas junta Próximas, Aguardando e Um dia. Cada lista sozinha tem a linha para criar ali mesmo. Com IA acompanha o que está com um agente. Matriz separa as próximas em urgente e importante. As que têm data aparecem no Hoje, em Semana."],
+  acoes: ["Ações", "As suas ações em sete vistas. Todas junta Próximas, Aguardando e Um dia. Vencidos mostra as que passaram do prazo. Cada lista sozinha tem a linha para criar ali mesmo. Com IA acompanha o que está com um agente. Matriz separa as próximas em urgente e importante. As que têm data aparecem no Hoje, em Semana."],
+  vencidos: ["Vencidos", "As tarefas com o prazo que já passou, da mais atrasada para a mais nova. As que você marcou para outro dia (Fazer no dia, a estrela de um bloco ou um lembrete) saem do Hoje e esperam aqui até o dia chegar; as outras aparecem aqui e também no Hoje. Para tirar daqui, conclua ou mude o prazo na ficha. Um dia, talvez não entra: ali o prazo fica guardado."],
   "filtro-lista": ["Lista", "Só na aba Todas: escolhe de qual lista mostrar as ações, Próximas, Aguardando ou Um dia. Todas mostra as três, cada uma na sua seção."],
   "filtro-hora": ["Horário", "Com horário mostra só as ações com lembrete marcado (dia e hora, que toca). Sem horário mostra as outras. Prazo não conta aqui: ele é data, não lembrete."],
   "filtro-data": ["Data", "Com data mostra as ações que têm lembrete, dia marcado ou prazo. Sem data mostra as que não têm nenhum dos três, boas para escolher o que encaixar no dia."],
@@ -7545,6 +7572,22 @@ registrarAjuda({
 const acSubAtual = () => (AC_SUBS.some(([v]) => v === T.subs.acoes) ? T.subs.acoes : "todas");
 /* As abertas que a lista mostra antes dos filtros: Todas junta as tres. */
 const acAbertasDa = sub => (sub === "todas" ? AC_LISTAS.flatMap(([l]) => abertos(l)) : abertos("proximas"));
+
+/* ---------- Vencidos (pedido de 15/12/2026) ---------- */
+/* As abertas com o prazo que ja passou (prazoVencido, fila.js), da mais atrasada para a mais nova. Um dia nao entra (ali o
+   prazo fica guardado e nao cobra), nem a anotacao. As planejadas para outro dia sairam do Hoje (prazoPuxaParaHoje) e
+   esperam aqui; o Hoje avisa delas (hjVencidasFora). */
+function acVencidas(agoraMs = agora()) {
+  return [...PV.itens.values()].filter(i => !i.feitoEm && ATIVAS.includes(i.lista) && i.lista !== "referencia" && i.lista !== "umdia" && prazoVencido(i, agoraMs))
+    .sort((a, b) => String(a.prazo).localeCompare(String(b.prazo)) || (a.criado - b.criado));
+}
+function acVencidos() {
+  const ms = agora(), lista = acVencidas(ms);
+  if (!lista.length) return secao("Vencidos", "vencidos", vazio("Nada vencido", "Nenhuma tarefa com o prazo vencido."));
+  const fora = lista.filter(i => !prazoPuxaParaHoje(i, ms)), noHoje = lista.filter(i => prazoPuxaParaHoje(i, ms));
+  const grupo = (nome, d) => (d.length ? `<h3 class="rotulo">${nome} (${d.length})</h3>${fichas(d)}` : "");
+  return secao("Vencidos", "vencidos", grupo("Marcadas para outro dia", fora) + grupo("No Hoje", noHoje));
+}
 
 /* ---------- Quem faz (o filtro e T.quem, o mesmo do Hoje e da torre) ---------- */
 const filtroQuem = (lista, quem = T.quem) => (quem === "ia" ? lista.filter(i => !!iaDe(i)) : quem === "eu" ? lista.filter(i => !iaDe(i)) : lista);
@@ -7627,8 +7670,10 @@ function acDesenharFiltros() {
 /* ---------- a tela ---------- */
 function telaAcoes() {
   const sub = acSubAtual();
-  const trilho = `<nav class="ac-subs" aria-label="Listas de ações">${pilulas(AC_SUBS, sub, "acoes-sub")}${ajuda("acoes")}</nav>`;
+  const nVencidas = acVencidas().length, subs = AC_SUBS.map(([v, n]) => [v, v === "vencidos" && nVencidas ? `${n} · ${nVencidas}` : n]);
+  const trilho = `<nav class="ac-subs" aria-label="Listas de ações">${pilulas(subs, sub, "acoes-sub")}${ajuda("acoes")}</nav>`;
   const corpo = sub === "todas" || sub === "proximas" ? acComFiltros(sub)
+    : sub === "vencidos" ? acVencidos()
     : sub === "aguardando" ? acAguardando()
     : sub === "umdia" ? acUmDia()
     : sub === "comia" ? telaComIA()
@@ -11466,7 +11511,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.1";
+const VERSAO = "4.2";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
