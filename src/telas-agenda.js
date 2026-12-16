@@ -25,7 +25,7 @@ const AG_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const AG_TIPOS = ["prazo", "dia", "bloco", "lembrete"];  // a ordem na faixa de cima e no mes
 
 registrarAjuda({
-  agenda: ["Agenda", "Um calendário só para olhar, como o do Google: nada aqui muda as suas tarefas, e tocar num item abre a ficha dele. Os filtros escolhem o que aparece: Lembretes (o que tem hora), Tarefas do dia (dia marcado ou estrela, sem hora, na faixa de cima), Prazos (a marca \"vence\" no dia do prazo) e Blocos da grade (os blocos do dia ao fundo e as tarefas postas neles). No Mês, toque num dia para abrir a semana dele."],
+  agenda: ["Agenda", "Um calendário só para olhar, como o do Google: nada aqui muda as suas tarefas, e tocar num item abre a ficha dele. Os filtros escolhem o que aparece: Lembretes (o que tem hora), Tarefas do dia (dia marcado ou estrela: na faixa de cima, ou no horário do bloco em que a tarefa foi posta), Prazos (a marca \"vence\" no dia do prazo) e Blocos da grade (só o fundo com os blocos do dia; as tarefas postas neles continuam, com Tarefas do dia). No Mês, toque num dia para abrir a semana dele."],
   agendamodo: ["Semana ou mês", "Veja a semana de domingo a sábado, hora a hora, ou o mês inteiro. As setas andam uma semana ou um mês e Hoje volta para o período de hoje. Na semana, dois itens no mesmo horário ficam lado a lado. Isto só muda a tela: nada é gravado."],
 });
 
@@ -42,13 +42,15 @@ const agPct = frac => Number((frac * 100).toFixed(3));
 
 /* ---------- os eventos (conta pura) ---------- */
 /* itens: qualquer iteravel de itens. diaIni e diaFim: "AAAA-MM-DD", inclusive. filtros: { lembretes, dia, prazos, blocos }
-   (o que faltar vale true). Devolve [{ id, tipo, dia, ini?, fim?, titulo, feito, mae?, bloco? }], na ordem do dia:
+   (o que faltar vale true; o filtro blocos e so o fundo da semana: nao tira evento). Devolve [{ id, tipo, dia, ini?, fim?,
+   titulo, feito, mae?, bloco? }], na ordem do dia:
    - lembrete: o `quando`, no horario, com a duracao de `minutos` (ou 30), ate 24:00 no maximo;
    - prazo: a marca "vence" no dia do prazo, sempre do proprio item;
    - bloco: a tarefa sem horario posta num bloco ({ id, dia }) entra no horario do bloco (blocosDoDia); bloco que saiu da
-     grade fica sem hora, na faixa de cima;
-   - dia: o dia marcado ou a estrela de hoje ou do futuro (a estrela velha nao), sem hora; num dia em que a tarefa tem
-     hora (lembrete ou bloco), ela aparece so no horario.
+     grade fica sem hora, na faixa de cima. E uma Tarefa do dia (o filtro dia): o bloco poe a estrela ou o dia no mesmo dia;
+   - dia: o dia marcado ou a estrela de hoje ou do futuro (a estrela velha nao), sem hora; num dia em que quem aparece tem
+     hora (o lembrete dele, ou o bloco em que ele entra), ele aparece so no horario. A hora so da mae (o lembrete dela) nao
+     tira o passo da vez do dia dela.
    O bloco, o dia e a estrela da mae com passo aberto vao para o passo da vez dela (com mae: o nome dela); o passo com data
    propria aparece como qualquer tarefa. A feita vem com feito: true; a repeticao so com as ocorrencias que ja sao itens. */
 function eventosDaAgenda(itens, diaIni, diaFim, filtros, agoraMs = agora()) {
@@ -58,6 +60,8 @@ function eventosDaAgenda(itens, diaIni, diaFim, filtros, agoraMs = agora()) {
   const daVez = id => { if (!vez.has(id)) vez.set(id, passoDaVez(id, todos)); return vez.get(id); };
   /* o dia em que o item tem hora: o do lembrete; sem lembrete, o do bloco */
   const diaComHora = x => (x.quando ? String(x.quando).slice(0, 10) : x.bloco && x.bloco.dia ? String(x.bloco.dia) : "");
+  /* o dia do bloco de i, que entra no horario (sem lembrete): o lugar de quem aparece por i (ele ou o passo da vez) */
+  const diaDoBloco = i => (!i.quando && i.bloco && i.bloco.dia ? String(i.bloco.dia) : "");
   const por = (x, tipo, dia, mais = {}) => {
     const chave = [tipo, x.id, dia, mais.ini || ""].join("|");
     if (vistos.has(chave)) return;
@@ -75,13 +79,13 @@ function eventosDaAgenda(itens, diaIni, diaFim, filtros, agoraMs = agora()) {
     if (f.prazos && dentro(diaDoPrazo(i))) por(i, "prazo", diaDoPrazo(i));
     /* o lugar no tempo sem hora (bloco, dia, estrela): o da mae com passo aberto e do passo da vez */
     const x = maes.has(i.id) ? daVez(i.id) : i;
-    if (!x) continue;
-    if (f.blocos && !i.quando && i.bloco && dentro(String(i.bloco.dia || ""))) {
+    if (!x || !f.dia) continue;  // o bloco e o dia sao Tarefas do dia; o filtro blocos so tira o fundo (agTelaSemana)
+    if (dentro(diaDoBloco(i))) {
       const b = (blocosDoDia(i.bloco.dia) || []).find(y => y.id === i.bloco.id);
-      por(x, "bloco", String(i.bloco.dia), b ? { ini: agHoraMin(minDeHora(b.inicio)), fim: agHoraMin(minDeHora(b.fim)), bloco: String(b.nome || "") } : {});
+      por(x, "bloco", diaDoBloco(i), b ? { ini: agHoraMin(minDeHora(b.inicio)), fim: agHoraMin(minDeHora(b.fim)), bloco: String(b.nome || "") } : {});
     }
-    if (!f.dia) continue;
-    const comHora = new Set([diaComHora(i), diaComHora(x)]);
+    /* os dias em que quem aparece ja tem hora: os dele, e o bloco de i que ele herdou; nunca o lembrete so da mae */
+    const comHora = new Set([diaComHora(x), diaDoBloco(i)]);
     for (const dia of new Set([i.dia, i.hoje && i.hoje >= hoje ? i.hoje : null])) if (dentro(dia) && !comHora.has(dia)) por(x, "dia", dia);
   }
   return out.sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0) || (!!a.ini - !!b.ini) || String(a.ini || "").localeCompare(String(b.ini || "")) ||

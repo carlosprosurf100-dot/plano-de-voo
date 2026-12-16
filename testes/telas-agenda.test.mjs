@@ -22,7 +22,8 @@ const coluna = (h, dia) => { const a = h.indexOf(`data-col="${dia}"`); return a 
 const CINCO = () => [
   tarefa("lemb", { quando: "2026-12-15T15:00", minutos: 40 }),
   tarefa("tdia", { dia: "2026-12-16" }),
-  tarefa("tbloco", { bloco: { dia: "2026-12-17", id: "h1430" } }),
+  // posta num bloco: a ficha e a grade sempre poem a estrela e o dia no mesmo dia do bloco (ficha.js, grade.js)
+  tarefa("tbloco", { hoje: "2026-12-17", dia: "2026-12-17", bloco: { dia: "2026-12-17", id: "h1430" } }),
   tarefa("tprazo", { prazo: "2026-12-18" }),
   tarefa("feita", { dia: "2026-12-15", feitoEm: AGORA - 3600000 }),
 ];
@@ -41,15 +42,23 @@ test("eventosDaAgenda: lembrete no horario (minutos ou 30), dia sem hora, bloco 
   assert.deepEqual(eventos(m, "2026-12-16", "2026-12-16").map(e => e.id), ["tdia"], "so o periodo pedido");
 });
 
-test("eventosDaAgenda: cada filtro tira o seu tipo e so ele", () => {
+test("eventosDaAgenda: cada filtro tira o seu tipo; a tarefa posta num bloco e Tarefa do dia, e Blocos da grade so tira o fundo", () => {
   const m = com(CINCO());
   const tipos = f => eventos(m, DOM, SAB, Object.assign({}, TODOS, f)).map(e => e.tipo).sort();
   assert.deepEqual(tipos({}), ["bloco", "dia", "dia", "lembrete", "prazo"]);
   assert.deepEqual(tipos({ lembretes: false }), ["bloco", "dia", "dia", "prazo"]);
-  assert.deepEqual(tipos({ dia: false }), ["bloco", "lembrete", "prazo"]);
+  assert.deepEqual(tipos({ dia: false }), ["lembrete", "prazo"], "Tarefas do dia leva junto a tarefa no horario do bloco");
   assert.deepEqual(tipos({ prazos: false }), ["bloco", "dia", "dia", "lembrete"]);
-  assert.deepEqual(tipos({ blocos: false }), ["dia", "dia", "lembrete", "prazo"]);
+  assert.deepEqual(tipos({ blocos: false }), ["bloco", "dia", "dia", "lembrete", "prazo"], "Blocos da grade nao tira tarefa nenhuma");
   assert.deepEqual(m.r(`eventosDaAgenda([...PV.itens.values()], ${J(DOM)}, ${J(SAB)}).length`), 5, "sem filtros: tudo");
+});
+
+test("eventosDaAgenda (revisao 1): a tarefa com estrela no bloco de hoje fica no horario do bloco com Blocos da grade desligado, e sai so com Tarefas do dia", () => {
+  const m = com([tarefa("noBloco", { hoje: "2026-12-15", bloco: { dia: "2026-12-15", id: "h1430" } })]);
+  const ve = f => eventos(m, DOM, SAB, Object.assign({}, TODOS, f)).map(e => `${e.tipo}@${e.dia} ${e.ini || ""}`.trim());
+  assert.deepEqual(ve({}), ["bloco@2026-12-15 14:30"]);
+  assert.deepEqual(ve({ blocos: false }), ["bloco@2026-12-15 14:30"], "o filtro do fundo nao some com a tarefa");
+  assert.deepEqual(ve({ dia: false }), [], "e uma Tarefa do dia");
 });
 
 test("eventosDaAgenda: a estrela de hoje ou do futuro e um dia; a estrela velha nao; com hora no mesmo dia, so o horario aparece", () => {
@@ -110,15 +119,28 @@ test("eventosDaAgenda: a mae com passo aberto da o lugar ao passo da vez; o praz
   assert.deepEqual(eventos(m).filter(e => e.id === "mae").map(e => e.tipo).sort(), ["dia", "lembrete", "prazo"]);
 });
 
-test("eventosDaAgenda: a estrela e o bloco da mae tambem passam para o passo da vez, no horario do bloco", () => {
+test("eventosDaAgenda: a estrela e o bloco da mae tambem passam para o passo da vez, no horario do bloco (e nao repetem em dia inteiro)", () => {
   const m = com([
-    tarefa("mae", { titulo: "Mae", hoje: "2026-12-15", bloco: { dia: "2026-12-17", id: "h0900" } }),
+    tarefa("mae", { titulo: "Mae", hoje: "2026-12-17", dia: "2026-12-17", bloco: { dia: "2026-12-17", id: "h0900" } }),
     tarefa("s1", { titulo: "Passo", pai: "mae", ordem: 0 }),
+    tarefa("mae2", { titulo: "Mae 2", hoje: "2026-12-15" }),
+    tarefa("s2", { titulo: "Passo 2", pai: "mae2", ordem: 0 }),
   ]);
-  const ev = eventos(m);
-  assert.deepEqual(ev.filter(e => e.id === "mae"), []);
-  assert.deepEqual(ev.filter(e => e.id === "s1").map(e => [e.tipo, e.dia, e.ini || "", e.mae]).sort(),
-    [["bloco", "2026-12-17", "09:00", "Mae"], ["dia", "2026-12-15", "", "Mae"]]);
+  const ev = eventos(m), so = id => ev.filter(e => e.id === id).map(e => [e.tipo, e.dia, e.ini || "", e.mae]);
+  assert.deepEqual(ev.filter(e => e.id === "mae" || e.id === "mae2"), []);
+  assert.deepEqual(so("s1"), [["bloco", "2026-12-17", "09:00", "Mae"]], "o bloco da mae e um horario do passo: nada em dia inteiro");
+  assert.deepEqual(so("s2"), [["dia", "2026-12-15", "", "Mae 2"]]);
+});
+
+/* Revisao 1 (ruling 1): a hora que e so da mae (o lembrete dela) nao tira o passo da vez do dia dela. */
+test("eventosDaAgenda (revisao 1): a mae com dia e lembrete no mesmo dia: o passo da vez fica no dia inteiro e o lembrete dela continua", () => {
+  const m = com([
+    tarefa("maeHora", { titulo: "Consulta", dia: "2026-12-16", quando: "2026-12-16T09:00" }),
+    tarefa("passo", { titulo: "Separar exames", pai: "maeHora", ordem: 0 }),
+  ]);
+  const ev = eventos(m).map(e => `${e.id}:${e.tipo}@${e.dia}${e.ini ? " " + e.ini : ""}`).sort();
+  assert.deepEqual(ev, ["maeHora:lembrete@2026-12-16 09:00", "passo:dia@2026-12-16"]);
+  assert.match(agenda(m), /data-id="passo"[^>]*><span class="ag-ev-m">↳ Consulta<\/span>/, "na faixa de cima, com o nome da mae");
 });
 
 /* ---------- as faixas: o que se cruza divide a coluna (Review Focus 5) e o que cai fora das 6-24 e preso na borda ---------- */
@@ -208,14 +230,18 @@ test("Semana: o lembrete antes das 6h fica no alto com o horario de verdade; o p
   assert.doesNotMatch(h, /data-id="mae"/);
 });
 
-test("Semana: o fundo dos blocos vem da grade do dia e sai com o filtro Blocos da grade", () => {
-  const m = com([]);
+test("Semana: o fundo dos blocos vem da grade do dia e sai com o filtro Blocos da grade; a tarefa no bloco fica", () => {
+  const m = com([tarefa("nb", { hoje: "2026-12-14", dia: "2026-12-14", bloco: { dia: "2026-12-14", id: "h0700" } })]);
   const h = agenda(m), seg = coluna(h, "2026-12-14");
   assert.equal((seg.match(/class="ag-bloco"/g) || []).length, 5, "a grade de fabrica tem 5 blocos na segunda");
   assert.match(seg, /class="ag-bloco" style="top:48px;height:96px"[^>]*><span>Rotina pessoal<\/span>/);
   assert.doesNotMatch(coluna(h, "2026-12-13"), /ag-bloco/, "domingo nao tem grade");
+  assert.match(seg, /data-id="nb" style="top:48px;height:96px;left:0%;width:100%"/, "a tarefa no horario do bloco das 7h");
   acao(m, "agenda-filtro", { v: "blocos" });
-  assert.doesNotMatch(m.r("telaHoje()"), /class="ag-bloco"/);
+  const sem = m.r("telaHoje()");
+  assert.doesNotMatch(sem, /class="ag-bloco"/);
+  assert.match(coluna(sem, "2026-12-14"), /data-id="nb" style="top:48px;height:96px;left:0%;width:100%"/, "sem o fundo, a tarefa continua no horario");
+  assert.match(m.r("AJUDA.agenda[1]"), /Blocos da grade \(s[óo] o fundo/, "a ajuda diz que Blocos da grade e so o fundo");
 });
 
 /* ---------- a tela Mes ---------- */
