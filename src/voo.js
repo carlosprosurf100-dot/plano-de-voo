@@ -48,8 +48,8 @@ function oQueFoiTocado(p, rotas, W, H, x, y) {
   return escala ? { escala: escala.id } : null;
 }
 
-/* As cores sao os tokens do estilo.css, lidos na hora (o tema pode ter mudado); a rota e o magenta da marca. */
-const VOO_CORES = { ceu: "--ceu", tinta: "--tinta", tinta2: "--tinta-2", rota: "--magenta", nuvem: "--nuvem", brava: "--nuvem-brava",
+/* As cores sao os tokens do estilo.css, lidos na hora (o tema pode ter mudado); a rota e o violeta da marca. */
+const VOO_CORES = { ceu: "--ceu", tinta: "--tinta", tinta2: "--tinta-2", rota: "--destaque", nuvem: "--nuvem", brava: "--nuvem-brava",
   verde: "--verde", ambar: "--ambar", folha: "--folha", linha: "--linha" };
 function coresDoTema() {
   const cs = getComputedStyle(document.documentElement), cores = {};
@@ -212,8 +212,8 @@ function miniRota(p) {
   const escalas = p.escalas.map((e, i) => ponto(posicaoDaEscala(i, n), e.feita ? "var(--verde)" : "var(--tinta-2)", 7)).join("");
   const riscos = p.tempestades.filter(s => !s.resolvida).length;
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-    <path d="${caminho(1)}" fill="none" stroke="var(--magenta)" stroke-width="2" stroke-dasharray="4 5" opacity=".6" vector-effect="non-scaling-stroke"/>
-    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--magenta)" stroke-width="3" vector-effect="non-scaling-stroke"/>
-    ${escalas}${ponto(1, "var(--magenta)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
+    <path d="${caminho(1)}" fill="none" stroke="var(--destaque)" stroke-width="2" stroke-dasharray="4 5" opacity=".6" vector-effect="non-scaling-stroke"/>
+    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--destaque)" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    ${escalas}${ponto(1, "var(--destaque)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
   </svg>${riscos ? `<span class="etq amb pl-risco">${riscos} tempestade${riscos > 1 ? "s" : ""}</span>` : ""}`;
 }

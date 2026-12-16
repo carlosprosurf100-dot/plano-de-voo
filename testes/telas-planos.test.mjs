@@ -49,7 +49,7 @@ test("cartao do voo: ceu mini, progresso, proxima acao aberta (a tarefa antes do
   assert.match(h, /0\/2 escalas/);
   const mini = m.r('miniRota(PV.planos.get("p"))');
   assert.ok(!/style=|#[0-9a-f]{3,6}\b/i.test(mini), "so tokens, nenhum estilo solto");
-  assert.match(mini, /var\(--magenta\)/);
+  assert.match(mini, /var\(--destaque\)/);
   assert.match(mini, /class="etq amb pl-risco">1 tempestade</);
   const p = m.r('cartaoPlano(PV.planos.get("ok"))');
   assert.ok(!p.includes("Próxima ação") && p.includes('<span class="etq ver">pousou</span>'));

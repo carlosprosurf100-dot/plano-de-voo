@@ -1,7 +1,7 @@
 // efeitos.js: confete, vibracao, som, contador rolando e celebrar(nivel). Nada aqui grava no Banco.
 const EF_CONFETES = [60, 120, 200, 320, 500];
 const EF_VIBRACAO = [[10], [15, 40, 15], [20, 40, 20, 40, 20], [30, 50, 30, 50, 30], [40, 60, 40, 60, 40, 60, 40]];
-const EF_CORES = ["--magenta", "--ceu", "--ambar", "--verde"];
+const EF_CORES = ["--destaque", "--ceu", "--ambar", "--verde"];
 let efAudio = null, efConfete = null;
 
 const efNivel = n => Math.max(1, Math.min(5, Math.round(Number(n)) || 1));
@@ -55,7 +55,7 @@ function confete(quantos, x, y) {
   const largura = tela.width = window.innerWidth, altura = tela.height = window.innerHeight, pincel = tela.getContext("2d");
   if (!pincel) return;
   const css = typeof getComputedStyle === "function" ? getComputedStyle(document.documentElement) : null;
-  const cores = EF_CORES.map((v, k) => (css && css.getPropertyValue(v).trim()) || ["#b0126b", "#1b6aad", "#965800", "#19754d"][k]);
+  const cores = EF_CORES.map((v, k) => (css && css.getPropertyValue(v).trim()) || ["#5a3fd6", "#1b6aad", "#965800", "#19754d"][k]);
   const ox = x == null ? largura / 2 : x, oy = y == null ? altura * 0.6 : y;
   const bolas = Array.from({ length: quantos }, () => {
     const ang = Math.random() * Math.PI * 2, vel = 2 + Math.random() * 7;

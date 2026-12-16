@@ -53,7 +53,7 @@ if (RAIZ / "plano-de-voo.ico").exists() and not (DIST / "icone.png").exists():
 documento = (
     '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">'
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-    '<meta name="theme-color" content="#b0126b"><link rel="icon" href="icone.png">'
+    '<meta name="theme-color" content="#5a3fd6"><link rel="icon" href="icone.png">'
     "<style>:root{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style>"
     "</head><body>" + pagina + "</body></html>")
 (DIST / "index.html").write_text(documento, encoding="utf-8")
