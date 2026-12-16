@@ -48,8 +48,8 @@ function oQueFoiTocado(p, rotas, W, H, x, y) {
   return escala ? { escala: escala.id } : null;
 }
 
-/* As cores sao os tokens do estilo.css, lidos na hora (o tema pode ter mudado); a rota e o violeta da marca. */
-const VOO_CORES = { ceu: "--ceu", tinta: "--tinta", tinta2: "--tinta-2", rota: "--destaque", nuvem: "--nuvem", brava: "--nuvem-brava",
+/* As cores sao os tokens do estilo.css, lidos na hora (o tema pode ter mudado); a rota e o violeta da marca (--rota). */
+const VOO_CORES = { ceu: "--ceu", tinta: "--tinta", tinta2: "--tinta-2", rota: "--rota", nuvem: "--nuvem", brava: "--nuvem-brava",
   verde: "--verde", ambar: "--ambar", folha: "--folha", linha: "--linha" };
 function coresDoTema() {
   const cs = getComputedStyle(document.documentElement), cores = {};
@@ -122,8 +122,8 @@ function ligarMapa(canvas, aoTocarEscala, aoTocarPlano) {
       const x = ((c.x + (parado ? 0 : seg * c.v)) % 1.2 - 0.1) * W;
       nuvem(x, c.y * H, c.s, cores.nuvem, 0.55);
     }
-    // rota: tracejada inteira, cheia no trecho ja voado
-    ctx.lineWidth = 2; ctx.strokeStyle = cores.rota; ctx.setLineDash([5, 6]); ctx.globalAlpha = 0.55; ctx.beginPath();
+    // rota: tracejada inteira, cheia no trecho ja voado (a tracejada a 0,8 fica acima de 3:1 contra o ceu, nos dois temas)
+    ctx.lineWidth = 2; ctx.strokeStyle = cores.rota; ctx.setLineDash([5, 6]); ctx.globalAlpha = 0.8; ctx.beginPath();
     for (let i = 0; i <= 60; i++) { const [x, y] = pontoDaRota(i / 60, W, H); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
     ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.beginPath();
     const passos = Math.max(1, Math.round(pos * 60));
@@ -212,8 +212,8 @@ function miniRota(p) {
   const escalas = p.escalas.map((e, i) => ponto(posicaoDaEscala(i, n), e.feita ? "var(--verde)" : "var(--tinta-2)", 7)).join("");
   const riscos = p.tempestades.filter(s => !s.resolvida).length;
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-    <path d="${caminho(1)}" fill="none" stroke="var(--destaque)" stroke-width="2" stroke-dasharray="4 5" opacity=".6" vector-effect="non-scaling-stroke"/>
-    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--destaque)" stroke-width="3" vector-effect="non-scaling-stroke"/>
-    ${escalas}${ponto(1, "var(--destaque)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
+    <path d="${caminho(1)}" fill="none" stroke="var(--rota)" stroke-width="2" stroke-dasharray="4 5" opacity=".8" vector-effect="non-scaling-stroke"/>
+    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--rota)" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    ${escalas}${ponto(1, "var(--rota)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
   </svg>${riscos ? `<span class="etq amb pl-risco">${riscos} tempestade${riscos > 1 ? "s" : ""}</span>` : ""}`;
 }

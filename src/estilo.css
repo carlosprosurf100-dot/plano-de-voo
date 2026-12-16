@@ -24,7 +24,8 @@
   --ceu-alto: #9fd0f2; --ceu-baixo: #e9f4fb; --nuvem: #ffffff; --nuvem-brava: #5c6b7c; --rota: #5a3fd6;
   /* a camada futurista: degrade da marca, brilho, borda viva, halo e a grade do fundo */
   --grad: linear-gradient(90deg, #5a3fd6, #3f57d6); --brilho: rgba(90, 63, 214, .38); --borda-viva: rgba(90, 63, 214, .22);
-  --halo: rgba(110, 90, 255, .10); --grade: rgba(20, 40, 80, .035);
+  /* o halo a .085 (era .10): --ceu, --ambar, --verde e --vermelho passam de 4,5:1 ate no pico dele (testes/visual.test.mjs) */
+  --halo: rgba(110, 90, 255, .085); --grade: rgba(20, 40, 80, .035);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
@@ -119,6 +120,16 @@ img { max-width: 100%; }
   #palco { grid-area: palco; padding-bottom: 120px; }
   #mais { right: 28px; bottom: 28px; }
 }
+/* no PC (mouse): a camada parada tira o ClearType (o alisamento colorido das letras) de todo texto que rola por cima dela;
+   ali a grade e o halo vao para o fundo da propria pagina, que rola junto, e os cartoes voltam a ter o ClearType. O topo
+   repinta esse fundo e o nucleo.js (fundoDoTopo) o desloca pela rolagem; o halo do topo tem a altura do da pagina para
+   subir junto. O celular fica com a camada parada. */
+@media (hover: hover) and (pointer: fine) {
+  body::before { display: none; }
+  body { background: radial-gradient(130vw 50vh at 50% 0%, var(--halo), transparent 62%) no-repeat, linear-gradient(var(--grade) 1px, transparent 1px) 0 0 / 26px 26px,
+    linear-gradient(90deg, var(--grade) 1px, transparent 1px) 0 0 / 26px 26px, var(--papel); }
+  #topo { background-size: 100% 50vh, 26px 26px, 26px 26px; background-repeat: no-repeat, repeat, repeat; }
+}
 
 /* ---------- cartoes, secoes e fichas ---------- */
 .cartao { background: var(--folha); border: 1px solid var(--borda-viva); border-radius: var(--raio); box-shadow: var(--sombra); padding: 13px; min-width: 0; }
@@ -175,7 +186,7 @@ img { max-width: 100%; }
 .bt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 16px; border: 1px solid var(--linha); border-radius: var(--raio-p);
   background: var(--folha); color: var(--tinta); font: 600 .95rem/1.1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; text-decoration: none; }
 .bt:hover { border-color: var(--tinta-2); }
-.bt.forte { background: var(--grad); border-color: transparent; color: var(--sobre-cor); box-shadow: 0 0 20px -4px var(--brilho); }
+.bt.forte { background: var(--grad); background-origin: border-box; border-color: transparent; color: var(--sobre-cor); box-shadow: 0 0 20px -4px var(--brilho); }  /* o degrade cobre a borda transparente: sem a origem na borda, a ponta oposta do degrade aparece nela */
 .bt.ceu { background: var(--ceu); border-color: var(--ceu); color: var(--sobre-cor); }
 .bt.leve { background: none; border-color: transparent; color: var(--ceu); }
 .bt.perigo { color: var(--vermelho); border-color: color-mix(in srgb, var(--vermelho) 45%, var(--linha)); }
@@ -250,6 +261,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 /* cheia: a tela toda no celular, com o cabecalho e o rodape parados nas pontas */
 #folha.cheia { height: 100vh; height: 100dvh; max-height: none; padding-top: 0; border-radius: 0; }
 #folha.cheia::before { display: none; }
+@media (max-width: 699.98px) { #folha.cheia { border-inline: 0; } }  /* a tela toda no celular: sem a linha violeta colada nas bordas da tela */
 #folha.cheia > .folha-cab { position: sticky; top: 0; z-index: 2; margin: 0 -16px; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; background: var(--papel); }
 #folha.cheia > .rodape { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom, 0px)); z-index: 2; margin: auto -16px calc(-18px - env(safe-area-inset-bottom, 0px));
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--papel); border-top: 1px solid var(--linha); }
@@ -298,7 +310,10 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 .anexo .tirar svg { width: 16px; height: 16px; transform: rotate(45deg); }
 
 /* ---------- ceu do dia (cabecalho do Hoje): muda com a hora ---------- */
-.ceu-do-dia { position: relative; overflow: hidden; padding: 14px; border-radius: var(--raio); color: #13233a; background: linear-gradient(180deg, #8fc6ef, #eef7fd); }
+/* a linha viva dos cartoes, por dentro (sombra, nao borda): os ceus abaixo trocam o fundo inteiro, e numa borda de verdade o
+   degrade repetiria a ponta oposta nela; no escuro, a noite (preta) se separa da pagina por ela */
+.ceu-do-dia { position: relative; overflow: hidden; padding: 14px; border-radius: var(--raio); color: #13233a; background: linear-gradient(180deg, #8fc6ef, #eef7fd);
+  box-shadow: inset 0 0 0 1px var(--borda-viva); }
 .ceu-do-dia.madrugada { color: #f1f4fb; background: linear-gradient(180deg, #1d2a5c, #5b3d8a); }
 .ceu-do-dia.manha { color: #13233a; background: linear-gradient(180deg, #8fc6ef, #f3f9fd); }
 .ceu-do-dia.tarde { color: #13233a; background: linear-gradient(180deg, #6fa9dc, #f0c46a); }
@@ -948,8 +963,9 @@ button.ceu-n:hover { background: var(--folha); }
 .ag-ev.prazo { background: var(--destaque); color: var(--sobre-cor); }
 .ag-ev.feito { background: var(--folha-2); color: var(--tinta-2); box-shadow: none; }
 .ag-ev.feito .ag-ev-t { text-decoration: line-through; }
-.ag-agora { position: absolute; left: 0; right: 0; z-index: 2; height: 2px; margin-top: -1px; background: var(--destaque); pointer-events: none; }
-.ag-agora::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--destaque); }
+/* a linha do agora e o ponto levam um contorno da cor da folha: sobre um lembrete (azul) o violeta sozinho some */
+.ag-agora { position: absolute; left: 0; right: 0; z-index: 2; height: 2px; margin-top: -1px; background: var(--destaque); box-shadow: 0 0 0 1px var(--folha); pointer-events: none; }
+.ag-agora::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--destaque); box-shadow: 0 0 0 1px var(--folha); }
 .ag-oculto { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ag-mes { min-width: 0; padding: 4px; border-radius: var(--raio); background: var(--folha); box-shadow: var(--sombra); }
 .ag-mgrade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(84px, auto); gap: 2px; }

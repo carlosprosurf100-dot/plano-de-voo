@@ -132,6 +132,15 @@ function pintarPagina() {
   avisarAndroid();
   if (typeof atualizarCronometro === "function") atualizarCronometro();  // o timer de foco
 }
+/* No PC (mouse) a grade e o halo rolam com a pagina (estilo.css, "no PC"), e o topo, parado no alto, repinta esse fundo:
+   rolando, o fundo do topo anda o mesmo tanto, e grade e halo seguem sem degrau na borda de baixo dele. So aparencia; no
+   celular a camada e parada e o fundo do topo tambem. */
+const TOPO_NO_PC = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(hover: hover) and (pointer: fine)") : null;
+function fundoDoTopo() {
+  const topo = document.getElementById("topo");
+  if (topo) topo.style.backgroundPositionY = TOPO_NO_PC.matches && window.scrollY ? -window.scrollY + "px" : "";
+}
+if (TOPO_NO_PC && window.addEventListener) window.addEventListener("scroll", fundoDoTopo, { passive: true });
 /* As fichas levam o nome do item para deslizarem de um lugar para outro na troca de tela. Lista longa fica sem
    nome (animar cada uma custa caro) e um nome repetido estragaria a transicao inteira: so o primeiro leva. */
 function nomearFichas(palco) {
