@@ -67,6 +67,15 @@ function __agenda() {
   it({ titulo: "Separar as notas", dia: hoje });
   T.agenda = null;
 }
+/* a Agenda cheia: a de sempre mais sete tarefas sem horario hoje (titulos de tamanhos diferentes, uma feita, uma com prazo hoje) */
+function __agendaCheia() {
+  __agenda();
+  const hoje = diaISO(), it = c => Banco.item(novoItem(Object.assign({ lista: "proximas", exemplo: true, dia: hoje }, c)));
+  it({ titulo: "Pagar a fatura" }); it({ titulo: "Responder o e-mail da contadora sobre o fechamento do mês" }); it({ titulo: "Ligar" });
+  it({ titulo: "Renovar o seguro do carro", prazo: hoje }); it({ titulo: "Comprar presente", feitoEm: agora() });
+  it({ titulo: "Marcar o dentista para a semana que vem, de preferência de manhã" }); it({ titulo: "Arrumar a mesa" });
+  T.agenda = null;
+}
 function __processos() {
   const dia = n => diaISO(new Date(agora() + n * 864e5)), antes = horas => agora() - horas * 36e5;
   Banco.processo(procNovo({ id: "pr-1", titulo: "Reclamação da entrega atrasada", com: "Transportadora Rápida", prazoResposta: dia(1), nota: "Pedido 4471, atendente Júlia",
@@ -89,7 +98,11 @@ CENAS = {
     # Hoje › Agenda (4.3), so para olhar: a semana com os dois lembretes das 15h lado a lado e a linha do agora; o mes
     "agenda-semana": ('__hora(10, 30); __agenda(); __ir("hoje", "agenda");',
                       ['.segmento[aria-pressed="true"]|Agenda', '[data-acao="agenda-modo"][aria-pressed="true"]|Semana', ".ag-semana .ag-col.hoje .ag-agora",
-                       ".ag-col.hoje .ag-ev.lembrete|Ligar para o banco", ".ag-diainteiro .ag-ev.prazo|vence", ".ag-diainteiro .ag-ev .ag-ev-m"]),
+                       ".ag-col.hoje .ag-ev.lembrete|Ligar para o banco", ".ag-diainteiro .ag-ev.prazo|vence"]),
+    "agenda-cheia": ('__hora(10, 30); __agendaCheia(); __ir("hoje", "agenda");',
+                     ['.ag-semana .ag-col.hoje .ag-agora', '.ag-diainteiro .ag-mais-cima[data-v="abrir"]|+']),
+    "agenda-cheia-aberta": ('__hora(10, 30); __agendaCheia(); __ir("hoje", "agenda"); ACOES["agenda-cima"]({ v: "abrir" });',
+                            ['.ag-diainteiro .ag-mais-cima[data-v="fechar"]', ".ag-diainteiro .ag-ev .ag-ev-m"]),
     "agenda-mes": ('__agenda(); T.agenda = { modo: "mes", inicio: diaISO().slice(0, 8) + "01", filtros: { lembretes: true, dia: true, prazos: true, blocos: true } }; __ir("hoje", "agenda");',
                    ['[data-acao="agenda-modo"][aria-pressed="true"]|Mês', ".ag-mes .ag-mdia.hoje", ".ag-mdia.hoje .ag-mi.prazo|vence", ".ag-mdia.hoje .ag-mais"]),
     "entrada": ('Banco.item(novoItem({ titulo: "%s", lista: "entrada", exemplo: true })); __ir("entrada");' % LONGO,

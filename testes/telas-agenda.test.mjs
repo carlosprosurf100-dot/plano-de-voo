@@ -321,18 +321,78 @@ test("controles (revisao 1b): no Mes so 3 filtros, sem Blocos da grade; a Semana
   assert.match(m.r("AJUDA.agenda[1]"), /Blocos da grade \(s[óo] na Semana/, "a ajuda diz que Blocos da grade e so da Semana");
 });
 
+/* ---------- a faixa sem horario recolhe ---------- */
+const SETE = () => [
+  ...[1, 2, 3, 4, 5, 6, 7].map(n => tarefa("q" + n, { dia: "2026-12-16" })),
+  tarefa("r1", { dia: "2026-12-17" }), tarefa("r2", { dia: "2026-12-17" }),
+  tarefa("s1", { dia: "2026-12-18" }), tarefa("s2", { dia: "2026-12-18" }), tarefa("s3", { dia: "2026-12-18" }),
+];
+/* as sete celulas "dia inteiro": de cada class="ag-diainteiro ate a proxima; a ultima vai ate as horas */
+const celulas = h => { const t = h.slice(h.indexOf('class="ag-diainteiro'), h.indexOf('class="ag-horas')); return t.split('class="ag-diainteiro').slice(1); };
+const qtdEv = c => (c.match(/class="ag-ev[ "]/g) || []).length;
+const ids = c => [...c.matchAll(/class="ag-ev[^"]*" data-acao="editar" data-id="([^"]+)"/g)].map(x => x[1]);
+const QUA = 3, QUI = 4, SEX = 5;
+
+test("Semana: a faixa sem horario recolhida mostra no maximo 2 por dia; com 3 ou mais, o primeiro e '+N'", () => {
+  const m = com(SETE());
+  const c = celulas(agenda(m));
+  assert.equal(c.length, 7);
+  assert.equal(qtdEv(c[QUA]), 1);
+  assert.deepEqual(ids(c[QUA]), ["q1"]);
+  assert.match(c[QUA], /<button type="button" class="ag-mais-cima" data-acao="agenda-cima" data-v="abrir" aria-expanded="false" aria-label="Mostrar mais 6 itens de quarta, 16">\+6<\/button>/);
+  assert.equal(qtdEv(c[QUI]), 2);
+  assert.doesNotMatch(c[QUI], /ag-mais-cima/);
+  assert.equal(qtdEv(c[SEX]), 1);
+  assert.match(c[SEX], /aria-label="Mostrar mais 2 itens de sexta, 18">\+2<\/button>/);
+  assert.equal(m.r("agRotuloMais(1, '2026-12-16')"), "Mostrar mais 1 item de quarta, 16");
+});
+
+test("Semana: '+N' abre a faixa de todos os dias; '▴' recolhe", () => {
+  const m = com(SETE());
+  agenda(m);
+  acao(m, "agenda-cima", { v: "abrir" });
+  let c = celulas(m.r("telaHoje()"));
+  assert.deepEqual(ids(c[QUA]), ["q1", "q2", "q3", "q4", "q5", "q6", "q7"]);
+  assert.match(c[QUA], /<button type="button" class="ag-mais-cima" data-acao="agenda-cima" data-v="fechar" aria-expanded="true" aria-label="Recolher os itens sem horário">▴<\/button>/);
+  assert.deepEqual(ids(c[SEX]), ["s1", "s2", "s3"]);
+  assert.match(c[SEX], /data-v="fechar"/);
+  assert.equal(qtdEv(c[QUI]), 2);
+  assert.doesNotMatch(c[QUI], /ag-mais-cima/);
+  acao(m, "agenda-cima", { v: "fechar" });
+  c = celulas(m.r("telaHoje()"));
+  assert.deepEqual(ids(c[QUA]), ["q1"]);
+  assert.match(c[QUA], /data-v="abrir"/);
+  acao(m, "agenda-cima", { v: "x" });
+  assert.equal(m.r("T.agenda.cimaAberta"), false);
+  acao(m, "agenda-cima", { v: "abrir" }); acao(m, "agenda-cima", { v: "x" });
+  assert.equal(m.r("T.agenda.cimaAberta"), true, "valor desconhecido nao muda nada");
+});
+
+test("Semana: a faixa aberta fica aberta ao andar de semana e ao filtrar; estado estragado volta recolhido", () => {
+  const m = com(SETE());
+  agenda(m);
+  acao(m, "agenda-cima", { v: "abrir" });
+  acao(m, "agenda-passo", { v: "1" }); acao(m, "agenda-passo", { v: "-1" });
+  acao(m, "agenda-filtro", { v: "prazos" }); acao(m, "agenda-filtro", { v: "prazos" });
+  assert.equal(m.r("T.agenda.cimaAberta"), true);
+  assert.equal(qtdEv(celulas(m.r("telaHoje()"))[QUA]), 7);
+  const h = agenda(m, { modo: "semana", inicio: DOM, filtros: TODOS, cimaAberta: "sim" });
+  assert.equal(qtdEv(celulas(h)[QUA]), 1);
+  assert.equal(m.r("T.agenda.cimaAberta"), false);
+});
+
 test("controles: o tamanho de toque (44 px) esta no estilo de cada controle novo", () => {
   const css = readFileSync(new URL("../src/estilo.css", import.meta.url), "utf8");
   const regra = sel => (new RegExp(`(^|\\n)${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(css) || [])[2] || "";
   for (const sel of [".ag-seta", ".ag-hoje"]) assert.match(regra(sel), /min-width: 44px; min-height: 44px/, sel);
-  for (const sel of [".ag-ev", ".ag-mdia"]) assert.match(regra(sel), /min-height: 44px/, sel);
+  for (const sel of [".ag-ev", ".ag-mdia", ".ag-mais-cima"]) assert.match(regra(sel), /min-height: 44px/, sel);
   assert.match(regra(".ag-mdia"), /min-width: 44px/);
 });
 
 test("estado da sessao: trocar o modo, andar e filtrar so redesenham (nada no banco, nada no historico)", () => {
   const m = com([tarefa("a", { dia: "2026-12-16" })]);
   agenda(m);
-  assert.deepEqual(m.r("T.agenda"), { modo: "semana", inicio: DOM, filtros: TODOS });
+  assert.deepEqual(m.r("T.agenda"), { modo: "semana", inicio: DOM, filtros: TODOS, cimaAberta: false });
   const antes = m.r("__desenhou");
   acao(m, "agenda-passo", { v: "1" });
   assert.equal(m.r("T.agenda.inicio"), "2026-12-20");
@@ -360,7 +420,7 @@ test("estado da sessao: trocar o modo, andar e filtrar so redesenham (nada no ba
   assert.deepEqual(m.historia(), []);
   m.r(`T.agenda = { modo: "ano", inicio: "ontem" }`);
   m.r("telaHoje()");
-  assert.deepEqual(m.r("T.agenda"), { modo: "semana", inicio: DOM, filtros: TODOS }, "estado estragado volta ao de hoje");
+  assert.deepEqual(m.r("T.agenda"), { modo: "semana", inicio: DOM, filtros: TODOS, cimaAberta: false }, "estado estragado volta ao de hoje");
 });
 
 test("Hoje › Agenda: o quarto segmento; o seg aceita agenda; o titulo do usuario passa por esc()", () => {

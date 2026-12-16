@@ -957,6 +957,7 @@ button.ceu-n:hover { background: var(--folha); }
 .ag-ev > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-ev-h, .ag-ev-m { font-weight: 600; }
 .ag-diainteiro .ag-ev { position: relative; width: 100%; }
+.ag-mais-cima { position: relative; width: 100%; min-height: 44px; padding: 2px 4px; border: 1px solid var(--folha); border-radius: var(--raio-p); background: var(--folha-2); color: var(--tinta-2); font: 600 12px/1.25 var(--texto); text-align: center; }
 .ag-ev.dia { padding-left: 6px; box-shadow: inset 3px 0 0 var(--ceu); }
 .ag-ev.bloco { padding-left: 6px; box-shadow: inset 3px 0 0 var(--verde); }
 .ag-ev.lembrete { background: var(--ceu); color: var(--sobre-cor); }
