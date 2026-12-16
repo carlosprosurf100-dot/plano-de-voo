@@ -466,27 +466,23 @@ textarea.ficha-titulo { min-height: 44px; resize: none; field-sizing: content; f
 .pilula > svg { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
 .pilula[aria-pressed="true"] > svg { fill: currentColor; }
 .serie-pergunta { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--magenta); }
-/* os passos: caixa de marcar (o mesmo check da ficha de lista), o texto que abre o passo e o tirar (ou as setas) */
+/* os passos da tarefa (cada um e uma tarefa: a linha e a das listas, .ficha) e as setas do Mudar ordem ao lado */
 .passos { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .passos-lista { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .passos-ordem { display: flex; align-items: center; gap: 8px; }
-.passo-linha { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; min-height: 48px; padding-right: 4px;
-  background: var(--folha); border: 1px solid var(--linha); border-radius: var(--raio-p); }
-.passo-linha .caixa { width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--tinta-2); display: grid; place-items: center; }
-.passo-linha .check { width: 22px; height: 22px; fill: none; stroke-width: 2; }
-.passo-linha .check circle { stroke: currentColor; transition: fill .3s ease-out, stroke .3s ease-out; }
-.passo-linha .check path { stroke: var(--sobre-cor); stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset .3s ease-out; }
-.passo-linha.feito .check circle { fill: var(--verde); stroke: var(--verde); }
-.passo-linha.feito .check path { stroke-dashoffset: 0; }
-.passo-linha.feito .passo-texto .t { text-decoration: line-through; color: var(--tinta-2); }
-.passo-texto { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; background: none; color: inherit; text-align: left; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
-.passo-texto .t { min-width: 0; overflow-wrap: anywhere; }
-.passo-linha .bt { padding: 6px 12px; }  /* a altura fica a do .bt: 44 px, o alvo de toque minimo */
-.tirar-passo svg { transform: rotate(45deg); }
-.setas { display: flex; }
+.passo-linha { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.passo-linha > .ficha { flex: 1 1 auto; min-width: 0; min-height: 48px; box-shadow: none; border: 1px solid var(--linha); }
+.passo-linha > .bt { flex: none; padding: 6px 12px; }  /* a altura fica a do .bt: 44 px, o alvo de toque minimo */
+.setas { display: flex; flex: none; }
+.tirar-passo svg { transform: rotate(45deg); }  /* o x de tirar (o + girado), no assistente */
 .setas .bt-icone[disabled] { opacity: .35; cursor: default; }
-.passo-detalhes { display: flex; flex-direction: column; gap: 8px; }
-.passo-nota { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* "↳ <mae>" em cima do titulo do passo (listas, Hoje, Agora) */
+.de-mae { font-size: .8rem; line-height: 1.2; color: var(--tinta-2); overflow-wrap: anywhere; }
+p.de-mae { margin: 0; }
+.quad .linha .de-mae { display: block; }  /* na Matriz, em cima do titulo */
+/* os passos antigos (antes do 4.3), so para ler */
+.passos-antigos { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.passos-antigos .feito { text-decoration: line-through; color: var(--tinta-2); }
 /* o historico do item */
 .hist-lista { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .hist-lista li { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid var(--linha); overflow-wrap: anywhere; }
@@ -499,15 +495,15 @@ textarea.ficha-titulo { min-height: 44px; resize: none; field-sizing: content; f
 .fim-dh { display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------- aba Hoje (telas-hoje.js) ---------- */
-/* segmentos Hoje · Amanha · Semana */
+/* segmentos Hoje · Amanha · Semana · Agenda */
 .segmentos-linha { display: flex; align-items: center; gap: 8px; }
-.segmentos { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--raio); background: var(--folha-2); }
+.segmentos { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--raio); background: var(--folha-2); }
 .segmento { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; border-radius: 10px; background: none; color: var(--tinta-2); display: flex; align-items: center; justify-content: center; gap: 6px;
   font: 600 .95rem/1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; }
 .segmento svg { width: 18px; height: 18px; flex: none; }
 .segmento > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .segmento[aria-pressed="true"] { background: var(--folha); color: var(--magenta); box-shadow: var(--sombra-leve); }
-@media (max-width: 379px) { .segmento svg { display: none; } }  /* no celular estreito o nome inteiro vale mais que o icone */
+@media (max-width: 439px) { .segmento svg { display: none; } }  /* no celular (4 segmentos) o nome inteiro vale mais que o icone */
 /* o ceu do dia: data e placar, a pista com o aviao, os tres contadores (fichas claras sobre qualquer ceu) */
 .ceu-do-dia { display: flex; flex-direction: column; gap: 10px; }
 .ceu-cab { display: flex; align-items: center; gap: 8px; }
@@ -880,6 +876,84 @@ button.ceu-n:hover { background: var(--folha); }
 .rev-feitas li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .rev-feitas .etq { flex: none; }
 
+/* ---------- Progresso (telas-progresso.js): as barras sao so CSS, a altura vem de --h (0 a 1) ---------- */
+.pg-nav { min-width: 0; }
+.pg-per { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.pg-rotulo { flex: 1; min-width: 0; text-align: center; font-family: var(--titulo); font-size: 1.15rem; }
+.pg-seta { flex: none; min-width: 44px; min-height: 44px; padding: 0; justify-content: center; font-size: 1.5rem; line-height: 1; }
+.pg-seta:disabled { opacity: .35; }
+.pg-resumo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.pg-total { font-size: 2.2rem; color: var(--tinta); }
+.pg-dias { display: flex; align-items: flex-end; gap: 6px; padding: 4px 0 2px; }
+.pg-dias.mes { overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 6px; }
+.pg-col { flex: 1 1 0; min-width: 34px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pg-n { font-size: .8rem; color: var(--tinta); }
+.pg-col.zero .pg-n { color: var(--tinta-2); }
+.pg-trilho { display: flex; align-items: flex-end; width: 100%; height: 110px; border-radius: 6px; background: var(--folha-2); overflow: hidden; }
+.pg-barra { display: block; width: 100%; height: max(2px, calc(var(--h, 0) * 100%)); border-radius: 6px 6px 0 0; background: var(--ceu); }
+.pg-dia { font-size: .78rem; color: var(--tinta-2); white-space: nowrap; }
+.pg-seq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* ---------- Agenda (Hoje › Agenda): a semana e o mes, so para olhar ----------
+   A semana rola por dentro (.ag-rolo): o cabecalho dos dias e a faixa "dia inteiro" presos no alto, as horas presas na
+   esquerda. 48 px por hora (--ag-hora, o mesmo AG_HORA_PX do telas-agenda.js); todo item tem 44 px de toque. No celular
+   a grade vai quase ate a borda, para as 7 colunas caberem com 46 px cada. */
+.ag-topo { display: grid; gap: 8px; min-width: 0; }
+.ag-per { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ag-rotulo { flex: 1; min-width: 0; font-family: var(--titulo); font-size: 1.15rem; overflow-wrap: anywhere; }
+.ag-seta { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.5rem; line-height: 1; }
+.ag-hoje { min-width: 44px; min-height: 44px; padding: 8px 12px; }
+.ag-semana { --ag-calha: 26px; --ag-hora: 48px; --ag-cab: 44px; min-width: 0; }
+.ag-rolo { position: relative; isolation: isolate; overflow: auto; max-height: max(360px, calc(100dvh - 150px)); border-radius: var(--raio); background: var(--folha); box-shadow: var(--sombra); }
+.ag-tabela { position: relative; display: grid; min-width: 100%; }
+.ag-canto, .ag-cab { position: sticky; top: 0; z-index: 3; height: var(--ag-cab); background: var(--folha); border-bottom: 1px solid var(--linha); }
+.ag-canto { left: 0; z-index: 5; }
+.ag-cab { min-width: 0; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--tinta-2); font-size: 12px; line-height: 1.1; }
+.ag-cab b { min-width: 24px; padding: 2px 4px; border-radius: 12px; text-align: center; font: 600 1rem/1 var(--titulo); color: var(--tinta); }
+.ag-cab.hoje small { color: var(--magenta); font-weight: 600; }
+.ag-cab.hoje b { background: var(--magenta); color: var(--sobre-cor); }
+.ag-calha-dia, .ag-diainteiro { position: sticky; top: var(--ag-cab); z-index: 3; background: var(--folha); border-bottom: 2px solid var(--linha); }
+.ag-calha-dia { left: 0; z-index: 5; }
+.ag-diainteiro { min-width: 0; min-height: 12px; display: grid; align-content: start; gap: 2px; padding: 2px 0; border-left: 1px solid var(--linha); }
+.ag-horas { position: sticky; left: 0; z-index: 2; height: calc(18 * var(--ag-hora)); background: var(--folha); }
+.ag-h { position: absolute; left: 0; right: 0; padding-top: 2px; text-align: center; font-size: 12px; line-height: 1; color: var(--tinta-2); }
+.ag-col { position: relative; min-width: 0; height: calc(18 * var(--ag-hora)); border-left: 1px solid var(--linha);
+  background: repeating-linear-gradient(to bottom, var(--linha) 0 1px, transparent 1px var(--ag-hora)); }
+.ag-bloco { position: absolute; left: 0; right: 0; overflow: hidden; background: color-mix(in srgb, var(--ceu) 9%, var(--folha)); }
+.ag-bloco span { display: block; padding: 2px 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.2; color: var(--tinta-2); }
+.ag-ev { position: absolute; z-index: 1; display: block; min-height: 44px; padding: 2px 4px; border: 1px solid var(--folha); border-radius: 6px; overflow: hidden; text-align: left;
+  background: var(--folha-2); color: var(--tinta); font: 400 12px/1.25 var(--texto); }
+.ag-ev > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-ev-h, .ag-ev-m { font-weight: 600; }
+.ag-diainteiro .ag-ev { position: relative; width: 100%; }
+.ag-ev.dia { padding-left: 6px; box-shadow: inset 3px 0 0 var(--ceu); }
+.ag-ev.bloco { padding-left: 6px; box-shadow: inset 3px 0 0 var(--verde); }
+.ag-ev.lembrete { background: var(--ceu); color: var(--sobre-cor); }
+.ag-ev.prazo { background: var(--magenta); color: var(--sobre-cor); }
+.ag-ev.feito { background: var(--folha-2); color: var(--tinta-2); box-shadow: none; }
+.ag-ev.feito .ag-ev-t { text-decoration: line-through; }
+.ag-agora { position: absolute; left: 0; right: 0; z-index: 2; height: 2px; margin-top: -1px; background: var(--magenta); pointer-events: none; }
+.ag-agora::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--magenta); }
+.ag-oculto { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ag-mes { min-width: 0; padding: 4px; border-radius: var(--raio); background: var(--folha); box-shadow: var(--sombra); }
+.ag-mgrade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(84px, auto); gap: 2px; }
+.ag-mcab { padding: 4px 0; text-align: center; font-size: 12px; color: var(--tinta-2); }
+.ag-mdia { position: relative; min-width: 44px; min-height: 44px; display: flex; flex-direction: column; gap: 1px; padding: 2px; border: 0; border-radius: 6px; overflow: hidden;
+  background: var(--folha); color: var(--tinta); text-align: left; }
+.ag-mdia:hover { background: var(--folha-2); }
+.ag-mdia.fora { background: var(--papel); color: var(--tinta-2); }
+.ag-mn { align-self: flex-start; min-width: 22px; padding: 2px 4px; border-radius: 11px; text-align: center; font: 600 .9rem/1 var(--titulo); }
+.ag-mdia.hoje .ag-mn { background: var(--magenta); color: var(--sobre-cor); }
+.ag-mi, .ag-mais { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; border-radius: 4px; font-size: 12px; line-height: 1.3; }
+.ag-mi { background: var(--folha-2); color: var(--tinta); }
+.ag-mi.dia { box-shadow: inset 2px 0 0 var(--ceu); }
+.ag-mi.bloco { box-shadow: inset 2px 0 0 var(--verde); }
+.ag-mi.lembrete { background: var(--ceu); color: var(--sobre-cor); }
+.ag-mi.prazo { background: var(--magenta); color: var(--sobre-cor); }
+.ag-mi.feito { background: var(--folha-2); color: var(--tinta-2); box-shadow: none; text-decoration: line-through; }
+.ag-mais { font-weight: 600; color: var(--tinta-2); }
+@media (max-width: 559px) { .ag-semana, .ag-mes { margin-inline: -12px; } }
+
 </style>
 <div id="app"><header id="topo"></header><nav class="abas" id="abas" aria-label="Seções"></nav><main id="palco"></main></div>
 <button id="mais" type="button" aria-expanded="false" aria-label="Novo: tirar da cabeça" title="Novo (tecla N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -967,8 +1041,26 @@ const planejadaParaDepois = (i, hoje = diaISO()) => !!((i.quando && String(i.qua
    o lembrete adiado para amanha tira a tarefa de hoje (09/12/2026). O prazo que chegou puxa por conta propria (fila.js). */
 const marcadaParaHojeEm = (i, h) => { return i.hoje === h || (!!((i.hoje && i.hoje < h) || (i.dia && i.dia <= h)) && !planejadaParaDepois(i, h)); };
 const marcadaParaHoje = i => marcadaParaHojeEm(i, diaISO());
-/* ehDeHojeEm: a mesma regra para um dia dado (celebracao.js); o prazo que chegou conta pelo relogio de agora. */
-const ehDeHojeEm = (i, h) => (marcadaParaHojeEm(i, h) || venceHoje(i, agora())) && ATIVAS.includes(i.lista) && i.lista !== "referencia";
+/* De hoje por si, a regra do Hoje (paraHoje): a estrela ou o dia marcado, o prazo que chegou (fila.js) ou o lembrete de
+   hoje ou de antes. */
+const deHojePorSi = (i, h = diaISO(), agoraMs = agora()) =>
+  !!(marcadaParaHojeEm(i, h) || prazoPuxaParaHoje(i, agoraMs) || (i.quando && String(i.quando).slice(0, 10) <= h));
+/* Os passos (passos.js) mudam o "de hoje" de tres jeitos: a mae com passo aberto sai (os passos aparecem no lugar dela),
+   o passo da vez (o primeiro aberto) herda o "de hoje" da mae aberta, e o passo concluido no dia h de uma mae de hoje
+   continua de hoje (aparece em Feitas: o passo pequeno feito tambem se ve). O passo com data propria vale por si.
+   porSi: a regra de quem pergunta, para um item sozinho. Os passos so sao procurados quando a resposta depende deles. */
+function deHojeComPassos(i, porSi, itens, h) {
+  const l = itens == null || Array.isArray(itens) ? itens : [...itens];  // um iteravel so se le uma vez
+  const mae = maeDe(i), feitoNoDia = !!i.feitoEm && (!h || diaISO(new Date(i.feitoEm)) === h);
+  const vale = porSi(i) || (!!mae && porSi(mae) && (feitoNoDia || (!i.feitoEm && !mae.feitoEm && (passoDaVez(mae.id, l) || {}).id === i.id)));
+  return vale && !temPassoAberto(i, l);
+}
+/* De hoje, com os passos: o que o Hoje mostra (paraHoje, telas-hoje.js). itens: padrao PV.itens. */
+const deHoje = (i, h = diaISO(), agoraMs = agora(), itens) => deHojeComPassos(i, x => deHojePorSi(x, h, agoraMs), itens, h);
+/* ehDeHojeEm: a mesma regra para um dia dado (celebracao.js), com as mesmas duas excecoes dos passos; o prazo que chegou
+   conta pelo relogio de agora. */
+const ehDeHojeEm = (i, h) => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
+  deHojeComPassos(i, x => marcadaParaHojeEm(x, h) || venceHoje(x, agora()), undefined, h);
 const ehDeHoje = i => ehDeHojeEm(i, diaISO());
 function listaDeHoje() {
   return [...PV.itens.values()].filter(ehDeHoje)
@@ -980,10 +1072,13 @@ const agendados = () => [...PV.itens.values()].filter(i => primeiraData(i) && !i
   .sort((a, b) => primeiraData(a).localeCompare(primeiraData(b)));
 const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_voo").sort((a, b) => b.criado - a.criado);
 /* Arrumacao diaria (a pagina chama uma vez por dia): o que foi concluido ate ontem vai para o arquivo, sem a estrela,
-   o dia e o sapo. A anotacao e o passo concluido nao saem do lugar (o passo continua no plano). */
+   o dia e o sapo. A anotacao e o passo concluido nao saem do lugar (o passo continua no plano), e o passo concluido de
+   uma tarefa ainda aberta espera por ela (esperaAMae, passos.js): os dois vao juntos, depois que ela se concluir. A mae
+   concluida que ainda tem passo aberto (concluida fora da ficha) tambem fica: o acerto (maesParaAcertar) a resolve
+   antes, e guardada ela deixaria os passos abertos soltos. */
 function guardarConcluidas() {
-  const corte = inicioDoDia();
-  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia") {
+  const corte = inicioDoDia(), comPassoAberto = maesComPassoAberto();
+  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia" && !esperaAMae(i) && !comPassoAberto.has(i.id)) {
     Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false });
     Banco.item(i);
   }
@@ -1001,8 +1096,10 @@ function EXEMPLOS() {
       it({ id: "ex-1", titulo: "Exemplo: ideia de vitrine nova para o site", lista: "entrada" }),
       it({ id: "ex-2", titulo: "Exemplo: print do concorrente que vi no Instagram", lista: "entrada" }),
       it({ id: "ex-3", titulo: "Exemplo: ligar para a transportadora", lista: "proximas", hoje, sapo: true, contexto: "celular", minutos: 10, urgente: true, importante: true, quando: hoje + "T10:00" }),
-      it({ id: "ex-4", titulo: "Exemplo: revisar preços da coleção nova", lista: "proximas", hoje, contexto: "pc", minutos: 45, importante: true, prazo: hoje,
-        subtarefas: [{ id: "ex-s1", texto: "Separar a planilha de custos", feito: agora() }, { id: "ex-s2", texto: "Comparar com o preço do concorrente", feito: null }] }),
+      it({ id: "ex-4", titulo: "Exemplo: revisar preços da coleção nova", lista: "proximas", hoje, contexto: "pc", minutos: 45, importante: true, prazo: hoje }),
+      /* os passos do ex-4 (passos.js), com os ids que a conversao dos passos antigos daria */
+      it({ id: "p-ex-4-ex-s1", titulo: "Separar a planilha de custos", lista: "proximas", pai: "ex-4", ordem: 0, feitoEm: agora() }),
+      it({ id: "p-ex-4-ex-s2", titulo: "Comparar com o preço do concorrente", lista: "proximas", pai: "ex-4", ordem: 1 }),
       it({ id: "ex-5", titulo: "Exemplo: escolher 3 fornecedores para pedir amostra", lista: "proximas", contexto: "pc", minutos: 30, plano: p, escala: e1, importante: true }),
       it({ id: "ex-8", titulo: "Exemplo: enviar as medidas das modelos", lista: "proximas", dia: daqui(6), plano: p, escala: e1 }),
       it({ id: "ex-9", titulo: "Exemplo: pedir as peças-piloto", lista: "passo", plano: p, escala: e2 }),
@@ -1352,13 +1449,13 @@ function progressoDoPlano(p, vistos = []) {
 }
 /* Um plano que chega pesa a soma das milhas das tarefas dele, e nunca menos que uma tarefa media. */
 const pesoDoVoo = q => Math.max(250, acoesDoPlano(q.id).reduce((a, x) => a + milhasDe(x), 0));
-/* Milhas ja voadas: tarefas feitas do plano e de todo plano (fora rascunho) que chega nele, em qualquer nivel.
+/* Milhas ja voadas pelo plano (milhasVoadas, rotas.js, e a da tarefa): tarefas feitas do plano e de todo plano (fora rascunho) que chega nele, em qualquer nivel.
    `vistos` e um so para a conta inteira: o plano que chega por dois caminhos (losango) conta uma vez. */
-function milhasVoadas(p, vistos = new Set()) {
+function milhasVoadasDoPlano(p, vistos = new Set()) {
   if (!p || vistos.has(p.id)) return 0;
   vistos.add(p.id);
   return acoesDoPlano(p.id).filter(a => a.feitoEm).reduce((s, a) => s + milhasDe(a), 0)
-    + planosQueChegam(p.id).filter(q => q.estado !== "rascunho").reduce((s, q) => s + milhasVoadas(q, vistos), 0);
+    + planosQueChegam(p.id).filter(q => q.estado !== "rascunho").reduce((s, q) => s + milhasVoadasDoPlano(q, vistos), 0);
 }
 
 /* ---- listas e revisao ---- */
@@ -1558,6 +1655,18 @@ function completarRota(p) {
   return p;
 }
 const milhasDe = i => (i && MILHAS.includes(i.milhas) ? i.milhas : 250);
+/* O plano de uma tarefa: o dela ou, sendo passo, o da mae. */
+const planoDe = i => (i && (i.plano || (maeDe(i) && maeDe(i).plano))) || null;
+/* As milhas que a tarefa voa ao concluir (a conta do progresso: brinde, dia, revisao, concluidos, equilibrio): a mae com
+   passos 0 (ela voa a soma dos passos); o valor marcado, sempre; sem marca, 250 em plano e 50 fora dele.
+   `maes`: os ids das maes (idsDeMaes), montado uma vez por tela; uma lista de itens tambem serve. Sem ele, olha as listas
+   e o arquivo, para a mae no arquivo valer 0 tambem. A torre, a Matriz e o peso dos planos seguem com milhasDe. */
+function milhasVoadas(i, maes) {
+  if (!i) return 0;
+  const ids = maes instanceof Set ? maes : idsDeMaes(maes || [...PV.itens.values(), ...PV.arquivo]);
+  if (ids.has(i.id)) return 0;
+  return MILHAS.includes(i.milhas) ? i.milhas : planoDe(i) ? 250 : 50;
+}
 const baseDasMilhas = m => (m === 100 ? 1 : m === 500 ? 4 : 2);
 const pesoDaRota = id => { const r = rotaPorId(id); return r && r.peso >= 1 && r.peso <= 3 ? r.peso : 2; };
 
@@ -1966,30 +2075,12 @@ function finsDeBlocoParaOAparelho(agoraMs, dias = 7) {
   return saida;
 }
 
-/* Passos dentro de uma tarefa: item.subtarefas = [{id, texto, feito: ms|null}].
-   ("passo" de plano de voo e outra coisa: lista "passo".) Regras puras: devolvem copias, nunca mexem no item recebido. */
-
-const novaSubtarefa = texto => ({ id: novoId(), texto: String(texto).trim(), feito: null });
+/* Os passos antigos de uma tarefa: item.subtarefas = [{id, texto, feito: ms|null, nota?, fotos?}], de antes do 4.3.
+   Desde o 4.3 cada passo e uma tarefa (passos.js): este arquivo so LE os dados velhos (a conversao, a busca, o registro e
+   a ficha de uma tarefa arquivada mostram o que ficou). Nada aqui cria nem muda passo antigo.
+   ("passo" de plano de voo e outra coisa: lista "passo".) */
 
 const subtarefasDe = it => (it && Array.isArray(it.subtarefas) ? it.subtarefas : []);
-
-/* Marca ou desmarca um passo. Marcar o ultimo aberto conclui a tarefa; desmarcar um passo de tarefa concluida reabre. */
-function marcarSubtarefa(it, subId, feito, agoraMs) {
-  const antes = subtarefasDe(it);
-  const feitoEm = it && it.feitoEm ? it.feitoEm : null;
-  const alvo = antes.find(s => s.id === subId);
-  if (!alvo) return { subtarefas: antes.map(s => Object.assign({}, s)), feitoEm, concluiu: false, reabriu: false };
-  const subtarefas = antes.map(s => s.id === subId ? Object.assign({}, s, { feito: feito ? agoraMs : null }) : Object.assign({}, s));
-  if (feito) {
-    const concluiu = alvo.feito == null && !feitoEm && subtarefas.every(s => s.feito != null);
-    return { subtarefas, feitoEm: concluiu ? agoraMs : feitoEm, concluiu, reabriu: false };
-  }
-  const reabriu = !!feitoEm;
-  return { subtarefas, feitoEm: null, concluiu: false, reabriu };
-}
-
-/* Tirar um passo nunca conclui a tarefa, nem se era o unico aberto. */
-const tirarSubtarefa = (it, subId) => subtarefasDe(it).filter(s => s.id !== subId).map(s => Object.assign({}, s));
 
 /* "2/5": passos feitos / total. Vazio quando nao ha passos. */
 function contagemDeSubtarefas(it) {
@@ -1997,31 +2088,217 @@ function contagemDeSubtarefas(it) {
   return l.length ? l.filter(s => s.feito != null).length + "/" + l.length : "";
 }
 
-/* ---- detalhes, ordem e fotos de cada passo: nota (texto livre) e fotos (ids) sao opcionais ---- */
-const fotosDoPasso = s => (s && Array.isArray(s.fotos) ? s.fotos : []);
-const detalhesDoPasso = s => (s && typeof s.nota === "string" ? s.nota : "");
-/* O que a lista mostra em etiquetas pequenas: "nota" e "N foto(s)". */
-function rotulosDoPasso(s) {
-  const n = fotosDoPasso(s).length, r = [];
-  if (detalhesDoPasso(s).trim()) r.push("nota");
-  if (n) r.push(n === 1 ? "1 foto" : n + " fotos");
-  return r;
-}
-const passoTemDetalhes = s => rotulosDoPasso(s).length > 0;
+"use strict";
+/* passos.js (4.3): cada passo de uma tarefa e uma tarefa de verdade, na lista "proximas". `pai` guarda o id da
+   tarefa-mae e `ordem` a posicao; os dois moram nos dados do item (nada de lista nova nem coluna nova no banco). O passo
+   tem tudo o que uma tarefa tem (prazo, lembrete, Fazer no dia, milhas, nota e fotos) e nao leva plano nem escala: ele
+   pertence ao plano pela mae.
+   - Hoje (deHoje, dados.js): a mae com passo aberto sai; o passo da vez (o primeiro aberto) aparece quando a mae e de
+     hoje, e o passo com data propria aparece no dia dele, como qualquer tarefa.
+   - Concluir: a mae aberta sem passo aberto se conclui sozinha, e reabrir um passo reabre a mae (maesParaAcertar; a
+     pagina aplica a cada mudanca de dados, com o banco lido agora ha pouco e inteiro: acertarPassos, chamado no
+     aoMudarDados). A mae concluida fora da ficha (o Feito da notificacao, um aparelho 4.2) leva os passos abertos junto,
+     se ninguem mexeu neles depois; o passo tocado depois dela a reabre.
+   - O filho so e passo enquanto e tarefa (contaComoPasso): o que foi para Anotacoes ou para um plano vale sozinho.
+   - Os passos antigos (item.subtarefas, subtarefas.js) viram itens na primeira abertura do 4.3 (migrarPassos), com id
+     fixo "p-<mae>-<passo>": converter de novo nao cria nada.
+   As leituras recebem `itens` (qualquer iteravel de itens, lido uma vez so); o padrao e PV.itens.
+   ("passo" de plano de voo e outra coisa: a lista "passo", planos.js. Por isso passosAbertosDe, e nao passosAbertos.) */
 
-/* Muda o texto e/ou os detalhes de um passo. Texto vazio e ignorado (o passo nunca fica sem texto); detalhes
-   vazios tiram o campo. Devolve a lista nova de passos, como tirarSubtarefa. */
-function editarSubtarefa(it, subId, campos) {
-  const c = campos || {};
-  return subtarefasDe(it).map(s => {
-    const novo = copia(s);
-    if (s.id !== subId) return novo;
-    if ("texto" in c) { const t = String(c.texto == null ? "" : c.texto).trim(); if (t) novo.texto = t; }
-    if ("nota" in c) { const n = String(c.nota == null ? "" : c.nota).trim(); if (n) novo.nota = n; else delete novo.nota; }
-    return novo;
-  });
+/* A posicao do passo; sem ordem valida, ele vai para o fim. */
+const ordemDoPasso = i => (typeof i.ordem === "number" && isFinite(i.ordem) ? i.ordem : Infinity);
+/* O filho (com pai) que conta como passo: so enquanto e tarefa. Aberto, numa lista de tarefa (Caixa de entrada,
+   Proximas, Aguardando, Um dia); concluido, tambem no arquivo. O que foi para Anotacoes (referencia), para um plano
+   (passo, origem) ou para o lixo nao e passo: nao entra na conta, nao e o da vez e nao segura a mae aberta nem
+   escondida; de volta a uma lista de tarefa, volta a ser passo. A mesma regra no widget (Agenda.paraHoje, Java). */
+const LISTAS_DE_PASSO = ["entrada", "proximas", "aguardando", "umdia"];
+const contaComoPasso = i => !!i && !!i.pai && (LISTAS_DE_PASSO.includes(i.lista) || (!!i.feitoEm && i.lista === "feito"));
+
+/* Os passos de uma mae (contaComoPasso), pela ordem e, no empate, pelo mais antigo. */
+function filhosDe(maeId, itens = PV.itens.values()) {
+  const l = [];
+  if (maeId) for (const i of itens) if (contaComoPasso(i) && i.pai === maeId) l.push(i);
+  return l.sort((a, b) => (ordemDoPasso(a) - ordemDoPasso(b)) || ((a.criado || 0) - (b.criado || 0)));
 }
-/* Poe o passo da posicao k na posicao j (fora do intervalo, vai para a ponta). Nunca perde nem repete passo. */
+const passosAbertosDe = (maeId, itens = PV.itens.values()) => filhosDe(maeId, itens).filter(i => !i.feitoEm);
+const temPassoAberto = (i, itens = PV.itens.values()) => !!i && passosAbertosDe(i.id, itens).length > 0;
+const ehMae = (i, itens = PV.itens.values()) => !!i && filhosDe(i.id, itens).length > 0;
+/* O passo que aparece no Hoje no lugar da mae: o primeiro aberto. Sem passo aberto, null. */
+const passoDaVez = (maeId, itens = PV.itens.values()) => passosAbertosDe(maeId, itens)[0] || null;
+/* Os ids das maes entre `itens` (quem tem passo): montado uma vez por tela, serve a muitas contas. */
+function idsDeMaes(itens = PV.itens.values()) {
+  const s = new Set();
+  for (const i of itens) if (contaComoPasso(i)) s.add(i.pai);
+  return s;
+}
+/* A mae de um passo. null quando o item nao e passo, ou quando a mae sumiu ou foi para o lixo: ai o passo vale sozinho. */
+function maeDe(i) {
+  const m = i && i.pai ? acharItem(i.pai) : null;
+  return m && m.lista !== "lixo" ? m : null;
+}
+
+/* Um passo novo, no fim da fila da mae. Sem plano e sem escala: o passo pertence ao plano pela mae. */
+function novoPasso(mae, titulo, itens = PV.itens.values()) {
+  const ordens = filhosDe(mae.id, itens).map(f => f.ordem).filter(o => typeof o === "number" && isFinite(o));
+  return novoItem({ titulo: String(titulo == null ? "" : titulo).trim(), lista: "proximas", pai: mae.id,
+    ordem: ordens.length ? Math.max(...ordens) + 1 : 0, rota: mae.rota });
+}
+
+/* A hora da ultima vez que o feito mudou (a marca do feito, avisos.js); 0 = dado sem marca. */
+const marcaDoFeito = i => Number(marcasDe(i).feito) || 0;
+/* A ultima vez que mexeram no passo: a maior entre a marca do feito, a hora em que foi criado e a da ultima gravacao
+   (mudado: toda gravacao carimba, a de qualquer campo, a lista tambem). */
+const ultimoToque = i => Math.max(marcaDoFeito(i), Number(i.criado) || 0, Number(i.mudado) || 0);
+/* O que a mae tem de ser, pelos passos. So as maes das listas ativas, menos a anotacao (referencia: a anotacao nunca
+   e acertada); so os filhos que contam como passo (contaComoPasso).
+   - A aberta sem passo aberto se conclui, na hora do ultimo passo concluido (em dois aparelhos, a mesma conta da a
+     mesma hora): `fechar`.
+   - A concluida com passo aberto: quem mudou por ultimo manda. Se o feito dela (marcas.feito) e mais novo que o ultimo
+     toque de cada passo aberto (ultimoToque: a marca do feito dele, a criacao, a ultima gravacao), ninguem mexeu nos
+     passos desde que ela foi concluida fora da ficha (o Feito da notificacao, a IA, um aparelho 4.2): os passos abertos
+     se concluem com a hora dela (`concluir`, como o concluirComPassos). Senao ela reabre (`reabrir`): um passo criado,
+     reaberto, editado ou trazido de volta a uma lista de tarefa depois dela (de Anotacoes, de um plano, do lixo), o
+     empate e o dado sem marca. E o lado seguro: nada se conclui pelas costas dele. O custo, aceito: a mae concluida
+     num aparelho 4.2 sem rede, que so sobe depois que outro aparelho converteu os passos dela (a conversao grava os
+     passos), reabre; a vista, e ele a conclui de novo.
+   Pura: devolve copias; quem grava e acertarMaes ou acertarMae. */
+function maesParaAcertar(itens = PV.itens.values(), agoraMs = agora()) {
+  const todos = [...itens], porMae = new Map(), fechar = [], reabrir = [], concluir = [];
+  for (const f of todos) if (contaComoPasso(f)) { if (!porMae.has(f.pai)) porMae.set(f.pai, []); porMae.get(f.pai).push(f); }
+  for (const m of todos) {
+    const filhos = m && porMae.get(m.id);
+    if (!filhos || !ATIVAS.includes(m.lista) || m.lista === "referencia") continue;
+    const abertos = filhos.filter(f => !f.feitoEm);
+    if (!m.feitoEm && !abertos.length) {
+      const ultimo = Math.max(...filhos.map(f => Number(f.feitoEm) || 0));
+      fechar.push(Object.assign(copia(m), { feitoEm: ultimo > 0 ? ultimo : agoraMs }));
+    } else if (m.feitoEm && abertos.length) {
+      const depoisDela = abertos.some(f => ultimoToque(f) >= marcaDoFeito(m));
+      if (depoisDela) reabrir.push(Object.assign(copia(m), { feitoEm: null }));
+      else for (const f of abertos) concluir.push(Object.assign(copia(f), { feitoEm: m.feitoEm }));
+    }
+  }
+  return { fechar, reabrir, concluir };
+}
+/* Grava o que o acerto muda (os passos que se concluem com a mae, depois as maes), sem brinde: quem concluiu o ultimo
+   passo ja ganhou o dele. Devolve quantas gravacoes. */
+function gravarAcerto({ fechar, reabrir, concluir }) {
+  for (const x of [...concluir, ...fechar, ...reabrir]) Banco.item(x);
+  return concluir.length + fechar.length + reabrir.length;
+}
+function acertarMaes(agoraMs = agora()) { return gravarAcerto(maesParaAcertar(PV.itens.values(), agoraMs)); }
+/* O acerto de uma mae so: a tela que acabou de concluir, reabrir ou criar um passo dela (o dado e daqui e acabou de ser
+   gravado). As outras maes esperam o acerto da pagina, com o banco lido agora ha pouco (acertarPassos). */
+function acertarMae(maeId, agoraMs = agora()) {
+  const mae = maeId ? acharItem(maeId) : null;
+  return mae ? gravarAcerto(maesParaAcertar([mae, ...filhosDe(maeId)], agoraMs)) : 0;
+}
+
+/* ---------- a conversao dos passos antigos ---------- */
+/* Pura: cada passo antigo vira um item, com id fixo, a ordem da lista, o texto, a nota, as fotos e o feito dele. A mae
+   volta sem os passos antigos. Se a mae ja tem passos (`itens`: uma conversao de antes, e um aparelho 4.2 gravou de
+   volta um passo antigo novo), o que ainda nao existe entra depois deles, com ordem propria (sem empate: o JS e o Java,
+   que le os itens sem ordem, acham o mesmo passo da vez). */
+function passosParaTarefas(mae, agoraMs = agora(), itens = PV.itens.values()) {
+  const ja = filhosDe(mae.id, itens), ids = new Set(ja.map(f => f.id));
+  const ordens = ja.map(f => f.ordem).filter(o => typeof o === "number" && isFinite(o));
+  let depois = ordens.length ? Math.max(...ordens) + 1 : ja.length;
+  const filhos = subtarefasDe(mae).map((s, k) => {
+    const id = "p-" + mae.id + "-" + s.id;
+    return novoItem({ id, titulo: s.texto, lista: "proximas", pai: mae.id, ordem: !ja.length || ids.has(id) ? k : depois++,
+      nota: s.nota || "", fotos: copia(s.fotos) || [], feitoEm: s.feito || null, rota: mae.rota, criado: mae.criado, mudado: agoraMs });
+  });
+  return { filhos, mae: Object.assign(copia(mae), { subtarefas: [] }) };
+}
+/* Converte as tarefas abertas das listas ativas que ainda tem passos antigos: cria os passos que faltam (Banco.criarItem
+   nao mexe no que ja existe, aqui ou no banco) e grava a mae sem os passos antigos. Ficam como estao, com os passos
+   antigos: a tarefa concluida (convertida, um passo que ficou aberto a reabriria sozinha), a aberta com todos os passos
+   feitos (convertida, o acerto a concluiria com a data do ultimo passo, e a arrumacao do dia a guardaria sem ele ter
+   concluido) e a anotacao (referencia: a lista antiga dela e texto para ler na ficha, nunca tarefa). Devolve quantas
+   maes converteu. */
+function migrarPassos(agoraMs = agora()) {
+  let n = 0;
+  for (const it of [...PV.itens.values()]) {
+    const subs = subtarefasDe(it);
+    if (!subs.length || !ATIVAS.includes(it.lista) || it.lista === "referencia" || it.feitoEm || subs.every(s => s.feito)) continue;
+    const { filhos, mae } = passosParaTarefas(it, agoraMs);
+    for (const f of filhos) Banco.criarItem(f);
+    Banco.item(mae);
+    n++;
+  }
+  return n;
+}
+
+/* ---------- na pagina: a cada mudanca de dados (aoMudarDados, acoes.js) ---------- */
+let migrouPassos = false;
+/* Com os dados prontos, a conta aberta e o banco lido agora ha pouco (podeGerarOcorrencias, a mesma condicao das
+   repeticoes): o cache, uma aba parada ou sem o ao vivo podem trazer a tarefa velha, e gravar a mae dela desfaria o que
+   mudou em outro aparelho. E lido inteiro (Banco.dadosFrescos): com mais de mil tarefas ativas a leitura vem cortada,
+   sem ordem, e o passo aberto que ficou de fora faria o acerto concluir a mae. A conversao dos passos antigos roda uma
+   vez por pagina; o acerto das maes, a cada mudanca, grava so o que mudou, sem brinde. Quem conclui ou reabre um passo
+   na tela chama acertarMae direto. */
+function acertarPassos() {
+  if (!podeGerarOcorrencias() || !Banco.dadosFrescos()) return;
+  if (!migrouPassos) { migrouPassos = true; migrarPassos(); }
+  acertarMaes();
+}
+
+/* ---------- nas telas (4.3): listas, torre, Hoje, concluir e reabrir, a ordem ---------- */
+/* As maes com passo aberto, numa passada so (as listas de Acoes, a Matriz e a torre tiram essas). */
+function maesComPassoAberto(itens = PV.itens.values()) {
+  const s = new Set();
+  for (const i of itens) if (contaComoPasso(i) && !i.feitoEm) s.add(i.pai);
+  return s;
+}
+/* "1/2" na linha e na ficha da mae: passos feitos / total. Sem passos, os passos antigos (dados de antes do 4.3). */
+function contagemDePassos(i, itens = PV.itens.values()) {
+  const f = i ? filhosDe(i.id, itens) : [];
+  return f.length ? f.filter(x => x.feitoEm).length + "/" + f.length : contagemDeSubtarefas(i);
+}
+/* "Mae › passo", o titulo do timer de um passo; sem mae, o titulo dele. */
+function tituloComMae(i) {
+  const mae = maeDe(i);
+  return mae ? `${mae.titulo} › ${i.titulo}` : i.titulo;
+}
+/* O passo que pode ser feito agora (a torre e o cartao Agora): o da vez, ou o que e de hoje por si (data propria). Quem
+   nao e passo de uma mae aberta, sempre. */
+function passoLiberado(i, itens = PV.itens.values()) {
+  const mae = maeDe(i);
+  if (!mae || mae.feitoEm || i.feitoEm) return true;
+  return (passoDaVez(mae.id, itens) || {}).id === i.id || deHojePorSi(i);
+}
+/* "Vence hoje" no Hoje: o prazo dele, ou o da mae para o passo da vez (o prazo e da mae; o passo da vez a representa). */
+function venceHojeComPassos(i, agoraMs = agora(), itens = PV.itens.values()) {
+  if (venceHoje(i, agoraMs)) return true;
+  const mae = !i.feitoEm && maeDe(i);
+  return !!mae && venceHoje(mae, agoraMs) && (passoDaVez(mae.id, itens) || {}).id === i.id;
+}
+
+/* Concluir: os passos abertos (se ela e mae) se concluem antes, com a mesma hora, e depois ela (mae feita <=> todos os
+   passos feitos). Grava tudo e devolve os ids dos passos que concluiu: o Desfazer os reabre junto. */
+function concluirComPassos(it, agoraMs = agora()) {
+  const passos = passosAbertosDe(it.id);
+  for (const p of passos) Banco.item(Object.assign(copia(p), { feitoEm: agoraMs }));
+  it.feitoEm = agoraMs;
+  Banco.item(it);
+  return passos.map(p => p.id);
+}
+/* Reabrir: a mae que tem passos e nenhum aberto reabre junto o ultimo concluido (os concluidos na mesma hora voltam
+   juntos: o Concluir da mae fecha os abertos de uma vez). Grava e devolve os ids dos passos reabertos. */
+function reabrirComPassos(it) {
+  const filhos = filhosDe(it.id), hora = f => Number(f.feitoEm) || 0;
+  let voltam = [];
+  if (filhos.length && filhos.every(f => f.feitoEm)) {
+    const ultima = Math.max(...filhos.map(hora));
+    voltam = filhos.filter(f => hora(f) === ultima);
+  }
+  for (const p of voltam) Banco.item(Object.assign(copia(p), { feitoEm: null }));
+  it.feitoEm = null;
+  Banco.item(it);
+  return voltam.map(p => p.id);
+}
+
+/* Poe o item da posicao k na posicao j (fora do intervalo, vai para a ponta). Nunca perde nem repete item. */
 function colocarPasso(lista, k, j) {
   if (k < 0 || !isFinite(j)) return lista;
   const alvo = Math.max(0, Math.min(lista.length - 1, Math.trunc(j)));
@@ -2030,30 +2307,128 @@ function colocarPasso(lista, k, j) {
   lista.splice(alvo, 0, s);
   return lista;
 }
-/* Setas: delta -1 sobe, 1 desce. */
-function moverSubtarefa(it, subId, delta) {
-  const l = subtarefasDe(it).map(copia), k = l.findIndex(s => s.id === subId);
-  return colocarPasso(l, k, k + (Number(delta) || 0));
+/* Mudar ordem: o passo `id` vai para a posicao `pos` (0 = primeiro) e os passos da mae ficam com ordem 0, 1, 2... Devolve
+   copias so dos que mudaram de ordem (quem grava e a tela); nada mudou de lugar, nada. */
+function ordemNovaDosPassos(maeId, id, pos, itens = PV.itens.values()) {
+  const l = filhosDe(maeId, itens), antes = l.map(f => f.id).join("\n");
+  colocarPasso(l, l.findIndex(f => f.id === id), Number(pos));
+  if (l.map(f => f.id).join("\n") === antes) return [];
+  return l.map((f, n) => (f.ordem === n ? null : Object.assign(copia(f), { ordem: n }))).filter(Boolean);
 }
-/* Arrastar: `indice` e a posicao do passo na lista nova (0 = primeiro). */
-function moverSubtarefaPara(it, subId, indice) {
-  const l = subtarefasDe(it).map(copia);
-  return colocarPasso(l, l.findIndex(s => s.id === subId), Number(indice));
+
+/* O passo concluido de uma mae aberta (das listas ativas) fica com ela: a arrumacao do dia nao o guarda, a lista e a
+   conta "1/3" dela continuam inteiras e reabrir a mae acha o ultimo passo. Vai para o arquivo com ela, na primeira
+   arrumacao depois que ela se concluir (guardarConcluidas, dados.js). */
+function esperaAMae(i) {
+  const mae = i && i.pai ? maeDe(i) : null;
+  return !!mae && !mae.feitoEm && ATIVAS.includes(mae.lista);
 }
-/* Troca as fotos de um passo (lista de ids, sem repetir); lista vazia tira o campo. */
-function fotosDaSubtarefa(it, subId, fotos) {
-  const ids = [...new Set((Array.isArray(fotos) ? fotos : []).filter(f => typeof f === "string" && f))];
-  return subtarefasDe(it).map(s => {
-    const novo = copia(s);
-    if (s.id !== subId) return novo;
-    if (ids.length) novo.fotos = ids; else delete novo.fotos;
-    return novo;
+/* O passo concluido antes de hoje que ainda esta numa lista ativa (esperando a mae): o Concluidos da Memoria o mostra,
+   como mostraria se ele ja estivesse no arquivo. */
+const passoConcluidoAntes = (i, inicioMs = inicioDoDia()) => !!i && !!i.pai && !!i.feitoEm && i.feitoEm < inicioMs && ATIVAS.includes(i.lista);
+
+/* Onde a mae ainda apareceria (Vencidos, Montar o dia): a mae com passo aberto da o lugar ao passo da vez, que entra
+   onde ela estava. soLiberados: o passo que nao e o da vez (e nao e de hoje por si) espera a vez dele (Montar o dia, como
+   a torre). Sem repetir. */
+function trocarMaesPelaVez(lista, itens = PV.itens.values(), { soLiberados = false } = {}) {
+  const l = Array.isArray(itens) ? itens : [...itens], maes = maesComPassoAberto(l), vistos = new Set(), saida = [];
+  for (const i of lista) {
+    const x = maes.has(i.id) ? passoDaVez(i.id, l) : i;
+    if (!x || vistos.has(x.id) || (soLiberados && !passoLiberado(x, l))) continue;
+    vistos.add(x.id);
+    saida.push(x);
+  }
+  return saida;
+}
+/* De quem e o prazo que venceu (Vencidos): o dele; para o passo da vez sem prazo vencido, o da mae. */
+function donoDoPrazo(i, agoraMs = agora(), itens = PV.itens.values()) {
+  if (prazoVencido(i, agoraMs)) return i;
+  const mae = maeDe(i);
+  return mae && !mae.feitoEm && prazoVencido(mae, agoraMs) && (passoDaVez(mae.id, itens) || {}).id === i.id ? mae : i;
+}
+
+/* ---------- o lixo ---------- */
+/* A mae que vai para o lixo leva os passos abertos dela, marcados lixoCom: <mae> (voltam com ela). Os concluidos ficam
+   como estao. Grava; devolve [passo gravado, lista de antes], para o Desfazer. */
+function passosParaOLixo(mae) {
+  return passosAbertosDe(mae.id).map(p => {
+    const x = Object.assign(copia(p), { lista: "lixo", lixoCom: mae.id });
+    Banco.item(x);
+    return [x, p.lista];
   });
 }
-/* Links http e https de um texto, sem repetir e sem a pontuacao do fim (so estes viram link clicavel). */
-function linksDoTexto(texto) {
-  const achados = String(texto == null ? "" : texto).match(/https?:\/\/[^\s<>"]+/gi) || [];
-  return [...new Set(achados.map(u => u.replace(u.includes("(") ? /[.,;:!?'…]+$/ : /[.,;:!?'…)\]]+$/, "")))].filter(u => /^https?:\/\/[^/?#]/i.test(u)).slice(0, 8);
+/* O Desfazer: cada passo volta para a lista de antes, sem a marca. */
+function devolverPassos(pares) {
+  for (const [p, lista] of pares) Banco.item(Object.assign(copia(acharItem(p.id) || p), { lista, lixoCom: null }));
+}
+/* Restaurar a mae do lixo traz os passos que foram com ela (lixoCom), para Proximas acoes, sem a marca: os do aparelho e
+   os do arquivo (o lixo da Memoria). O passo jogado fora sozinho fica no lixo. Grava; devolve os ids. */
+function passosDoLixo(maeId) {
+  const vistos = new Set(), voltam = [];
+  for (const i of [...PV.itens.values(), ...PV.arquivo]) {
+    if (!i || vistos.has(i.id)) continue;
+    vistos.add(i.id);
+    if (i.lista === "lixo" && i.lixoCom === maeId) voltam.push(i);
+  }
+  for (const p of voltam) Banco.item(Object.assign(copia(p), { lista: "proximas", lixoCom: null }));
+  const ids = voltam.map(p => p.id);
+  PV.arquivo = PV.arquivo.filter(i => !ids.includes(i.id));
+  return ids;
+}
+
+/* ---------- Restaurar (Memoria: Concluidos e Lixo), sem quebrar "mae concluida <=> todos os passos concluidos" ---------- */
+/* Os passos de uma mae onde quer que estejam: no aparelho e no arquivo (o arquivo vem da Memoria; no modo local, o
+   concluido fica no aparelho), sem repetir; o do aparelho vale mais. */
+function passosGuardadosDe(maeId) {
+  const vistos = new Set(), l = [];
+  for (const i of [...PV.itens.values(), ...PV.arquivo]) {
+    if (!i || vistos.has(i.id)) continue;
+    vistos.add(i.id);
+    if (i.pai === maeId) l.push(i);
+  }
+  return l;
+}
+/* Os passos arquivados (Concluidos) de uma mae aberta voltam para a lista ativa, concluidos: o passo concluido espera a
+   mae aberta nas listas (esperaAMae), e a conta dela fica inteira. reabrir: os ids que voltam abertos. Grava. */
+function passosDoArquivo(maeId, reabrir = []) {
+  const ids = [];
+  for (const f of passosGuardadosDe(maeId)) {
+    const arquivado = f.lista === "feito", reabre = reabrir.includes(f.id);
+    if (!arquivado && !reabre) continue;
+    Banco.item(Object.assign(copia(f), arquivado ? { lista: "proximas" } : {}, reabre ? { feitoEm: null } : {}));
+    ids.push(f.id);
+  }
+  PV.arquivo = PV.arquivo.filter(i => !ids.includes(i.id));
+}
+/* A mae que volta (Restaurar, ela ja aberta): os passos que foram com ela para o lixo voltam (passosDoLixo, sempre: a
+   segunda tentativa tambem os acha), os do arquivo voltam para a lista, e, sem nenhum aberto, o ultimo concluido reabre
+   (os da mesma hora, juntos), como no Reabrir. O passo jogado fora sozinho fica no lixo, e o filho que nao e passo
+   (contaComoPasso: foi para Anotacoes ou para um plano) nao conta como aberto. Devolve quantos vieram do lixo. */
+function restaurarPassosDaMae(maeId) {
+  const doLixo = passosDoLixo(maeId).length;
+  const filhos = passosGuardadosDe(maeId).filter(contaComoPasso), hora = f => Number(f.feitoEm) || 0;
+  if (!filhos.length) return doLixo;
+  const ultima = filhos.some(f => !f.feitoEm) ? null : Math.max(...filhos.map(hora));
+  passosDoArquivo(maeId, ultima === null ? [] : filhos.filter(f => hora(f) === ultima).map(f => f.id));
+  return doLixo;
+}
+/* O passo que volta (Restaurar) volta aberto: a mae dele, concluida ou arquivada, volta aberta para uma lista ativa, com
+   os outros passos guardados dela (mae aberta <=> algum passo aberto). A mae no lixo fica la: o passo vale sozinho. */
+function restaurarMaeDoPasso(passo) {
+  const mae = passo && passo.pai ? acharItem(passo.pai) : null;
+  if (!mae || mae.lista === "lixo") return;
+  if (mae.feitoEm || !ATIVAS.includes(mae.lista)) {
+    Banco.item(Object.assign(copia(mae), { feitoEm: null }, ATIVAS.includes(mae.lista) ? {} : { lista: "proximas" }));
+    PV.arquivo = PV.arquivo.filter(i => i.id !== mae.id);
+  }
+  passosDoArquivo(mae.id);
+}
+
+/* Um link ou um timer do 4.2 que aponta um passo antigo (item + sub): o passo convertido ("p-<mae>-<passo>") se ele
+   existe; senao, a tarefa. */
+function idDoPassoAntigo(itemId, subId) {
+  const convertido = "p-" + itemId + "-" + subId;
+  return subId && acharItem(convertido) ? convertido : itemId;
 }
 
 "use strict";
@@ -2931,11 +3306,22 @@ const ACOES_IA = {
     const it = iaVivo(d, "com"); if (!it) return;
     iaPronto(it, agora()); Banco.item(it); botoesMudaram(); desenhar(); brinde("Para revisar.");
   },
+  /* Aprovar conclui como o Concluir (passos.js): a mae conclui antes os passos abertos, com a mesma hora, e o ultimo passo
+     aberto conclui a mae (mae feita <=> todos os passos feitos). O Desfazer reabre os passos antes dela, e a mae do passo
+     volta com ele. */
   "ia-aprovar"(d) {
     if (toqueRepetido()) return;
     const it = iaVivo(d, "revisar"); if (!it) return;
-    iaAprovar(it, agora()); Banco.item(it); botoesMudaram(); desenhar();
-    brinde("Aprovado. Tarefa concluída.", () => { const x = acharItem(d.id); if (x && x.ia) { x.feitoEm = null; x.ia = Object.assign({}, x.ia); delete x.ia.aprovadoEm; Banco.item(x); } });
+    const ms = agora(), mae = maeDe(it), maeId = mae ? mae.id : null;
+    iaAprovar(it, ms);
+    const passos = concluirComPassos(it, ms);
+    acertarMae(maeId, ms);
+    botoesMudaram(); desenhar();
+    brinde("Aprovado. Tarefa concluída.", () => {
+      for (const p of passos) { const y = acharItem(p); if (y && y.feitoEm) { y.feitoEm = null; Banco.item(y); } }
+      const x = acharItem(d.id); if (x && x.ia) { x.feitoEm = null; x.ia = Object.assign({}, x.ia); delete x.ia.aprovadoEm; Banco.item(x); }
+      acertarMae(maeId);
+    });
   },
   "ia-ajustes"(d) { if (toqueRepetido()) return; iaFolhaDePergunta(d, "ajustes"); },
   "ia-ajustes-ok"() {
@@ -2972,7 +3358,7 @@ const NIVEIS = { passo: 1, tarefa: 2, dia: 3, escala: 3, plano: 5, processo: 4, 
 
 const celDiaDe = ms => { const d = new Date(ms), z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 const celDiasEntre = (a, b) => { const f = s => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((f(b) - f(a)) / 864e5); };
-const celMilhas = i => (typeof milhasDe === "function" ? milhasDe(i) : 250);
+const celMilhas = (i, maes) => (typeof milhasVoadas === "function" ? milhasVoadas(i, maes) : 50);
 const celFeitaHoje = (i, hojeISO) => !!i.feitoEm && celDiaDe(i.feitoEm) === hojeISO;
 /* Aberta e de hoje pela regra do app (ehDeHojeEm, dados.js): estrela, dia, prazo que chegou, lembrete adiado. */
 const celDeHoje = (i, hojeISO) => !i.feitoEm && ehDeHojeEm(i, hojeISO);
@@ -2985,7 +3371,11 @@ function atualizarSequencia(cfg, hojeISO) {
   if (d === 0) return { dia: s.dia, dias: s.dias };
   return { dia: hojeISO, dias: d === 1 ? (s.dias || 0) + 1 : 1 };
 }
-const milhasDoDia = (itens, hojeISO) => [...itens].filter(i => celFeitaHoje(i, hojeISO)).reduce((t, i) => t + celMilhas(i), 0);
+/* As maes saem de `itens` mesmo: os passos concluidos ficam la ate a mae ser arquivada com eles. */
+const milhasDoDia = (itens, hojeISO) => {
+  const todos = [...itens], maes = typeof idsDeMaes === "function" ? idsDeMaes(todos) : undefined;
+  return todos.filter(i => celFeitaHoje(i, hojeISO)).reduce((t, i) => t + celMilhas(i, maes), 0);
+};
 const ultimaDoDia = (itens, hojeISO) => {
   const todos = [...itens];
   return todos.some(i => celFeitaHoje(i, hojeISO)) && !todos.some(i => celDeHoje(i, hojeISO));
@@ -3108,9 +3498,13 @@ function semCaiNoDia(i, D, agoraMs) {
   return i.dia === D || i.hoje === D;
 }
 
-/* As abertas do dia: primeiro as sem horario (sapo e pontos, a regra da fila), depois as com horario, na ordem do relogio. */
-function semTarefasDoDia(itens, diaISO, agoraMs) {
-  const dia = String(diaISO).slice(0, 10), caem = [...itens].filter(i => semAberta(i) && semCaiNoDia(i, dia, agoraMs));
+/* As abertas do dia: primeiro as sem horario (sapo e pontos, a regra da fila), depois as com horario, na ordem do relogio.
+   comPassos (Amanha): a regra do Hoje para os passos (deHojeComPassos, dados.js), no dia pedido: a tarefa com passo aberto
+   sai e o passo da vez entra quando ela cai no dia. A Semana fica sem: la se move a mae, e o dia dela e o que os passos
+   herdam. */
+function semTarefasDoDia(itens, diaISO, agoraMs, comPassos = false) {
+  const dia = String(diaISO).slice(0, 10), todos = [...itens], cai = i => semCaiNoDia(i, dia, agoraMs);
+  const caem = todos.filter(i => semAberta(i) && (comPassos ? deHojeComPassos(i, cai, todos, dia) : cai(i)));
   const soltas = ordenarPorPontos(caem.filter(i => !i.quando), agoraMs);
   const comHora = caem.filter(i => i.quando).sort((a, b) => String(a.quando).localeCompare(String(b.quando)) || (a.criado - b.criado));
   return [...soltas, ...comHora];
@@ -3118,9 +3512,9 @@ function semTarefasDoDia(itens, diaISO, agoraMs) {
 
 /* O que o dia pede e o que cabe: minutos das tarefas (30 quando nao tem) contra o tempo livre dos blocos de tarefas.
    Dia sem grade (fim de semana) vale o livreSemGrade (2 h). Hoje conta so o que ainda resta do dia. */
-function semCargaDoDia(diaISO, agoraMs) {
+function semCargaDoDia(diaISO, agoraMs, comPassos = false) {
   const dia = String(diaISO).slice(0, 10), l = livreNoDia(dia, agoraMs);
-  const minutos = semTarefasDoDia(PV.itens.values(), dia, agoraMs).reduce((s, i) => s + (Number(i.minutos) || SEM_MINUTOS_PADRAO), 0);
+  const minutos = semTarefasDoDia(PV.itens.values(), dia, agoraMs, comPassos).reduce((s, i) => s + (Number(i.minutos) || SEM_MINUTOS_PADRAO), 0);
   const livre = l.geral + Object.values(l.porContexto).reduce((s, v) => s + v, 0);
   return { minutos, livre, lotado: minutos > livre };
 }
@@ -3363,7 +3757,7 @@ const AJUDA = {
   planos: ["Planos de voo", "Um plano de voo é qualquer desejo que precisa de mais de um passo. O destino é o que você quer; as escalas são as etapas até lá; as tempestades são o que pode atrapalhar."],
   tras: ["De trás para frente", "Você começa pelo destino e pergunta: o que precisa estar pronto logo antes disso? E antes? Repete até chegar em algo que dá para começar hoje. Assim nenhuma etapa fica faltando no meio."],
   escalas: ["Escalas", "As paradas do voo, na ordem em que acontecem. Cada escala tem seus passos, que viram tarefa quando você quiser, e pode esperar outros planos. Concluiu tudo, toque no número dela e o avião avança."],
-  passos: ["Passos", "O que precisa ser feito em cada escala. Um passo fica só no plano: não toca e não entra nas listas. Quando quiser, toque em Virar tarefa. Dá para concluir um passo direto no plano."],
+  passos: ["Passos", "O que precisa ser feito em cada escala. Um passo fica só no plano: não toca e não entra nas listas. Quando quiser, toque em Virar tarefa. Dá para concluir um passo direto no plano. (Os passos de uma tarefa, criados na ficha dela, são outra coisa: cada um já é uma tarefa.)"],
   virartarefa: ["Virar tarefa", "O passo entra nas suas listas e continua ligado ao plano. Pode ficar sem data, ir para hoje, ter só um dia (não toca) ou dia e hora (toca). A estimativa da escala nunca é copiada."],
   deondeveio: ["De onde veio", "O item que deu origem a este plano, com anotações, fotos e datas. Se tinha data no futuro, esperava alguém ou era material de consulta, ele continua na lista dele. Senão, fica guardado no plano. Para devolver, abra o item e escolha uma lista."],
   convergencia: ["Rota de convergência", "Quando algo que precisa ficar pronto antes é grande, ele vira outro plano, que chega na escala (ou no destino) deste. A escala espera esse plano pousar. Um plano pode chegar em mais de um lugar, mas nunca em círculo."],
@@ -3379,12 +3773,11 @@ const AJUDA = {
   copiloto: ["Copiloto", "Pede ao Claude uma sugestão de escalas e de tempestades para o seu destino. Você revisa e fica só com o que fizer sentido. Usa a sua conta do Claude, sem custo à parte."],
   destinofinal: ["Destino final", "Uma meta grande de uma rota da vida, como \"loja própria vendendo sozinha\". Os voos (planos) chegam nele, e cada voo tem as suas escalas. Dá para criar do zero ou responder às perguntas para montar de trás para frente."],
   equilibrio: ["Equilíbrio das rotas", "Soma as milhas das tarefas que você concluiu nos últimos 7 dias, rota por rota. Mostra onde você andou e qual rota ficou parada. Também conta os destinos finais sem nenhum voo andando."],
-  milhasvoadas: ["Milhas voadas", "A soma das milhas das tarefas já feitas neste plano e nos voos que chegam nele. Quanto mais milhas voadas, mais perto do destino."],
+  milhasvoadas: ["Milhas voadas", "A soma das milhas das tarefas já feitas neste plano e nos voos que chegam nele. Quanto mais milhas voadas, mais perto do destino. Aqui, a tarefa do plano sem milhas marcadas conta 250."],
   hangar: ["Hangar", "Mostra tudo o que está aberto, rota por rota: os destinos finais com os voos que chegam neles, os voos sem destino final e as tarefas soltas por subcategoria. Toque no título para recolher e em Editar para mudar a rota."],
   locais: ["Locais", "Os lugares onde dá para fazer uma tarefa (No PC, Na rua…). Aqui você muda o nome, cria um local novo ou remove. Remover nunca mexe nas tarefas: as que estavam naquele local passam a valer como “Qualquer lugar”, e um bloco da grade que só valia para ele passa a valer para todas as tarefas."],
   rotahangar: ["Rota", "Uma área da vida. Aqui você muda o nome, o peso e as subcategorias, ou apaga a rota. Apagar nunca mexe nas tarefas: elas passam a aparecer em Sem rota."],
   peso: ["Peso da rota", "Quanto esta rota puxa a fila: Baixo, Normal ou Alto. Tarefas de rota mais pesada sobem na torre, na matriz e em Hoje."],
-  agenda: ["Google Agenda", "Mostra os compromissos de hoje direto da sua agenda. Você autoriza uma vez. Nada é alterado na agenda sem você clicar."],
   lembrete: ["Lembrete", "Uma ação com dia e hora. Marcando \"pôr na Google Agenda\", vira um compromisso com aviso, e o celular toca na hora."],
   dia: ["Fazer no dia", "Um dia marcado, sem hora. A tarefa aparece em Com data e, quando o dia chega, entra em Hoje sozinha, sem tocar. Marcar a estrela antes traz a tarefa para hoje e guarda o dia. Para tocar, use o lembrete com dia e hora."],
   celular: ["Ajustes do celular", "O lembrete é um alarme do próprio Android: toca com o app fechado e a tela bloqueada. Para isso o celular precisa deixar o app mostrar avisos, marcar alarme na hora certa e não ser posto para dormir pela economia de bateria. Cada botão abre o ajuste certo; é só ligar e voltar."],
@@ -3408,20 +3801,20 @@ const AJUDA = {
   anotacao: ["Anotação", "Fica guardada na pasta da rota e da subcategoria: não toca, não entra em Hoje e não conta em nada. Virar tarefa leva para Próximas ações, na mesma rota e subcategoria."],
   rota: ["Rota", "A área da vida a que esta tarefa serve, como Trabalho, Família ou Saúde. Cada rota tem um peso, e tarefas de rota mais pesada sobem na fila. Sem rota, a tarefa conta com o peso normal."],
   sub: ["Subcategoria", "Um jeito de agrupar as tarefas dentro de uma rota, por exemplo Exames dentro de Saúde. Crie uma escolhendo \"+ nova\" na ficha da tarefa ou pelo campo Nova subcategoria na folha da rota, no Hangar."],
-  milhas: ["Milhas", "Quanto esta tarefa leva você para perto do destino. 100 é um passo pequeno, 250 médio e 500 grande. Sem escolha, conta como 250."],
+  milhas: ["Milhas", "Quanto esta tarefa leva você para perto do destino. 100 é um passo pequeno, 250 médio e 500 grande. O valor marcado na tarefa (100, 250 ou 500) manda; sem marca, vale 50 fora de plano e 250 dentro. A tarefa com passos voa a soma dos passos: o valor marcado nela não conta."],
   prazo: ["Prazo", "O dia (e, se quiser, a hora) em que isto precisa estar pronto. Não toca: só aumenta a prioridade conforme chega perto e entra na conta do congestionamento."],
   vencehoje: ["Vence hoje", "Tarefas cujo prazo é hoje ou já passou. Elas entram em Hoje sozinhas, no topo, sem acender a estrela. O prazo nunca toca: se precisa de aviso, marque um lembrete."],
   qualquerhora: ["Qualquer hora", "As tarefas de hoje sem horário e sem bloco, mais as de dias anteriores que ficaram atrasadas. Aqui também fica o campo para anotar algo novo para hoje."],
   blocohoje: ["Blocos do dia", "Cada bloco da sua grade vira um grupo, na ordem do relógio. A tarefa com horário entra no bloco em que o horário cai; a sem horário entra no bloco que você escolheu na ficha. O bloco em andamento leva a marca agora; os que já passaram ficam esmaecidos mas mostram o que sobrou."],
   bloco: ["Bloco", "Em qual bloco da sua grade você pretende fazer esta tarefa. Escolha primeiro o dia (Hoje, Amanhã ou Outro dia, com uma data): ele vai também para Fazer no dia, e um dia que ainda não chegou tira a estrela de hoje. O prazo não muda: se já venceu, a tarefa continua no topo do Hoje até você mudar o prazo. Depois, se quiser, escolha o bloco daquele dia; Qualquer hora tira do bloco. Bloco de hoje já põe a tarefa em Hoje. Nada se grava até você tocar em Salvar. Tarefa com horário marcado fica no bloco em que o horário cai, e para mudar é preciso mudar o horário."],
-  passo: ["Passo", "Guarde aqui o que o passo precisa: o texto dele, detalhes (texto livre; os links http e https viram botões) e fotos, que entram na hora. Salvar grava o texto e os detalhes e volta para a ficha. Feito marca o passo (marcar o último conclui a tarefa, com Desfazer). Apagar passo pede confirmação quando ele tem detalhes ou fotos. Quando você fizer este passo com o cronômetro, os detalhes e as fotos aparecem na folha dele."],
-  verpasso: ["Ver passo", "Mostra o que o passo guarda: o texto, os detalhes (os links viram botões) e as fotos, para você ler enquanto faz. É só para ler: nada muda aqui. Para editar o passo, abra a tarefa."],
-  ordempassos: ["Mudar ordem dos passos", "Liga as setas ↑ ↓ ao lado de cada passo e o arrastar (no celular, segure o passo um instante e arraste). Cada mudança vale na hora. Pronto desliga."],
-  subtarefas: ["Passos da tarefa", "Quebre a tarefa em pedaços pequenos e marque cada um ao terminar. Toque no texto de um passo para editar, escrever detalhes, pôr links e fotos; a etiqueta “nota” ou “2 fotos” avisa quando ele guarda algo. Os passos valem na hora, sem precisar salvar a ficha. Ao marcar o último, a tarefa é concluída (dá para desfazer), e na lista ela mostra quantos já foram, como 2/5."],
+  passo: ["Passo de", "Esta tarefa é um passo de outra. Toque para abrir a tarefa-mãe, com todos os passos dela. No Hoje aparece só o passo da vez (o primeiro aberto), no lugar da mãe, quando ela é de hoje. Com data própria, o passo aparece no dia dele, como qualquer tarefa. Concluir o último passo conclui a mãe."],
+  verpasso: ["Ver passo", "Cada passo é uma tarefa com ficha própria: toque nele, na lista da tarefa-mãe ou em qualquer lista, para ler os detalhes, abrir os links e ver as fotos enquanto faz."],
+  ordempassos: ["Mudar ordem dos passos", "Liga as setas ↑ ↓ ao lado de cada passo e o arrastar (no celular, segure o passo um instante e arraste). A ordem diz qual passo aparece no Hoje: sempre o primeiro que ainda está aberto. Cada mudança vale na hora. Pronto desliga."],
+  subtarefas: ["Passos da tarefa", "Quebre a tarefa em passos pequenos: cada passo vira uma tarefa de verdade, com prazo, lembrete, milhas, nota e fotos próprios. Toque no círculo para concluir um passo e no texto para abrir a ficha dele. Enquanto houver passo aberto, a tarefa sai das listas e do Hoje, e o passo da vez aparece no lugar dela. Ao concluir o último, a tarefa se conclui sozinha (dá para desfazer). Na lista, ela mostra quantos já foram, como 2/5."],
   fimdebloco: ["Fim de bloco", "Avisa quando um bloco da grade terminou e ficou tarefa aberta nele. Toque no nome para abrir a tarefa. Para cada uma: Próximo bloco (ou Amanhã cedo, se hoje não há mais), Dia e hora (marque ali mesmo e ela toca nesse horário, insistindo até você responder) ou Qualquer hora. Com mais de uma, Passar leva todas de uma vez; com mais de três, Ver todas abre a lista inteira."],
   quando: ["Adiar para quando", "Amanhã leva a tarefa para o dia seguinte, na mesma hora se ela toca. Escolher dia e hora deixa você marcar o momento exato e adiar. Próximo bloco aparece quando a tarefa está num bloco de hoje e a leva para o bloco seguinte ao dela (ou para amanhã cedo, se não houver). Adiar silencia o aviso que estava tocando."],
-  agora: ["Faço agora", "Três jeitos de começar já. Em 2 min liga um timer curto, a regra do GTD: o que leva isso, faça na hora. Definir tempo deixa você escolher os minutos (de 1 a 600; a pílula marcada é o tempo estimado da tarefa). Dividir mostra os passos da tarefa, e Fazer este liga o timer só daquele passo."],
-  tempo: ["Terminou?", "O timer chegou a zero. Feito conclui a tarefa, ou só o passo, se o timer era de um passo. Mais 5 min liga outro timer para a mesma coisa. Ainda não fecha esta folha e deixa tudo como está."],
+  agora: ["Faço agora", "Três jeitos de começar já. Em 2 min liga um timer curto, a regra do GTD: o que leva isso, faça na hora. Definir tempo deixa você escolher os minutos (de 1 a 600; a pílula marcada é o tempo estimado da tarefa). Dividir mostra os passos da tarefa, e Fazer este abre o Agora daquele passo, que é uma tarefa como as outras."],
+  tempo: ["Terminou?", "O timer chegou a zero. Feito conclui a tarefa; se ela é um passo, o próximo passo aparece no Hoje, e se era o último, a tarefa-mãe se conclui junto. Mais 5 min liga outro timer para a mesma coisa. Ainda não fecha esta folha e deixa tudo como está."],
   torre: ["Torre, o que faço agora?", "Diga onde você está e quanto tempo tem. Com um local escolhido, aparecem as tarefas daquele local e as que não prendem a lugar nenhum; as de outro local ficam de fora. Em Qualquer lugar entra tudo. A fila vem assim: primeiro o que vence agora (prazo de hoje ou atrasado, lembrete que já tocou), do mais atrasado para o menos; depois o sapo, o que rende mais milhas pelo peso da rota e o que é de hoje. Toque numa tarefa de Na fila para pô-la como missão; Ver mais mostra mais 5."],
   congestionamento: ["Congestionamento", "Soma o tempo das tarefas com prazo nos próximos 14 dias e compara com o tempo livre da sua grade. Quando o prazo não cabe, esta faixa aparece. Ela some sozinha quando a conta volta a fechar: conclua, adie ou mude o prazo de algo."],
   grade: ["Grade de slots", "O seu dia típico em blocos: rotina, agenda e tarefas, um dia da semana por vez. Só avisa, nunca trava: mostra no Montar o dia quanto cabe, avisa ao escolher a hora de um lembrete e conta o tempo livre do congestionamento. Só os blocos de tarefas contam como tempo livre; um bloco com contextos só vale para tarefas desses contextos."],
@@ -3454,7 +3847,7 @@ const AJUDA = {
   gravar: ["Gravar", "Grava um áudio aqui mesmo, quando o aparelho deixa usar o microfone. A gravação vira um anexo do acontecimento. Se o aparelho não deixar, grave no celular e use o Compartilhar para mandar o arquivo para a Caixa de entrada."],
   proximaacao: ["Próxima ação", "O passo concreto que move o processo agora: ligar, mandar um e-mail, levar um documento. Ela vai para Próximas ações; se você está esperando a resposta de alguém, vai para Aguardando, com o nome de quem."],
   resolver: ["Resolver", "Marca o processo como resolvido: ele sai de Em andamento e fica em Resolvidos, com a data. Arquivar guarda sem dizer que deu certo. Os dois voltam com Reabrir."],
-  memoria: ["Memória", "Tudo o que você guardou e o que já fez: as anotações por pasta, os concluídos dia a dia com as milhas, o lixo e o registro de cada mudança. Nada aqui toca nem entra em Hoje."],
+  memoria: ["Memória", "Tudo o que você guardou e o que já fez: as anotações por pasta, os concluídos dia a dia com as milhas, o Progresso (as milhas da semana ou do mês, por dia, por rota e por plano), o lixo e o registro de cada mudança. Nada aqui toca nem entra em Hoje."],
   busca: ["Buscar em tudo", "Procura nas tarefas abertas, nos passos, nas anotações, nos planos e nos processos. Com internet, procura também nos concluídos e no lixo. Toque num resultado para abri-lo. Acento e maiúscula não fazem diferença."],
   ajustes: ["Ajustes", "O tema da tela, as celebrações, o lugar no registro, os tipos de aviso, os ajustes do celular, a revisão semanal, os exemplos e a sua conta. A versão do app aparece no fim."],
   tema: ["Tema", "Automático segue o claro ou o escuro do aparelho. Claro e Escuro fixam um dos dois, em todos os aparelhos em que você entrou."],
@@ -3973,7 +4366,7 @@ function etiquetas(i) {
   const ia = iaEtiqueta(i); if (ia) e.push(ia);
   const onde = nomesDosLugares(i); if (onde) e.push(`<span class="etq">${esc(onde)}</span>`);
   if (i.minutos) e.push(`<span class="etq">${Number(i.minutos)} min</span>`);
-  const passos = contagemDeSubtarefas(i); if (passos) e.push(`<span class="etq">${esc(passos)}</span>`);
+  const passos = contagemDePassos(i); if (passos) e.push(`<span class="etq">${esc(passos)}</span>`);  // a mae: passos feitos / total
   const p = i.plano && PV.planos.get(i.plano);
   if (p && i.lista !== "passo") e.push(`<span class="etq mag">${esc(p.destino.replace(/^Exemplo: /, "").slice(0, 22))}</span>`);
   const pr = i.processo && PV.processos.get(i.processo);
@@ -3987,10 +4380,17 @@ function etiquetas(i) {
 }
 
 /* ---------- ficha de item (uma linha de lista) ---------- */
+/* "↳ <mae>" em cima do titulo do passo de uma tarefa (passos.js); "" quando nao e passo ou a mae esta no lixo. */
+function linhaDaMae(i) {
+  const mae = maeDe(i);
+  return mae ? `<span class="de-mae">↳ ${esc(mae.titulo) || "(sem título)"}</span>` : "";
+}
 /* modo: "normal" (concluir + estrela), "triar" (a caixa abre a triagem) ou "simples" (sem estrela).
-   deslizar: a ficha aceita os gestos (gestos.js); arrastavel: pode ser arrastada para uma zona (arrastar.js). */
-function fichaItem(i, { modo = "normal", etqExtra = "", arrastavel = false, deslizar = true } = {}) {
+   deslizar: a ficha aceita os gestos (gestos.js); arrastavel: pode ser arrastada para uma zona (arrastar.js).
+   comMae: o passo de uma tarefa (passos.js) leva "↳ <mae>" em cima do titulo; a lista de dentro da mae nao precisa. */
+function fichaItem(i, { modo = "normal", etqExtra = "", arrastavel = false, deslizar = true, comMae = true } = {}) {
   const id = esc(i.id), feita = !!i.feitoEm, passo = i.lista === "passo", meta = etiquetas(i) + (etqExtra || "");
+  const deMae = comMae ? linhaDaMae(i) : "";
   const caixa = modo === "triar"
     ? `<button type="button" class="caixa triar" data-acao="triar" data-id="${id}" aria-label="Fazer a triagem deste item">${ICO.seta}</button>`
     : `<button type="button" class="caixa" data-acao="concluir" data-id="${id}" aria-label="${feita ? "Reabrir" : "Concluir"}"><svg class="check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg></button>`;
@@ -3999,7 +4399,7 @@ function fichaItem(i, { modo = "normal", etqExtra = "", arrastavel = false, desl
     : `<button type="button" class="estrela" data-acao="hoje" data-id="${id}" aria-pressed="${marcadaParaHoje(i) && !feita}" aria-label="Pôr ou tirar da lista de hoje">${ICO.estrela}</button>`;
   const classe = "ficha" + (feita ? " feita" : "") + (passo ? " passo" : "") + (i.sapo && !feita ? " sapo" : "");
   return `<div class="${classe}" data-id="${id}"${deslizar ? " data-deslizar" : ""}${arrastavel ? ` data-arrasta="${id}"` : ""}>${caixa}<button type="button" class="corpo" data-acao="editar" data-id="${id}">` +
-    `<span class="titulo">${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</button>${lado}</div>`;
+    `${deMae}<span class="titulo">${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</span>${meta ? `<span class="meta">${meta}</span>` : ""}</button>${lado}</div>`;
 }
 const fichas = (lista, opts) => `<div class="fichas">${lista.map(i => fichaItem(i, opts)).join("")}</div>`;
 
@@ -5407,7 +5807,9 @@ function fxRefazerQuando(f, campoId) {
 }
 
 /* ---------- Onde e quanto ---------- */
-function fxCorpoOnde(E) {
+/* A mae (passos.js) voa a soma dos passos: no lugar das milhas, uma linha que diz isso. O valor guardado nela fica (o
+   Salvar nao o toca) e o controle volta se ela perder os passos. */
+function fxCorpoOnde(E, it) {
   const L = E.ab.lista, anot = L === "referencia", rota = rotaPorId(E.rota), sub = rota ? subDaRota(rota.id, E.sub) : null;
   const pil = (acao, v, rot, on) => `<button type="button" class="pilula" data-acao="${acao}" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
   const trilho = (rotulo, html) => `<div class="trilho" role="group" aria-label="${rotulo}">${html}</div>`;
@@ -5415,7 +5817,8 @@ function fxCorpoOnde(E) {
   if (!anot) {
     if (E.ctxs) h += campo("Onde dá para fazer", trilho("Onde dá para fazer", locais().map(([c, n]) => pil("ficha-ctx", c, n, E.ctxs.includes(c))).join("")), "contexto");
     h += campo("Minutos", `<input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${esc(E.minutos)}">`, "minutos");
-    h += campo("Milhas", trilho("Milhas", MILHAS.map(n => pil("ficha-milhas", n, String(n), E.milhas === n)).join("")), "milhas");
+    h += campo("Milhas", it && ehMae(it) ? '<p class="sub">Esta tarefa voa a soma das milhas dos passos.</p>'
+      : trilho("Milhas", MILHAS.map(n => pil("ficha-milhas", n, String(n), E.milhas === n)).join("")), "milhas");
   }
   h += campo("Rota", trilho("Rota", pil("ficha-rota", "", "Sem rota", !rota) + rotas().map(r => pil("ficha-rota", r.id, r.nome, !!rota && rota.id === r.id)).join("")), "rota");
   if (rota) {
@@ -5427,23 +5830,19 @@ function fxCorpoOnde(E) {
   return h;
 }
 
-/* ---------- Passos ("Dividir"): valem na hora, nunca pelo Salvar ---------- */
-const fxPassoDe = (it, subId) => subtarefasDe(it).find(p => p.id === subId) || null;
-/* A lista dos passos e o Mudar ordem. fazer: a lista do Dividir da Agora, com Fazer este e sem editar. */
+/* ---------- Passos ("Dividir"): cada passo e uma tarefa (passos.js) e vale na hora, nunca pelo Salvar ---------- */
+/* Os passos da mae, como as linhas das listas (fichaItem simples: a caixa conclui, o titulo abre a ficha do passo), sem o
+   "↳" (a mae e esta). ordenando: as setas e o arrastar do Mudar ordem, que gravam a ordem. fazer: a lista do Dividir da
+   Agora, com Fazer este (a Agora do passo). */
 function fxListaDePassos(it, { fazer = false, ordenando = false } = {}) {
-  const subs = subtarefasDe(it), id = esc(it.id), ordem = ordenando && !fazer && subs.length >= 2;
-  const seta = (p, dir, rotulo, ico, ponta) => `<button type="button" class="bt-icone" data-acao="sub-mover" data-id="${id}" data-sub="${esc(p.id)}" data-dir="${dir}" aria-label="${rotulo} “${esc(p.texto)}”"${ponta ? " disabled" : ""}>${ico}</button>`;
-  const linhas = subs.map((p, k) => {
-    const feito = p.feito != null, sub = esc(p.id), texto = esc(p.texto), etq = rotulosDoPasso(p).map(r => `<span class="etq">${esc(r)}</span>`).join("");
-    const marca = `<button type="button" class="caixa" data-acao="sub-marcar" data-id="${id}" data-sub="${sub}" data-feito="${feito ? "" : "1"}" aria-pressed="${feito}" aria-label="${feito ? "Desmarcar" : "Marcar como feito"} “${texto}”"><svg class="check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg></button>`;
-    const corpo = fazer ? `<span class="passo-texto"><span class="t">${texto}</span>${etq}</span>`
-      : `<button type="button" class="passo-texto" data-acao="sub-editar" data-id="${id}" data-sub="${sub}"><span class="t">${texto}</span>${etq}</button>`;
-    const lado = fazer ? (feito ? "" : `<button type="button" class="bt" data-acao="agora-passo" data-id="${id}" data-sub="${sub}">Fazer este</button>`)
-      : ordem ? `<span class="setas">${seta(p, -1, "Subir", ICO.subir, k === 0)}${seta(p, 1, "Descer", ICO.descer, k === subs.length - 1)}</span>`
-      : `<button type="button" class="bt-icone tirar-passo" data-acao="sub-tirar" data-id="${id}" data-sub="${sub}" aria-label="Tirar o passo “${texto}”">${ICO.mais}</button>`;
-    return `<div class="passo-linha${feito ? " feito" : ""}"${ordem ? ` data-arrasta="${sub}"` : ""}>${marca}${corpo}${lado}</div>`;
+  const filhos = filhosDe(it.id), id = esc(it.id), ordem = ordenando && !fazer && filhos.length >= 2;
+  const seta = (f, dir, rotulo, ico, ponta) => `<button type="button" class="bt-icone" data-acao="passo-mover" data-id="${esc(f.id)}" data-dir="${dir}" aria-label="${rotulo} “${esc(f.titulo)}”"${ponta ? " disabled" : ""}>${ico}</button>`;
+  const linhas = filhos.map((f, k) => {
+    const lado = fazer ? (f.feitoEm ? "" : `<button type="button" class="bt" data-acao="agora-passo" data-id="${esc(f.id)}">Fazer este</button>`)
+      : ordem ? `<span class="setas">${seta(f, -1, "Subir", ICO.subir, k === 0)}${seta(f, 1, "Descer", ICO.descer, k === filhos.length - 1)}</span>` : "";
+    return `<div class="passo-linha"${ordem ? ` data-arrasta="${esc(f.id)}"` : ""}>${fichaItem(f, { modo: "simples", deslizar: false, comMae: false })}${lado}</div>`;
   }).join("");
-  const botaoOrdem = !fazer && subs.length >= 2 ? `<div class="passos-ordem"><button type="button" class="bt leve" data-acao="passos-ordem" data-id="${id}" aria-pressed="${!!ordenando}">${ordenando ? "Pronto" : "Mudar ordem"}</button>${ajuda("ordempassos")}</div>` : "";
+  const botaoOrdem = !fazer && filhos.length >= 2 ? `<div class="passos-ordem"><button type="button" class="bt leve" data-acao="passos-ordem" data-id="${id}" aria-pressed="${!!ordenando}">${ordenando ? "Pronto" : "Mudar ordem"}</button>${ajuda("ordempassos")}</div>` : "";
   return botaoOrdem + `<div class="passos-lista"${ordem ? ` data-solta="passos:${id}"` : ""}>${linhas}</div>`;
 }
 /* A lista e o campo do proximo passo: digitar + Enter cria o passo e o campo continua pronto para o seguinte. */
@@ -5453,6 +5852,13 @@ function blocoPassos(it, opcoes = {}) {
     <form class="rapido passo-novo" data-form="passo-novo" autocomplete="off"><input type="text" id="e-sub-novo" name="t" value="${esc(opcoes.rascunho || "")}" placeholder="Um passo desta tarefa" enterkeyhint="enter">
     <button class="bt" type="submit">+ passo</button></form></div>`;
 }
+/* Os passos antigos (item.subtarefas, de antes do 4.3) que nao viraram tarefa: a tarefa arquivada, a do plano, a que tinha
+   todos feitos. So para ler. */
+function fxPassosAntigos(it) {
+  const l = subtarefasDe(it).filter(s => s && typeof s === "object");
+  return l.length ? `<p class="sub">Passos de antes do 4.3, só para ler:</p><ul class="passos-antigos">${
+    l.map(s => `<li${s.feito != null ? ' class="feito"' : ""}>${esc(s.texto)}</li>`).join("")}</ul>` : "";
+}
 /* Refaz so a lista (e a conta) da folha de cima: o campo do proximo passo continua com o foco e o teclado. */
 function fxRedesenharPassos(id) {
   const f = folhaAtual, it = acharItem(id);
@@ -5460,99 +5866,39 @@ function fxRedesenharPassos(id) {
   const el = document.getElementById("e-passos");
   if (el) el.innerHTML = fxListaDePassos(it, f.opcoesDosPassos());
   const conta = document.getElementById("e-passos-conta");
-  if (conta) conta.textContent = contagemDeSubtarefas(it);
+  if (conta) conta.textContent = contagemDePassos(it);
   if (typeof ligarArrastar === "function") ligarArrastar();
 }
-/* Le o item vivo, aplica a regra pura e grava uma copia. fn(it) devolve { subtarefas, feitoEm? } (subtarefas.js) ou
-   null quando nada muda. */
-function fxMexerNosPassos(id, fn) {
-  const vivo = acharItem(id);
-  if (!vivo) return null;
-  const r = fn(vivo);
-  if (!r) { fxRedesenharPassos(id); return null; }
-  const novo = copia(vivo);
-  novo.subtarefas = r.subtarefas;
-  if ("feitoEm" in r) novo.feitoEm = r.feitoEm;
-  Banco.item(novo);
-  fxRedesenharPassos(id);
-  botoesMudaram();
-  return r;
-}
+/* + passo: um passo novo no fim da fila (novoPasso). Um passo aberto reabre a mae concluida, na hora (acertarMae). */
 function fxAdicionarPasso(id) {
-  const texto = String(valor("#e-sub-novo") || "").trim();
-  if (!texto || !id) return;
-  fxMexerNosPassos(id, it => ({ subtarefas: subtarefasDe(it).concat([novaSubtarefa(texto)]) }));
+  const texto = String(valor("#e-sub-novo") || "").trim(), mae = id ? acharItem(id) : null;
+  if (!texto || !mae) return;
+  Banco.criarItem(novoPasso(mae, texto));
+  acertarMae(mae.id);
   const c = document.querySelector("#folha #e-sub-novo");
   if (c) { c.value = ""; if (typeof c.focus === "function") c.focus({ preventScroll: true }); }
   if (folhaAtual && folhaAtual.E) folhaAtual.E.passoNovo = "";
   if (folhaAtual && folhaAtual.D) folhaAtual.D.rascunho = "";
+  fxRedesenharPassos(id);
+  botoesMudaram();
 }
-/* Marcar ou desmarcar um passo: o passo celebra pequeno; o ultimo conclui a tarefa (um brinde so, com Desfazer). */
-function fxMarcarPasso(id, subId, feito, bt) {
-  const it = acharItem(id), p = it && fxPassoDe(it, subId);
-  if (!p) return null;
-  const eraDeHoje = ehDeHoje(it), mudou = feito !== (p.feito != null);
-  const r = fxMexerNosPassos(id, x => (fxPassoDe(x, subId) ? marcarSubtarefa(x, subId, feito, agora()) : null));
-  if (!r || !feito || !mudou) return r;
-  if (r.concluiu) fxDepoisDeConcluir(acharItem(id), Object.assign({ eraDeHoje, texto: "Todos os passos feitos", desfazer: () => fxMexerNosPassos(id, x => marcarSubtarefa(x, subId, false, agora())) }, fxOnde(bt)));
-  else celebrar(NIVEIS.passo, fxOnde(bt));
-  return r;
+/* Grava a ordem nova dos passos (so os que mudaram) e refaz a lista. */
+function fxGravarOrdem(maeId, mudados) {
+  for (const f of mudados) Banco.item(f);
+  if (mudados.length) botoesMudaram();  // as setas mudam de lugar: o eco do toque nao vale
+  fxRedesenharPassos(maeId);
 }
 /* Soltou um passo arrastado (arrastar.js): antesDeId = o passo logo abaixo de onde caiu, ou null para o fim. */
-function soltarPasso(zona, subId, antesDeId) {
-  const itemId = zona.slice("passos:".length);
+function soltarPasso(zona, id, antesDeId) {
+  const maeId = zona.slice("passos:".length);
   if (toqueRepetido()) return;
-  fxMexerNosPassos(itemId, it => {
-    const resto = subtarefasDe(it).filter(p => p.id !== subId), j = antesDeId == null ? resto.length : resto.findIndex(p => p.id === antesDeId);
-    if (!fxPassoDe(it, subId) || j < 0) return null;
-    const nova = moverSubtarefaPara(it, subId, j);
-    return nova.map(p => p.id).join() === subtarefasDe(it).map(p => p.id).join() ? null : { subtarefas: nova };
-  });
+  const resto = filhosDe(maeId).filter(f => f.id !== id), j = antesDeId == null ? resto.length : resto.findIndex(f => f.id === antesDeId);
+  fxGravarOrdem(maeId, j < 0 ? [] : ordemNovaDosPassos(maeId, id, j));
 }
-
-/* ---------- a folha do Passo: texto, detalhes (com links) e fotos ---------- */
-const fxPassoAberto = () => (folhaAtual && folhaAtual.PS ? folhaAtual : null);
-function fxLinksDoPasso(texto) {
-  const links = linksDoTexto(texto);
-  return links.length ? `<div class="links">${links.map(u => `<a class="bt" href="${esc(u)}" target="_blank" rel="noopener">Abrir ${esc(u.replace(/^https?:\/\//i, "").split(/[/?#]/)[0].replace(/^www\./, "").slice(0, 40))}</a>`).join("")}</div>` : "";
-}
-function abrirPasso(itemId, subId) {
-  const it = acharItem(itemId), p = it && fxPassoDe(it, subId);
-  if (!p) return brinde("Este passo não existe mais.");
-  const PS = { item: itemId, sub: subId, texto: p.texto, nota: detalhesDoPasso(p), confirmar: false };
-  botoesMudaram();
-  abrirFolha({ PS, desenhar: () => fxDesenharPasso(PS), guardar() { if (temCampo("#p-texto")) { PS.texto = valor("#p-texto"); PS.nota = valor("#p-nota"); } } });
-}
-function fxDesenharPasso(PS) {
-  const vivo = acharItem(PS.item), q = vivo && fxPassoDe(vivo, PS.sub), cab = cabecalhoFolha("Passo", "passo");
-  if (!q) return cab + vazio("Não está mais aqui", "Este passo foi apagado em outro aparelho.") + rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
-  if (PS.confirmar) return cab + `<p class="pergunta">${esc(PS.texto)}</p><p class="sub">Apagar este passo? Os detalhes e as fotos dele vão junto.</p>` +
-    rodape('<button type="button" class="bt" data-acao="passo-apagar-nao">Cancelar</button><button type="button" class="bt perigo" data-acao="passo-apagar">Apagar passo</button>');
-  const fotos = fotosDoPasso(q).map(f => ({ caminho: f, tipo: "image/*", nome: "foto" })), feito = q.feito != null;
-  const anexar = Cap.fotos ? `<div class="av-botoes"><button type="button" class="bt" data-acao="passo-anexar">${ICO.foto}Anexar foto</button>${ajuda("foto")}</div>` : "";
-  return cab + `<form class="col" data-form="passo-form" autocomplete="off">${campo("Texto do passo", `<input type="text" id="p-texto" value="${esc(PS.texto)}" enterkeyhint="done">`)}
-    ${campo("Detalhes", `<textarea id="p-nota" rows="4" placeholder="Detalhes, links, o que precisar na hora de fazer…">${esc(PS.nota)}</textarea>`)}</form>
-    ${fxLinksDoPasso(PS.nota)}${blocoAnexos(fotos, "tirar-foto-passo")}${anexar}` +
-    `<div class="rodape entre"><button type="button" class="bt perigo" data-acao="passo-apagar">${ICO.lixo}Apagar</button><span class="lado">
-      <button type="button" class="bt" data-acao="passo-feito" data-feito="${feito ? "" : "1"}">${feito ? "Desfazer" : "Feito"}</button>
-      <button type="button" class="bt forte" data-acao="passo-salvar">Salvar</button></span></div>`;
-}
-function fxLerPasso(f) {
-  if (f.guardar) f.guardar();
-  return { texto: String(f.PS.texto || "").trim(), nota: String(f.PS.nota || "").trim() };
-}
-const fxPassoMudou = (p, lido) => p.texto !== lido.texto || detalhesDoPasso(p).trim() !== lido.nota;
-async function fxAnexarNoPasso(item, sub, arquivo) {
-  if (!arquivo || !Cap.fotos) return;
-  let caminho = null;
-  try { caminho = (await Cap.fotos.upload(arquivo)).id; } catch (e) { /* avisa abaixo */ }
-  if (!caminho) return brinde("Não consegui enviar a foto. Confira a internet e tente de novo.");
-  const it = acharItem(item), p = it && fxPassoDe(it, sub);
-  if (!p) return brinde("A foto subiu, mas o passo dela não está mais aqui.");
-  fxMexerNosPassos(item, x => ({ subtarefas: fotosDaSubtarefa(x, sub, fotosDoPasso(fxPassoDe(x, sub)).concat(caminho)) }));
-  const f = fxPassoAberto();
-  if (f && f.PS.item === item && f.PS.sub === sub) { f.guardar(); redesenharFolha("#nenhum"); }
-  brinde(`Foto anexada ao passo “${p.texto}”.`);
+/* A ficha de um passo: "Passo de", com o botao que abre a mae. */
+function fxCampoPassoDe(it, mae) {
+  return `<div class="campo passo-de"><div class="rotulo-linha"><span class="rotulo">Passo de</span>${ajuda("passo")}</div>
+    <button type="button" class="bt leve proc-link" data-acao="ficha-abrir-mae" data-id="${esc(it.id)}" aria-label="Abrir a tarefa-mãe: ${esc(mae.titulo)}"><span>↳ ${esc(mae.titulo) || "(sem título)"}</span>${ICO.seta}</button></div>`;
 }
 
 /* ---------- Ligacoes ---------- */
@@ -5670,16 +6016,22 @@ function fxDesenhar(f) {
     rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
   const L = E.ab.lista, id = esc(it.id), passo = L === "passo", origem = L === "origem", anot = L === "referencia", feita = !!it.feitoEm;
   const aviso = FX_AVISOS[L] ? `<p class="sub">${FX_AVISOS[L][0]} ${ajuda(FX_AVISOS[L][1])}</p>` : "";
-  const topo = campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) +
+  /* o passo de uma tarefa (passos.js) mostra a mae; so a tarefa aberta das listas ativas se divide (o passo nao: a vez dele
+     e a da mae); o que ficou dos passos antigos aparece so para ler */
+  const mae = maeDe(it), filhos = filhosDe(it.id), antigos = subtarefasDe(it).length > 0;
+  const dividir = !passo && !origem && !anot && !mae && ATIVAS.includes(L);
+  const corpoPassos = (dividir ? blocoPassos(it, { ordenando: E.ordenando, rascunho: E.passoNovo })
+    : filhos.length ? `<div id="e-passos">${fxListaDePassos(it, { ordenando: E.ordenando })}</div>` : "") + fxPassosAntigos(it);
+  const topo = campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) + (mae ? fxCampoPassoDe(it, mae) : "") +
     campo("Detalhes", `<textarea id="e-nota" rows="3" placeholder="Detalhes, links, telefone…">${esc(E.nota)}</textarea>`) + blocoLinks(it) +
     campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select>`, "lista") + aviso;
   const n = E.fotos.length + E.anexos.length, sid = s => `fx-${s}-${it.id}`;
   const anexar = Cap.fotos ? `<div class="av-botoes"><button type="button" class="bt" data-acao="ficha-anexar" data-id="${id}">${ICO.anexo}Anexar foto ou arquivo</button>${ajuda("anexar")}</div>` : "";
   const secoes = [
     passo || anot ? "" : secaoRecolhivel(sid("quando"), "Quando", fxCorpoQuando(it, E), fxTemQuando(E, it), "fquando"),
-    secaoRecolhivel(sid("onde"), anot ? "Pasta" : "Onde e quanto", fxCorpoOnde(E), fxTemOnde(E), anot ? "ondeguardar" : "fonde"),
-    passo || origem || anot ? "" : secaoRecolhivel(sid("passos"), `Passos <span class="conta" id="e-passos-conta">${esc(contagemDeSubtarefas(it))}</span>`,
-      blocoPassos(it, { ordenando: E.ordenando, rascunho: E.passoNovo }), subtarefasDe(it).length > 0, "subtarefas"),
+    secaoRecolhivel(sid("onde"), anot ? "Pasta" : "Onde e quanto", fxCorpoOnde(E, it), fxTemOnde(E), anot ? "ondeguardar" : "fonde"),
+    dividir || filhos.length || antigos ? secaoRecolhivel(sid("passos"), `Passos <span class="conta" id="e-passos-conta">${esc(contagemDePassos(it))}</span>`,
+      corpoPassos, filhos.length > 0 || antigos, "subtarefas") : "",
     anot ? "" : secaoRecolhivel(sid("ligacoes"), "Ligações", fxCorpoLigacoes(it, E), fxTemLigacoes(E, it), "fligacoes"),
     secaoRecolhivel(sid("anexos"), `Fotos e anexos${n ? ` <span class="conta">${n}</span>` : ""}`, `<div id="e-anexos">${fxBlocoAnexos(E)}</div>${anexar}`, n > 0, "anexos"),
     secaoRecolhivel(sid("hist"), "Histórico", `<div id="e-hist">${fxCorpoHistorico(it, E.hist)}</div>`, false, "historico"),
@@ -5835,21 +6187,26 @@ function fxOnde(bt) {
 }
 /* Depois de gravar a conclusao: um brinde so (com Desfazer), a celebracao do nivel e a sequencia de dias.
    A ultima de hoje (so se ela era de hoje) pousa o dia. */
-function fxDepoisDeConcluir(it, { eraDeHoje, desfazer, x, y, texto }) {
-  const hoje = diaISO(), milhas = milhasDe(it), ultima = !!eraDeHoje && ultimaDoDia(PV.itens.values(), hoje);
+function fxDepoisDeConcluir(it, { eraDeHoje, desfazer, x, y, texto, milhas = milhasVoadas(it) }) {
+  const hoje = diaISO(), ultima = !!eraDeHoje && ultimaDoDia(PV.itens.values(), hoje);
   const seqAntes = (PV.cfg || {}).sequencia || null, seq = atualizarSequencia(PV.cfg, hoje), mudouSeq = JSON.stringify(seq) !== JSON.stringify(seqAntes);
-  brinde(`${texto || "Feito"} · +${milhas} milhas`, () => {
+  const ganho = milhas > 0 ? `+${milhas} milhas` : "";  // a mae que fecha sem passo concluido na hora voa 0: sem linha de milhas
+  brinde(ganho ? `${texto || "Feito"} · ${ganho}` : texto || "Feito", () => {
     desfazer();
     if (mudouSeq && !milhasDoDia(PV.itens.values(), hoje)) Banco.cfg({ sequencia: seqAntes });
   });
-  celebrar(ultima ? NIVEIS.dia : NIVEIS.tarefa, { x, y, texto: ultima ? "Dia pousado" : `+${milhas} milhas` });
+  celebrar(ultima ? NIVEIS.dia : NIVEIS.tarefa, { x, y, texto: ultima ? "Dia pousado" : ganho });
   if (ultima && typeof pousarAviao === "function") pousarAviao();
   if (mudouSeq) Banco.cfg({ sequencia: seq });
 }
 /* Concluir ou reabrir. para ("feita" ou "aberta"): o que o botao dizia; se a tarefa ja ficou assim em outro aparelho,
    nada muda. fecha: o Concluir da ficha, que grava antes o que ele escreveu e fecha a ficha.
    Toque duplo: toda conclusao arma a trava (botoesMudaram) e toda entrada a respeita. Sem ela, o segundo toque reabria
-   a tarefa (a caixa da lista nao manda data-para) ou, com a lista ja reordenada, concluia a de baixo. */
+   a tarefa (a caixa da lista nao manda data-para) ou, com a lista ja reordenada, concluia a de baixo.
+   Os passos (passos.js): mae feita <=> todos os passos feitos, na hora, sem esperar o banco (acertarMae direto, so a mae
+   deste passo: o dado e daqui e acabou de ser gravado). Concluir a mae conclui antes os passos abertos, com a mesma hora e um brinde so;
+   concluir o ultimo passo conclui a mae antes da celebracao (o dia pode pousar), sem brinde a mais. Reabrir um passo
+   reabre a mae; reabrir a mae reabre o ultimo passo concluido. O Desfazer devolve tudo junto. */
 async function tocouEmConcluir(d, bt) {
   const id = d && d.id;
   if (!id || toqueRepetido()) return;
@@ -5857,18 +6214,35 @@ async function tocouEmConcluir(d, bt) {
   const it = acharItem(id);
   if (!it) return;
   if (d.para && (d.para === "feita") === !!it.feitoEm) { brinde(it.feitoEm ? "Já estava concluída." : "Já estava aberta."); return; }
+  const mae = maeDe(it);
+  const maeId = mae ? mae.id : null;
   if (it.feitoEm) {
-    it.feitoEm = null;
-    Banco.item(it);
+    reabrirComPassos(it);
+    acertarMae(maeId);
   } else {
-    const eraDeHoje = ehDeHoje(it);
-    it.feitoEm = agora();
-    Banco.item(it);
-    fxDepoisDeConcluir(it, Object.assign({ eraDeHoje, desfazer: () => { const x = acharItem(id) || it; x.feitoEm = null; Banco.item(x); } }, fxOnde(bt)));
+    const eraDeHoje = [it, ...passosAbertosDe(it.id)].some(ehDeHoje), ms = agora();
+    const passos = concluirComPassos(it, ms);
+    acertarMae(maeId, ms);
+    const milhas = passos.length ? passos.reduce((s, p) => s + milhasVoadas(acharItem(p)), 0) : milhasVoadas(it);  // a mae voa a soma dos passos que este toque concluiu
+    fxDepoisDeConcluir(it, Object.assign({ milhas, eraDeHoje, desfazer: () => {
+      /* os passos antes dela, como no reabrirComPassos: no meio do caminho, outro aparelho ve um passo reaberto (mais novo
+         que ela) e a reabre, e nunca a mae aberta sem passo aberto, que ele concluiria de novo */
+      for (const x of [...passos.map(p => acharItem(p)), acharItem(id) || it]) if (x) { x.feitoEm = null; Banco.item(x); }
+      acertarMae(maeId);
+    } }, fxOnde(bt)));
   }
   botoesMudaram();  // a linha muda de lugar (as feitas vao para o fim): o eco do toque nao vale
   desenhar();
-  if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
+  fxDepoisDeMexer();
+}
+/* A folha de cima acompanha o que mudou nas tarefas: a viva se refaz; a ficha (a da mae, com a lista dos passos e o
+   Concluir dela) se refaz com o que ele escreveu; o Dividir refaz a lista. */
+function fxDepoisDeMexer() {
+  const f = folhaAtual;
+  if (!f) return;
+  if (f.viva) redesenharFolha("#nenhum");
+  else if (f.E) { fxGuardar(f.E); redesenharFolha("#nenhum"); }
+  else if (f.D) fxRedesenharPassos(f.id);
 }
 /* Estrela: poe em hoje ou tira. Um dia marcado que ainda nao chegou nunca se perde. */
 function alternarHoje(id) {
@@ -5895,13 +6269,36 @@ function alternarSapo(id) {
 }
 
 /* ---------- lixo e excluir da serie ---------- */
-function fxMandarParaOLixo(id) {
+/* Para o lixo, com Desfazer. Os passos (passos.js):
+   - a mae leva os passos abertos dela (lixoCom: <mae>); o Desfazer devolve todos, e Restaurar a mae os traz de volta;
+   - o ultimo passo aberto, com os outros feitos: a mae se conclui agora, a vista (o brinde e a celebracao do concluir
+     dela), aqui mesmo, antes que o acerto da pagina a conclua calado com a hora do passo de antes. O Desfazer tira o
+     passo do lixo e reabre a mae;
+   - sem passo nenhum depois dele, a mae volta a ser uma tarefa comum (sem filhos, nada a acertar). */
+function fxMandarParaOLixo(id, bt) {
   const it = acharItem(id);
   if (!it) return;
-  const antes = it.lista;
+  const antes = it.lista, mae = maeDe(it), ms = agora();
+  const fechaAMae = !!mae && !mae.feitoEm && !it.feitoEm && ATIVAS.includes(mae.lista) &&
+    passosAbertosDe(mae.id).every(p => p.id === it.id) && filhosDe(mae.id).some(f => f.id !== it.id);
+  const eraDeHoje = fechaAMae && [it, mae].some(ehDeHoje);
+  /* a mae concluida agora e gravada antes de o passo ir para o lixo: outro aparelho que leia o banco no meio do caminho
+     nunca a ve aberta sem passo aberto (o acerto dele a concluiria antes, com a data do passo de antes) */
+  const m = fechaAMae ? acharItem(mae.id) || mae : null;
+  if (m) { m.feitoEm = ms; Banco.item(m); }
   it.lista = "lixo";
   Banco.item(it);
-  brinde("Foi para o lixo.", () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); });
+  const levados = passosParaOLixo(it);
+  const voltar = () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); devolverPassos(levados); };
+  if (m) {
+    return fxDepoisDeConcluir(m, Object.assign({ eraDeHoje, desfazer: () => {
+      voltar();
+      const y = acharItem(mae.id);
+      if (y && y.feitoEm) { y.feitoEm = null; Banco.item(y); }
+      acertarMae(mae.id);
+    } }, fxOnde(bt)));
+  }
+  brinde(levados.length ? `Foi para o lixo, com ${plural(levados.length, "passo aberto", "passos abertos")}.` : "Foi para o lixo.", voltar);
 }
 /* O Lixo da ficha: na lixeira, apaga de vez; numa ocorrencia, pergunta o que excluir; o resto vai direto para o lixo. */
 function fxLixo(id) {
@@ -5934,7 +6331,8 @@ function fxExcluirDaSerie(id, modo) {
   if (!it) return fecharFolha();
   const s = serieDoItem(it), sid = s && it.serie.id, chave = "serie." + sid, antes = s && copia(s), sairam = [];
   const avanco = "gerada." + sid, avancoAntes = sid && PV.cfg[avanco] !== undefined ? PV.cfg[avanco] : null;
-  const sair = o => { sairam.push([o, o.lista]); o.lista = "lixo"; Banco.item(o); };
+  /* a ocorrencia que e mae leva os passos abertos dela (passosParaOLixo), e o Desfazer os devolve junto */
+  const sair = o => { sairam.push([o, o.lista]); o.lista = "lixo"; Banco.item(o); sairam.push(...passosParaOLixo(o)); };
   if (!s || modo === "esta") sair(it);
   else if (modo === "proximas") {
     const ate = somarDias(it.serie.data, -1);
@@ -5950,7 +6348,7 @@ function fxExcluirDaSerie(id, modo) {
   fxFecharFicha(id);
   desenhar();
   brinde("Foi para o lixo.", () => {
-    for (const [o, lista] of sairam) { const x = acharItem(o.id) || o; x.lista = lista; Banco.item(x); }
+    for (const [o, lista] of sairam) { const x = acharItem(o.id) || o; x.lista = lista; if (x.lixoCom) x.lixoCom = null; Banco.item(x); }
     if (s && modo === "proximas") Banco.cfg({ [chave]: antes });
     if (s && modo === "todas") Banco.cfg({ [chave]: antes, [avanco]: avancoAntes });
   });
@@ -6056,30 +6454,7 @@ registrarAcoes({
     });
   },
   "ficha-sapo"() { fxMexer(E => { E.sapo = !E.sapo; }); },
-  /* Passos */
-  "sub-add"(d) { if (!toqueRepetido()) fxAdicionarPasso(d.id || (folhaAtual && folhaAtual.id)); },
-  "sub-marcar"(d, bt) { if (!toqueRepetido()) fxMarcarPasso(d.id, d.sub, !!d.feito, bt); },
-  "sub-editar"(d) { if (!toqueRepetido()) abrirPasso(d.id, d.sub); },
-  "sub-tirar"(d) {
-    if (toqueRepetido()) return;
-    const vivo = acharItem(d.id), p = vivo && fxPassoDe(vivo, d.sub), k = vivo ? subtarefasDe(vivo).findIndex(x => x.id === d.sub) : -1;
-    fxMexerNosPassos(d.id, it => (fxPassoDe(it, d.sub) ? { subtarefas: tirarSubtarefa(it, d.sub) } : null));
-    if (p && passoTemDetalhes(p)) brinde("Passo tirado, com os detalhes dele.", () => {  // devolve no mesmo lugar, se ainda nao voltou
-      fxMexerNosPassos(d.id, it => {
-        if (fxPassoDe(it, p.id)) return null;
-        const l = subtarefasDe(it).map(copia);
-        l.splice(Math.min(k, l.length), 0, copia(p));
-        return { subtarefas: l };
-      });
-    });
-  },
-  "sub-mover"(d) {
-    if (toqueRepetido()) return;
-    fxMexerNosPassos(d.id, it => {
-      const nova = moverSubtarefa(it, d.sub, Number(d.dir));
-      return nova.map(p => p.id).join() === subtarefasDe(it).map(p => p.id).join() ? null : { subtarefas: nova };
-    });
-  },
+  /* Passos: cada passo e uma tarefa (a caixa conclui pelo concluir, o titulo abre a ficha dele) */
   "passos-ordem"(d) {
     const f = fxAberta();
     if (!f || f.id !== d.id) return;
@@ -6087,48 +6462,19 @@ registrarAcoes({
     botoesMudaram();
     fxRedesenharPassos(d.id);
   },
-  "passo-salvar"() {
-    const f = fxPassoAberto();
-    if (!f || toqueRepetido()) return;
-    const lido = fxLerPasso(f);
-    if (!lido.texto) return brinde("O passo precisa de um texto.");
-    const sumiu = !fxPassoDe(acharItem(f.PS.item) || {}, f.PS.sub);
-    botoesMudaram();
-    fxMexerNosPassos(f.PS.item, it => { const p = fxPassoDe(it, f.PS.sub); return p && fxPassoMudou(p, lido) ? { subtarefas: editarSubtarefa(it, f.PS.sub, lido) } : null; });
-    fecharFolha();
-    if (sumiu) brinde("Este passo não existe mais.");
+  /* as setas do Mudar ordem: o passo troca de lugar com o vizinho e a ordem dos passos da mae e gravada */
+  "passo-mover"(d) {
+    if (toqueRepetido()) return;
+    const p = acharItem(d.id), maeId = p && p.pai;
+    if (!maeId) return;
+    const k = filhosDe(maeId).findIndex(f => f.id === d.id);
+    fxGravarOrdem(maeId, ordemNovaDosPassos(maeId, d.id, k + (Number(d.dir) || 0)));
   },
-  /* Feito/Desfazer: grava o que ele escreveu junto; o ultimo conclui a tarefa, com Desfazer */
-  "passo-feito"(d, bt) {
-    const f = fxPassoAberto();
-    if (!f || toqueRepetido()) return;
-    const lido = fxLerPasso(f), { item, sub } = f.PS, feito = !!d.feito;
-    if (!lido.texto) return brinde("O passo precisa de um texto.");
-    if (!fxPassoDe(acharItem(item) || {}, sub)) { fecharFolha(); return brinde("Este passo não existe mais."); }
-    botoesMudaram();
-    fxMexerNosPassos(item, it => { const p = fxPassoDe(it, sub); return p && fxPassoMudou(p, lido) ? { subtarefas: editarSubtarefa(it, sub, lido) } : null; });
-    fecharFolha();
-    fxMarcarPasso(item, sub, feito, bt);
-  },
-  /* Apagar: com detalhes ou fotos (ou o que ele digitou e nao salvou), pede confirmacao na propria folha */
-  "passo-apagar"() {
-    const f = fxPassoAberto();
-    if (!f || toqueRepetido()) return;
-    const { item, sub } = f.PS, it = acharItem(item), p = it && fxPassoDe(it, sub), lido = fxLerPasso(f);
-    if (p && !f.PS.confirmar && (passoTemDetalhes(p) || lido.nota)) { f.PS.confirmar = true; botoesMudaram(); return redesenharFolha(); }
-    fxMexerNosPassos(item, i => (fxPassoDe(i, sub) ? { subtarefas: tirarSubtarefa(i, sub) } : null));
-    fecharFolha();
-  },
-  "passo-apagar-nao"() { const f = fxPassoAberto(); if (!f) return; f.PS.confirmar = false; botoesMudaram(); redesenharFolha(); },
-  "passo-anexar"() { const f = fxPassoAberto(); if (f) { const { item, sub } = f.PS; escolherArquivos(a => fxAnexarNoPasso(item, sub, a)); } },
-  "tirar-foto-passo"(d) {
-    const f = fxPassoAberto();
-    if (!f || toqueRepetido()) return;  // o segundo toque tiraria a foto que andou para o lugar
-    const vivo = acharItem(f.PS.item), p = vivo && fxPassoDe(vivo, f.PS.sub), foto = p && fotosDoPasso(p)[Number(d.k)];
-    if (!foto) return;
-    fxMexerNosPassos(f.PS.item, it => { const q = fxPassoDe(it, f.PS.sub); return q ? { subtarefas: fotosDaSubtarefa(it, f.PS.sub, fotosDoPasso(q).filter(x => x !== foto)) } : null; });
-    f.guardar();
-    redesenharFolha("#nenhum");
+  /* Passo de: salva o que ele mudou na ficha do passo e abre a da mae (a de baixo, se ela ja estava aberta) */
+  async "ficha-abrir-mae"(d) {
+    const p = acharItem(d.id), mae = p && maeDe(p);
+    if (!mae || toqueRepetido()) return;
+    if (await salvarItem(d.id)) abrirEdicao(mae.id);
   },
   /* Fotos e anexos */
   "ficha-anexar"(d) { const id = d.id; if (Cap.fotos) escolherArquivos(a => fxAnexar(id, a)); },
@@ -6193,26 +6539,29 @@ registrarAcoes({
     if (x && x.lista === "passo" && typeof abrirVirarTarefa === "function") abrirVirarTarefa(d.id);
   },
   "lixo-ficha"(d) { if (toqueRepetido()) return; fxSairDoMenu(d.id); fxLixo(d.id); },
-  /* do ⋯ da ficha e da linha de Concluidos e Lixo (telas-memoria.js): a linha some, e o eco do toque cairia na de baixo */
+  /* do ⋯ da ficha e da linha de Concluidos e Lixo (telas-memoria.js): a linha some, e o eco do toque cairia na de baixo.
+     Mae concluida <=> todos os passos concluidos (passos.js): a mae que volta traz os passos que foram com ela para o lixo
+     e os do arquivo, e reabre o ultimo concluido se nenhum ficou aberto (restaurarPassosDaMae); o passo que volta traz a
+     mae concluida ou arquivada de volta, aberta (restaurarMaeDoPasso). */
   restaurar(d) {
     const it = acharItem(d.id);
     if (!it || toqueRepetido()) return;
     botoesMudaram();
     fxSairDoMenu(d.id);
     fxFecharFicha(d.id);
-    Object.assign(it, { lista: "proximas", feitoEm: null });
+    Object.assign(it, { lista: "proximas", feitoEm: null }, it.lixoCom ? { lixoCom: null } : {});
     Banco.item(it);
     PV.arquivo = PV.arquivo.filter(i => i.id !== it.id);
+    const doLixo = restaurarPassosDaMae(it.id);
+    restaurarMaeDoPasso(it);
     desenhar();
-    brinde("Voltou para as próximas ações.");
+    brinde(doLixo ? `Voltou para as próximas ações, com ${plural(doLixo, "passo", "passos")}.` : "Voltou para as próximas ações.");
   },
 });
 registrarForms({
   /* Enter no campo do proximo passo (ficha e Dividir): cria o passo e o campo continua pronto */
   "passo-novo"() { fxAdicionarPasso(folhaAtual && folhaAtual.id); return "folha"; },
   "ficha-sub-nova"() { ACOES["ficha-sub-nova"]({}); return "folha"; },
-  /* Enter no texto do passo salva */
-  "passo-form"() { ACOES["passo-salvar"]({}); return "folha"; },
 });
 
 /* Mexeu no dia, no lembrete ou no Outro dia do bloco: a folha acompanha (a estrela, o bloco, o tipo de aviso), sem
@@ -6230,10 +6579,13 @@ if (typeof document !== "undefined" && document.addEventListener) {
 
 "use strict";
 /* folhas-tarefa.js: as folhas pequenas de agir sobre uma tarefa, a mesma logica do agora.js do 3.0 na cabine nova.
-   - Agora: Em 2 min (timer curto), Definir tempo (de 1 a 600 min) e Dividir (os passos, com Fazer este).
-   - Dividir: a lista de passos; digitar + Enter cria o proximo e o campo continua pronto (blocoPassos, ficha.js).
-   - O timer de foco carrega a tarefa (e o passo) em cfg.timer; quando acaba, Tempo! pergunta se terminou. Com outra
-     folha aberta, ele espera ela fechar (tempoPendente, que o nucleo abre em fecharFolha).
+   - Agora: Em 2 min (timer curto), Definir tempo (de 1 a 600 min) e Dividir (os passos, com Fazer este). O passo de uma
+     tarefa (passos.js) e uma tarefa: tem a Agora dele, sem Dividir (a vez dele e a da mae).
+   - Dividir: a lista de passos; digitar + Enter cria o proximo e o campo continua pronto (blocoPassos, ficha.js). Fazer
+     este abre a Agora do passo.
+   - O timer de foco carrega a tarefa em cfg.timer; quando acaba, Tempo! pergunta se terminou. Com outra folha aberta,
+     ele espera ela fechar (tempoPendente, que o nucleo abre em fecharFolha). Um timer do 4.2 ainda pode levar `sub` (um
+     passo antigo): vale o passo convertido, ou a tarefa (idDoPassoAntigo).
    - Quando: Amanha, Proximo bloco (so com um bloco depois do da tarefa; no ultimo, Amanha cedo), Escolher dia e hora.
    - Fim de bloco: as tarefas que ficaram abertas no bloco, uma a uma (a linha tambem serve a faixa da aba Hoje).
    - Menu rapido (deslizar para a esquerda, ou segurar no PC): Hoje · Amanha · Agendar · Adiar · Lixo.
@@ -6244,7 +6596,7 @@ const FT_PILULAS = [5, 15, 25, 45, 60];
 
 registrarAjuda({
   menurapido: ["Menu rápido", "Para resolver a tarefa sem abrir a ficha. Hoje põe a estrela. Amanhã marca o dia de amanhã (ou leva a hora do lembrete para amanhã). Agendar escolhe o dia, e a hora se quiser que toque. Adiar abre Quando. Lixo manda para o lixo, com Desfazer."],
-  dividir: ["Dividir", "Quebre a tarefa em passos pequenos: escreva um, aperte Enter e já escreva o próximo. Cada passo vale na hora. Fazer este liga o timer só daquele passo; marcar o último conclui a tarefa."],
+  dividir: ["Dividir", "Quebre a tarefa em passos pequenos: escreva um, aperte Enter e já escreva o próximo. Cada passo vira uma tarefa e vale na hora. Fazer este abre o Agora daquele passo; concluir o último conclui a tarefa."],
 });
 
 /* ---------- Agora ---------- */
@@ -6252,7 +6604,7 @@ const ftAgoraAberta = () => (folhaAtual && folhaAtual.A ? folhaAtual : null);
 function abrirAgora(id) {
   const it = acharItem(id);
   if (!it) return;
-  const A = { vista: "menu", sub: null, min: it.minutos ? String(it.minutos) : "" };
+  const A = { vista: "menu", min: it.minutos ? String(it.minutos) : "" };
   botoesMudaram();
   abrirFolha({ id, A, desenhar: () => ftDesenharAgora(id, A), guardar() { if (temCampo("#a-min")) A.min = valor("#a-min"); } });
 }
@@ -6260,22 +6612,16 @@ function ftDesenharAgora(id, A) {
   const it = acharItem(id), cab = cabecalhoFolha("Agora", "agora");
   if (!it) return cab + vazio("Não está mais aqui", "Esta tarefa foi apagada em outro aparelho.");
   const i = esc(id), op = (acao, ico, titulo, sub) => `<button type="button" class="escolha" data-acao="${acao}" data-id="${i}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
-  if (A.vista === "menu") return cab + `<p class="pergunta">${esc(it.titulo)}</p><div class="escolhas">${op("agora-2", ICO.raio, "Em 2 min", "O que leva isso, faça na hora")}${
-    op("agora-definir", ICO.relogio, "Definir tempo", "Escolha os minutos de foco")}${op("agora-dividir", ICO.acoes, "Dividir", "Quebre em passos e escolha um")}</div>`;
-  const passo = A.sub && subtarefasDe(it).find(s => s.id === A.sub);
+  const mae = maeDe(it), topo = (mae ? `<p class="sub de-mae">↳ ${esc(mae.titulo)}</p>` : "") + `<p class="pergunta">${esc(it.titulo)}</p>`;
+  if (A.vista === "menu") return cab + topo + `<div class="escolhas">${op("agora-2", ICO.raio, "Em 2 min", "O que leva isso, faça na hora")}${
+    op("agora-definir", ICO.relogio, "Definir tempo", "Escolha os minutos de foco")}${mae ? "" : op("agora-dividir", ICO.acoes, "Dividir", "Quebre em passos e escolha um")}</div>`;
   const pil = m => `<button type="button" class="pilula" data-acao="agora-min" data-v="${m}" aria-pressed="${Number(A.min) === m}">${m}</button>`;
-  return cab + `<p class="pergunta">${esc(it.titulo)}</p>${passo ? `<p class="sub">Passo: ${esc(passo.texto)}</p>${ftDetalhesDoPasso(passo)}` : ""}
+  return cab + topo + `
     <div class="trilho" role="group" aria-label="Minutos">${FT_PILULAS.map(pil).join("")}${ajuda("timer")}</div>
     <form class="col" data-form="agora-tempo" autocomplete="off">${campo("Minutos (1 a 600)", `<input type="number" id="a-min" min="1" max="600" inputmode="numeric" value="${esc(A.min)}">`)}
     <div class="rodape entre"><button type="button" class="bt leve" data-acao="agora-voltar">${ICO.voltar}Voltar</button><button type="submit" class="bt forte">Começar</button></div></form>`;
 }
-/* O que o passo guarda (nota, links, fotos), para ler enquanto faz. Vazio quando nao guarda nada. */
-function ftDetalhesDoPasso(p) {
-  if (!p || !passoTemDetalhes(p)) return "";
-  const nota = detalhesDoPasso(p).trim(), fotos = fotosDoPasso(p).map(f => ({ caminho: f, tipo: "image/*", nome: "foto" }));
-  return `<div class="passo-detalhes">${nota ? `<p class="passo-nota">${esc(nota)}</p>` : ""}${fxLinksDoPasso(nota)}${blocoAnexos(fotos)}</div>`;
-}
-/* Liga o timer com o tempo do campo; o titulo e "tarefa › passo" quando e um passo. Fecha a Agora (e o Dividir). */
+/* Liga o timer com o tempo do campo; o titulo e "mae › passo" quando e o passo de uma tarefa. Fecha a Agora. */
 function ftComecar() {
   const f = ftAgoraAberta();
   if (!f || toqueRepetido()) return;
@@ -6284,8 +6630,7 @@ function ftComecar() {
   if (!/^\d+$/.test(texto) || min < 1 || min > 600) return brinde("Digite entre 1 e 600 minutos.");
   const it = acharItem(f.id);
   if (!it) return fecharFolha();
-  const passo = f.A.sub && subtarefasDe(it).find(s => s.id === f.A.sub);
-  iniciarTimer(min, passo ? `${it.titulo} › ${passo.texto}` : it.titulo, it.id, passo ? passo.id : null);
+  iniciarTimer(min, tituloComMae(it), it.id);
   fecharFolha();
   brinde(`Timer de ${min} min ligado.`);
 }
@@ -6359,36 +6704,25 @@ function abrirTempoPendente() {
   const it = acharItem(t.item);
   if (it && !it.feitoEm && ATIVAS.includes(it.lista)) abrirTempo(t);
 }
-/* A faixa do timer (a aba Hoje a mostra): o titulo, o tempo que falta, Ver passo (quando o passo guarda algo) e Parar. */
+/* A faixa do timer (a aba Hoje a mostra): o titulo, o tempo que falta e Parar. O passo tem a ficha dele (detalhes, links
+   e fotos), aberta pela lista como qualquer tarefa. */
 function blocoTimer() {
   const t = PV.cfg && PV.cfg.timer;
   if (!t || !t.fim) return "";
-  const it = t.item && t.sub ? acharItem(t.item) : null, p = it && fxPassoDe(it, t.sub), verPasso = !!p && passoTemDetalhes(p);
   return `<div class="cartao cronometro" id="cronometro"><div class="cron-txt"><span class="rotulo">Foco${t.titulo ? " · " + esc(String(t.titulo).slice(0, 40)) : ""}</span>
-    <span class="t mono" id="cronometro-t">--:--</span></div><div class="av-botoes">${verPasso ? '<button type="button" class="bt" data-acao="timer-passo">Ver passo</button>' : ""}
+    <span class="t mono" id="cronometro-t">--:--</span></div><div class="av-botoes">
     <button type="button" class="bt" data-acao="timer-parar">Parar</button>${ajuda("timer")}</div></div>`;
-}
-/* So para ler (o timer correndo): o texto do passo, os detalhes com links e as fotos. */
-function abrirVerPasso(itemId, subId) {
-  const it = acharItem(itemId), p = it && fxPassoDe(it, subId);
-  if (!p) return brinde("Este passo não existe mais.");
-  botoesMudaram();
-  abrirFolha({ VP: { item: itemId, sub: subId }, desenhar() {
-    const vivo = acharItem(itemId), q = vivo && fxPassoDe(vivo, subId);
-    return cabecalhoFolha("Passo", "verpasso") + (q ? `<p class="pergunta">${esc(q.texto)}</p>${ftDetalhesDoPasso(q)}` : '<p class="sub">Este passo não está mais aqui.</p>') +
-      rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
-  } });
 }
 
 /* ---------- Tempo! ---------- */
 const ftTempoAberto = () => (folhaAtual && folhaAtual.T0 ? folhaAtual : null);
-/* t: o cfg.timer que acabou ({ item, sub, titulo }) */
+/* t: o cfg.timer que acabou ({ item, sub, titulo }). O sub de um timer do 4.2 aponta um passo antigo: vale o passo
+   convertido, ou a tarefa. */
 function abrirTempo(t) {
-  const item = t.item, sub = t.sub || null, it = acharItem(item), titulo = String(t.titulo || (it && it.titulo) || "a tarefa");
+  const item = t.sub ? idDoPassoAntigo(t.item, t.sub) : t.item, it = acharItem(item), titulo = String(t.titulo || (it && it.titulo) || "a tarefa");
   botoesMudaram();
-  abrirFolha({ T0: { item, sub, titulo }, classe: "pequena", desenhar() {
-    const vivo = sub && acharItem(item), p = vivo ? fxPassoDe(vivo, sub) : null;  // o passo pode ter sido apagado com o timer correndo
-    return cabecalhoFolha("Tempo!", "tempo") + `<p class="pergunta">Terminou ${esc(titulo)}?</p>${ftDetalhesDoPasso(p)}` +
+  abrirFolha({ T0: { item, titulo }, classe: "pequena", desenhar() {
+    return cabecalhoFolha("Tempo!", "tempo") + `<p class="pergunta">Terminou ${esc(titulo)}?</p>` +
       rodape('<button type="button" class="bt leve" data-acao="tempo-ainda-nao">Ainda não</button><button type="button" class="bt" data-acao="tempo-mais">Mais 5 min</button><button type="button" class="bt forte" data-acao="tempo-feito">Feito</button>');
   } });
 }
@@ -6582,43 +6916,43 @@ registrarAcoes({
     if (toqueRepetido()) return;
     const it = acharItem(d.id);
     if (!it) return;
-    iniciarTimer(2, it.titulo, it.id);
+    iniciarTimer(2, tituloComMae(it), it.id);
     fecharFolha();
     brinde("Timer de 2 min ligado.");
   },
-  "agora-definir"() { const f = ftAgoraAberta(); if (!f) return; f.A.vista = "tempo"; f.A.sub = null; botoesMudaram(); redesenharFolha("#a-min"); },
+  "agora-definir"() { const f = ftAgoraAberta(); if (!f) return; f.A.vista = "tempo"; botoesMudaram(); redesenharFolha("#a-min"); },
   "agora-dividir"(d) { const f = ftAgoraAberta(); if (f || d.id) abrirDividir(d.id || f.id, { fazer: true }); },
-  /* Fazer este (no Dividir): a Agora de baixo passa a pedir o tempo daquele passo */
+  /* Fazer este (no Dividir): o Dividir e a Agora da mae saem, e a Agora do passo (uma tarefa) ja pede o tempo dele */
   "agora-passo"(d) {
-    if (folhaAtual && folhaAtual.D && folhaAtual.id === d.id) fecharFolha();
-    let f = ftAgoraAberta();
-    if (!f || f.id !== d.id) { abrirAgora(d.id); f = ftAgoraAberta(); }
+    const p = acharItem(d.id);
+    if (!p || toqueRepetido()) return;
+    if (folhaAtual && folhaAtual.D && folhaAtual.id === p.pai) fecharFolha();
+    if (folhaAtual && folhaAtual.A && folhaAtual.id === p.pai) fecharFolha();
+    abrirAgora(p.id);
+    const f = ftAgoraAberta();
     if (!f) return;
-    f.A.vista = "tempo"; f.A.sub = d.sub || null;
+    f.A.vista = "tempo";
     botoesMudaram();
     redesenharFolha("#a-min");
   },
-  "agora-voltar"() { const f = ftAgoraAberta(); if (!f) return; f.A.vista = "menu"; f.A.sub = null; botoesMudaram(); redesenharFolha("#nenhum"); },
+  "agora-voltar"() { const f = ftAgoraAberta(); if (!f) return; f.A.vista = "menu"; botoesMudaram(); redesenharFolha("#nenhum"); },
   "agora-min"(d) { const f = ftAgoraAberta(); if (!f) return; f.A.min = String(d.v); redesenharFolha("#nenhum"); },  // o que ele digitou ali sai, de proposito
   /* o timer */
   "timer-parar"() { pararTimer(); desenhar(); },
-  "timer-passo"() { const t = PV.cfg.timer; if (t && t.item && t.sub && !toqueRepetido()) abrirVerPasso(t.item, t.sub); },
+  /* Feito conclui pelo concluir da ficha: o passo leva junto a mae, se era o ultimo (passos.js) */
   "tempo-feito"(d, bt) {
     const f = ftTempoAberto();
     if (!f || toqueRepetido()) return;
-    const { item, sub } = f.T0;
+    const { item } = f.T0;
     fecharFolha();
-    if (!sub) return tocouEmConcluir({ id: item, para: "feita" }, bt);
-    if (!fxPassoDe(acharItem(item) || {}, sub)) return brinde("Este passo não existe mais.");  // apagado com o timer correndo
-    const r = fxMarcarPasso(item, sub, true, bt);
-    if (r && !r.concluiu) brinde("Passo feito.");
+    return tocouEmConcluir({ id: item, para: "feita" }, bt);
   },
   "tempo-mais"() {
     const f = ftTempoAberto();
     if (!f || toqueRepetido()) return;
     const it = acharItem(f.T0.item);  // so religa se a tarefa ainda esta aberta
     if (!it || it.feitoEm || !ATIVAS.includes(it.lista)) return fecharFolha();
-    iniciarTimer(5, f.T0.titulo, f.T0.item, f.T0.sub);
+    iniciarTimer(5, f.T0.titulo, f.T0.item);
     fecharFolha();
     brinde("Timer de 5 min ligado.");
   },
@@ -6743,8 +7077,9 @@ if (typeof document !== "undefined" && document.addEventListener) {
 }
 
 "use strict";
-/* telas-hoje.js: a aba Hoje, com os segmentos Hoje · Amanha · Semana (Amanha e Semana sao do telas-semana.js:
-   semTelaAmanha e semTelaSemana; antes de existirem, um vazio). O segmento mora em T.subs.hoje.
+/* telas-hoje.js: a aba Hoje, com os segmentos Hoje · Amanha · Semana · Agenda (Amanha e Semana sao do telas-semana.js:
+   semTelaAmanha e semTelaSemana; a Agenda, do telas-agenda.js: telaAgenda; antes de existirem, um vazio). O segmento mora
+   em T.subs.hoje.
 
    O Hoje, de cima para baixo: o ceu do dia (a cor muda com a hora; a data, o aviao que anda conforme ele conclui e os
    contadores Entrada · Para hoje · Aguardando), o timer em andamento, o cartao Agora (a proxima missao pela regra da
@@ -6758,13 +7093,13 @@ if (typeof document !== "undefined" && document.addEventListener) {
    registram depois (aviso-*, quem, congest-*) aqui levam hj- para nenhum registro apagar o outro. */
 
 const HJ_MINUTO = 60000;
-const HJ_SEGMENTOS = [["hoje", "Hoje", "hoje"], ["amanha", "Amanhã", "amanha"], ["semana", "Semana", "semana"]];
+const HJ_SEGMENTOS = [["hoje", "Hoje", "hoje"], ["amanha", "Amanhã", "amanha"], ["semana", "Semana", "semana"], ["agenda", "Agenda", "agenda"]];
 /* "Quanto tempo tenho" (o cartao e a torre): 0 = sem limite */
 const HJ_TEMPOS = [[0, "Sem limite"], [5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hora"]];
 const HJ_MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 registrarAjuda({
-  segmentos: ["Hoje, Amanhã e Semana", "Três jeitos de olhar o dia. Hoje é o que fazer até o fim do dia. Amanhã mostra o que já está marcado para amanhã. Semana põe os próximos sete dias lado a lado, com o tempo livre de cada um."],
+  segmentos: ["Hoje, Amanhã, Semana e Agenda", "Quatro jeitos de olhar o tempo. Hoje é o que fazer até o fim do dia. Amanhã mostra o que já está marcado para amanhã. Semana põe os próximos sete dias lado a lado, com o tempo livre de cada um. Agenda é um calendário da semana ou do mês, só para olhar."],
   "agora-filtros": ["Onde estou e quanto tempo tenho", "Diga onde você está e quanto tempo tem, e a missão passa a ser algo que cabe aí. Com um lugar escolhido, ficam de fora as tarefas de outro lugar; as sem lugar continuam. A escolha vale até fechar o app, no cartão e na torre."],
   entradavelha: ["Entrada envelhecendo", "Itens que estão na caixa de entrada há 2 dias ou mais, ainda sem decisão. Uma triagem rápida garante que nada fica esquecido ali. A faixa some sozinha quando a caixa fica em dia."],
   feitashoje: ["Feitas hoje", "O que você concluiu hoje e as milhas que isso rendeu. Fica recolhido para não ocupar a tela, e amanhã vai sozinho para Concluídos. Toque no círculo de uma para reabrir."],
@@ -6772,21 +7107,22 @@ registrarAjuda({
 
 /* ---------- a regra do Hoje (3.0) ---------- */
 /* Primeiro o que vence hoje (ou ja venceu), depois o que nao tem hora (sapo no topo, o resto pelos pontos),
-   depois o que tem hora, na ordem do relogio; feitas no fim. */
+   depois o que tem hora, na ordem do relogio; feitas no fim. O que e de hoje e o deHoje (dados.js): a tarefa com passo
+   aberto sai, o passo da vez entra no lugar dela (passos.js), com o "Vence hoje" dela, e o passo concluido hoje fica em
+   Feitas. */
 function paraHoje() {
-  const hoje = diaISO(), agoraMs = agora();
-  const todas = [...PV.itens.values()].filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" &&
-    (marcadaParaHoje(i) || prazoPuxaParaHoje(i, agoraMs) || (i.quando && String(i.quando).slice(0, 10) <= hoje)) &&
+  const hoje = diaISO(), agoraMs = agora(), itens = [...PV.itens.values()];
+  const todas = itens.filter(i => ATIVAS.includes(i.lista) && i.lista !== "referencia" && deHoje(i, hoje, agoraMs, itens) &&
     (!i.feitoEm || i.feitoEm >= inicioDoDia()));
-  const abertas = todas.filter(i => !i.feitoEm), vence = abertas.filter(i => venceHoje(i, agoraMs));
+  const abertas = todas.filter(i => !i.feitoEm), vence = abertas.filter(i => venceHojeComPassos(i, agoraMs, itens));
   const resto = abertas.filter(i => !vence.includes(i)), soltas = resto.filter(i => !i.quando), comHora = resto.filter(i => i.quando);
   const peloRelogio = (a, b) => String(a.quando || "").localeCompare(String(b.quando || "")) || (a.criado - b.criado);
   const feitas = todas.filter(i => i.feitoEm)
     .sort((a, b) => (!!a.quando - !!b.quando) || (!a.quando && !b.quando ? b.sapo - a.sapo : 0) || peloRelogio(a, b));
   return [...ordenarPorPontos(vence, agoraMs), ...ordenarPorPontos(soltas, agoraMs), ...comHora.sort(peloRelogio), ...feitas];
 }
-/* O grupo do topo do Hoje: o que ja venceu ou vence hoje, ainda aberto. */
-const hjVenceHoje = lista => lista.filter(i => venceHoje(i, agora()));
+/* O grupo do topo do Hoje: o que ja venceu ou vence hoje, ainda aberto (o passo da vez, pelo prazo da mae). */
+const hjVenceHoje = lista => { const ms = agora(), itens = [...PV.itens.values()]; return lista.filter(i => venceHojeComPassos(i, ms, itens)); };
 /* O Hoje em blocos: Vence hoje, Qualquer hora, um grupo por bloco da grade (na ordem do relogio) e as feitas. Cada
    aberta cai em exatamente um grupo. Dia sem grade: null. A ordem dentro de cada grupo e a de paraHoje. */
 function secoesDoHoje(agoraMs) {
@@ -6833,11 +7169,13 @@ function ceuDoDia(agoraMs) {
 
 /* ---------- a missao: a regra da torre ---------- */
 /* As proximas acoes e o que vence hoje na caixa de entrada, que cabem no lugar (ctx) e no tempo (min, 0 = sem limite),
-   pela ordem da torre (vence agora, sapo, pontos). quem: "" | "eu" | "ia". */
+   pela ordem da torre (vence agora, sapo, pontos). quem: "" | "eu" | "ia". A tarefa com passo aberto nunca e a missao: o
+   passo da vez e (e o passo com data propria de hoje); os outros passos esperam a vez deles (passoLiberado, passos.js). */
 function missaoAgora(ctx, min, quem) {
-  const agoraMs = agora(), local = ctxVivo(ctx), lim = Number(min) || 0;
+  const agoraMs = agora(), local = ctxVivo(ctx), lim = Number(min) || 0, itens = [...PV.itens.values()], maes = maesComPassoAberto(itens);
   const venceNaEntrada = abertos("entrada").filter(i => venceHoje(i, agoraMs));
-  const base = [...abertos("proximas"), ...venceNaEntrada].filter(i => (!lim || !i.minutos || i.minutos <= lim) && cabeNoLocal(i, local));
+  const base = [...abertos("proximas"), ...venceNaEntrada].filter(i => !maes.has(i.id) && passoLiberado(i, itens) &&
+    (!lim || !i.minutos || i.minutos <= lim) && cabeNoLocal(i, local));
   const fila = hjFiltroQuem(ordenarParaATorre(base, agoraMs), quem);
   return { missao: fila[0] || null, fila: fila.slice(1) };
 }
@@ -6886,6 +7224,7 @@ function telaHoje() {
   const seg = HJ_SEGMENTOS.some(([v]) => v === T.subs.hoje) ? T.subs.hoje : "hoje", topo = hjSegmentos(seg);
   if (seg === "amanha") return topo + (typeof semTelaAmanha === "function" ? semTelaAmanha() : vazio("Amanhã", "A visão de amanhã ainda está sendo montada."));
   if (seg === "semana") return topo + (typeof semTelaSemana === "function" ? semTelaSemana() : vazio("Semana", "A visão da semana ainda está sendo montada."));
+  if (seg === "agenda") return topo + (typeof telaAgenda === "function" ? telaAgenda() : vazio("Agenda", "A agenda ainda está sendo montada."));
   hjMarcaVista = marcaDosHorarios();
   const ms = agora(), lista = paraHoje(), em = secoesDoHoje(ms), rotina = rotinaDoDia(diaDeAgora(ms));
   return [
@@ -6919,11 +7258,16 @@ function hjSegmentos(seg) {
 let hjAviaoEm = null, hjMilhasEm = null;
 /* As fichas do ceu: as milhas de hoje (so com alguma) e a sequencia de dias (cfg.sequencia), que so aparece com 2 dias ou
    mais e se o ultimo dia com algo feito foi hoje ou ontem (ontem: hoje ainda pode continuar). */
+/* Os dias seguidos da sequencia (cfg.sequencia) que valem agora: 0 abaixo de 2 dias ou se o ultimo dia feito nao foi hoje nem ontem. */
+function sequenciaVigente(ms) {
+  const hoje = diaDeAgora(ms), s = (PV.cfg || {}).sequencia;
+  return s && Number(s.dias) >= 2 && (s.dia === hoje || s.dia === diaMais(ms, -1)) ? Number(s.dias) : 0;
+}
 function hjFichasDoCeu(ms) {
   const hoje = diaDeAgora(ms), milhas = milhasDoDia(PV.itens.values(), hoje), de = hjMilhasEm === null || reduzMovimento() ? milhas : hjMilhasEm;
   hjMilhasEm = milhas;
   if (milhas && de !== milhas) hjRolarMilhas(de, milhas);
-  const s = (PV.cfg || {}).sequencia, dias = s && Number(s.dias) >= 2 && (s.dia === hoje || s.dia === diaMais(ms, -1)) ? Number(s.dias) : 0;
+  const dias = sequenciaVigente(ms);
   const fichas = (milhas ? `<span class="ceu-chip mono"><b class="ceu-milhas-n">${de}</b> milhas hoje</span>` : "") +
     (dias ? `<span class="ceu-chip mono">${plural(dias, "dia seguido", "dias seguidos")}</span>${ajuda("sequencia")}` : "");
   return fichas ? `<div class="ceu-fichas">${fichas}</div>` : "";
@@ -6987,7 +7331,7 @@ function hjFazerAgora(id) {
   if (!it || it.feitoEm || !ATIVAS.includes(it.lista)) { brinde("Esta tarefa já mudou."); return desenhar(); }
   const lim = Number(T.torre.min) || 0, min = Math.max(1, Math.min(Number(it.minutos) || 25, lim || 600));
   if (!marcadaParaHoje(it)) { porEmHoje(it); Banco.item(it); }
-  iniciarTimer(min, it.titulo, it.id);
+  iniciarTimer(min, tituloComMae(it), it.id);
   botoesMudaram();
   if (folhaAtual && folhaAtual.torre) fecharFolha();
   if (T.rota !== "hoje") navegar("hoje"); else desenhar();
@@ -7099,7 +7443,7 @@ function hjRevisaoAtrasada(ms) {
 /* A vencida que ele marcou para outro dia saiu do Hoje (prazoPuxaParaHoje, 15/12/2026): um aviso leva para a aba Vencidos,
    para ela nao sumir de vista. */
 function hjVencidasFora(ms) {
-  const n = acVencidas(ms).filter(i => !prazoPuxaParaHoje(i, ms) && !ehDeHoje(i)).length;
+  const n = acVencidas(ms).filter(i => !acPuxaParaHoje(i, ms) && !ehDeHoje(i)).length;  // o passo da vez, pelo prazo da mae
   if (!n) return "";
   return `<div class="aviso vencidas-fora"><span>${plural(n, "tarefa vencida marcada", "tarefas vencidas marcadas")} para outro dia.</span>` +
     `<span class="av-botoes">${ajuda("vencidos")}<button type="button" class="bt" data-ir="acoes" data-sub="vencidos">Ver</button></span></div>`;
@@ -7161,8 +7505,11 @@ function abrirDia135() {
   botoesMudaram();
   abrirFolha({ dia135: true, viva: true, desenhar: hjDesenharDia135 });
 }
+/* A tarefa com passo aberto da o lugar ao passo da vez, com o nome dela em cima, como no Hoje; os outros passos esperam a
+   vez deles (trocarMaesPelaVez, passos.js). */
 function hjDesenharDia135() {
-  const ms = agora(), prox = [...abertos("proximas"), ...abertos("entrada").filter(i => venceHoje(i, ms))], hoje = prox.filter(ehDeHoje);
+  const ms = agora(), itens = [...PV.itens.values()];
+  const prox = trocarMaesPelaVez([...abertos("proximas"), ...abertos("entrada").filter(i => venceHoje(i, ms))], itens, { soLiberados: true }), hoje = prox.filter(ehDeHoje);
   const n = t => hoje.filter(i => hjTamanho(i) === t).length, dia = diaISO(), blocos = blocosDoDia(dia) || [], livre = livreNoDia(dia, ms);
   const livreTotal = livre.geral + Object.values(livre.porContexto).reduce((s, v) => s + v, 0), tarefasMin = hoje.reduce((s, i) => s + (Number(i.minutos) || 30), 0);
   const grade = `<div class="dia-bloco">${blocos.length ? `<div class="rotulo-linha"><span class="rotulo">Seu dia</span>${ajuda("grade")}</div><ul class="dia-grade mono">${blocos.map(b =>
@@ -7182,7 +7529,7 @@ function hjDesenharDia135() {
 function hjLinhaDoDia135(i) {
   const id = esc(i.id), marcada = marcadaParaHoje(i);
   return `<div class="ficha dia-linha${i.sapo ? " sapo" : ""}"><button type="button" class="caixa" data-acao="dia-alternar" data-id="${id}" aria-pressed="${marcada}" aria-label="Pôr ou tirar de hoje">${ICO.estrela}</button>` +
-    `<button type="button" class="corpo" data-acao="dia-alternar" data-id="${id}" aria-label="Pôr ou tirar de hoje: ${esc(i.titulo)}"><span class="titulo">${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</span><span class="meta">${etiquetas(i)}</span></button>` +
+    `<button type="button" class="corpo" data-acao="dia-alternar" data-id="${id}" aria-label="Pôr ou tirar de hoje: ${esc(i.titulo)}">${linhaDaMae(i)}<span class="titulo">${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</span><span class="meta">${etiquetas(i)}</span></button>` +
     `<button type="button" class="dia-sapo" data-acao="dia-sapo" data-id="${id}" aria-pressed="${!!i.sapo}" title="Sapo do dia">SAPO</button></div>`;
 }
 /* Estrela ou sapo pela folha: grava, refaz a tela e a folha, e trava o toque duplo (o segundo desfaria o primeiro). */
@@ -7405,8 +7752,10 @@ const semSecao = (id, titulo, chave, corpo, zona) => `<section class="secao" dat
 const semEtqCarga = (c, curta) => `<span class="etq${c.lotado ? " amb" : ""}">${fmtHoras(c.minutos)} de ${fmtHoras(c.livre)}${c.lotado && !curta ? " · não cabe" : ""}</span>`;
 
 /* ---------- Amanha ---------- */
+/* Amanha segue a regra do Hoje para os passos: a tarefa com passo aberto da o lugar ao passo da vez, com o nome dela em
+   cima (semTarefasDoDia com os passos). */
 function semTelaAmanha() {
-  const ms = agora(), dia = diaMais(ms, 1), lista = semTarefasDoDia(PV.itens.values(), dia, ms), carga = semCargaDoDia(dia, ms), bs = blocosDoDia(dia);
+  const ms = agora(), dia = diaMais(ms, 1), lista = semTarefasDoDia(PV.itens.values(), dia, ms, true), carga = semCargaDoDia(dia, ms, true), bs = blocosDoDia(dia);
   const cab = `<section class="cartao sem-cab"><div class="rotulo-linha"><span class="rotulo">Amanhã</span>${ajuda("amanha")}</div>` +
     `<h2 class="sem-data">${semDataPorExtenso(dia)}</h2><div class="meta">${semEtqCarga(carga)}<span class="etq">${plural(lista.length, "tarefa", "tarefas")}</span></div></section>`;
   const rapida = linhaRapida("amanha", "Algo para fazer amanhã…"), nada = vazio("Nada marcado para amanhã", "Escreva aqui embaixo ou arraste uma tarefa de Hoje.");
@@ -7536,6 +7885,290 @@ registrarForms({
 });
 
 "use strict";
+/* telas-agenda.js: Hoje › Agenda, um calendario so para olhar, como o do Google: a semana (domingo a sabado, as horas das 6
+   as 23, com a faixa "dia inteiro" em cima) ou o mes. Os registros sao os de sempre (lembrete, dia, estrela, bloco e
+   prazo): nada aqui grava e nada se arrasta; tocar num item abre a ficha dele (data-acao="editar", ficha.js). O estado da
+   sessao (T.agenda = { modo, inicio, filtros }) nunca vai para o banco nem para o historico, como os segmentos do Hoje.
+   - eventosDaAgenda: os eventos de um periodo (conta pura), lidos so dos itens recebidos (a tela passa PV.itens: o arquivo
+     nao e buscado). A mae com passo aberto da o lugar ao passo da vez (maesComPassoAberto e passoDaVez, a regra de
+     trocarMaesPelaVez, passos.js), com o nome dela em cima; o prazo e o lembrete dela ficam com ela.
+   - agFaixas: os eventos com hora de um dia, presos entre 06:00 e 24:00 e com a altura minima do toque (44 px); os que se
+     cruzam dividem a largura da coluna em faixas. No celular estreito a coluna do dia com faixas alarga (46 px por faixa)
+     e a grade rola de lado: todo item continua com 44 px de toque.
+   O telas-hoje.js chama telaAgenda quando o segmento e "agenda". Todo texto do usuario passa por esc(). */
+
+const AG_MODOS = [["semana", "Semana"], ["mes", "Mês"]];
+const AG_FILTROS = [["lembretes", "Lembretes"], ["dia", "Tarefas do dia"], ["prazos", "Prazos"], ["blocos", "Blocos da grade"]];
+/* as listas que entram: as de tarefa e o feito que ficou na memoria (o lixo, a referencia, o passo de plano e a origem nao) */
+const AG_LISTAS = ["entrada", "proximas", "aguardando", "umdia", "feito"];
+const AG_DE = 6 * 60, AG_ATE = 24 * 60;  // a grade da semana: de 06:00 a 24:00 (as horas 6 a 23)
+const AG_HORA_PX = 48;                   // px por hora: o mesmo --ag-hora do estilo.css
+const AG_MIN_VISTO = 55;                 // 55 min = 44 px: a altura minima de um item da grade (o toque)
+const AG_LARGURA = 46;                   // px por faixa na coluna do dia (44 de toque + a borda)
+const AG_LEMBRETE_MIN = 30;              // o lembrete sem minutos ocupa meia hora
+const AG_MES_MAX = 3;                    // itens por dia no mes; o resto vira "+N"
+const AG_DATA = /^\d{4}-\d{2}-\d{2}$/;
+const AG_TIPOS = ["prazo", "dia", "bloco", "lembrete"];  // a ordem na faixa de cima e no mes
+
+registrarAjuda({
+  agenda: ["Agenda", "Um calendário só para olhar, como o do Google: nada aqui muda as suas tarefas, e tocar num item abre a ficha dele. Os filtros escolhem o que aparece: Lembretes (o que tem hora), Tarefas do dia (dia marcado ou estrela: na faixa de cima, ou no horário do bloco em que a tarefa foi posta), Prazos (a marca \"vence\" no dia do prazo) e Blocos da grade (só na Semana: o fundo com os blocos do dia; as tarefas postas neles continuam, com Tarefas do dia). No Mês, toque num dia para abrir a semana dele."],
+  agendamodo: ["Semana ou mês", "Veja a semana de domingo a sábado, hora a hora, ou o mês inteiro. As setas andam uma semana ou um mês e Hoje volta para o período de hoje. Na semana, dois itens no mesmo horário ficam lado a lado. Isto só muda a tela: nada é gravado."],
+});
+
+/* ---------- datas ---------- */
+/* o dia + n dias, do meio-dia (a virada do horario de verao nao pula nem repete dia) */
+const agDia = (dia, n) => diaMais(dataLocal(dia).getTime() + 12 * 36e5, n);
+const agDomingo = dia => agDia(dia, -dataLocal(dia).getDay());
+const agPrimeiro = dia => String(dia).slice(0, 8) + "01";
+const agSomarMes = (dia, n) => { const d = dataLocal(dia); return diaISO(new Date(d.getFullYear(), d.getMonth() + n, 1, 12)); };
+const agHoraMin = min => dois(Math.floor(min / 60)) + ":" + dois(min % 60);
+/* minutos -> px da grade, e a fracao -> porcentagem, sem o ruido da conta em ponto flutuante */
+const agPx = min => Math.round(min * AG_HORA_PX / 6) / 10;
+const agPct = frac => Number((frac * 100).toFixed(3));
+
+/* ---------- os eventos (conta pura) ---------- */
+/* itens: qualquer iteravel de itens. diaIni e diaFim: "AAAA-MM-DD", inclusive. filtros: { lembretes, dia, prazos, blocos }
+   (o que faltar vale true; o filtro blocos e so o fundo da semana: nao tira evento). Devolve [{ id, tipo, dia, ini?, fim?,
+   titulo, feito, mae?, bloco? }], na ordem do dia:
+   - lembrete: o `quando`, no horario, com a duracao de `minutos` (ou 30), ate 24:00 no maximo;
+   - prazo: a marca "vence" no dia do prazo, sempre do proprio item;
+   - bloco: a tarefa sem horario posta num bloco ({ id, dia }) entra no horario do bloco (blocosDoDia); bloco que saiu da
+     grade fica sem hora, na faixa de cima. E uma Tarefa do dia (o filtro dia): o bloco poe a estrela ou o dia no mesmo dia;
+   - dia: o dia marcado ou a estrela de hoje ou do futuro (a estrela velha nao), sem hora; num dia em que quem aparece tem
+     hora (o lembrete dele, ou o bloco em que ele entra), ele aparece so no horario. A hora so da mae (o lembrete dela) nao
+     tira o passo da vez do dia dela.
+   O bloco, o dia e a estrela da mae com passo aberto vao para o passo da vez dela (com mae: o nome dela); o passo com data
+   propria aparece como qualquer tarefa. A feita vem com feito: true; a repeticao so com as ocorrencias que ja sao itens. */
+function eventosDaAgenda(itens, diaIni, diaFim, filtros, agoraMs = agora()) {
+  const f = Object.assign({ lembretes: true, dia: true, prazos: true, blocos: true }, filtros || {});
+  const todos = [...itens].filter(Boolean), porId = new Map(todos.map(i => [i.id, i])), maes = maesComPassoAberto(todos), vez = new Map();
+  const hoje = diaDeAgora(agoraMs), dentro = d => !!d && d >= diaIni && d <= diaFim, vistos = new Set(), out = [];
+  const daVez = id => { if (!vez.has(id)) vez.set(id, passoDaVez(id, todos)); return vez.get(id); };
+  /* o dia em que o item tem hora: o do lembrete; sem lembrete, o do bloco */
+  const diaComHora = x => (x.quando ? String(x.quando).slice(0, 10) : x.bloco && x.bloco.dia ? String(x.bloco.dia) : "");
+  /* o dia do bloco de i, que entra no horario (sem lembrete): o lugar de quem aparece por i (ele ou o passo da vez) */
+  const diaDoBloco = i => (!i.quando && i.bloco && i.bloco.dia ? String(i.bloco.dia) : "");
+  const por = (x, tipo, dia, mais = {}) => {
+    const chave = [tipo, x.id, dia, mais.ini || ""].join("|");
+    if (vistos.has(chave)) return;
+    vistos.add(chave);
+    const mae = x.pai ? porId.get(x.pai) : null;
+    out.push(Object.assign({ id: x.id, tipo, dia }, mais, { titulo: String(x.titulo || ""), feito: !!x.feitoEm },
+      mae && mae.lista !== "lixo" ? { mae: String(mae.titulo || "") } : {}));
+  };
+  for (const i of todos) {
+    if (!AG_LISTAS.includes(i.lista)) continue;
+    if (f.lembretes && i.quando && dentro(String(i.quando).slice(0, 10))) {
+      const ini = horaDoQuando(i.quando), dur = Number(i.minutos) > 0 ? Number(i.minutos) : AG_LEMBRETE_MIN;
+      por(i, "lembrete", String(i.quando).slice(0, 10), { ini: agHoraMin(minDeHora(ini)), fim: agHoraMin(Math.min(AG_ATE, minDeHora(ini) + dur)) });
+    }
+    if (f.prazos && dentro(diaDoPrazo(i))) por(i, "prazo", diaDoPrazo(i));
+    /* o lugar no tempo sem hora (bloco, dia, estrela): o da mae com passo aberto e do passo da vez */
+    const x = maes.has(i.id) ? daVez(i.id) : i;
+    if (!x || !f.dia) continue;  // o bloco e o dia sao Tarefas do dia; o filtro blocos so tira o fundo (agTelaSemana)
+    if (dentro(diaDoBloco(i))) {
+      const b = (blocosDoDia(i.bloco.dia) || []).find(y => y.id === i.bloco.id);
+      por(x, "bloco", diaDoBloco(i), b ? { ini: agHoraMin(minDeHora(b.inicio)), fim: agHoraMin(minDeHora(b.fim)), bloco: String(b.nome || "") } : {});
+    }
+    /* os dias em que quem aparece ja tem hora: os dele, e o bloco de i que ele herdou; nunca o lembrete so da mae */
+    const comHora = new Set([diaComHora(x), diaDoBloco(i)]);
+    for (const dia of new Set([i.dia, i.hoje && i.hoje >= hoje ? i.hoje : null])) if (dentro(dia) && !comHora.has(dia)) por(x, "dia", dia);
+  }
+  return out.sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0) || (!!a.ini - !!b.ini) || String(a.ini || "").localeCompare(String(b.ini || "")) ||
+    (AG_TIPOS.indexOf(a.tipo) - AG_TIPOS.indexOf(b.tipo)) || (a.feito - b.feito) || String(a.fim || "").localeCompare(String(b.fim || "")) ||
+    a.titulo.localeCompare(b.titulo) || String(a.id).localeCompare(String(b.id)));
+}
+
+/* As faixas de um dia (conta pura): os eventos com ini/fim "HH:MM" voltam como copias com `de` e `ate` (minutos na grade,
+   presos entre 06:00 e 24:00, com pelo menos AG_MIN_VISTO de altura: o horario de verdade continua em ini) e `faixa`/
+   `faixas`: os que se cruzam (direta ou indiretamente) dividem a coluna em `faixas` partes, e cada um fica na primeira
+   faixa livre. Ninguem cobre ninguem e nada some. */
+function agFaixas(eventos) {
+  const l = eventos.map(e => {
+    const ini = minDeHora(e.ini), fim = Math.max(ini, e.fim ? minDeHora(e.fim) : ini);
+    const de = Math.max(AG_DE, Math.min(ini, AG_ATE - AG_MIN_VISTO));
+    return Object.assign({}, e, { de, ate: Math.min(AG_ATE, Math.max(fim, de + AG_MIN_VISTO)) });
+  }).sort((a, b) => a.de - b.de || b.ate - a.ate);
+  let grupo = [], fimDoGrupo = -1;
+  const fechar = () => { const n = 1 + Math.max(...grupo.map(e => e.faixa)); for (const e of grupo) e.faixas = n; grupo = []; };
+  for (const e of l) {
+    if (grupo.length && e.de >= fimDoGrupo) fechar();
+    const ocupadas = new Set(grupo.filter(x => x.ate > e.de).map(x => x.faixa));
+    let k = 0;
+    while (ocupadas.has(k)) k++;
+    e.faixa = k;
+    grupo.push(e);
+    fimDoGrupo = Math.max(fimDoGrupo, e.ate);
+  }
+  if (grupo.length) fechar();
+  return l;
+}
+
+/* ---------- o estado da sessao ---------- */
+const agFiltrosPadrao = () => ({ lembretes: true, dia: true, prazos: true, blocos: true });
+/* T.agenda valido: o modo, o inicio no domingo (semana) ou no dia 1 (mes) e os quatro filtros. Estragado, o de hoje. */
+function agEstado() {
+  const e = T.agenda;
+  if (!e || (e.modo !== "semana" && e.modo !== "mes") || !AG_DATA.test(String(e.inicio))) {
+    const hoje = diaDeAgora(agora());
+    return (T.agenda = { modo: "semana", inicio: agDomingo(hoje), filtros: agFiltrosPadrao() });
+  }
+  e.inicio = e.modo === "mes" ? agPrimeiro(e.inicio) : agDomingo(e.inicio);
+  const f = e.filtros && typeof e.filtros === "object" ? e.filtros : {};
+  e.filtros = Object.fromEntries(AG_FILTROS.map(([k]) => [k, f[k] !== false]));
+  return e;
+}
+/* Os dias mostrados: a semana, ou as semanas inteiras do mes (5 ou 6: o mes que caberia em 4 ganha a seguinte). */
+function agPeriodo(est) {
+  const dias = [];
+  if (est.modo === "mes") {
+    const um = dataLocal(est.inicio), ultimo = diaISO(new Date(um.getFullYear(), um.getMonth() + 1, 0, 12));
+    let fim = agDia(agDomingo(ultimo), 6);
+    for (let d = agDomingo(est.inicio); d <= fim; d = agDia(d, 1)) dias.push(d);
+    if (dias.length < 35) for (let k = 0; k < 7; k++) dias.push(fim = agDia(fim, 1));
+  } else for (let k = 0; k < 7; k++) dias.push(agDia(est.inicio, k));
+  return { ini: dias[0], fim: dias[dias.length - 1], dias };
+}
+/* "13 a 19 de dezembro", "29 de novembro a 5 de dezembro", "Dezembro de 2026"; o ano so quando nao e o de hoje */
+function agRotulo(est, p, ms) {
+  const anoDeHoje = new Date(ms).getFullYear();
+  if (est.modo === "mes") { const d = dataLocal(est.inicio), n = HJ_MESES[d.getMonth()]; return `${n.charAt(0).toUpperCase()}${n.slice(1)} de ${d.getFullYear()}`; }
+  const a = dataLocal(p.ini), z = dataLocal(p.fim), ano = d => (d.getFullYear() !== anoDeHoje ? ` de ${d.getFullYear()}` : "");
+  if (a.getMonth() === z.getMonth()) return `${a.getDate()} a ${z.getDate()} de ${HJ_MESES[z.getMonth()]}${ano(z)}`;
+  return `${a.getDate()} de ${HJ_MESES[a.getMonth()]}${a.getFullYear() !== z.getFullYear() ? ano(a) : ""} a ${z.getDate()} de ${HJ_MESES[z.getMonth()]}${ano(z)}`;
+}
+
+/* ---------- a tela ---------- */
+function telaAgenda() {
+  const est = agEstado(), ms = agora(), p = agPeriodo(est);
+  return agControles(est, p, ms) + (est.modo === "mes" ? agTelaMes(est, p, ms) : agTelaSemana(est, p, ms));
+}
+function agControles(est, p, ms) {
+  const semana = est.modo === "semana";
+  const seta = (v, nome, sinal) => `<button type="button" class="bt leve ag-seta" data-acao="agenda-passo" data-v="${v}" aria-label="${nome}">${sinal}</button>`;
+  /* Blocos da grade e so o fundo da Semana: no Mes nao mudaria nada, entao nao aparece (o valor fica em T.agenda.filtros) */
+  const filtros = AG_FILTROS.filter(([k]) => semana || k !== "blocos").map(([k, nome]) => `<button type="button" class="pilula" data-acao="agenda-filtro" data-v="${k}" aria-pressed="${!!est.filtros[k]}">${nome}</button>`).join("");
+  return `<div class="ag-topo">${pilulas(AG_MODOS, est.modo, "agenda-modo", "agendamodo")}` +
+    `<div class="ag-per"><b class="ag-rotulo">${esc(agRotulo(est, p, ms))}</b>${seta("-1", semana ? "Semana anterior" : "Mês anterior", "‹")}` +
+    `<button type="button" class="bt ag-hoje" data-acao="agenda-hoje" aria-label="Ir para hoje">Hoje</button>${seta("1", semana ? "Próxima semana" : "Próximo mês", "›")}</div>` +
+    `<div class="trilho ag-filtros" role="group" aria-label="O que mostrar">${filtros}${ajuda("agenda")}</div></div>`;
+}
+/* o que o leitor de tela diz do item (a cor e o lugar nao dizem sozinhos) */
+function agNome(e) {
+  const tipo = e.tipo === "lembrete" ? `Lembrete, ${e.ini} a ${e.fim}` : e.tipo === "prazo" ? "Vence"
+    : e.tipo === "bloco" ? `No bloco${e.bloco ? " " + e.bloco : ""}${e.ini ? `, ${e.ini} a ${e.fim}` : ""}` : "Tarefa do dia";
+  return `${tipo}: ${e.titulo || "(sem título)"}${e.mae != null ? ` (passo de ${e.mae || "(sem título)"})` : ""}${e.feito ? ", concluída" : ""}`;
+}
+/* Um item da semana: na grade (com de/ate/faixa, posicionado) ou na faixa de cima. Em cima do titulo, a hora ou "vence"
+   e o nome da mae (o passo da vez). */
+function agBotao(e) {
+  const pos = e.de != null ? ` style="top:${agPx(e.de - AG_DE)}px;height:${agPx(e.ate - e.de)}px;left:${agPct(e.faixa / e.faixas)}%;width:${agPct(1 / e.faixas)}%"` : "";
+  const hora = e.tipo === "prazo" ? "vence" : e.ini || "";
+  return `<button type="button" class="ag-ev ${e.tipo}${e.feito ? " feito" : ""}" data-acao="editar" data-id="${esc(e.id)}"${pos} aria-label="${esc(agNome(e))}">` +
+    (hora ? `<span class="ag-ev-h">${hora}</span>` : "") + (e.mae != null ? `<span class="ag-ev-m">↳ ${esc(e.mae) || "(sem título)"}</span>` : "") +
+    `<span class="ag-ev-t">${esc(e.titulo) || "(sem título)"}</span></button>`;
+}
+/* o bloco da grade ao fundo da coluna, preso entre 06:00 e 24:00 */
+function agFundo(b) {
+  const ini = Math.max(AG_DE, minDeHora(b.inicio)), fim = Math.min(AG_ATE, minDeHora(b.fim));
+  return fim > ini ? `<div class="ag-bloco" style="top:${agPx(ini - AG_DE)}px;height:${agPx(fim - ini)}px"><span>${esc(b.nome)}</span></div>` : "";
+}
+/* A semana: o cabecalho dos dias e a faixa "dia inteiro" ficam presos no alto; a coluna das horas, na esquerda. */
+function agTelaSemana(est, p, ms) {
+  const hoje = diaDeAgora(ms), ev = eventosDaAgenda(PV.itens.values(), p.ini, p.fim, est.filtros, ms), agoraMin = minDeAgora(ms);
+  const dias = p.dias.map(dia => {
+    const l = ev.filter(e => e.dia === dia), grade = agFaixas(l.filter(e => e.ini));
+    return { dia, cima: l.filter(e => !e.ini), grade, faixas: Math.max(1, ...grade.map(e => e.faixas)), hoje: dia === hoje };
+  });
+  const cab = dias.map(d => { const dt = dataLocal(d.dia); return `<div class="ag-cab${d.hoje ? " hoje" : ""}"><small>${SEM_ABREV[dt.getDay()]}</small><b>${dt.getDate()}</b></div>`; }).join("");
+  const cima = dias.map(d => `<div class="ag-diainteiro${d.hoje ? " hoje" : ""}">${d.cima.map(agBotao).join("")}</div>`).join("");
+  const horas = Array.from({ length: (AG_ATE - AG_DE) / 60 }, (_, k) => `<span class="ag-h" style="top:${k * AG_HORA_PX}px">${k + AG_DE / 60}h</span>`).join("");
+  const colunas = dias.map(d => {
+    const fundo = est.filtros.blocos ? (blocosDoDia(d.dia) || []).map(agFundo).join("") : "";
+    const linha = d.hoje && agoraMin >= AG_DE ? `<i class="ag-agora" style="top:${agPx(agoraMin - AG_DE)}px" aria-hidden="true"></i>` : "";
+    return `<div class="ag-col${d.hoje ? " hoje" : ""}" data-col="${d.dia}">${fundo}${d.grade.map(agBotao).join("")}${linha}</div>`;
+  }).join("");
+  const vista = "semana:" + p.ini;
+  agAcertarRolagem(vista, ms);
+  return `<div class="ag-semana"><div class="ag-rolo" data-vista="${vista}">` +
+    `<div class="ag-tabela" style="grid-template-columns:var(--ag-calha) ${dias.map(d => `minmax(${d.faixas * AG_LARGURA}px, 1fr)`).join(" ")}">` +
+    `<div class="ag-canto" aria-hidden="true"></div>${cab}<div class="ag-calha-dia"><span class="ag-oculto">Dia inteiro</span></div>${cima}` +
+    `<div class="ag-horas" aria-hidden="true">${horas}</div>${colunas}</div></div></div>`;
+}
+/* A grade da semana rola por dentro. Ao abrir (ou ao trocar de semana) ela vai para uma hora antes da hora atual e mostra
+   a coluna de hoje; o desenho que refaz a mesma semana (um dado que mudou) a deixa onde ele estava. A grade velha e lida
+   antes de o desenho a trocar; a nova e acertada logo depois dele, antes de o navegador pintar. */
+function agAcertarRolagem(vista, ms) {
+  const achar = () => (typeof document !== "undefined" && typeof document.querySelector === "function" ? document.querySelector(".ag-rolo") : null);
+  const velha = achar(), antes = velha && velha.dataset && velha.dataset.vista === vista ? { top: velha.scrollTop, left: velha.scrollLeft } : null;
+  Promise.resolve().then(() => {
+    const r = achar();
+    if (!r || !r.dataset || r.dataset.vista !== vista) return;
+    if (antes) { r.scrollTop = antes.top; r.scrollLeft = antes.left; return; }
+    r.scrollTop = Math.max(0, agPx(minDeAgora(ms) - AG_DE) - AG_HORA_PX);
+    const col = typeof r.querySelector === "function" ? r.querySelector(".ag-col.hoje") : null;
+    if (col && col.offsetLeft + col.offsetWidth > r.clientWidth) r.scrollLeft = col.offsetLeft + col.offsetWidth - r.clientWidth;
+  });
+}
+/* um item do mes numa linha: a hora ou "vence" na frente */
+function agCurto(e) {
+  const t = esc(e.titulo) || "(sem título)";
+  return e.tipo === "prazo" ? `vence ${t}` : e.ini ? `${e.ini} ${t}` : e.mae != null ? `↳ ${t}` : t;
+}
+/* O mes: cada dia e um botao que abre a semana dele, com ate 3 itens e "+N". */
+function agTelaMes(est, p, ms) {
+  const hoje = diaDeAgora(ms), mes = est.inicio.slice(0, 7), ev = eventosDaAgenda(PV.itens.values(), p.ini, p.fim, est.filtros, ms);
+  const dias = p.dias.map(dia => {
+    const l = ev.filter(e => e.dia === dia), d = dataLocal(dia);
+    const itens = l.slice(0, AG_MES_MAX).map(e => `<span class="ag-mi ${e.tipo}${e.feito ? " feito" : ""}">${agCurto(e)}</span>`).join("");
+    const mais = l.length > AG_MES_MAX ? `<span class="ag-mais">+${l.length - AG_MES_MAX}</span>` : "";
+    return `<button type="button" class="ag-mdia${dia.slice(0, 7) !== mes ? " fora" : ""}${dia === hoje ? " hoje" : ""}" data-acao="agenda-dia" data-dia="${dia}">` +
+      `<b class="ag-mn"><span class="ag-oculto">${SEM_ABREV[d.getDay()]} </span>${d.getDate()}</b>${itens}${mais}</button>`;
+  }).join("");
+  return `<div class="ag-mes"><div class="ag-mgrade">${SEM_ABREV.map(n => `<span class="ag-mcab" aria-hidden="true">${n}</span>`).join("")}${dias}</div></div>`;
+}
+
+registrarAcoes({
+  /* Semana -> Mes: o mes de hoje, se hoje esta na semana; senao, o mes do meio da semana. Mes -> Semana: a semana de hoje,
+     se hoje esta no mes; senao, a semana do dia 1. */
+  "agenda-modo"(d) {
+    const est = agEstado(), para = d && d.v === "mes" ? "mes" : "semana", hoje = diaDeAgora(agora());
+    if (para !== est.modo) {
+      if (para === "mes") est.inicio = agPrimeiro(hoje >= est.inicio && hoje <= agDia(est.inicio, 6) ? hoje : agDia(est.inicio, 3));
+      else est.inicio = agDomingo(hoje.slice(0, 7) === est.inicio.slice(0, 7) ? hoje : est.inicio);
+      est.modo = para;
+    }
+    desenhar();
+  },
+  /* v: -1 anda uma semana (ou um mes) para tras; 1, para a frente */
+  "agenda-passo"(d) {
+    const est = agEstado(), n = d && Number(d.v) < 0 ? -1 : 1;
+    est.inicio = est.modo === "mes" ? agSomarMes(est.inicio, n) : agDia(est.inicio, 7 * n);
+    desenhar();
+  },
+  "agenda-hoje"() {
+    const est = agEstado(), hoje = diaDeAgora(agora());
+    est.inicio = est.modo === "mes" ? agPrimeiro(hoje) : agDomingo(hoje);
+    desenhar();
+  },
+  "agenda-filtro"(d) {
+    const est = agEstado(), k = d && d.v;
+    if (!AG_FILTROS.some(([v]) => v === k)) return;
+    est.filtros[k] = !est.filtros[k];
+    desenhar();
+  },
+  /* o dia tocado no mes abre a semana dele */
+  "agenda-dia"(d) {
+    const dia = String((d && d.dia) || "").slice(0, 10);
+    if (!AG_DATA.test(dia)) return;
+    const est = agEstado();
+    est.modo = "semana";
+    est.inicio = agDomingo(dia);
+    desenhar();
+  },
+});
+
+"use strict";
 /* telas-acoes.js: a aba Acoes, com as listas Todas · Vencidos · Proximas · Aguardando · Um dia · Com IA · Matriz (a escolha mora em
    T.subs.acoes), a folha Filtrar e as pilulas dos filtros ligados.
 
@@ -7570,21 +8203,27 @@ registrarAjuda({
 
 /* A lista escolhida; uma que nao existe (a Com data do 3.0, num link velho) vale como Todas. */
 const acSubAtual = () => (AC_SUBS.some(([v]) => v === T.subs.acoes) ? T.subs.acoes : "todas");
+/* A tarefa com passo aberto sai das listas: os passos dela aparecem no lugar, com "↳ <mae>" em cima (passos.js). */
+const acSemMaes = lista => { const maes = maesComPassoAberto(); return lista.filter(i => !maes.has(i.id)); };
 /* As abertas que a lista mostra antes dos filtros: Todas junta as tres. */
-const acAbertasDa = sub => (sub === "todas" ? AC_LISTAS.flatMap(([l]) => abertos(l)) : abertos("proximas"));
+const acAbertasDa = sub => acSemMaes(sub === "todas" ? AC_LISTAS.flatMap(([l]) => abertos(l)) : abertos("proximas"));
 
 /* ---------- Vencidos (pedido de 15/12/2026) ---------- */
 /* As abertas com o prazo que ja passou (prazoVencido, fila.js), da mais atrasada para a mais nova. Um dia nao entra (ali o
    prazo fica guardado e nao cobra), nem a anotacao. As planejadas para outro dia sairam do Hoje (prazoPuxaParaHoje) e
-   esperam aqui; o Hoje avisa delas (hjVencidasFora). */
+   esperam aqui; o Hoje avisa delas (hjVencidasFora). A tarefa com passo aberto da o lugar ao passo da vez (passos.js),
+   que entra com o prazo dela: a ordem e o grupo vem do dono do prazo (donoDoPrazo). */
 function acVencidas(agoraMs = agora()) {
-  return [...PV.itens.values()].filter(i => !i.feitoEm && ATIVAS.includes(i.lista) && i.lista !== "referencia" && i.lista !== "umdia" && prazoVencido(i, agoraMs))
-    .sort((a, b) => String(a.prazo).localeCompare(String(b.prazo)) || (a.criado - b.criado));
+  const itens = [...PV.itens.values()], prazo = i => String(donoDoPrazo(i, agoraMs, itens).prazo);
+  const vencidas = itens.filter(i => !i.feitoEm && ATIVAS.includes(i.lista) && i.lista !== "referencia" && i.lista !== "umdia" && prazoVencido(i, agoraMs));
+  return trocarMaesPelaVez(vencidas, itens).sort((a, b) => prazo(a).localeCompare(prazo(b)) || (a.criado - b.criado));
 }
+/* O prazo vencido do item puxa para o Hoje? O do passo da vez e o da mae. */
+const acPuxaParaHoje = (i, ms) => prazoPuxaParaHoje(donoDoPrazo(i, ms), ms);
 function acVencidos() {
   const ms = agora(), lista = acVencidas(ms);
   if (!lista.length) return secao("Vencidos", "vencidos", vazio("Nada vencido", "Nenhuma tarefa com o prazo vencido."));
-  const fora = lista.filter(i => !prazoPuxaParaHoje(i, ms)), noHoje = lista.filter(i => prazoPuxaParaHoje(i, ms));
+  const fora = lista.filter(i => !acPuxaParaHoje(i, ms)), noHoje = lista.filter(i => acPuxaParaHoje(i, ms));
   const grupo = (nome, d) => (d.length ? `<h3 class="rotulo">${nome} (${d.length})</h3>${fichas(d)}` : "");
   return secao("Vencidos", "vencidos", grupo("Marcadas para outro dia", fora) + grupo("No Hoje", noHoje));
 }
@@ -7697,30 +8336,32 @@ function acComFiltros(sub) {
     }).join("");
     return secao("Todas as ações", "todas", pilulasLigadas + (lista.length ? secoes : nada), filtrar);
   }
-  /* as concluidas hoje ficam riscadas embaixo; nao deslizam (deslizar reabriria sem aviso) */
-  const feitas = itensDe("proximas").filter(i => i.feitoEm && passaNosFiltros(i, f));
+  /* as concluidas hoje ficam riscadas embaixo; nao deslizam (deslizar reabriria sem aviso). So as de hoje: o passo
+     concluido antes espera a mae nas Proximas (esperaAMae, passos.js) e nao e de hoje */
+  const feitas = itensDe("proximas").filter(i => i.feitoEm && i.feitoEm >= inicioDoDia() && passaNosFiltros(i, f));
   return secao("Próximas ações", "proximas", pilulasLigadas + (lista.length ? fichas(lista) : nada) + linhaRapida("proximas", "Nova próxima ação…") +
     (feitas.length ? `<h3 class="rotulo">Concluídas hoje</h3>${fichas(feitas, { deslizar: false })}` : ""), filtrar);
 }
 function acAguardando() {
-  const lista = abertos("aguardando");
+  const lista = acSemMaes(abertos("aguardando"));
   return secao("Aguardando", "aguardando", (lista.length ? fichas(lista) : vazio("Ninguém te deve nada", "O que você delegar ou pedir aparece aqui.")) +
     linhaRapida("aguardando", "Estou esperando… (de quem?)"));
 }
 /* Um dia nao leva a estrela: a estrela poe em hoje, e o que esta aqui ainda nao tem hora. */
 function acUmDia() {
-  const lista = abertos("umdia");
+  const lista = acSemMaes(abertos("umdia"));
   return secao("Um dia, talvez", "umdia", (lista.length ? fichas(lista, { modo: "simples" }) : vazio("Lista vazia", "Guarde aqui as vontades que ainda não têm hora.")) +
     linhaRapida("umdia", "Um dia eu quero…"));
 }
 
 /* ---------- a matriz ---------- */
 /* O quadrante vem das milhas e do prazo (fila.js); dentro dele, a ordem dos pontos. Cada quadrante e uma zona do
-   arrastar.js (data-solta="q1".."q4"): soltar noutro muda milhas ou prazo (soltarNaMatriz). Um toque abre a ficha. */
+   arrastar.js (data-solta="q1".."q4"): soltar noutro muda milhas ou prazo (soltarNaMatriz). Um toque abre a ficha. A
+   tarefa com passo aberto fica de fora: os passos dela entram como as outras. */
 function acMatriz() {
   const agoraMs = agora(), por = { q1: [], q2: [], q3: [], q4: [] };
-  for (const i of ordenarPorPontos(abertos("proximas"), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
-  const linha = i => `<button type="button" class="linha" data-acao="editar" data-id="${esc(i.id)}" data-arrasta="${esc(i.id)}">${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</button>`;
+  for (const i of ordenarPorPontos(acSemMaes(abertos("proximas")), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
+  const linha = i => `<button type="button" class="linha" data-acao="editar" data-id="${esc(i.id)}" data-arrasta="${esc(i.id)}">${linhaDaMae(i)}${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</button>`;
   const quad = ([q, titulo, dica]) => `<div class="quad ${q}" data-solta="${q}"><div class="quad-cab"><h3>${titulo}</h3>${ajuda("matriz-" + q)}</div><p class="sub">${dica}</p>` +
     (por[q].length ? por[q].map(linha).join("") : '<p class="sub apagado">Nenhuma ação</p>') + "</div>";
   return secao("Urgente × importante", "matriz", `<div class="matriz">${AC_QUADRANTES.map(quad).join("")}</div>` +
@@ -8059,7 +8700,7 @@ function plDiario(p) {
 }
 function telaPlano(p) {
   const n = p.escalas.length, feitas = p.escalas.filter(e => e.feita).length, prox = trechoDaVez(p), voando = p.estado === "em_voo";
-  const pct = Math.round(progressoDoPlano(p) * 100), milhas = milhasVoadas(p), passou = voando && p.data && p.data < diaISO(), soltos = acoesDoPlano(p.id, null);
+  const pct = Math.round(progressoDoPlano(p) * 100), milhas = milhasVoadasDoPlano(p), passou = voando && p.data && p.data < diaISO(), soltos = acoesDoPlano(p.id, null);
   plLigarMapaDepois();
   const placa = p.estado === "pousou" ? "POUSO CONFIRMADO" : `${pct}% DO CAMINHO${milhas > 0 ? ` · ${milhas} MILHAS VOADAS` : ""}${passou ? " · ESTIMATIVA PASSOU" : ""}`;
   const proxima = prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS";
@@ -9122,13 +9763,13 @@ function hgPedirArquivo() {
 /* Milhas das tarefas concluidas nos ultimos 7 dias, rota por rota (as listas e o arquivo, sem o lixo). Sem rota vem por
    ultimo, so quando tem milhas. A revisao semanal usa a mesma conta. */
 function equilibrioDasRotas(agoraMs = agora()) {
-  const corte = agoraMs - 7 * 864e5, vistos = new Set(), soma = new Map();
-  for (const i of [...PV.itens.values(), ...PV.arquivo]) {
+  const corte = agoraMs - 7 * 864e5, vistos = new Set(), soma = new Map(), todos = [...PV.itens.values(), ...PV.arquivo], maes = idsDeMaes(todos);
+  for (const i of todos) {
     if (vistos.has(i.id)) continue;
     vistos.add(i.id);
     if (!i.feitoEm || i.feitoEm < corte || i.lista === "lixo") continue;
     const rota = rotaDoItem(i);
-    soma.set(rota, (soma.get(rota) || 0) + milhasDe(i));
+    soma.set(rota, (soma.get(rota) || 0) + milhasVoadas(i, maes));
   }
   return [...rotas().map(r => ({ id: r.id, nome: r.nome, milhas: soma.get(r.id) || 0 })), ...(soma.get(null) ? [{ id: null, nome: "Sem rota", milhas: soma.get(null) }] : [])];
 }
@@ -10707,7 +11348,7 @@ if (typeof document !== "undefined" && document.addEventListener)
      nao perde a palavra que esta compondo).
    Os nomes do 3.0 ficam (telaAnotacoes, ACOES_ANOTACOES e os anot-*); o resto leva mem. */
 
-const MEM_SUBS = [["anotacoes", "Anotações"], ["concluidos", "Concluídos"], ["lixo", "Lixo"], ["registro", "Registro"]];
+const MEM_SUBS = [["anotacoes", "Anotações"], ["concluidos", "Concluídos"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
 const MEM_DICA = { anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
 /* o arquivo (concluidos e lixo): "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok"; memPedido: o pedido no ar */
 let memArquivo = "nao", memPedido = null;
@@ -10814,8 +11455,15 @@ function memAnotacoes() {
 
 /* ---------- Concluidos e Lixo ---------- */
 const memQuando = i => Number(i.feitoEm) || Number(i.mudado) || 0;
+/* O arquivo e, sem repetir, o passo concluido antes de hoje que espera a mae aberta numa lista ativa (esperaAMae,
+   passos.js): sem ele, o passo sumiria daqui ate a mae se concluir. */
+function memDosConcluidos() {
+  const lista = memDaLista("feito"), ids = new Set(lista.map(i => i.id));
+  for (const i of PV.itens.values()) if (passoConcluidoAntes(i) && !ids.has(i.id)) lista.push(i);
+  return lista;
+}
 function memConcluidos() {
-  const termo = memTermo(), lista = memDaLista("feito").filter(i => memCasa(i, termo)).sort((a, b) => memQuando(b) - memQuando(a));
+  const termo = memTermo(), lista = memDosConcluidos().filter(i => memCasa(i, termo)).sort((a, b) => memQuando(b) - memQuando(a));
   const dias = [];
   for (const i of lista) {
     const k = diaISO(new Date(memQuando(i))), d = dias[dias.length - 1];
@@ -10823,9 +11471,10 @@ function memConcluidos() {
   }
   const cab = `<div class="mem-cab"><p class="sub">O que você já fez, dia a dia, com as milhas.</p>${ajuda("concluidos")}</div>` + memParcial();
   if (!dias.length) return cab + (termo ? vazio("Nada aqui", "Nenhum item com esse texto.") : vazio("Nada concluído por aqui", "O que você concluir vem para cá no dia seguinte, com as milhas do dia."));
-  const linha = i => memFicha(i, { caixa: memMarca(ICO.check, " feito"), lado: memRestaurar(i), extra: `<span class="etq">${milhasDe(i)} milhas</span>` });
+  const maes = idsDeMaes([...PV.itens.values(), ...PV.arquivo]);  // uma vez por tela: a mae no arquivo voa 0, os passos dela, os proprios
+  const linha = i => memFicha(i, { caixa: memMarca(ICO.check, " feito"), lado: memRestaurar(i), extra: milhasVoadas(i, maes) ? `<span class="etq">${milhasVoadas(i, maes)} milhas</span>` : "" });
   return cab + dias.map(d => {
-    const milhas = d.itens.reduce((s, i) => s + milhasDe(i), 0);
+    const milhas = d.itens.reduce((s, i) => s + milhasVoadas(i, maes), 0);
     return secao(esc(memRotuloDoDia(d.k)), "", `<div class="fichas">${d.itens.map(linha).join("")}</div>`,
       `<span class="mem-dia-conta mono">${plural(d.itens.length, "tarefa", "tarefas")} · ${milhas} milhas</span>`);
   }).join("");
@@ -10841,12 +11490,13 @@ function memLixo() {
 
 /* ---------- a tela ---------- */
 function memCorpo(sub = memSubAtual()) {
-  return sub === "concluidos" ? memConcluidos() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : memAnotacoes();
+  return sub === "concluidos" ? memConcluidos() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : memAnotacoes();
 }
 function telaMemoria() {
   const sub = memSubAtual();
   const trilho = `<nav class="mem-subs" aria-label="Partes da memória">${pilulas(MEM_SUBS, sub, "memoria-sub")}${ajuda("memoria")}</nav>`;
-  const busca = campo("Procurar", `<input type="search" id="mem-busca" placeholder="${MEM_DICA[sub]}" autocomplete="off" enterkeyhint="search" value="${esc(T.busca)}">`, "membusca");
+  /* Progresso so mostra numeros: nao ha o que filtrar, entao nao tem a caixa */
+  const busca = sub === "progresso" ? "" : campo("Procurar", `<input type="search" id="mem-busca" placeholder="${MEM_DICA[sub]}" autocomplete="off" enterkeyhint="search" value="${esc(T.busca)}">`, "membusca");
   return trilho + busca + `<div id="mem-corpo" class="mem-corpo">${memCorpo(sub)}</div>`;
 }
 /* Digitou na busca da aba: refaz so a lista. Fora da aba (nao deveria acontecer), a pagina inteira. */
@@ -10889,7 +11539,7 @@ const ACOES_ANOTACOES = {
    (registrarEntrada) e ao tocar na pilula; nunca ao desenhar. */
 function memAoEntrar() {
   const sub = memSubAtual();
-  if (sub === "concluidos" || sub === "lixo") return memPedirArquivo();
+  if (sub === "concluidos" || sub === "progresso" || sub === "lixo") return memPedirArquivo();
   if (sub === "registro") return carregarRegistro();
   return null;
 }
@@ -10921,6 +11571,131 @@ registrarAcoes({
   },
 });
 if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("input", memDigitou);
+
+"use strict";
+/* telas-progresso.js: Memoria › Progresso. As milhas voadas (milhasVoadas, rotas.js) por dia, por rota e por plano, numa
+   semana (domingo a sabado) ou num mes do calendario, com o total e a sequencia de dias. So leitura: o estado da sessao
+   (T.progresso = { modo, desloc }) nunca vai para o banco. Conta o que foi concluido (feitoEm) dentro do periodo, em
+   PV.itens e no arquivo (PV.arquivo, pedido por memAoEntrar como em Concluidos), sem o lixo. A mae com passos voa 0:
+   os passos dela carregam o voo, no plano e na rota da mae. Todo texto do usuario passa por esc(). */
+
+const PG_MODOS = [["semana", "Semana"], ["mes", "Mês"]];
+const PG_MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const PG_DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+registrarAjuda({
+  progresso: ["Progresso", "Quantas milhas você voou: o total do período, o que cada dia rendeu e de onde vieram, por rota e por plano. A conta é a de sempre: tarefa solta voa 50 milhas, tarefa de plano 250, e a tarefa com passos vale o que os passos voaram."],
+  progressomodo: ["Semana ou mês", "Escolha ver uma semana (de domingo a sábado) ou um mês inteiro. As setas andam um período para trás ou para a frente; não dá para ir além do período de hoje. Isto só muda a tela: nada é gravado."],
+  progressodias: ["Milhas por dia", "Cada barra é um dia, e o número em cima dela é o que você voou naquele dia. A altura é proporcional ao seu melhor dia do período. No mês, role de lado para ver todos os dias."],
+  progressorotas: ["Por rota", "As milhas do período divididas pelas suas rotas (Saúde, Pessoal e as outras). Tarefa sem rota aparece no fim, como Sem rota. Serve para ver se você está voando só para um lado."],
+  progressoplanos: ["Por plano", "As milhas do período divididas pelos seus planos. Tarefa que não é de nenhum plano soma em Voo livre; se o plano foi apagado, aparece como Plano apagado."],
+});
+
+/* ---------- a conta (pura) ---------- */
+/* Os dias de inicioISO a fimISO, inclusive (meio-dia: a virada do horario de verao nao pula nem repete dia). */
+function pgDiasEntre(inicioISO, fimISO) {
+  const [a, m, d] = inicioISO.split("-").map(Number), fim = [];
+  for (let k = 0; k < 400; k++) {
+    const iso = diaISO(new Date(a, m - 1, d + k, 12));
+    if (iso > fimISO) break;
+    fim.push(iso);
+  }
+  return fim;
+}
+/* itens: os concluidos de PV.itens e do arquivo (a tela junta; aqui o id repetido vale uma vez, a primeira copia). Fora:
+   o lixo e o que foi feito fora do periodo. A mae com passos soma 0 (milhasVoadas) e por isso nao vira linha. */
+function progressoDoPeriodo(itens, inicioISO, fimISO) {
+  const lista = [...itens], maes = idsDeMaes(lista), vistos = new Set();
+  const porDia = pgDiasEntre(inicioISO, fimISO).map(dia => ({ dia, milhas: 0 })), indice = new Map(porDia.map((d, k) => [d.dia, k]));
+  const rotas_ = new Map(), planos_ = new Map();
+  let total = 0;
+  for (const i of lista) {
+    if (!i || vistos.has(i.id)) continue;
+    vistos.add(i.id);
+    if (!i.feitoEm || i.lista === "lixo") continue;
+    const k = indice.get(diaISO(new Date(Number(i.feitoEm))));
+    if (k === undefined) continue;
+    const milhas = milhasVoadas(i, maes);
+    if (!milhas) continue;
+    porDia[k].milhas += milhas;
+    total += milhas;
+    const rota = rotaDoItem(i) || null, plano = planoDe(i) || null;
+    rotas_.set(rota, (rotas_.get(rota) || 0) + milhas);
+    planos_.set(plano, (planos_.get(plano) || 0) + milhas);
+  }
+  const maisMilhas = (a, b) => b.milhas - a.milhas;
+  const porRota = [...rotas_].filter(([id]) => id !== null).map(([id, milhas]) => ({ id, nome: (rotaPorId(id) || {}).nome || id, milhas })).sort(maisMilhas);
+  if (rotas_.has(null)) porRota.push({ id: null, nome: "Sem rota", milhas: rotas_.get(null) });
+  const porPlano = [...planos_].filter(([id]) => id !== null).map(([id, milhas]) => ({ id, nome: PV.planos.has(id) ? PV.planos.get(id).destino || "(sem nome)" : "Plano apagado", milhas })).sort(maisMilhas);
+  if (planos_.has(null)) porPlano.push({ id: null, nome: "Voo livre", milhas: planos_.get(null) });
+  return { total, porDia, porRota, porPlano };
+}
+/* O periodo mostrado: { inicio, fim, rotulo }. desloc anda semanas ou meses inteiros (0 = o de hoje, negativo = passado). */
+function pgPeriodo(modo, desloc, ms) {
+  const h = new Date(ms), n = Math.min(0, Math.trunc(Number(desloc)) || 0);
+  if (modo === "mes") {
+    const a = new Date(h.getFullYear(), h.getMonth() + n, 1, 12), z = new Date(a.getFullYear(), a.getMonth() + 1, 0, 12);
+    const nome = PG_MESES[a.getMonth()];
+    return { inicio: diaISO(a), fim: diaISO(z), rotulo: n === 0 ? "Este mês" : `${nome.charAt(0).toUpperCase()}${nome.slice(1)} de ${a.getFullYear()}` };
+  }
+  const a = new Date(h.getFullYear(), h.getMonth(), h.getDate() - h.getDay() + 7 * n, 12), z = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 6, 12);
+  const curto = d => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return { inicio: diaISO(a), fim: diaISO(z), rotulo: n === 0 ? "Esta semana" : `Semana de ${curto(a)} a ${curto(z)}` };
+}
+/* Os concluidos de PV.itens (que valem mais) e do arquivo, sem repetir; os passos que esperam a mae aberta ja estao em PV.itens. */
+function pgFeitas() {
+  const vistos = new Set(), out = [];
+  for (const i of [...PV.itens.values(), ...PV.arquivo]) {
+    if (!i || vistos.has(i.id)) continue;
+    vistos.add(i.id);
+    if (i.feitoEm && i.lista !== "lixo") out.push(i);
+  }
+  return out;
+}
+
+/* ---------- a tela ---------- */
+const pgEstado = () => (T.progresso && (T.progresso.modo === "mes" || T.progresso.modo === "semana") ? T.progresso : (T.progresso = { modo: "semana", desloc: 0 }));
+function pgBarras(dias, modo) {
+  const maior = Math.max(1, ...dias.map(d => d.milhas));
+  const col = d => {
+    const dt = new Date(Number(d.dia.slice(0, 4)), Number(d.dia.slice(5, 7)) - 1, Number(d.dia.slice(8, 10)), 12);
+    const rotulo = modo === "mes" ? String(dt.getDate()) : `${PG_DIAS[dt.getDay()]} ${dt.getDate()}`;
+    return `<div class="pg-col${d.milhas ? "" : " zero"}"><span class="pg-n mono">${d.milhas}</span><span class="pg-trilho" aria-hidden="true"><i class="pg-barra" style="--h:${(d.milhas / maior).toFixed(3)}"></i></span><span class="pg-dia">${rotulo}</span></div>`;
+  };
+  return `<div class="pg-dias${modo === "mes" ? " mes" : ""}" role="group" aria-label="Milhas por dia">${dias.map(col).join("")}</div>`;
+}
+function pgLinhas(lista) {
+  const maior = Math.max(1, ...lista.map(x => x.milhas));
+  return lista.map(x => `<div class="eq-linha"><span class="eq-nome">${esc(x.nome)}</span><span class="eq-trilho" aria-hidden="true"><i style="--eq:${(x.milhas / maior).toFixed(3)}"></i></span><b class="mono">${x.milhas}</b></div>`).join("");
+}
+function progressoCorpo() {
+  const est = pgEstado(), ms = agora(), per = pgPeriodo(est.modo, est.desloc, ms);
+  const r = progressoDoPeriodo(pgFeitas(), per.inicio, per.fim), dias = sequenciaVigente(ms);
+  const passo = (v, nome, sinal, off) => `<button type="button" class="bt leve pg-seta" data-acao="progresso-passo" data-v="${v}" aria-label="${nome}"${off ? " disabled" : ""}>${sinal}</button>`;
+  const cab = `<div class="pg-nav">${pilulas(PG_MODOS, est.modo, "progresso-modo", "progressomodo")}</div>` +
+    `<div class="pg-per">${passo("-1", "Período anterior", "‹")}<b class="pg-rotulo">${esc(per.rotulo)}</b>${passo("1", "Próximo período", "›", est.desloc >= 0)}</div>`;
+  const seq = `<p class="sub pg-seq">${dias ? `<b class="mono">${plural(dias, "dia seguido", "dias seguidos")}</b> com algo feito.${ajuda("sequencia")}` : "Sem sequência de dias no momento."}</p>`;
+  const total = `<div class="cartao pg-resumo"><p class="sub">Milhas voadas</p><b class="mono pg-total">${r.total}</b>${ajuda("progresso")}</div>`;
+  if (!r.total) return cab + memParcial() + total + vazio("Nenhum voo neste período", "O que você concluir aparece aqui, com as milhas de cada dia.") + seq;
+  return cab + memParcial() + total + secao("Por dia", "progressodias", pgBarras(r.porDia, est.modo)) +
+    secao("Por rota", "progressorotas", `<div class="cartao hg-eq">${pgLinhas(r.porRota)}</div>`) +
+    secao("Por plano", "progressoplanos", `<div class="cartao hg-eq">${pgLinhas(r.porPlano)}</div>`) + seq;
+}
+
+registrarAcoes({
+  "progresso-modo"(d) {
+    const est = pgEstado();
+    est.modo = d && d.v === "mes" ? "mes" : "semana";
+    est.desloc = 0;
+    desenhar();
+  },
+  /* v: -1 anda um periodo para tras; 1, para a frente (nunca alem do de hoje) */
+  "progresso-passo"(d) {
+    const est = pgEstado();
+    est.desloc = Math.min(0, est.desloc + (d && Number(d.v) < 0 ? -1 : 1));
+    desenhar();
+  },
+});
 
 "use strict";
 /* telas-registro.js: o Registro, a quarta parte da aba Memoria (telaRegistro, que o telas-memoria.js chama), e Como era
@@ -11212,11 +11987,11 @@ function revPassoEntrada() {
     `<div class="rev-botoes"><button type="button" class="bt forte" data-acao="triar">${ICO.seta}Esvaziar agora</button></div>`;
 }
 function revPassoFez(f, agoraMs) {
-  const l = revFeitasDaSemana(agoraMs), milhas = l.reduce((s, i) => s + milhasDe(i), 0);
+  const l = revFeitasDaSemana(agoraMs), maes = idsDeMaes([...PV.itens.values(), ...PV.arquivo]), milhas = l.reduce((s, i) => s + milhasVoadas(i, maes), 0);
   if (!l.length) return revAvisoDoArquivo(f) + vazio("Nada concluído nesta semana", "Tudo bem: a semana que vem começa nesta revisão.");
   return revAvisoDoArquivo(f) + `<p class="rev-numeros"><span><b class="mono">${l.length}</b> ${l.length === 1 ? "tarefa feita" : "tarefas feitas"}</span>` +
     `<span><b class="mono">${milhas}</b> milhas</span></p><p class="sub">Bom voo! Isto é o que você tirou do caminho nos últimos 7 dias.</p>` +
-    `<ul class="rev-feitas">${l.slice(0, REV_POR_LISTA).map(i => `<li><span>${esc(i.titulo) || "(sem título)"}</span><span class="etq">${milhasDe(i)} milhas</span></li>`).join("")}</ul>` +
+    `<ul class="rev-feitas">${l.slice(0, REV_POR_LISTA).map(i => `<li><span>${esc(i.titulo) || "(sem título)"}</span>${milhasVoadas(i, maes) ? `<span class="etq">${milhasVoadas(i, maes)} milhas</span>` : ""}</li>`).join("")}</ul>` +
     (l.length > REV_POR_LISTA ? `<p class="sub">E mais ${l.length - REV_POR_LISTA}.</p>` : "");
 }
 function revPassoResgate(f, agoraMs) {
@@ -11368,7 +12143,7 @@ function revAndar(passos) {
   folhaNoTopo();
   if (k === 1 && !S.celebrou) {
     const feitas = revFeitasDaSemana(agora());
-    if (feitas.length) { S.celebrou = true; celebrar(NIVEIS.tarefa, { texto: `+${feitas.reduce((s, i) => s + milhasDe(i), 0)} milhas` }); }
+    if (feitas.length) { const maes = idsDeMaes([...PV.itens.values(), ...PV.arquivo]), n = feitas.reduce((s, i) => s + milhasVoadas(i, maes), 0); S.celebrou = true; celebrar(NIVEIS.tarefa, n > 0 ? { texto: `+${n} milhas` } : {}); }
   }
 }
 /* Muda uma tarefa aberta da lista do passo; campos(it) diz o que muda ({} so toca; null nao faz nada). */
@@ -11511,7 +12286,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.2";
+const VERSAO = "4.3";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
@@ -11921,19 +12696,18 @@ function abrirPedido(ped) {
     Banco.resposta({ item: ped.id, quando: ped.q, resposta: "visto" });
     pararNoAparelho(ped.id + "@" + ped.q);
   }
+  /* o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo. So se for o mesmo timer (mesma
+     tarefa, mesmo passo) e ja vencido: um link velho nao para o timer que ele religou depois */
+  const t = PV.cfg && PV.cfg.timer;
+  const meu = ped.acao === "fim-timer" && !!t && t.item === ped.id && (t.sub || null) === (ped.sub || null) && t.fim <= agora();
+  if (meu) { tempoPendente = null; pararTimer(); }
+  /* o link de um passo antigo (sub, de um aviso ou timer do 4.2): desde o 4.3 o passo e uma tarefa. Abre a ficha do passo
+     convertido, ou a da tarefa (idDoPassoAntigo, passos.js) */
+  if (ped.sub) { abrirEdicao(idDoPassoAntigo(ped.id, ped.sub)); return; }
   if (ped.acao && it.feitoEm) { abrirEdicao(ped.id); return; }  // ja concluida: nem Agora, nem Quando, nem "terminou?"
   if (ped.acao === "agora") abrirAgora(ped.id);
   else if (ped.acao === "quando") abrirQuando(ped.id);
-  else if (ped.acao === "fim-timer") {
-    /* este link e o fim do timer: gasta a copia da pagina, senao o relogio dela abre o Tempo! de novo. So se for o mesmo
-       timer (mesma tarefa, mesmo passo) e ja vencido: um link velho nao para o timer que ele religou depois */
-    const t = PV.cfg && PV.cfg.timer;
-    const meu = !!t && t.item === ped.id && (t.sub || null) === (ped.sub || null) && t.fim <= agora();
-    const passo = ped.sub && subtarefasDe(it).find(x => x.id === ped.sub);
-    const titulo = meu && t.titulo ? String(t.titulo) : passo ? `${it.titulo} › ${passo.texto}` : it.titulo;
-    if (meu) { tempoPendente = null; pararTimer(); }
-    abrirTempo({ item: ped.id, sub: ped.sub, titulo });
-  }
+  else if (ped.acao === "fim-timer") abrirTempo({ item: ped.id, sub: null, titulo: meu && t.titulo ? String(t.titulo) : it.titulo });
   else abrirEdicao(ped.id);
 }
 /* A tarefa do link abre no lugar da folha de cima. O link #item= seguido com a pagina aberta empilhou a entrada dele
@@ -13277,6 +14051,7 @@ function varrer() {
 function aoMudarDados() {
   varrer();
   gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir e quando chegam dados (na nuvem, so logo depois de ler o banco)
+  acertarPassos();  // os passos (passos.js): a conversao dos antigos e o acerto das maes, tambem so logo depois de ler o banco
   if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
   /* a aba aberta pelo endereco (#memoria, #planos) busca o que precisa, como se ele tivesse entrado nela: uma vez,
      com os dados e a conta prontos, e antes do desenho (a primeira tela ja mostra o "buscando") */
