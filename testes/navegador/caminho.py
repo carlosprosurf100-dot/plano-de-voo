@@ -311,6 +311,18 @@ async function tudo() {
   diz("Próximo troca a missão do cartão Agora", !!antes && !!missaoDoCartao() && missaoDoCartao() !== antes, antes + " -> " + missaoDoCartao());
   await clica('#abas [data-ir="acoes"]'); await clica('[data-acao="acoes-sub"][data-v="vencidos"]');
   diz("a aba Vencidos abre", T.subs.acoes === "vencidos" && tem("vencidos"));
+  // 4.3: Hoje › Agenda, so para olhar: abre na Semana; troca para Mes; desligar Prazos tira as marcas "vence" (o prazo do ex-4 e hoje)
+  await clica('#abas [data-ir="hoje"]');
+  await clica('[data-acao="seg"][data-seg="agenda"]');
+  diz("Hoje › Agenda abre a Semana, de domingo a sábado", T.subs.hoje === "agenda" && T.agenda.modo === "semana" && todos(".ag-semana .ag-col").length === 7 && !!q(".ag-col.hoje"));
+  diz("a Semana tem a marca 'vence' do prazo de hoje", todos(".ag-diainteiro .ag-ev.prazo").some(b => b.innerText.toLowerCase().includes("vence")));
+  await clica('[data-acao="agenda-modo"][data-v="mes"]');
+  diz("trocar para Mês mostra o mês com as marcas 'vence'", T.agenda.modo === "mes" && !!q(".ag-mes .ag-mdia.hoje") && todos(".ag-mes .ag-mi.prazo").length > 0);
+  await clica('[data-acao="agenda-filtro"][data-v="prazos"]');
+  diz("desligar Prazos tira as marcas 'vence'", T.agenda.filtros.prazos === false && !todos(".ag-mi.prazo").length && !q(".ag-mes").innerText.toLowerCase().includes("vence") &&
+    q('[data-acao="agenda-filtro"][data-v="prazos"]').getAttribute("aria-pressed") === "false");
+  await clica('[data-acao="agenda-filtro"][data-v="prazos"]');
+  await clica('[data-acao="seg"][data-seg="hoje"]');
   // link com acao abre a folha Agora
   location.hash = "#item=ex-4&acao=agora"; await pausa(400);
   diz("o link com acao=agora abre a folha Agora", !!folhaAtual && !!folhaAtual.A && tem("em 2 min"), (document.querySelector("#folha") || {}).innerText);

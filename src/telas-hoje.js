@@ -1,6 +1,7 @@
 "use strict";
-/* telas-hoje.js: a aba Hoje, com os segmentos Hoje · Amanha · Semana (Amanha e Semana sao do telas-semana.js:
-   semTelaAmanha e semTelaSemana; antes de existirem, um vazio). O segmento mora em T.subs.hoje.
+/* telas-hoje.js: a aba Hoje, com os segmentos Hoje · Amanha · Semana · Agenda (Amanha e Semana sao do telas-semana.js:
+   semTelaAmanha e semTelaSemana; a Agenda, do telas-agenda.js: telaAgenda; antes de existirem, um vazio). O segmento mora
+   em T.subs.hoje.
 
    O Hoje, de cima para baixo: o ceu do dia (a cor muda com a hora; a data, o aviao que anda conforme ele conclui e os
    contadores Entrada · Para hoje · Aguardando), o timer em andamento, o cartao Agora (a proxima missao pela regra da
@@ -14,13 +15,13 @@
    registram depois (aviso-*, quem, congest-*) aqui levam hj- para nenhum registro apagar o outro. */
 
 const HJ_MINUTO = 60000;
-const HJ_SEGMENTOS = [["hoje", "Hoje", "hoje"], ["amanha", "Amanhã", "amanha"], ["semana", "Semana", "semana"]];
+const HJ_SEGMENTOS = [["hoje", "Hoje", "hoje"], ["amanha", "Amanhã", "amanha"], ["semana", "Semana", "semana"], ["agenda", "Agenda", "agenda"]];
 /* "Quanto tempo tenho" (o cartao e a torre): 0 = sem limite */
 const HJ_TEMPOS = [[0, "Sem limite"], [5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hora"]];
 const HJ_MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
 registrarAjuda({
-  segmentos: ["Hoje, Amanhã e Semana", "Três jeitos de olhar o dia. Hoje é o que fazer até o fim do dia. Amanhã mostra o que já está marcado para amanhã. Semana põe os próximos sete dias lado a lado, com o tempo livre de cada um."],
+  segmentos: ["Hoje, Amanhã, Semana e Agenda", "Quatro jeitos de olhar o tempo. Hoje é o que fazer até o fim do dia. Amanhã mostra o que já está marcado para amanhã. Semana põe os próximos sete dias lado a lado, com o tempo livre de cada um. Agenda é um calendário da semana ou do mês, só para olhar."],
   "agora-filtros": ["Onde estou e quanto tempo tenho", "Diga onde você está e quanto tempo tem, e a missão passa a ser algo que cabe aí. Com um lugar escolhido, ficam de fora as tarefas de outro lugar; as sem lugar continuam. A escolha vale até fechar o app, no cartão e na torre."],
   entradavelha: ["Entrada envelhecendo", "Itens que estão na caixa de entrada há 2 dias ou mais, ainda sem decisão. Uma triagem rápida garante que nada fica esquecido ali. A faixa some sozinha quando a caixa fica em dia."],
   feitashoje: ["Feitas hoje", "O que você concluiu hoje e as milhas que isso rendeu. Fica recolhido para não ocupar a tela, e amanhã vai sozinho para Concluídos. Toque no círculo de uma para reabrir."],
@@ -145,6 +146,7 @@ function telaHoje() {
   const seg = HJ_SEGMENTOS.some(([v]) => v === T.subs.hoje) ? T.subs.hoje : "hoje", topo = hjSegmentos(seg);
   if (seg === "amanha") return topo + (typeof semTelaAmanha === "function" ? semTelaAmanha() : vazio("Amanhã", "A visão de amanhã ainda está sendo montada."));
   if (seg === "semana") return topo + (typeof semTelaSemana === "function" ? semTelaSemana() : vazio("Semana", "A visão da semana ainda está sendo montada."));
+  if (seg === "agenda") return topo + (typeof telaAgenda === "function" ? telaAgenda() : vazio("Agenda", "A agenda ainda está sendo montada."));
   hjMarcaVista = marcaDosHorarios();
   const ms = agora(), lista = paraHoje(), em = secoesDoHoje(ms), rotina = rotinaDoDia(diaDeAgora(ms));
   return [

@@ -57,6 +57,16 @@ function __fichas() {
   Banco.cfg({ sequencia: { dia: diaISO(), dias: 4 } });
   if (!PV.itens.has("c-feita")) Banco.item(novoItem({ id: "c-feita", titulo: "Café com o contador", lista: "proximas", hoje: diaISO(), feitoEm: agora(), exemplo: true }));
 }
+/* a semana da Agenda cheia: dois lembretes as 15h (lado a lado), um de titulo comprido, uma feita e um lembrete de madrugada */
+function __agenda() {
+  const hoje = diaISO(), it = c => Banco.item(novoItem(Object.assign({ lista: "proximas", exemplo: true }, c)));
+  it({ titulo: "Ligar para o banco", quando: hoje + "T15:00" });
+  it({ titulo: "Um nome bem comprido, com palavras grandes e umapalavragiganteseminterrupcaonenhumaquenaocabe", quando: hoje + "T15:00", minutos: 60 });
+  it({ titulo: "Café com o contador", dia: hoje, feitoEm: agora() });
+  it({ titulo: "Remédio da madrugada", quando: hoje + "T05:00" });
+  it({ titulo: "Separar as notas", dia: hoje });
+  T.agenda = null;
+}
 function __processos() {
   const dia = n => diaISO(new Date(agora() + n * 864e5)), antes = horas => agora() - horas * 36e5;
   Banco.processo(procNovo({ id: "pr-1", titulo: "Reclamação da entrega atrasada", com: "Transportadora Rápida", prazoResposta: dia(1), nota: "Pedido 4471, atendente Júlia",
@@ -76,6 +86,12 @@ CENAS = {
     "hoje-noite": ('__hora(21); __fichas(); document.documentElement.dataset.theme = "dark"; desenhoAnterior = null; desenhar();', [".ceu-do-dia.noite", '.segmento[aria-pressed="true"]|Hoje', ".ceu-chip|milhas hoje"]),
     "amanha": ('__ir("hoje", "amanha");', ['.segmento[aria-pressed="true"]|Amanhã', ".sem-cab .rotulo|Amanhã"]),
     "semana": ('__ir("hoje", "semana");', ['.segmento[aria-pressed="true"]|Semana', ".sem-grade"]),
+    # Hoje › Agenda (4.3), so para olhar: a semana com os dois lembretes das 15h lado a lado e a linha do agora; o mes
+    "agenda-semana": ('__hora(10, 30); __agenda(); __ir("hoje", "agenda");',
+                      ['.segmento[aria-pressed="true"]|Agenda', '[data-acao="agenda-modo"][aria-pressed="true"]|Semana', ".ag-semana .ag-col.hoje .ag-agora",
+                       ".ag-col.hoje .ag-ev.lembrete|Ligar para o banco", ".ag-diainteiro .ag-ev.prazo|vence", ".ag-diainteiro .ag-ev .ag-ev-m"]),
+    "agenda-mes": ('__agenda(); T.agenda = { modo: "mes", inicio: diaISO().slice(0, 8) + "01", filtros: { lembretes: true, dia: true, prazos: true, blocos: true } }; __ir("hoje", "agenda");',
+                   ['[data-acao="agenda-modo"][aria-pressed="true"]|Mês', ".ag-mes .ag-mdia.hoje", ".ag-mdia.hoje .ag-mi.prazo|vence", ".ag-mdia.hoje .ag-mais"]),
     "entrada": ('Banco.item(novoItem({ titulo: "%s", lista: "entrada", exemplo: true })); __ir("entrada");' % LONGO,
                 ['#abas [data-ir="entrada"][aria-current="page"]', ".ent-captura", ".ent-triar"]),
     "triagem": ('abrirTriagem();', ["#folha.triagem .folha-cab h2|Triagem", ".tri-colunas"]),
@@ -247,7 +263,7 @@ function __conferir(nome, espera) {
   for (const el of raiz.querySelectorAll("button, input, select, textarea, h1, h2, .titulo, .nome, .linha-voo, .voo, .ficha, .elo")) {
     if (!__visivel(el)) continue;
     const r = el.getBoundingClientRect();
-    if ((r.right > L + 1 || r.left < -1) && !el.closest(".trilho, .arvore, .av-grafico")) ruins.push("sai da tela: " + __quem(el));
+    if ((r.right > L + 1 || r.left < -1) && !el.closest(".trilho, .arvore, .av-grafico, .ag-rolo")) ruins.push("sai da tela: " + __quem(el));
     if (el.tagName === "BUTTON" && __cortado(el)) ruins.push("texto cortado: " + __quem(el));
   }
   /* alvo de toque >= 44 px nas duas medidas (o que esta atras da folha aberta nao conta) */

@@ -492,15 +492,15 @@ p.de-mae { margin: 0; }
 .fim-dh { display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------- aba Hoje (telas-hoje.js) ---------- */
-/* segmentos Hoje · Amanha · Semana */
+/* segmentos Hoje · Amanha · Semana · Agenda */
 .segmentos-linha { display: flex; align-items: center; gap: 8px; }
-.segmentos { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--raio); background: var(--folha-2); }
+.segmentos { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--raio); background: var(--folha-2); }
 .segmento { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; border-radius: 10px; background: none; color: var(--tinta-2); display: flex; align-items: center; justify-content: center; gap: 6px;
   font: 600 .95rem/1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; }
 .segmento svg { width: 18px; height: 18px; flex: none; }
 .segmento > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .segmento[aria-pressed="true"] { background: var(--folha); color: var(--magenta); box-shadow: var(--sombra-leve); }
-@media (max-width: 379px) { .segmento svg { display: none; } }  /* no celular estreito o nome inteiro vale mais que o icone */
+@media (max-width: 439px) { .segmento svg { display: none; } }  /* no celular (4 segmentos) o nome inteiro vale mais que o icone */
 /* o ceu do dia: data e placar, a pista com o aviao, os tres contadores (fichas claras sobre qualquer ceu) */
 .ceu-do-dia { display: flex; flex-direction: column; gap: 10px; }
 .ceu-cab { display: flex; align-items: center; gap: 8px; }
@@ -890,3 +890,63 @@ button.ceu-n:hover { background: var(--folha); }
 .pg-barra { display: block; width: 100%; height: max(2px, calc(var(--h, 0) * 100%)); border-radius: 6px 6px 0 0; background: var(--ceu); }
 .pg-dia { font-size: .78rem; color: var(--tinta-2); white-space: nowrap; }
 .pg-seq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* ---------- Agenda (Hoje › Agenda): a semana e o mes, so para olhar ----------
+   A semana rola por dentro (.ag-rolo): o cabecalho dos dias e a faixa "dia inteiro" presos no alto, as horas presas na
+   esquerda. 48 px por hora (--ag-hora, o mesmo AG_HORA_PX do telas-agenda.js); todo item tem 44 px de toque. No celular
+   a grade vai quase ate a borda, para as 7 colunas caberem com 46 px cada. */
+.ag-topo { display: grid; gap: 8px; min-width: 0; }
+.ag-per { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ag-rotulo { flex: 1; min-width: 0; font-family: var(--titulo); font-size: 1.15rem; overflow-wrap: anywhere; }
+.ag-seta { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.5rem; line-height: 1; }
+.ag-hoje { min-width: 44px; min-height: 44px; padding: 8px 12px; }
+.ag-semana { --ag-calha: 26px; --ag-hora: 48px; --ag-cab: 44px; min-width: 0; }
+.ag-rolo { position: relative; isolation: isolate; overflow: auto; max-height: max(360px, calc(100dvh - 150px)); border-radius: var(--raio); background: var(--folha); box-shadow: var(--sombra); }
+.ag-tabela { position: relative; display: grid; min-width: 100%; }
+.ag-canto, .ag-cab { position: sticky; top: 0; z-index: 3; height: var(--ag-cab); background: var(--folha); border-bottom: 1px solid var(--linha); }
+.ag-canto { left: 0; z-index: 5; }
+.ag-cab { min-width: 0; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--tinta-2); font-size: 12px; line-height: 1.1; }
+.ag-cab b { min-width: 24px; padding: 2px 4px; border-radius: 12px; text-align: center; font: 600 1rem/1 var(--titulo); color: var(--tinta); }
+.ag-cab.hoje small { color: var(--magenta); font-weight: 600; }
+.ag-cab.hoje b { background: var(--magenta); color: var(--sobre-cor); }
+.ag-calha-dia, .ag-diainteiro { position: sticky; top: var(--ag-cab); z-index: 3; background: var(--folha); border-bottom: 2px solid var(--linha); }
+.ag-calha-dia { left: 0; z-index: 5; }
+.ag-diainteiro { min-width: 0; min-height: 12px; display: grid; align-content: start; gap: 2px; padding: 2px 0; border-left: 1px solid var(--linha); }
+.ag-horas { position: sticky; left: 0; z-index: 2; height: calc(18 * var(--ag-hora)); background: var(--folha); }
+.ag-h { position: absolute; left: 0; right: 0; padding-top: 2px; text-align: center; font-size: 12px; line-height: 1; color: var(--tinta-2); }
+.ag-col { position: relative; min-width: 0; height: calc(18 * var(--ag-hora)); border-left: 1px solid var(--linha);
+  background: repeating-linear-gradient(to bottom, var(--linha) 0 1px, transparent 1px var(--ag-hora)); }
+.ag-bloco { position: absolute; left: 0; right: 0; overflow: hidden; background: color-mix(in srgb, var(--ceu) 9%, var(--folha)); }
+.ag-bloco span { display: block; padding: 2px 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.2; color: var(--tinta-2); }
+.ag-ev { position: absolute; z-index: 1; display: block; min-height: 44px; padding: 2px 4px; border: 1px solid var(--folha); border-radius: 6px; overflow: hidden; text-align: left;
+  background: var(--folha-2); color: var(--tinta); font: 400 12px/1.25 var(--texto); }
+.ag-ev > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-ev-h, .ag-ev-m { font-weight: 600; }
+.ag-diainteiro .ag-ev { position: relative; width: 100%; }
+.ag-ev.dia { padding-left: 6px; box-shadow: inset 3px 0 0 var(--ceu); }
+.ag-ev.bloco { padding-left: 6px; box-shadow: inset 3px 0 0 var(--verde); }
+.ag-ev.lembrete { background: var(--ceu); color: var(--sobre-cor); }
+.ag-ev.prazo { background: var(--magenta); color: var(--sobre-cor); }
+.ag-ev.feito { background: var(--folha-2); color: var(--tinta-2); box-shadow: none; }
+.ag-ev.feito .ag-ev-t { text-decoration: line-through; }
+.ag-agora { position: absolute; left: 0; right: 0; z-index: 2; height: 2px; margin-top: -1px; background: var(--magenta); pointer-events: none; }
+.ag-agora::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--magenta); }
+.ag-oculto { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ag-mes { min-width: 0; padding: 4px; border-radius: var(--raio); background: var(--folha); box-shadow: var(--sombra); }
+.ag-mgrade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(84px, auto); gap: 2px; }
+.ag-mcab { padding: 4px 0; text-align: center; font-size: 12px; color: var(--tinta-2); }
+.ag-mdia { position: relative; min-width: 44px; min-height: 44px; display: flex; flex-direction: column; gap: 1px; padding: 2px; border: 0; border-radius: 6px; overflow: hidden;
+  background: var(--folha); color: var(--tinta); text-align: left; }
+.ag-mdia:hover { background: var(--folha-2); }
+.ag-mdia.fora { background: var(--papel); color: var(--tinta-2); }
+.ag-mn { align-self: flex-start; min-width: 22px; padding: 2px 4px; border-radius: 11px; text-align: center; font: 600 .9rem/1 var(--titulo); }
+.ag-mdia.hoje .ag-mn { background: var(--magenta); color: var(--sobre-cor); }
+.ag-mi, .ag-mais { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; border-radius: 4px; font-size: 12px; line-height: 1.3; }
+.ag-mi { background: var(--folha-2); color: var(--tinta); }
+.ag-mi.dia { box-shadow: inset 2px 0 0 var(--ceu); }
+.ag-mi.bloco { box-shadow: inset 2px 0 0 var(--verde); }
+.ag-mi.lembrete { background: var(--ceu); color: var(--sobre-cor); }
+.ag-mi.prazo { background: var(--magenta); color: var(--sobre-cor); }
+.ag-mi.feito { background: var(--folha-2); color: var(--tinta-2); box-shadow: none; text-decoration: line-through; }
+.ag-mais { font-weight: 600; color: var(--tinta-2); }
+@media (max-width: 559px) { .ag-semana, .ag-mes { margin-inline: -12px; } }
