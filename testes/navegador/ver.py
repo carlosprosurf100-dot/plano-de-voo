@@ -145,8 +145,10 @@ CENAS = {
     "ajustes": ('ajAbrir();', ["#folha.ajustes .folha-cab h2|Ajustes", "#folha .aj-blocos"]),
     "revisao-1": ('abrirRevisao();', ["#folha.revisao .rev-cab .rotulo|Passo 1 de 9"]),
     "revisao-8": ('revS().passo = 7; var f = abrirRevisao(); f.semAberta = "ex-12"; redesenharFolha("#nenhum");', ["#folha.revisao .rev-cab .rotulo|Passo 8 de 9", "#folha .rev-dias"]),
-    # o tipo escolhido e o microfone ouvindo pintam o destaque (violeta) como texto e como fundo
-    "captura": ('abrirCaptura("entrada"); var m = document.querySelector("#folha .bt-icone.mic"); if (m) m.classList.add("ouvindo");', ['#folha .tipos button[aria-pressed="true"]']),
+    # o tipo escolhido e o microfone ouvindo pintam o destaque (violeta) como texto e como fundo; sem o microfone na
+    # tela (navegador sem reconhecimento de voz) a cena acusa, em vez de passar sem medir o branco sobre o destaque
+    "captura": ('abrirCaptura("entrada"); var m = document.querySelector("#folha .bt-icone.mic"); if (m) m.classList.add("ouvindo");',
+                ['#folha .tipos button[aria-pressed="true"]', "#folha .bt-icone.mic.ouvindo"]),
     # a estrela de hoje acesa (a cor do destaque como texto)
     "estrela": ('var e = PV.itens.get("ex-12"); e.hoje = diaISO(); Banco.item(e); __ir("acoes", "todas");', ['.estrela[aria-pressed="true"]']),
     "entrar": ('PV.precisaEntrar = true; desenhoAnterior = null; desenhar();', [".entrar #entrar-email"]),

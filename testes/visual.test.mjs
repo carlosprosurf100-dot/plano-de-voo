@@ -52,3 +52,49 @@ test("nenhum rosa sobrou no site: src/ e montar.py", () => {
   const arquivos = readdirSync(join(RAIZ, "src")).filter(n => statSync(join(RAIZ, "src", n)).isFile()).map(n => "src/" + n).concat("montar.py");
   for (const a of arquivos) assert.ok(!ROSA.test(ler(a)), a);
 });
+
+// As regras do CSS, sem os comentarios: [seletores, declaracoes]. As de dentro de um @media entram tambem (a expressao
+// so casa o bloco mais de dentro).
+function regras(css) {
+  const lista = [];
+  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)) lista.push([m[1].trim(), m[2]]);
+  return lista;
+}
+// As declaracoes da regra cujo corpo tem o trecho.
+function regraCom(css, trecho) {
+  const r = regras(css).find(([, corpo]) => corpo.includes(trecho));
+  assert.ok(r, "nenhuma regra com " + trecho);
+  return r[1];
+}
+// As declaracoes de todas as regras cuja lista de seletores tem o seletor, juntas (um componente pode estar em mais de uma).
+function regraDe(css, seletor) {
+  const achadas = regras(css).filter(([sel]) => sel.split(",").map(s => s.trim()).includes(seletor));
+  assert.ok(achadas.length, "nenhuma regra para " + seletor);
+  return achadas.map(([, corpo]) => corpo).join(";");
+}
+
+test("camada: nada que trave a rolagem ou custe bateria", () => {
+  const css = ler("src/estilo.css");
+  assert.ok(!/background-attachment\s*:\s*fixed/.test(css));
+  assert.ok(!/backdrop-filter/.test(css));
+});
+
+test("camada: a grade fica atrás de tudo e não recebe toque", () => {
+  const regra = regraCom(ler("src/estilo.css"), "var(--grade)");
+  assert.match(regra, /position\s*:\s*fixed/);
+  assert.match(regra, /pointer-events\s*:\s*none/);
+  assert.match(regra, /z-index\s*:\s*-\d+/);
+});
+
+test("camada: os componentes comuns ganham a borda viva, o degradê e o título em maiúsculas", () => {
+  const css = ler("src/estilo.css"), claro = bloco(css, "claro");
+  assert.equal(claro.get("--raio"), "10px");
+  assert.equal(claro.get("--raio-p"), "6px");
+  assert.match(regraDe(css, ".cartao"), /border:\s*1px solid var\(--borda-viva\)/);
+  assert.match(regraDe(css, ".agora-cartao"), /border-top:\s*2px solid var\(--destaque\)/);
+  assert.match(regraDe(css, ".bt.forte"), /background:\s*var\(--grad\)/);
+  assert.match(regraDe(css, "#mais"), /background:\s*var\(--grad\)/);
+  assert.match(regraDe(css, "#topo h1"), /text-transform:\s*uppercase/);
+  assert.match(regraDe(css, "#abas"), /border-top:\s*1px solid var\(--borda-viva\)/);
+  assert.match(regraDe(css, ".abas .conta"), /background:\s*var\(--destaque\)/);
+});
