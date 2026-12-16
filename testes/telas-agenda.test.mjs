@@ -241,7 +241,7 @@ test("Semana: o fundo dos blocos vem da grade do dia e sai com o filtro Blocos d
   const sem = m.r("telaHoje()");
   assert.doesNotMatch(sem, /class="ag-bloco"/);
   assert.match(coluna(sem, "2026-12-14"), /data-id="nb" style="top:48px;height:96px;left:0%;width:100%"/, "sem o fundo, a tarefa continua no horario");
-  assert.match(m.r("AJUDA.agenda[1]"), /Blocos da grade \(s[óo] o fundo/, "a ajuda diz que Blocos da grade e so o fundo");
+  assert.match(m.r("AJUDA.agenda[1]"), /Blocos da grade \(s[óo] na Semana: o fundo/, "a ajuda diz que Blocos da grade e so o fundo");
 });
 
 /* ---------- a tela Mes ---------- */
@@ -299,6 +299,26 @@ test("controles: pilulas Semana/Mes, ‹ Hoje › com aria-label, 4 filtros com 
   const mes = agenda(m, { modo: "mes", inicio: "2026-12-01", filtros: TODOS });
   assert.match(mes, /aria-label="Mês anterior"/);
   assert.match(mes, /aria-label="Próximo mês"/);
+});
+
+/* Revisao 1b: controle que nao muda nada e controle morto. O Mes nao tem fundo de blocos, entao nao desenha a pilula
+   Blocos da grade; o valor dela fica guardado em T.agenda.filtros e volta com a Semana. */
+test("controles (revisao 1b): no Mes so 3 filtros, sem Blocos da grade; a Semana tem 4 e o valor guardado volta com ela", () => {
+  const m = com([]);
+  const pilulasDe = h => [...h.matchAll(/data-acao="agenda-filtro" data-v="(\w+)" aria-pressed="(true|false)"/g)].map(x => `${x[1]}:${x[2]}`);
+  assert.deepEqual(pilulasDe(agenda(m)), ["lembretes:true", "dia:true", "prazos:true", "blocos:true"], "Semana: 4");
+  acao(m, "agenda-filtro", { v: "blocos" });
+  assert.deepEqual(pilulasDe(m.r("telaHoje()")), ["lembretes:true", "dia:true", "prazos:true", "blocos:false"]);
+  acao(m, "agenda-modo", { v: "mes" });
+  const mes = m.r("telaHoje()");
+  assert.match(mes, /class="ag-mes"/);
+  assert.deepEqual(pilulasDe(mes), ["lembretes:true", "dia:true", "prazos:true"], "Mes: 3, sem a pilula que nao muda nada");
+  assert.doesNotMatch(mes, /Blocos da grade<\/button>/);
+  assert.match(mes, /data-ajuda="agenda"/, "o '?' continua");
+  assert.equal(m.r("T.agenda.filtros.blocos"), false, "o valor guardado nao muda no Mes");
+  acao(m, "agenda-modo", { v: "semana" });
+  assert.deepEqual(pilulasDe(m.r("telaHoje()")), ["lembretes:true", "dia:true", "prazos:true", "blocos:false"], "de volta a Semana, como estava");
+  assert.match(m.r("AJUDA.agenda[1]"), /Blocos da grade \(s[óo] na Semana/, "a ajuda diz que Blocos da grade e so da Semana");
 });
 
 test("controles: o tamanho de toque (44 px) esta no estilo de cada controle novo", () => {

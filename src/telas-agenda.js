@@ -25,7 +25,7 @@ const AG_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const AG_TIPOS = ["prazo", "dia", "bloco", "lembrete"];  // a ordem na faixa de cima e no mes
 
 registrarAjuda({
-  agenda: ["Agenda", "Um calendário só para olhar, como o do Google: nada aqui muda as suas tarefas, e tocar num item abre a ficha dele. Os filtros escolhem o que aparece: Lembretes (o que tem hora), Tarefas do dia (dia marcado ou estrela: na faixa de cima, ou no horário do bloco em que a tarefa foi posta), Prazos (a marca \"vence\" no dia do prazo) e Blocos da grade (só o fundo com os blocos do dia; as tarefas postas neles continuam, com Tarefas do dia). No Mês, toque num dia para abrir a semana dele."],
+  agenda: ["Agenda", "Um calendário só para olhar, como o do Google: nada aqui muda as suas tarefas, e tocar num item abre a ficha dele. Os filtros escolhem o que aparece: Lembretes (o que tem hora), Tarefas do dia (dia marcado ou estrela: na faixa de cima, ou no horário do bloco em que a tarefa foi posta), Prazos (a marca \"vence\" no dia do prazo) e Blocos da grade (só na Semana: o fundo com os blocos do dia; as tarefas postas neles continuam, com Tarefas do dia). No Mês, toque num dia para abrir a semana dele."],
   agendamodo: ["Semana ou mês", "Veja a semana de domingo a sábado, hora a hora, ou o mês inteiro. As setas andam uma semana ou um mês e Hoje volta para o período de hoje. Na semana, dois itens no mesmo horário ficam lado a lado. Isto só muda a tela: nada é gravado."],
 });
 
@@ -160,7 +160,8 @@ function telaAgenda() {
 function agControles(est, p, ms) {
   const semana = est.modo === "semana";
   const seta = (v, nome, sinal) => `<button type="button" class="bt leve ag-seta" data-acao="agenda-passo" data-v="${v}" aria-label="${nome}">${sinal}</button>`;
-  const filtros = AG_FILTROS.map(([k, nome]) => `<button type="button" class="pilula" data-acao="agenda-filtro" data-v="${k}" aria-pressed="${!!est.filtros[k]}">${nome}</button>`).join("");
+  /* Blocos da grade e so o fundo da Semana: no Mes nao mudaria nada, entao nao aparece (o valor fica em T.agenda.filtros) */
+  const filtros = AG_FILTROS.filter(([k]) => semana || k !== "blocos").map(([k, nome]) => `<button type="button" class="pilula" data-acao="agenda-filtro" data-v="${k}" aria-pressed="${!!est.filtros[k]}">${nome}</button>`).join("");
   return `<div class="ag-topo">${pilulas(AG_MODOS, est.modo, "agenda-modo", "agendamodo")}` +
     `<div class="ag-per"><b class="ag-rotulo">${esc(agRotulo(est, p, ms))}</b>${seta("-1", semana ? "Semana anterior" : "Mês anterior", "‹")}` +
     `<button type="button" class="bt ag-hoje" data-acao="agenda-hoje" aria-label="Ir para hoje">Hoje</button>${seta("1", semana ? "Próxima semana" : "Próximo mês", "›")}</div>` +
