@@ -28,17 +28,20 @@ AVIAO = [(17, 0), (4, -3), (-3, -14), (-7, -14), (-4, -3), (-12, -2.5), (-15, -7
 
 
 def imagem_do_icone():
-    """A imagem de 256 px do icone: circulo violeta com o aviao branco."""
+    """A imagem de 256 px do icone: circulo violeta com o aviao branco. Desenhada 4 vezes maior e reduzida, como em
+    app/icones.py, para a borda sair suave. O icone do site (dist/icone.png e dist-app/icone.png) e esta imagem
+    reduzida a 192 px (Image.LANCZOS)."""
     from PIL import Image, ImageDraw
 
-    lado = 256
-    img = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+    lado, k = 256, 4
+    img = Image.new("RGBA", (lado * k, lado * k), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse((6, 6, lado - 6, lado - 6), fill=(90, 63, 214, 255))
+    fim = (lado - 6 + 1) * k - 1  # a caixa do Pillow inclui o ultimo pixel: o circulo fica do tamanho do de 1x
+    d.ellipse((6 * k, 6 * k, fim, fim), fill=(90, 63, 214, 255))
     giro, escala = math.radians(-28), 5.6
-    pontos = [(128 + (x * math.cos(giro) - y * math.sin(giro)) * escala, 130 + (x * math.sin(giro) + y * math.cos(giro)) * escala) for x, y in AVIAO]
+    pontos = [((128 + (x * math.cos(giro) - y * math.sin(giro)) * escala) * k, (130 + (x * math.sin(giro) + y * math.cos(giro)) * escala) * k) for x, y in AVIAO]
     d.polygon(pontos, fill=(255, 255, 255, 255))
-    return img
+    return img.resize((lado, lado), Image.LANCZOS)
 
 
 def desenhar_icone() -> None:

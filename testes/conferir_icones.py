@@ -2,7 +2,8 @@
 
     python testes/conferir_icones.py
 
-Imprime "icones ok: N arquivos" e sai com 0; ou diz qual arquivo falhou e sai com 1.
+Imprime "icones ok: N arquivos" e sai com 0; ou diz qual arquivo falhou (ou que faltam as imagens do Android) e sai
+com 1.
 """
 from __future__ import annotations
 
@@ -15,6 +16,8 @@ from PIL import Image
 RAIZ = Path(__file__).resolve().parent.parent
 RES = RAIZ / "app" / "android" / "app" / "src" / "main" / "res"
 VIOLETA = (90, 63, 214)
+# o Android tem 21 imagens (10 icones e 11 aberturas): uma pasta vazia ou fora do lugar nao pode passar como "ok"
+MINIMO_ANDROID = 20
 ROSA = (176, 18, 107)
 
 
@@ -43,6 +46,10 @@ def problema(arquivo: Path) -> str | None:
 
 def main() -> int:
     lista = arquivos()
+    android = [a for a in lista if RES in a.parents]
+    if len(android) < MINIMO_ANDROID:
+        print(f"icones FALHOU: so {len(android)} imagens do Android em {RES}, esperado pelo menos {MINIMO_ANDROID}")
+        return 1
     for a in lista:
         erro = problema(a)
         if erro:
