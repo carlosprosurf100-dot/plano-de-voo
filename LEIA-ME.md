@@ -170,10 +170,10 @@ por fim a partida (`acoes.js`).
   - Os passos antigos (subtarefas) são convertidos sozinhos na primeira vez que a 4.3 abre.
   - **Atualize o PC (F5) e o celular juntos.** Um aparelho 4.2 que ficou para trás pode gravar de volta os
     passos no formato velho.
-- **Milhas (4.3).** Tarefa fora de plano voa 50 milhas; dentro de um plano, 250. O valor marcado na tarefa
-  (100, 250 ou 500) sempre vale mais. Tarefa com passos voa a soma dos passos. Isso vale no céu do Hoje,
-  no aviso "+N milhas", em Concluídos, na revisão semanal, no Equilíbrio e no Progresso. A ordem da torre,
-  a Matriz e os planos não mudam.
+- **Milhas (4.3).** O valor marcado na tarefa (100, 250 ou 500) manda; sem marca, vale 50 fora de plano e
+  250 dentro. A tarefa com passos voa a soma dos passos: o valor marcado nela não conta. Na ficha dela, o
+  lugar das milhas diz isso. Isso vale no céu do Hoje, no aviso "+N milhas", em Concluídos, na revisão
+  semanal, no Equilíbrio e no Progresso. A ordem da torre, a Matriz e os planos não mudam.
 - **Progresso (Memória › Progresso).** As milhas da semana ou do mês: uma barra por dia com o número escrito
   nela, a soma por rota e por plano ("Voo livre" para o que está fora de plano) e a sequência de dias. A
   semana começa no domingo.

@@ -116,6 +116,27 @@ test("Ficou pronto e Aprovar gravam; uma carta velha (outro estado agora) avisa 
   assert.equal(gravados(m), d);
 });
 
+/* revisao final (4.3): Aprovar e concluir (passos.js), mae feita <=> todos os passos feitos */
+test("Aprovar uma mãe conclui os passos abertos dela na mesma hora (Desfazer reabre todos, os passos antes); aprovar o último passo aberto conclui a mãe", () => {
+  const m = com([{ id: "m", ia: IA("revisar") }, { id: "a", pai: "m", ordem: 0 }, { id: "b", pai: "m", ordem: 1 }, { id: "c", pai: "m", ordem: 2, feitoEm: 5 }]);
+  toque(m, "ia-aprovar", { id: "m" });
+  const ms = m.it("m").feitoEm;
+  assert.ok(ms > 5);
+  assert.deepEqual([m.it("m").ia.aprovadoEm, ...["a", "b", "c"].map(id => m.it(id).feitoEm)], [ms, ms, ms, 5]);
+  assert.deepEqual(m.r("__gravou.map(g => g[1].id)"), ["a", "b", "m"], "os passos antes, a mae por ultimo");
+  assert.equal(m.r("acertarMaes()"), 0, "o acerto da pagina nao tem o que mudar");
+  m.r("__gravou.length = 0");
+  m.r("__desfazer()");
+  assert.deepEqual(m.r("__gravou.map(g => [g[1].id, g[1].feitoEm])"), [["a", null], ["b", null], ["m", null]]);
+  assert.deepEqual([m.it("m").ia.aprovadoEm, m.it("c").feitoEm], [undefined, 5]);
+  const n = com([{ id: "n" }, { id: "x", pai: "n", ordem: 0, feitoEm: 5 }, { id: "y", pai: "n", ordem: 1, ia: IA("revisar") }]);
+  toque(n, "ia-aprovar", { id: "y" });
+  assert.ok(n.it("y").feitoEm > 5);
+  assert.equal(n.it("n").feitoEm, n.it("y").feitoEm, "o ultimo passo aberto conclui a mae, na mesma hora");
+  n.r("__desfazer()");
+  assert.deepEqual([n.it("y").feitoEm, n.it("n").feitoEm, n.it("x").feitoEm], [null, null, 5], "Desfazer reabre o passo e a mae");
+});
+
 test("toque duplo nos botoes que gravam nao grava duas vezes", () => {
   const m = com([{ id: "a", lista: "aguardando", ia: IA("com") }]);
   m.semTrava(); m.r(`ACOES_IA["ia-pronto"]({ id: "a" })`); const n = gravados(m);

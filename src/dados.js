@@ -101,10 +101,12 @@ const agendados = () => [...PV.itens.values()].filter(i => primeiraData(i) && !i
 const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_voo").sort((a, b) => b.criado - a.criado);
 /* Arrumacao diaria (a pagina chama uma vez por dia): o que foi concluido ate ontem vai para o arquivo, sem a estrela,
    o dia e o sapo. A anotacao e o passo concluido nao saem do lugar (o passo continua no plano), e o passo concluido de
-   uma tarefa ainda aberta espera por ela (esperaAMae, passos.js): os dois vao juntos, depois que ela se concluir. */
+   uma tarefa ainda aberta espera por ela (esperaAMae, passos.js): os dois vao juntos, depois que ela se concluir. A mae
+   concluida que ainda tem passo aberto (concluida fora da ficha) tambem fica: o acerto (maesParaAcertar) a resolve
+   antes, e guardada ela deixaria os passos abertos soltos. */
 function guardarConcluidas() {
-  const corte = inicioDoDia();
-  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia" && !esperaAMae(i)) {
+  const corte = inicioDoDia(), comPassoAberto = maesComPassoAberto();
+  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia" && !esperaAMae(i) && !comPassoAberto.has(i.id)) {
     Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false });
     Banco.item(i);
   }

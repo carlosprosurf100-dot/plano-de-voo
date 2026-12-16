@@ -110,6 +110,27 @@ test("arrumação do dia: o passo concluído de uma mãe aberta fica com ela (a 
   assert.deepEqual(["m", "a", "b", "c"].map(lista), ["feito", "feito", "feito", "feito"]);
 });
 
+/* ---------- revisao final (4.3) ---------- */
+test("arrumação do dia: a mãe concluída que ainda tem passo aberto fica onde está (o acerto a resolve antes); sem passo aberto, vai para o arquivo", () => {
+  const DIA = 864e5;
+  const m = comBanco([t("m", { feitoEm: AGORA - DIA }), t("a", { pai: "m", ordem: 0 }), t("ok", { feitoEm: AGORA - DIA }), t("x", { pai: "ok", ordem: 0, feitoEm: AGORA - DIA })]);
+  const lista = id => m.r(`__gravou.filter(g => g[1].id === ${J(id)}).map(g => g[1].lista).pop() || PV.itens.get(${J(id)}).lista`);
+  m.r("guardarConcluidas()");
+  assert.deepEqual(["m", "a"].map(lista), ["proximas", "proximas"], "a mae com passo aberto nao vai para o arquivo; o passo nao fica solto");
+  assert.equal(m.r(`maeDe(PV.itens.get("a")).id`), "m");
+  assert.deepEqual(["ok", "x"].map(lista), ["feito", "feito"], "a concluida com tudo feito vai, com os passos");
+});
+
+test("Desfazer do concluir da mãe: os passos reabrem antes dela (como no reabrirComPassos)", async () => {
+  const m = comBanco([t("m"), t("a", { pai: "m", ordem: 0 }), t("b", { pai: "m", ordem: 1 }), t("c", { pai: "m", ordem: 2, feitoEm: 5 })]);
+  m.semTrava(); await m.r('ACOES.concluir({ id: "m" })');
+  assert.deepEqual(gravou(m), [["a", AGORA], ["b", AGORA], ["m", AGORA]]);
+  m.r("__gravou.length = 0");
+  m.r("__desfazer()");
+  assert.deepEqual(gravou(m), [["a", null], ["b", null], ["m", null]]);
+  assert.deepEqual(["m", "a", "b", "c"].map(id => m.it(id).feitoEm), [null, null, null, 5]);
+});
+
 /* ---------- a ordem (era o moverSubtarefa / moverSubtarefaPara) ---------- */
 test("ordemNovaDosPassos: as setas e o arrastar põem o passo no lugar e numeram 0, 1, 2; na ponta, fora do intervalo ou sem o passo, nada", () => {
   const r = mundo([{ id: "m" }, passo("a", 0), passo("b", 1, { nota: "n" }), passo("c", 2)]);

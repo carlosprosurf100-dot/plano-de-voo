@@ -256,6 +256,22 @@ test("AJUDA: os textos que as telas do 3.0 conferiam continuam como eram", () =>
   assert.ok(m.r("AJUDA.maisdetalhes[1].length") > 20);
 });
 
+/* revisao final (4.3): a regra das milhas sem contradicao, igual na ajuda e no LEIA-ME; a Memoria cita o Progresso */
+test("AJUDA e LEIA-ME: o valor marcado manda, sem marca 50 ou 250, e a tarefa com passos voa a soma (o marcado nela não conta)", () => {
+  const m = carregar();
+  const regra = "O valor marcado na tarefa (100, 250 ou 500) manda; sem marca, vale 50 fora de plano e 250 dentro. A tarefa com passos voa a soma dos passos: o valor marcado nela não conta.";
+  const ajuda = m.r("AJUDA.milhas[1]");
+  assert.ok(ajuda.includes(regra), ajuda);
+  assert.doesNotMatch(ajuda, /vale sempre/);
+  const leia = readFileSync(new URL("../LEIA-ME.md", import.meta.url), "utf8").replace(/\r?\n\s*/g, " ");
+  assert.ok(leia.includes("**Milhas (4.3).** " + regra), "LEIA-ME");
+  assert.doesNotMatch(leia, /sempre vale mais/);
+});
+
+test("AJUDA: a Memória cita o Progresso", () => {
+  assert.match(carregar().r("AJUDA.memoria[1]"), /o Progresso \(as milhas da semana ou do mês/);
+});
+
 test("ICO: os icones novos sao SVG com aria-hidden, e as pecas novas nao tem emoji", () => {
   const m = carregar();
   for (const k of ["processo", "busca", "ajustes", "semana", "amanha", "gravar", "anexo", "copiar"])

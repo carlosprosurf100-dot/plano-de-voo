@@ -15,6 +15,7 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -421,11 +422,16 @@ public final class Agenda {
         return paraHoje(itens, new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().getTime()));
     }
 
+    /** As listas em que o filho aberto e passo (contaComoPasso, em src/passos.js): o que foi para Anotacoes (Referencia),
+     *  para um plano ou para o lixo vale sozinho, e nao esconde a mae nem e o passo da vez dela. */
+    private static final List<String> LISTAS_DE_PASSO = Arrays.asList("entrada", "proximas", "aguardando", "umdia");
+
     /**
      * A MESMA regra de deHoje (src/dados.js) com os passos (src/passos.js), em duas passadas. A primeira junta, por `pai`, os
-     * passos abertos fora do lixo (pela ordem e, no empate, pelo mais antigo): a mae com passo aberto nao conta, e o passo
-     * da vez (o primeiro aberto) herda o "de hoje" da mae aberta que nao esta no lixo. A segunda conta as abertas que nao
-     * sao Referencia com o mesmo predicado: de hoje por si (deHojePorSi) ou pelo passo da vez. Mude nas duas linguagens.
+     * passos abertos das listas de tarefa (LISTAS_DE_PASSO; pela ordem e, no empate, pelo mais antigo): a mae com passo
+     * aberto nao conta, e o passo da vez (o primeiro aberto) herda o "de hoje" da mae aberta que nao esta no lixo. A segunda
+     * conta as abertas que nao sao Referencia com o mesmo predicado: de hoje por si (deHojePorSi) ou pelo passo da vez.
+     * Mude nas duas linguagens.
      */
     static int paraHoje(JSONArray itens, String hoje) {
         Map<String, JSONObject> porId = new HashMap<>();
@@ -435,7 +441,7 @@ public final class Agenda {
             if (it == null) continue;
             String id = texto(it, "id"), pai = texto(it, "pai");
             if (!id.isEmpty()) porId.put(id, it);
-            if (pai.isEmpty() || feita(it) || "lixo".equals(texto(it, "lista"))) continue;
+            if (pai.isEmpty() || feita(it) || !LISTAS_DE_PASSO.contains(texto(it, "lista"))) continue;
             List<JSONObject> l = abertosDa.get(pai);
             if (l == null) abertosDa.put(pai, l = new ArrayList<>());
             l.add(it);

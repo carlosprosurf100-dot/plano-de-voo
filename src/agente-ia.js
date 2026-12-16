@@ -179,11 +179,22 @@ const ACOES_IA = {
     const it = iaVivo(d, "com"); if (!it) return;
     iaPronto(it, agora()); Banco.item(it); botoesMudaram(); desenhar(); brinde("Para revisar.");
   },
+  /* Aprovar conclui como o Concluir (passos.js): a mae conclui antes os passos abertos, com a mesma hora, e o ultimo passo
+     aberto conclui a mae (mae feita <=> todos os passos feitos). O Desfazer reabre os passos antes dela, e a mae do passo
+     volta com ele. */
   "ia-aprovar"(d) {
     if (toqueRepetido()) return;
     const it = iaVivo(d, "revisar"); if (!it) return;
-    iaAprovar(it, agora()); Banco.item(it); botoesMudaram(); desenhar();
-    brinde("Aprovado. Tarefa concluída.", () => { const x = acharItem(d.id); if (x && x.ia) { x.feitoEm = null; x.ia = Object.assign({}, x.ia); delete x.ia.aprovadoEm; Banco.item(x); } });
+    const ms = agora(), mae = maeDe(it), maeId = mae ? mae.id : null;
+    iaAprovar(it, ms);
+    const passos = concluirComPassos(it, ms);
+    acertarMae(maeId, ms);
+    botoesMudaram(); desenhar();
+    brinde("Aprovado. Tarefa concluída.", () => {
+      for (const p of passos) { const y = acharItem(p); if (y && y.feitoEm) { y.feitoEm = null; Banco.item(y); } }
+      const x = acharItem(d.id); if (x && x.ia) { x.feitoEm = null; x.ia = Object.assign({}, x.ia); delete x.ia.aprovadoEm; Banco.item(x); }
+      acertarMae(maeId);
+    });
   },
   "ia-ajustes"(d) { if (toqueRepetido()) return; iaFolhaDePergunta(d, "ajustes"); },
   "ia-ajustes-ok"() {

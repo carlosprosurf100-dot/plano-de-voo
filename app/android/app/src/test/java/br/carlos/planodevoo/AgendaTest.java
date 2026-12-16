@@ -114,19 +114,32 @@ public class AgendaTest {
 
     @Test
     public void widgetOPassoDaVezEOPrimeiroAbertoPelaOrdemEDepoisPeloMaisAntigo() throws Exception {
-        // um passo em Referencia nunca conta: quando ele e o da vez, nada conta; quando nao e, o da vez conta
-        assertEquals(0, conta(mae(), passo("ref", 0, "lista", "referencia"), passo("b", 1)));
-        assertEquals(1, conta(mae(), passo("ref", 1, "lista", "referencia"), passo("b", 0)));
+        // "b" tem o dia marcado para hoje e conta sempre; "x" so conta quando e o da vez (herda da mae): 2 = x e o da vez, 1 = b
+        assertEquals(2, conta(mae(), passo("x", 0), passo("b", 1, "dia", HOJE)));
+        assertEquals(1, conta(mae(), passo("x", 1), passo("b", 0, "dia", HOJE)));
         // o feito sai da fila
-        assertEquals(1, conta(mae(), passo("feito", 0, "feitoEm", 5L), passo("ref", 2, "lista", "referencia"), passo("b", 1)));
+        assertEquals(1, conta(mae(), passo("feito", 0, "feitoEm", 5L), passo("x", 2), passo("b", 1, "dia", HOJE)));
         // empate na ordem: o mais antigo (criado) e o da vez
-        assertEquals(1, conta(mae(), passo("ref", 0, "lista", "referencia", "criado", 2L), passo("b", 0, "criado", 1L)));
-        assertEquals(0, conta(mae(), passo("ref", 0, "lista", "referencia", "criado", 1L), passo("b", 0, "criado", 2L)));
+        assertEquals(1, conta(mae(), passo("x", 0, "criado", 2L), passo("b", 0, "criado", 1L, "dia", HOJE)));
+        assertEquals(2, conta(mae(), passo("x", 0, "criado", 1L), passo("b", 0, "criado", 2L, "dia", HOJE)));
         // sem ordem que seja numero, vai para o fim
-        assertEquals(1, conta(mae(), passo("ref", JSONObject.NULL, "lista", "referencia"), passo("b", 5)));
-        assertEquals(1, conta(mae(), passo("ref", "0", "lista", "referencia"), passo("b", 5)));
+        assertEquals(1, conta(mae(), passo("x", JSONObject.NULL), passo("b", 5, "dia", HOJE)));
+        assertEquals(1, conta(mae(), passo("x", "0"), passo("b", 5, "dia", HOJE)));
         // o passo do lixo nao entra na fila
         assertEquals(1, conta(mae(), passo("lixo", 0, "lista", "lixo"), passo("b", 1)));
+    }
+
+    @Test
+    public void widgetFilhoForaDasListasDeTarefaNaoEPasso() throws Exception {
+        // o filho que foi para Anotacoes (Referencia) nao e o da vez: o seguinte e (revisao final do 4.3; antes contava 0)
+        assertEquals(1, conta(mae(), passo("ref", 0, "lista", "referencia"), passo("b", 1)));
+        // nas outras listas de tarefa, o filho e passo (e o da vez, e conta junto com o "b" de hoje): Caixa de entrada, Aguardando e Um dia
+        assertEquals(2, conta(mae(), passo("ent", 0, "lista", "entrada"), passo("b", 1, "dia", HOJE)));
+        assertEquals(2, conta(mae(), passo("ag", 0, "lista", "aguardando"), passo("b", 1, "dia", HOJE)));
+        assertEquals(2, conta(mae(), passo("ud", 0, "lista", "umdia"), passo("b", 1, "dia", HOJE)));
+        // so com filhos fora das listas de tarefa, a mae nao esta escondida: conta por si
+        assertEquals(1, conta(mae(), passo("ref", 0, "lista", "referencia")));
+        assertEquals(1, conta(mae(), passo("org", 0, "lista", "origem"), passo("pl", 1, "lista", "passo")));
     }
 
     @Test

@@ -78,6 +78,8 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
       historico: q => (__hist.push(q), Promise.resolve(__resposta)),
       primeiraVezDoAparelho: () => Promise.resolve(null),
       idsPendentes: () => __pendentes.slice(),
+      /* como o de verdade: no modo local sempre; na nuvem, a ultima leitura veio inteira (frescoEm) ha 30 s ou menos */
+      dadosFrescos: () => !Banco.nuvem || (PV.frescoEm > 0 && agora() - PV.frescoEm <= 30000),
       quem: () => "u1",
       cfg: parcial => { __cfg.push(copia(parcial)); PV.cfg = Object.assign({}, PV.cfg, parcial); },
       apagarPlano: id => { __gravou.push(["apagarPlano", id]); PV.planos.delete(id); } };

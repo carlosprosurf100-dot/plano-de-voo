@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import { carregar } from "./apoio-telas.mjs";
+import { assentar, carregar as comNuvem } from "./apoio-integracao.mjs";
 
 const RAIZ = new URL("../src/", import.meta.url);
 const J = JSON.stringify;
@@ -119,7 +120,7 @@ test("maesParaAcertar: todos os passos feitos fecham a mãe na hora do último; 
   // copias: nada mudou em PV.itens
   assert.equal(r(`PV.itens.get("m").feitoEm`), null);
   assert.equal(r(`PV.itens.get("m2").feitoEm`), 50);
-  assert.deepEqual(r("maesParaAcertar([], Date.now())"), { fechar: [], reabrir: [] });
+  assert.deepEqual(r("maesParaAcertar([], Date.now())"), { fechar: [], reabrir: [], concluir: [] });
 });
 
 test("acertarMaes: grava só as mães que mudam, sem brinde; de novo, nada", () => {
@@ -218,11 +219,163 @@ test("acertarPassos: com o banco lido há mais tempo que FRESCOR_PARA_GERAR, nem
   m.r("PV.leuEm = 0");  // nunca leu o banco (so o cache)
   m.r("acertarPassos()");
   assert.deepEqual(m.r("__gravou"), []);
-  m.r("PV.leuEm = agora()");
+  m.r("PV.leuEm = PV.frescoEm = agora()");  // a leitura inteira e de agora (recarregar)
   m.r("acertarPassos()");
   assert.equal(m.it("m1").feitoEm, 100);
   assert.deepEqual(m.r(`filhosDe("velha").map(i => i.id)`), ["p-velha-s1"]);
   const n = m.r("__gravou.length");
   m.r(`PV.itens.get("velha").subtarefas = [{ id: "s2", texto: "y", feito: null }]; acertarPassos()`);  // a conversao e uma vez por pagina
   assert.equal(m.r("__gravou.length"), n);
+});
+
+/* ---------- revisao final (4.3): o que roda sozinho nos dados de verdade ---------- */
+const tf = (id, mais = {}) => Object.assign({ id, lista: "proximas", plano: null, escala: null }, mais);
+const sub = (id, feito = null) => ({ id, texto: "passo " + id, feito });
+const MARCA = AGORA - 60000;  // o Feito da notificacao, um minuto antes do acerto
+/* a mae concluida como o Feito da notificacao do Android a conclui (o mesmo que o banco aplica): so ela, com a marca */
+const feitoPelaNotificacao = m => m.r(`PV.itens.set("m", aplicarRespostaLocal(PV.itens.get("m"), { aplicar: true, resposta: "feito", em: ${MARCA}, item: "m" }))`);
+
+test("acerto: a mãe concluída pelo Feito da notificação, com dois passos abertos, fica concluída; os passos se concluem com a hora dela", () => {
+  const m = carregar({ agoraEm: AGORA, itens: [tf("m"), tf("a", { pai: "m", ordem: 0 }), tf("b", { pai: "m", ordem: 1 }), tf("c", { pai: "m", ordem: 2, feitoEm: 100 })] });
+  feitoPelaNotificacao(m);
+  assert.deepEqual([m.it("m").feitoEm, m.it("m").marcas.feito], [MARCA, MARCA]);
+  const a = m.r("maesParaAcertar(PV.itens.values(), agora())");
+  assert.deepEqual([a.fechar, a.reabrir], [[], []]);
+  assert.deepEqual(a.concluir.map(p => [p.id, p.feitoEm]), [["a", MARCA], ["b", MARCA]]);
+  assert.equal(m.it("a").feitoEm, null, "pura: quem grava e o acertarMaes");
+  assert.equal(m.r("acertarMaes()"), 2);
+  assert.deepEqual(m.r("__gravou.map(g => [g[1].id, g[1].feitoEm])"), [["a", MARCA], ["b", MARCA]], "so os passos; a mae fica como esta");
+  assert.deepEqual(["m", "a", "b", "c"].map(id => m.it(id).feitoEm), [MARCA, MARCA, MARCA, 100]);
+  assert.deepEqual(m.r("__brindes"), []);
+  assert.equal(m.r("acertarMaes()"), 0, "de novo, nada");
+  // o acerto da tela (acertarMae, uma mae so) faz a mesma conta
+  const n = carregar({ agoraEm: AGORA, itens: [tf("m"), tf("a", { pai: "m", ordem: 0 })] });
+  feitoPelaNotificacao(n);
+  assert.equal(n.r('acertarMae("m")'), 1);
+  assert.deepEqual([n.it("m").feitoEm, n.it("a").feitoEm], [MARCA, MARCA]);
+});
+
+test("acerto: o passo criado ou reaberto depois do Feito da mãe ganha (ela reabre); sem marca, ela reabre como antes", () => {
+  const casos = [
+    ["criado depois", tf("novo", { pai: "m", ordem: 1, criado: MARCA + 1000 })],
+    ["reaberto depois", tf("novo", { pai: "m", ordem: 1, marcas: { quando: 0, feito: MARCA + 1000, quandoMao: 0 } })],
+    ["criado na mesma hora (empate)", tf("novo", { pai: "m", ordem: 1, criado: MARCA })],
+  ];
+  for (const [nome, novo] of casos) {
+    const m = carregar({ agoraEm: AGORA, itens: [tf("m"), tf("a", { pai: "m", ordem: 0 }), novo] });
+    feitoPelaNotificacao(m);
+    const a = m.r("maesParaAcertar(PV.itens.values(), agora())");
+    assert.deepEqual([a.reabrir.map(x => [x.id, x.feitoEm]), a.concluir], [[["m", null]], []], nome);
+    m.r("acertarMaes()");
+    assert.deepEqual(["m", "a", "novo"].map(id => m.it(id).feitoEm), [null, null, null], nome);
+  }
+  // dados sem marca nenhuma (concluida antes das marcas): nao ha como saber quem veio depois; reabre, como sempre
+  const m = carregar({ agoraEm: AGORA, itens: [tf("m", { feitoEm: 50 }), tf("a", { pai: "m", ordem: 0 })] });
+  assert.equal(m.r("acertarMaes()"), 1);
+  assert.deepEqual([m.it("m").feitoEm, m.it("a").feitoEm], [null, null]);
+});
+
+test("acerto de verdade (nuvem.js): a mãe que o banco concluiu pelo Feito do Android, com passos abertos, fica concluída e leva os passos", async () => {
+  const m = comNuvem(), t0 = Date.now() - 60000;
+  const no = dados => m.sb.tabelas.itens.set(dados.id, { id: dados.id, dono: "u1", lista: dados.lista, dados, mudado: new Date(dados.mudado).toISOString() });
+  const item = c => m.r(`novoItem(${JSON.stringify(Object.assign({ titulo: c.id, lista: "proximas", criado: t0 - 5000, mudado: t0 - 5000 }, c))})`);
+  no(item({ id: "m", feitoEm: t0, mudado: t0, marcas: { quando: 0, feito: t0, quandoMao: 0 } }));
+  no(item({ id: "a", pai: "m", ordem: 0 }));
+  no(item({ id: "b", pai: "m", ordem: 1 }));
+  await m.r("Banco.ligar(aoMudarDados)");
+  assert.equal(m.r("Banco.dadosFrescos()"), true);
+  m.r("acertarPassos()");
+  await assentar(12);
+  const banco = id => m.sb.tabelas.itens.get(id).dados;
+  assert.deepEqual(["m", "a", "b"].map(id => banco(id).feitoEm), [t0, t0, t0]);
+  assert.deepEqual(["m", "a", "b"].map(id => m.it(id).feitoEm), [t0, t0, t0]);
+});
+
+/* ---------- a leitura cortada (revisao final, Important 2) ---------- */
+test("acertarPassos: com a leitura do banco cortada (frescoEm = 0, lida agora), nem converte nem acerta; com a leitura inteira, faz os dois", () => {
+  const m = carregar({ agoraEm: AGORA, itens: [
+    tf("m1"), tf("a1", { pai: "m1", ordem: 0, feitoEm: 100 }),     // o acerto fecharia (o passo aberto dela pode ter ficado de fora)
+    tf("velha", { subtarefas: [sub("s1")] }),                     // a conversao converteria
+  ] });
+  m.r("Banco.nuvem = true; PV.leuEm = agora(); PV.frescoEm = 0");
+  m.r("acertarPassos()");
+  assert.deepEqual(m.r("__gravou"), []);
+  assert.deepEqual([m.it("m1").feitoEm, m.r('filhosDe("velha")')], [null, []]);
+  m.r("PV.frescoEm = agora()");
+  m.r("acertarPassos()");
+  assert.equal(m.it("m1").feitoEm, 100);
+  assert.deepEqual(m.r(`filhosDe("velha").map(i => i.id)`), ["p-velha-s1"]);
+});
+
+test("acertarPassos de verdade (nuvem.js): mil tarefas ativas (a leitura vem cortada), e a mãe cujo passo aberto ficou de fora não é concluída", async () => {
+  const m = comNuvem(), t0 = Date.now() - 60000;
+  const no = dados => m.sb.tabelas.itens.set(dados.id, { id: dados.id, dono: "u1", lista: dados.lista, dados, mudado: new Date(dados.mudado).toISOString() });
+  const item = c => Object.assign(m.r(`novoItem(${JSON.stringify({ id: c.id, titulo: c.id, lista: "proximas", criado: t0, mudado: t0 })})`), c);
+  no(item({ id: "m" }));
+  no(item({ id: "a", pai: "m", ordem: 0, feitoEm: t0 }));
+  no(item({ id: "velha", subtarefas: [sub("s1"), sub("s2", t0)] }));
+  for (let k = 0; k < 997; k++) no(item({ id: "f" + k, lista: "umdia" }));
+  no(item({ id: "b", pai: "m", ordem: 1 }));  // a milesima primeira: fica fora da leitura
+  await m.r("Banco.ligar(aoMudarDados)");
+  assert.equal(m.r("PV.itens.has('b')"), false, "a leitura veio cortada");
+  assert.deepEqual([m.r("PV.frescoEm"), m.r("Banco.dadosFrescos()")], [0, false]);
+  m.r("acertarPassos()");
+  await assentar(12);
+  assert.deepEqual(m.sb.estado.chamadas.filter(c => c[0] === "upsert"), []);
+  assert.deepEqual([m.it("m").feitoEm, m.it("velha").subtarefas.length, m.r(`filhosDe("velha")`)], [null, 2, []]);
+});
+
+/* ---------- anotacoes (revisao final, Important 3) ---------- */
+test("anotação: a conversão não mexe nos passos antigos dela, e o acerto nunca a conclui nem a reabre", () => {
+  const m = carregar({ agoraEm: AGORA, itens: [
+    tf("anot", { lista: "referencia", subtarefas: [sub("s1"), sub("s2", 100)] }),        // checklist antigo de uma anotacao
+    tf("anotMae", { lista: "referencia" }), tf("x", { pai: "anotMae", ordem: 0, feitoEm: 100 }),   // Virar anotacao numa mae: tudo feito
+    tf("anotFeita", { lista: "referencia", feitoEm: 50 }), tf("y", { pai: "anotFeita", ordem: 0 }),  // concluida, com passo aberto
+  ] });
+  m.r("Banco.nuvem = true; PV.leuEm = PV.frescoEm = agora()");
+  assert.equal(m.r("migrarPassos()"), 0);
+  m.r("acertarPassos()");
+  assert.deepEqual(m.r("__gravou"), []);
+  assert.equal(m.it("anot").subtarefas.length, 2, "os passos antigos ficam, para ler na ficha");
+  assert.deepEqual(m.r(`filhosDe("anot")`), []);
+  assert.deepEqual([m.it("anotMae").feitoEm, m.it("anotFeita").feitoEm, m.it("y").feitoEm], [null, 50, null]);
+  assert.deepEqual(m.r("maesParaAcertar(PV.itens.values(), agora())"), { fechar: [], reabrir: [], concluir: [] });
+});
+
+/* ---------- o filho fora das listas de tarefa (revisao final, Must-fix 4) ---------- */
+test("o filho que foi para Anotações ou para um plano não é passo: não é o da vez, não conta e não segura nem esconde a mãe", () => {
+  const r = mundo([{ id: "m", hoje: HOJE }, passo("ref", 0, { lista: "referencia" }), passo("b", 1), passo("org", 0, { lista: "origem" }),
+    passo("pl", 0, { lista: "passo", plano: "p", escala: "e1" }), passo("f", 2, { feitoEm: 100 })]);
+  assert.deepEqual(r(`filhosDe("m").map(i => i.id)`), ["b", "f"]);
+  assert.equal(r(`passoDaVez("m").id`), "b");
+  assert.deepEqual(deHoje(r), ["b"], "a mae sai; o da vez e o b");
+  assert.deepEqual(ehDeHojeEm(r), ["b"]);
+  assert.equal(r(`contagemDePassos(PV.itens.get("m"))`), "1/2");
+  assert.deepEqual(r("[...maesComPassoAberto()]"), ["m"]);
+  // concluido o b, os que nao sao passo nao seguram a mae: o acerto a conclui
+  r(`PV.itens.get("b").feitoEm = 200`);
+  assert.deepEqual(r("[...maesComPassoAberto()]"), []);
+  assert.deepEqual(r("maesParaAcertar(PV.itens.values(), Date.now())").fechar.map(x => [x.id, x.feitoEm]), [["m", 200]]);
+  // so com filhos fora das listas de tarefa, ela nem e mae: vale por si, no Hoje e nas milhas
+  const r2 = mundo([{ id: "m", hoje: HOJE }, passo("ref", 0, { lista: "referencia" }), passo("org", 1, { lista: "origem" })]);
+  assert.equal(r2(`ehMae(PV.itens.get("m"))`), false);
+  assert.equal(r2(`passoDaVez("m")`), null);
+  assert.deepEqual(deHoje(r2), ["m"]);
+  assert.deepEqual(r2("[...idsDeMaes()]"), []);
+  // de volta a uma lista de tarefa, volta a ser passo
+  r2(`PV.itens.get("ref").lista = "aguardando"`);
+  assert.deepEqual(deHoje(r2), ["ref"]);
+});
+
+/* ---------- a reconversao (revisao final, minor 9) ---------- */
+test("reconversão (um aparelho 4.2 gravou de volta um passo antigo): o passo novo entra depois dos que já existem, com ordem própria", () => {
+  const m = carregar({ agoraEm: AGORA, itens: [tf("m1", { subtarefas: [sub("s1"), sub("s2")] })] });
+  assert.equal(m.r("migrarPassos()"), 1);
+  m.r(`PV.itens.get("m1").subtarefas = [{ id: "s1", texto: "passo s1", feito: null }, { id: "s3", texto: "novo", feito: null }]`);
+  assert.equal(m.r("migrarPassos()"), 1);
+  assert.deepEqual(m.r(`filhosDe("m1").map(i => [i.id, i.ordem])`), [["p-m1-s1", 0], ["p-m1-s2", 1], ["p-m1-s3", 2]]);
+  // a ordem nao empata: lidos em qualquer ordem (o Java recebe sem ordem), o da vez e o mesmo
+  m.r(`PV.itens.get("p-m1-s1").feitoEm = 5`);
+  assert.equal(m.r(`passoDaVez("m1", [...PV.itens.values()].reverse()).id`), "p-m1-s2");
+  assert.equal(m.r(`passoDaVez("m1").id`), "p-m1-s2");
 });

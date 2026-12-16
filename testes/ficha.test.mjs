@@ -297,6 +297,23 @@ test("Onde e quanto: lugares, milhas, rota, subcategoria nova e sapo vao pelo es
   assert.equal(ultimo(m, "velho").sapo, false, "um sapo so");
 });
 
+test("ficha da mãe: no lugar das milhas, uma linha diz que ela voa a soma dos passos; o valor guardado fica; sem passos, o controle volta", async () => {
+  const m = comTarefas(tarefa("a", { milhas: 500 }), passo("f1", "a", 0, { milhas: 100 }));
+  m.r('abrirEdicao("a")');
+  let h = m.html();
+  assert.doesNotMatch(h, /data-acao="ficha-milhas"/);
+  assert.match(h, /<span class="rotulo">Milhas<\/span><button type="button" class="ajuda" data-ajuda="milhas"[^>]*>\?<\/button><\/div><p class="sub">Esta tarefa voa a soma das milhas dos passos\.<\/p>/);
+  m.preencher({ "e-titulo": "Pagar boleto e guardar o recibo" });
+  await m.r('salvarItem("a")');
+  assert.deepEqual([ultimo(m, "a").titulo, ultimo(m, "a").milhas], ["Pagar boleto e guardar o recibo", 500], "o valor guardado fica");
+  m.r('fecharTodasAsFolhas(); abrirEdicao("f1")');
+  assert.match(m.html(), /data-acao="ficha-milhas" data-v="100" aria-pressed="true">100</, "o passo continua com o controle");
+  m.r('PV.itens.delete("f1"); fecharTodasAsFolhas(); abrirEdicao("a")');
+  h = m.html();
+  assert.match(h, /data-acao="ficha-milhas" data-v="500" aria-pressed="true">500</, "sem passos, o controle volta com o valor dela");
+  assert.doesNotMatch(h, /soma das milhas dos passos/);
+});
+
 test("lista, minutos, quem e plano: so quando mudam; passo sem plano vira proxima acao", async () => {
   const m = comExemplos();
   m.r('abrirEdicao("ex-8")');
@@ -465,6 +482,12 @@ test("lixo no último passo aberto, com os outros feitos: a mãe se conclui agor
   assert.equal(m.r("acertarMaes()"), 0);
 });
 
+test("lixo no último passo aberto: a mãe concluída é gravada antes de o passo ir para o lixo (outro aparelho não a fecha antes, com a data velha)", () => {
+  const m = comTarefas(tarefa("a"), passo("f1", "a", 0, { feitoEm: AGORA - 864e5 }), passo("f2", "a", 1));
+  m.semTrava(); m.r('ACOES["rapido-lixo"]({ id: "f2" })');
+  assert.deepEqual(m.r('__gravou.filter(g => g[0] === "item").map(g => [g[1].id, g[1].lista, g[1].feitoEm])'), [["a", "proximas", AGORA], ["f2", "lixo", null]]);
+});
+
 test("lixo num passo: sem outro passo, a mãe volta a ser uma tarefa comum; com outro passo aberto, ela continua esperando", () => {
   const m = comTarefas(tarefa("a", { hoje: HOJE }), passo("so", "a", 0), tarefa("c", { hoje: HOJE }), passo("c1", "c", 0), passo("c2", "c", 1));
   m.semTrava(); m.r('ACOES["rapido-lixo"]({ id: "so" })');
@@ -571,6 +594,14 @@ test("modo local (o concluído fica no aparelho): restaurar a mãe arquivada rea
   restaurar(n, "a");
   assert.deepEqual(estado(n, ["a", "m", "b"]), [["proximas", null], ["proximas", null], ["proximas", 100]]);
   assert.equal(n.r("acertarMaes()"), 0);
+});
+
+test("Restaurar a mãe arquivada cujo único filho aberto foi para Anotações: o filho não é passo, e o último passo concluído reabre", () => {
+  const m = comTarefas(passo("ref", "m", 1, { lista: "referencia" }));
+  noArquivo(m, [tarefa("m", { lista: "feito", feitoEm: 100 }), passo("a", "m", 0, { lista: "feito", feitoEm: 100 })]);
+  restaurar(m, "m");
+  assert.deepEqual(estado(m, ["m", "a", "ref"]), [["proximas", null], ["proximas", null], ["referencia", null]]);
+  assert.equal(m.r("acertarMaes()"), 0, "aberta com passo aberto: o acerto nao a fecha de novo");
 });
 
 test("Restaurar uma mãe traz os passos marcados lixoCom sempre que existirem, mesmo quando ela não vem do lixo (a segunda tentativa)", () => {

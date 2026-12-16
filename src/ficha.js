@@ -220,7 +220,9 @@ function fxRefazerQuando(f, campoId) {
 }
 
 /* ---------- Onde e quanto ---------- */
-function fxCorpoOnde(E) {
+/* A mae (passos.js) voa a soma dos passos: no lugar das milhas, uma linha que diz isso. O valor guardado nela fica (o
+   Salvar nao o toca) e o controle volta se ela perder os passos. */
+function fxCorpoOnde(E, it) {
   const L = E.ab.lista, anot = L === "referencia", rota = rotaPorId(E.rota), sub = rota ? subDaRota(rota.id, E.sub) : null;
   const pil = (acao, v, rot, on) => `<button type="button" class="pilula" data-acao="${acao}" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
   const trilho = (rotulo, html) => `<div class="trilho" role="group" aria-label="${rotulo}">${html}</div>`;
@@ -228,7 +230,8 @@ function fxCorpoOnde(E) {
   if (!anot) {
     if (E.ctxs) h += campo("Onde dá para fazer", trilho("Onde dá para fazer", locais().map(([c, n]) => pil("ficha-ctx", c, n, E.ctxs.includes(c))).join("")), "contexto");
     h += campo("Minutos", `<input type="number" id="e-min" min="1" max="600" inputmode="numeric" value="${esc(E.minutos)}">`, "minutos");
-    h += campo("Milhas", trilho("Milhas", MILHAS.map(n => pil("ficha-milhas", n, String(n), E.milhas === n)).join("")), "milhas");
+    h += campo("Milhas", it && ehMae(it) ? '<p class="sub">Esta tarefa voa a soma das milhas dos passos.</p>'
+      : trilho("Milhas", MILHAS.map(n => pil("ficha-milhas", n, String(n), E.milhas === n)).join("")), "milhas");
   }
   h += campo("Rota", trilho("Rota", pil("ficha-rota", "", "Sem rota", !rota) + rotas().map(r => pil("ficha-rota", r.id, r.nome, !!rota && rota.id === r.id)).join("")), "rota");
   if (rota) {
@@ -439,7 +442,7 @@ function fxDesenhar(f) {
   const anexar = Cap.fotos ? `<div class="av-botoes"><button type="button" class="bt" data-acao="ficha-anexar" data-id="${id}">${ICO.anexo}Anexar foto ou arquivo</button>${ajuda("anexar")}</div>` : "";
   const secoes = [
     passo || anot ? "" : secaoRecolhivel(sid("quando"), "Quando", fxCorpoQuando(it, E), fxTemQuando(E, it), "fquando"),
-    secaoRecolhivel(sid("onde"), anot ? "Pasta" : "Onde e quanto", fxCorpoOnde(E), fxTemOnde(E), anot ? "ondeguardar" : "fonde"),
+    secaoRecolhivel(sid("onde"), anot ? "Pasta" : "Onde e quanto", fxCorpoOnde(E, it), fxTemOnde(E), anot ? "ondeguardar" : "fonde"),
     dividir || filhos.length || antigos ? secaoRecolhivel(sid("passos"), `Passos <span class="conta" id="e-passos-conta">${esc(contagemDePassos(it))}</span>`,
       corpoPassos, filhos.length > 0 || antigos, "subtarefas") : "",
     anot ? "" : secaoRecolhivel(sid("ligacoes"), "Ligações", fxCorpoLigacoes(it, E), fxTemLigacoes(E, it), "fligacoes"),
@@ -635,7 +638,9 @@ async function tocouEmConcluir(d, bt) {
     acertarMae(maeId, ms);
     const milhas = passos.length ? passos.reduce((s, p) => s + milhasVoadas(acharItem(p)), 0) : milhasVoadas(it);  // a mae voa a soma dos passos que este toque concluiu
     fxDepoisDeConcluir(it, Object.assign({ milhas, eraDeHoje, desfazer: () => {
-      for (const x of [acharItem(id) || it, ...passos.map(p => acharItem(p))]) if (x) { x.feitoEm = null; Banco.item(x); }
+      /* os passos antes dela, como no reabrirComPassos: no meio do caminho, outro aparelho ve um passo reaberto (mais novo
+         que ela) e a reabre, e nunca a mae aberta sem passo aberto, que ele concluiria de novo */
+      for (const x of [...passos.map(p => acharItem(p)), acharItem(id) || it]) if (x) { x.feitoEm = null; Banco.item(x); }
       acertarMae(maeId);
     } }, fxOnde(bt)));
   }
@@ -690,14 +695,15 @@ function fxMandarParaOLixo(id, bt) {
   const fechaAMae = !!mae && !mae.feitoEm && !it.feitoEm && ATIVAS.includes(mae.lista) &&
     passosAbertosDe(mae.id).every(p => p.id === it.id) && filhosDe(mae.id).some(f => f.id !== it.id);
   const eraDeHoje = fechaAMae && [it, mae].some(ehDeHoje);
+  /* a mae concluida agora e gravada antes de o passo ir para o lixo: outro aparelho que leia o banco no meio do caminho
+     nunca a ve aberta sem passo aberto (o acerto dele a concluiria antes, com a data do passo de antes) */
+  const m = fechaAMae ? acharItem(mae.id) || mae : null;
+  if (m) { m.feitoEm = ms; Banco.item(m); }
   it.lista = "lixo";
   Banco.item(it);
   const levados = passosParaOLixo(it);
   const voltar = () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); devolverPassos(levados); };
-  if (fechaAMae) {
-    const m = acharItem(mae.id) || mae;
-    m.feitoEm = ms;
-    Banco.item(m);
+  if (m) {
     return fxDepoisDeConcluir(m, Object.assign({ eraDeHoje, desfazer: () => {
       voltar();
       const y = acharItem(mae.id);
