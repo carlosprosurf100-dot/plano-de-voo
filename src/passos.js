@@ -7,7 +7,8 @@
      hoje, e o passo com data propria aparece no dia dele, como qualquer tarefa.
    - Concluir: a mae aberta sem passo aberto se conclui sozinha, e reabrir um passo reabre a mae (maesParaAcertar; a
      pagina aplica a cada mudanca de dados, com o banco lido agora ha pouco e inteiro: acertarPassos, chamado no
-     aoMudarDados). A mae concluida fora da ficha (o Feito da notificacao, um aparelho 4.2) leva os passos abertos junto.
+     aoMudarDados). A mae concluida fora da ficha (o Feito da notificacao, um aparelho 4.2) leva os passos abertos junto,
+     se ninguem mexeu neles depois; o passo tocado depois dela a reabre.
    - O filho so e passo enquanto e tarefa (contaComoPasso): o que foi para Anotacoes ou para um plano vale sozinho.
    - Os passos antigos (item.subtarefas, subtarefas.js) viram itens na primeira abertura do 4.3 (migrarPassos), com id
      fixo "p-<mae>-<passo>": converter de novo nao cria nada.
@@ -55,15 +56,21 @@ function novoPasso(mae, titulo, itens = PV.itens.values()) {
 
 /* A hora da ultima vez que o feito mudou (a marca do feito, avisos.js); 0 = dado sem marca. */
 const marcaDoFeito = i => Number(marcasDe(i).feito) || 0;
+/* A ultima vez que mexeram no passo: a maior entre a marca do feito, a hora em que foi criado e a da ultima gravacao
+   (mudado: toda gravacao carimba, a de qualquer campo, a lista tambem). */
+const ultimoToque = i => Math.max(marcaDoFeito(i), Number(i.criado) || 0, Number(i.mudado) || 0);
 /* O que a mae tem de ser, pelos passos. So as maes das listas ativas, menos a anotacao (referencia: a anotacao nunca
    e acertada); so os filhos que contam como passo (contaComoPasso).
    - A aberta sem passo aberto se conclui, na hora do ultimo passo concluido (em dois aparelhos, a mesma conta da a
      mesma hora): `fechar`.
-   - A concluida com passo aberto: quem mudou por ultimo manda, pelas marcas. Se o feito dela (marcas.feito) e mais novo
-     que cada passo aberto (a marca do feito dele ou, sem ela, a hora em que foi criado), ela foi concluida depois, fora
-     da ficha (o Feito da notificacao, a IA, um aparelho 4.2): os passos abertos se concluem com a hora dela
-     (`concluir`, como o concluirComPassos). Senao (um passo criado ou reaberto depois dela, ou dado sem marca), ela
-     reabre: `reabrir`.
+   - A concluida com passo aberto: quem mudou por ultimo manda. Se o feito dela (marcas.feito) e mais novo que o ultimo
+     toque de cada passo aberto (ultimoToque: a marca do feito dele, a criacao, a ultima gravacao), ninguem mexeu nos
+     passos desde que ela foi concluida fora da ficha (o Feito da notificacao, a IA, um aparelho 4.2): os passos abertos
+     se concluem com a hora dela (`concluir`, como o concluirComPassos). Senao ela reabre (`reabrir`): um passo criado,
+     reaberto, editado ou trazido de volta a uma lista de tarefa depois dela (de Anotacoes, de um plano, do lixo), o
+     empate e o dado sem marca. E o lado seguro: nada se conclui pelas costas dele. O custo, aceito: a mae concluida
+     num aparelho 4.2 sem rede, que so sobe depois que outro aparelho converteu os passos dela (a conversao grava os
+     passos), reabre; a vista, e ele a conclui de novo.
    Pura: devolve copias; quem grava e acertarMaes ou acertarMae. */
 function maesParaAcertar(itens = PV.itens.values(), agoraMs = agora()) {
   const todos = [...itens], porMae = new Map(), fechar = [], reabrir = [], concluir = [];
@@ -76,7 +83,7 @@ function maesParaAcertar(itens = PV.itens.values(), agoraMs = agora()) {
       const ultimo = Math.max(...filhos.map(f => Number(f.feitoEm) || 0));
       fechar.push(Object.assign(copia(m), { feitoEm: ultimo > 0 ? ultimo : agoraMs }));
     } else if (m.feitoEm && abertos.length) {
-      const depoisDela = abertos.some(f => Math.max(marcaDoFeito(f), Number(f.criado) || 0) >= marcaDoFeito(m));
+      const depoisDela = abertos.some(f => ultimoToque(f) >= marcaDoFeito(m));
       if (depoisDela) reabrir.push(Object.assign(copia(m), { feitoEm: null }));
       else for (const f of abertos) concluir.push(Object.assign(copia(f), { feitoEm: m.feitoEm }));
     }
