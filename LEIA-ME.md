@@ -75,7 +75,7 @@ por fim a partida (`acoes.js`).
 | `src/rotas.js` | Rotas (áreas da vida): de fábrica, trocadas ou apagadas pelo `cfg`; herança pela cadeia "chega"; milhas; `semAcento` |
 | `src/fila.js` | Prazo, urgência, `pontosDeDecolagem`, a ordem da torre (`ordenarParaATorre`), quadrante da matriz e regras de soltar |
 | `src/grade.js` | Grade semanal de blocos, rotinas com período, tempo livre e congestionamento; id e dono de cada bloco (`noBloco`), fim de bloco |
-| `src/subtarefas.js` | Regras puras dos passos de uma tarefa (`subtarefas` no item): marcar, tirar, editar, mudar a ordem, fotos e `nota` de cada passo. A folha do passo mora em `ficha.js` |
+| `src/subtarefas.js` | Regras puras dos passos antigos (`subtarefas` no item), que a 4.3 converte em tarefas na primeira abertura; o que sobra dele é a conversão e a leitura do formato velho |
 | `src/recorrencia.js` | Ações que se repetem (todo dia, dias da semana, todo mês). A série mora em `cfg["serie.<id>"]`; cada ocorrência é um item comum com `serie: { id, data }` e id `r-<série>-AAAAMMDD`, criado só por `Banco.criarItem`. O gerador só grava o avanço em `cfg["gerada.<id>"]` e, na nuvem, só gera logo depois de ler o banco |
 | `src/anotacoes.js` | Regras das anotações (`paraAnotacao`, a pasta de cada uma, a árvore de pastas) |
 | `src/registro.js` | Regras puras do registro: rótulos de origem e frases de cada mudança |
@@ -93,7 +93,7 @@ por fim a partida (`acoes.js`).
 | `src/captura.js` | O "+": a folha de captura com os 8 tipos, o despejo mental ("N itens ou 1?"), microfone, foto e arquivo, colar print |
 | `src/triagem.js` | A triagem em cartões: "É uma ação?" e o passo 2 só com o essencial; Mais detalhes abre a ficha |
 | `src/telas-entrada.js` | A aba Entrada: o campo "Tirar da cabeça" e a lista do que espera decisão, com origem e idade |
-| `src/ficha.js` | A ficha da tarefa: seis seções recolhíveis (Quando, Onde e quanto, Passos, Ligações, Fotos e anexos, Histórico), salvar só o que mudou, concluir, repetir e excluir da série, os passos, o ⋯ (virar plano, anotação ou processo, abrir o plano que nasceu dela, lixo) |
+| `src/ficha.js` | A ficha da tarefa: seis seções recolhíveis (Quando, Onde e quanto, Passos, Ligações, Fotos e anexos, Histórico), salvar só o que mudou, concluir, repetir e excluir da série, os passos (cada um é uma tarefa, aberta pela mesma ficha), o ⋯ (virar plano, anotação ou processo, abrir o plano que nasceu dela, lixo) |
 | `src/folhas-tarefa.js` | As folhas pequenas da tarefa: Agora (2 min, definir tempo, dividir), o timer e Tempo!, Quando, Fim de bloco, menu rápido, Virar tarefa |
 | `src/telas-hoje.js` | A aba Hoje: céu do dia, cartão Agora e a torre, as faixas (fim de bloco, não confirmadas, a vez da escala, congestionamento, ajustes do celular, revisão atrasada, entrada envelhecendo), Montar o dia 1-3-5, Quem faz, Vence hoje, blocos, Qualquer hora e Feitas |
 | `src/telas-semana.js` | Os segmentos Amanhã e Semana da aba Hoje, a folha de um dia e Sem dia |
@@ -103,7 +103,9 @@ por fim a partida (`acoes.js`).
 | `src/hangar.js` | O Hangar: rotas (nome, peso, subcategorias), locais, grade por dia, rotinas, horas livres sem grade, equilíbrio, passos parados, sem plano |
 | `src/telas-avisos.js` | Tipos de aviso (lista e editor rápido e avançado, testar), o campo na tarefa ("Só nesta tarefa") e a linha da não confirmada |
 | `src/telas-processos.js` | Os processos: lista por estado, tela do processo (protocolos, linha do tempo, anexos, gravar áudio com `MediaRecorder`, próxima ação, resolver, arquivar), juntar da triagem e virar processo |
-| `src/telas-memoria.js` | A aba Memória: Anotações (pastas, busca, nova), Concluídos (por dia, com as milhas) e Lixo (restaurar, esvaziar) |
+| `src/telas-memoria.js` | A aba Memória: Anotações (pastas, busca, nova), Concluídos (por dia, com as milhas), Progresso e Lixo (restaurar, esvaziar) |
+| `src/telas-progresso.js` | Memória › Progresso: as milhas da semana ou do mês, uma barra por dia, a soma por rota e por plano ("Voo livre" para o que está fora de plano) e a sequência de dias |
+| `src/telas-agenda.js` | Hoje › Agenda, só para olhar: Semana (7 colunas, 6h às 23h, faixa do dia inteiro) e Mês (até 3 itens por dia e "+N"), com filtros; tocar abre a ficha, nada se arrasta |
 | `src/telas-registro.js` | O Registro da Memória (tudo o que aconteceu, lugar, Como era) e a última linha do Histórico da ficha |
 | `src/revisao.js` | A revisão semanal guiada em 9 passos, que continua de onde parou |
 | `src/ajustes.js` | A folha Ajustes: tema, tipos de aviso, ajustes do celular, lugar no registro, celebrações, revisão, exemplos, conta (sair), versão |
@@ -131,7 +133,7 @@ por fim a partida (`acoes.js`).
 | `avisos`, `fila`, `grade`, `planos`, `rotas`, `subtarefas`, `recorrencia`, `registro`, `lugar`, `celebracao`, `processos`, `semana`, `gestos`, `busca` `.test.mjs` | As regras puras |
 | `nuvem`, `integracao` `.test.mjs` | Fila sem internet, ao vivo, cache e a leitura que cruza com um envio |
 | `nucleo`, `componentes`, `voo`, `partida`, `nativo`, `visor` `.test.mjs` | A pilha de folhas e o histórico, as peças, o mapa, a partida e o Ditado, o app Android, o visor |
-| `captura`, `triagem`, `ficha`, `passos`, `folhas-tarefa`, `hoje`, `acoes`, `ia`, `anotacoes`, `assistente`, `telas-planos`, `hangar`, `telas-avisos`, `telas-processos`, `telas-memoria`, `telas-registro`, `revisao`, `ajustes` `.test.mjs` | Cada tela e cada folha |
+| `captura`, `triagem`, `ficha`, `passos`, `folhas-tarefa`, `hoje`, `acoes`, `ia`, `anotacoes`, `assistente`, `telas-planos`, `hangar`, `telas-avisos`, `telas-processos`, `telas-memoria`, `telas-progresso`, `telas-agenda`, `passos-tarefas`, `telas-registro`, `revisao`, `ajustes` `.test.mjs` | Cada tela e cada folha |
 | `navegador/ver.py` | Conferência e fotos de todas as cenas no Edge escondido |
 | `navegador/caminho.py` | O caminho inteiro com cliques de verdade no Edge escondido |
 
@@ -153,9 +155,35 @@ por fim a partida (`acoes.js`).
 
 ## Planos, processos, passos e rascunhos
 
-- **Passo** (`lista: "passo"`) e **item guardado** (`lista: "origem"`, com `antes` para voltar) são itens
+- **Passo de plano** (`lista: "passo"`; não confundir com os passos de uma tarefa, acima) e **item guardado** (`lista: "origem"`, com `antes` para voltar) são itens
   fora de `ATIVAS`: não tocam nem entram nas listas. Virar tarefa só muda a lista. O item guardado pode
   ser de um plano (`plano`) ou de um processo (`processo`).
+- **Passos são tarefas (4.3).** Cada passo de uma tarefa é uma tarefa de verdade, com prazo, lembrete que toca,
+  Fazer no dia, milhas, nota e fotos. Quem é a mãe e quem é o passo vem da ligação entre os dois; o campo
+  antigo `subtarefas` deixa de ser escrito.
+  - Em Ações, o passo aparece com o nome da mãe acima dele. A mãe sai das listas, do Hoje e da torre
+    enquanto tiver passo aberto.
+  - O Hoje mostra só o próximo passo (e o que tiver data própria). Concluído um, aparece o seguinte;
+    concluído o último, a mãe conclui sozinha. "Desfazer" reabre os dois.
+  - Concluir a mãe conclui os passos abertos; reabrir a mãe reabre o último passo. Mandar a mãe para o
+    lixo leva os passos abertos junto, e restaurá-la os traz de volta.
+  - Os passos antigos (subtarefas) são convertidos sozinhos na primeira vez que a 4.3 abre.
+  - **Atualize o PC (F5) e o celular juntos.** Um aparelho 4.2 que ficou para trás pode gravar de volta os
+    passos no formato velho.
+- **Milhas (4.3).** Tarefa fora de plano voa 50 milhas; dentro de um plano, 250. O valor marcado na tarefa
+  (100, 250 ou 500) sempre vale mais. Tarefa com passos voa a soma dos passos. Isso vale no céu do Hoje,
+  no aviso "+N milhas", em Concluídos, na revisão semanal, no Equilíbrio e no Progresso. A ordem da torre,
+  a Matriz e os planos não mudam.
+- **Progresso (Memória › Progresso).** As milhas da semana ou do mês: uma barra por dia com o número escrito
+  nela, a soma por rota e por plano ("Voo livre" para o que está fora de plano) e a sequência de dias. A
+  semana começa no domingo.
+- **Agenda (Hoje › Agenda).** Só para olhar.
+  - **Semana:** 7 colunas, das 6h às 23h, rola até agora, com uma faixa para o que dura o dia inteiro.
+  - **Mês:** até 3 itens por dia e "+N"; tocar num dia abre a semana dele.
+  - **Filtros:** Lembretes, Tarefas do dia (inclusive as dentro de um bloco, no horário do bloco), Prazos
+    ("vence") e Blocos da grade (o fundo claro, só na Semana).
+  - Tocar num item abre a ficha; nada se arrasta. O feito aparece esmaecido. O passo da vez ocupa o lugar da
+    mãe no dia dela.
 - **Quem chega guarda a ligação** (`chega: [{plano, escala}]`; `escala: null` = destino). Escala apagada
   vale como destino ou "sem escala", sem regravar nada. **Toda conta que anda pelos planos guarda por
   onde já passou**: dois aparelhos sem internet podem gravar um círculo.
