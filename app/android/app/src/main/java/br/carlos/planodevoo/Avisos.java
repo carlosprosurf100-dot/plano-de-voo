@@ -28,7 +28,7 @@ import java.util.Set;
 final class Avisos {
     static final String CANAL = "avisos_insistentes", CANAL_FUNDO = "avisos_fundo";
     private static final int ID = 1;  // quem diferencia e a etiqueta (a chave do lembrete)
-    private static final int MAGENTA = 0xFFB0126B;
+    private static final int DESTAQUE = 0xFF5A3FD6;
 
     private Avisos() {}
 
@@ -134,7 +134,7 @@ final class Avisos {
     }
 
     private static NotificationCompat.Builder base(Context ctx, String canal, JSONObject lembrete, boolean insistente) {
-        return new NotificationCompat.Builder(ctx, canal).setSmallIcon(R.drawable.ic_stat_aviao).setColor(MAGENTA)
+        return new NotificationCompat.Builder(ctx, canal).setSmallIcon(R.drawable.ic_stat_aviao).setColor(DESTAQUE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(insistente ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(!insistente)  // tocar no texto abre a tarefa; nos insistentes isso nao e resposta
@@ -156,7 +156,7 @@ final class Avisos {
         if (!aparecem(ctx, Agenda.CANAL)) return;
         String etiqueta = Agenda.idDoFim(fim), texto = Agenda.textoDoFimDeBloco(Agenda.texto(fim, "nome"), n);
         PendingIntent ver = abrirLink(ctx, Agenda.linkDoBloco(Agenda.texto(fim, "dia"), Agenda.texto(fim, "id")), Agenda.codigo(etiqueta + "|ver"));
-        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, Agenda.CANAL).setSmallIcon(R.drawable.ic_stat_aviao).setColor(MAGENTA)
+        NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, Agenda.CANAL).setSmallIcon(R.drawable.ic_stat_aviao).setColor(DESTAQUE)
             .setContentTitle(texto)
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true).setOnlyAlertOnce(true)
@@ -180,7 +180,7 @@ final class Avisos {
     /** A notificacao discreta que o Android exige enquanto o servico trabalha. */
     static Notification deFundo(Context ctx) {
         criarCanais(ctx);
-        return new NotificationCompat.Builder(ctx, CANAL_FUNDO).setSmallIcon(R.drawable.ic_stat_aviao).setColor(MAGENTA)
+        return new NotificationCompat.Builder(ctx, CANAL_FUNDO).setSmallIcon(R.drawable.ic_stat_aviao).setColor(DESTAQUE)
             .setContentTitle("Preparando um aviso").setPriority(NotificationCompat.PRIORITY_MIN).setSilent(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED).build();
     }

@@ -3,7 +3,7 @@
     <python com Pillow> icones.py
 
 Escreve em android/app/src/main/res: ic_launcher (quadrado e redondo) em todas as densidades,
-ic_launcher_foreground (icone adaptativo, aviao dentro da area segura), fundo magenta,
+ic_launcher_foreground (icone adaptativo, aviao dentro da area segura), fundo violeta,
 ic_stat_aviao (icone pequeno das notificacoes: silhueta branca) e as telas de abertura
 (splash) no tamanho que o projeto ja usa.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 RES = Path(__file__).resolve().parent / "android" / "app" / "src" / "main" / "res"
-MAGENTA = (176, 18, 107, 255)
+DESTAQUE = (90, 63, 214, 255)
 BRANCO = (255, 255, 255, 255)
 AVIAO = [(17, 0), (4, -3), (-3, -14), (-7, -14), (-4, -3), (-12, -2.5), (-15, -7), (-17.5, -7), (-16, 0),
          (-17.5, 7), (-15, 7), (-12, 2.5), (-4, 3), (-7, 14), (-3, 14), (4, 3)]
@@ -34,9 +34,9 @@ def icone(lado: int, redondo: bool) -> Image.Image:
     img = Image.new("RGBA", (L, L), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     if redondo:
-        d.ellipse((L * 0.04, L * 0.04, L * 0.96, L * 0.96), fill=MAGENTA)
+        d.ellipse((L * 0.04, L * 0.04, L * 0.96, L * 0.96), fill=DESTAQUE)
     else:
-        d.rounded_rectangle((L * 0.04, L * 0.04, L * 0.96, L * 0.96), radius=L * 0.2, fill=MAGENTA)
+        d.rounded_rectangle((L * 0.04, L * 0.04, L * 0.96, L * 0.96), radius=L * 0.2, fill=DESTAQUE)
     aviao(d, L / 2, L / 2 + L * 0.01, L / 52, BRANCO)
     return img.resize((lado, lado), Image.LANCZOS)
 
@@ -57,7 +57,7 @@ def notificacao(lado: int) -> Image.Image:
 
 
 def abertura(largura: int, altura: int) -> Image.Image:
-    img = Image.new("RGBA", (largura, altura), MAGENTA)
+    img = Image.new("RGBA", (largura, altura), DESTAQUE)
     lado = int(min(largura, altura) * 0.28)
     marca = Image.new("RGBA", (lado * SUPER, lado * SUPER), (0, 0, 0, 0))
     aviao(ImageDraw.Draw(marca), lado * SUPER / 2, lado * SUPER / 2, lado * SUPER / 40, BRANCO)
@@ -77,7 +77,8 @@ def main() -> None:
         nota.mkdir(exist_ok=True)
         notificacao(int(24 * k)).save(nota / "ic_stat_aviao.png")
     (RES / "values" / "ic_launcher_background.xml").write_text(
-        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#B0126B</color>\n</resources>\n', encoding="utf-8")
+        '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#5A3FD6</color>\n'
+        '    <color name="ic_entrada_fundo">#ECE8FB</color>\n</resources>\n', encoding="utf-8")
     for splash in RES.glob("drawable*/splash.png"):
         with Image.open(splash) as antigo:
             tamanho = antigo.size

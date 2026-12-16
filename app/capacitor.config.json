@@ -4,6 +4,6 @@
   "webDir": "../dist-app",
   "android": { "allowMixedContent": false },
   "plugins": {
-    "LocalNotifications": { "smallIcon": "ic_stat_aviao", "iconColor": "#B0126B" }
+    "LocalNotifications": { "smallIcon": "ic_stat_aviao", "iconColor": "#5A3FD6" }
   }
 }

@@ -54,7 +54,7 @@ public class AlarmeReceiver extends BroadcastReceiver {
         PendingIntent toque = PendingIntent.getActivity(ctx, Agenda.codigo(id), abrir, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder n = new NotificationCompat.Builder(ctx, Agenda.CANAL)
             .setSmallIcon(R.drawable.ic_stat_aviao)
-            .setColor(0xFFB0126B)
+            .setColor(0xFF5A3FD6)
             .setContentTitle(timer ? "Tempo!" : "Lembrete")
             .setContentText(titulo)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(titulo))

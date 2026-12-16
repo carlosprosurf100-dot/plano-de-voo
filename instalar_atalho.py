@@ -27,17 +27,22 @@ AVIAO = [(17, 0), (4, -3), (-3, -14), (-7, -14), (-4, -3), (-12, -2.5), (-15, -7
          (-17.5, 7), (-15, 7), (-12, 2.5), (-4, 3), (-7, 14), (-3, 14), (4, 3)]
 
 
-def desenhar_icone() -> None:
+def imagem_do_icone():
+    """A imagem de 256 px do icone: circulo violeta com o aviao branco."""
     from PIL import Image, ImageDraw
 
     lado = 256
     img = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.ellipse((6, 6, lado - 6, lado - 6), fill=(176, 18, 107, 255))
+    d.ellipse((6, 6, lado - 6, lado - 6), fill=(90, 63, 214, 255))
     giro, escala = math.radians(-28), 5.6
     pontos = [(128 + (x * math.cos(giro) - y * math.sin(giro)) * escala, 130 + (x * math.sin(giro) + y * math.cos(giro)) * escala) for x, y in AVIAO]
     d.polygon(pontos, fill=(255, 255, 255, 255))
-    img.save(ICONE, sizes=[(256, 256), (64, 64), (48, 48), (32, 32), (16, 16)])
+    return img
+
+
+def desenhar_icone() -> None:
+    imagem_do_icone().save(ICONE, sizes=[(256, 256), (64, 64), (48, 48), (32, 32), (16, 16)])
 
 
 def pastas() -> list[Path]:

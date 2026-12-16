@@ -7,6 +7,7 @@ Android e no PC. Um usuário só.
 A versão 4.0 ("cabine nova") trocou as telas e manteve o banco, as regras, o app Android e o Ditado. São
 cinco abas (Hoje · Entrada · Ações · Planos · Memória), a busca em tudo e os Ajustes no cabeçalho, e o "+"
 para capturar de qualquer tela. Para voltar ao 3.0, veja [Voltar para o 3.0](#voltar-para-o-30).
+Desde a 4.4 a cor da marca é violeta (no site, no app, nos ícones e no atalho do PC) e o visual é mais futurista.
 
 - **Site:** https://carlosprosurf100-dot.github.io/plano-de-voo/
 - **App Android:** a mesma página dentro do Capacitor, com lembretes, avisos insistentes, atalhos,

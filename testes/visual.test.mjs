@@ -98,3 +98,29 @@ test("camada: os componentes comuns ganham a borda viva, o degradê e o título 
   assert.match(regraDe(css, "#abas"), /border-top:\s*1px solid var\(--borda-viva\)/);
   assert.match(regraDe(css, ".abas .conta"), /background:\s*var\(--destaque\)/);
 });
+
+// Os arquivos .xml, .java, .json e .gradle de uma pasta, sem as subpastas em `fora` (assets e uma copia do site feita por cap sync).
+function arquivosDeTexto(pasta, fora) {
+  const achados = [];
+  for (const nome of readdirSync(join(RAIZ, pasta))) {
+    const caminho = pasta + "/" + nome;
+    if (statSync(join(RAIZ, caminho)).isDirectory()) { if (!fora.includes(nome)) achados.push(...arquivosDeTexto(caminho, fora)); }
+    else if (/\.(xml|java|json|gradle)$/.test(nome)) achados.push(caminho);
+  }
+  return achados;
+}
+
+test("nenhum rosa sobrou fora do site: ícones, atalho do PC e Android", () => {
+  const soltos = ["app/icones.py", "app/capacitor.config.json", "instalar_atalho.py"];
+  for (const a of soltos) assert.ok(!ROSA.test(ler(a)), a);
+  const pasta = "app/android/app/src/main";
+  for (const a of arquivosDeTexto(pasta, ["assets"])) assert.ok(!ROSA.test(ler(a)), a);
+});
+
+test("o gerador de ícones escreve as duas cores do Android", () => {
+  const xml = ler("app/android/app/src/main/res/values/ic_launcher_background.xml");
+  assert.match(xml, /name="ic_launcher_background">#5A3FD6</);
+  assert.match(xml, /name="ic_entrada_fundo">#ECE8FB</);
+  const gerador = ler("app/icones.py");
+  assert.ok(gerador.includes("ic_entrada_fundo") && gerador.includes("#ECE8FB"));
+});
