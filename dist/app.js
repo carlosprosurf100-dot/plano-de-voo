@@ -3069,6 +3069,15 @@ function pintarPagina() {
   avisarAndroid();
   if (typeof atualizarCronometro === "function") atualizarCronometro();  // o timer de foco
 }
+/* No PC (mouse) a grade e o halo rolam com a pagina (estilo.css, "no PC"), e o topo, parado no alto, repinta esse fundo:
+   rolando, o fundo do topo anda o mesmo tanto, e grade e halo seguem sem degrau na borda de baixo dele. So aparencia; no
+   celular a camada e parada e o fundo do topo tambem. */
+const TOPO_NO_PC = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(hover: hover) and (pointer: fine)") : null;
+function fundoDoTopo() {
+  const topo = document.getElementById("topo");
+  if (topo) topo.style.backgroundPositionY = TOPO_NO_PC.matches && window.scrollY ? -window.scrollY + "px" : "";
+}
+if (TOPO_NO_PC && window.addEventListener) window.addEventListener("scroll", fundoDoTopo, { passive: true });
 /* As fichas levam o nome do item para deslizarem de um lugar para outro na troca de tela. Lista longa fica sem
    nome (animar cada uma custa caro) e um nome repetido estragaria a transicao inteira: so o primeiro leva. */
 function nomearFichas(palco) {
@@ -3506,7 +3515,7 @@ function preencherAnexos(raiz) {
 // efeitos.js: confete, vibracao, som, contador rolando e celebrar(nivel). Nada aqui grava no Banco.
 const EF_CONFETES = [60, 120, 200, 320, 500];
 const EF_VIBRACAO = [[10], [15, 40, 15], [20, 40, 20, 40, 20], [30, 50, 30, 50, 30], [40, 60, 40, 60, 40, 60, 40]];
-const EF_CORES = ["--magenta", "--ceu", "--ambar", "--verde"];
+const EF_CORES = ["--destaque", "--ceu", "--ambar", "--verde"];
 let efAudio = null, efConfete = null;
 
 const efNivel = n => Math.max(1, Math.min(5, Math.round(Number(n)) || 1));
@@ -3560,7 +3569,7 @@ function confete(quantos, x, y) {
   const largura = tela.width = window.innerWidth, altura = tela.height = window.innerHeight, pincel = tela.getContext("2d");
   if (!pincel) return;
   const css = typeof getComputedStyle === "function" ? getComputedStyle(document.documentElement) : null;
-  const cores = EF_CORES.map((v, k) => (css && css.getPropertyValue(v).trim()) || ["#b0126b", "#1b6aad", "#965800", "#19754d"][k]);
+  const cores = EF_CORES.map((v, k) => (css && css.getPropertyValue(v).trim()) || ["#5a3fd6", "#1b6aad", "#965800", "#19754d"][k]);
   const ox = x == null ? largura / 2 : x, oy = y == null ? altura * 0.6 : y;
   const bolas = Array.from({ length: quantos }, () => {
     const ang = Math.random() * Math.PI * 2, vel = 2 + Math.random() * 7;
@@ -3760,8 +3769,8 @@ function oQueFoiTocado(p, rotas, W, H, x, y) {
   return escala ? { escala: escala.id } : null;
 }
 
-/* As cores sao os tokens do estilo.css, lidos na hora (o tema pode ter mudado); a rota e o magenta da marca. */
-const VOO_CORES = { ceu: "--ceu", tinta: "--tinta", tinta2: "--tinta-2", rota: "--magenta", nuvem: "--nuvem", brava: "--nuvem-brava",
+/* As cores sao os tokens do estilo.css, lidos na hora (o tema pode ter mudado); a rota e o violeta da marca (--rota). */
+const VOO_CORES = { ceu: "--ceu", tinta: "--tinta", tinta2: "--tinta-2", rota: "--rota", nuvem: "--nuvem", brava: "--nuvem-brava",
   verde: "--verde", ambar: "--ambar", folha: "--folha", linha: "--linha" };
 function coresDoTema() {
   const cs = getComputedStyle(document.documentElement), cores = {};
@@ -3834,8 +3843,8 @@ function ligarMapa(canvas, aoTocarEscala, aoTocarPlano) {
       const x = ((c.x + (parado ? 0 : seg * c.v)) % 1.2 - 0.1) * W;
       nuvem(x, c.y * H, c.s, cores.nuvem, 0.55);
     }
-    // rota: tracejada inteira, cheia no trecho ja voado
-    ctx.lineWidth = 2; ctx.strokeStyle = cores.rota; ctx.setLineDash([5, 6]); ctx.globalAlpha = 0.55; ctx.beginPath();
+    // rota: tracejada inteira, cheia no trecho ja voado (a tracejada a 0,8 fica acima de 3:1 contra o ceu, nos dois temas)
+    ctx.lineWidth = 2; ctx.strokeStyle = cores.rota; ctx.setLineDash([5, 6]); ctx.globalAlpha = 0.8; ctx.beginPath();
     for (let i = 0; i <= 60; i++) { const [x, y] = pontoDaRota(i / 60, W, H); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
     ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.beginPath();
     const passos = Math.max(1, Math.round(pos * 60));
@@ -3924,9 +3933,9 @@ function miniRota(p) {
   const escalas = p.escalas.map((e, i) => ponto(posicaoDaEscala(i, n), e.feita ? "var(--verde)" : "var(--tinta-2)", 7)).join("");
   const riscos = p.tempestades.filter(s => !s.resolvida).length;
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-    <path d="${caminho(1)}" fill="none" stroke="var(--magenta)" stroke-width="2" stroke-dasharray="4 5" opacity=".6" vector-effect="non-scaling-stroke"/>
-    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--magenta)" stroke-width="3" vector-effect="non-scaling-stroke"/>
-    ${escalas}${ponto(1, "var(--magenta)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
+    <path d="${caminho(1)}" fill="none" stroke="var(--rota)" stroke-width="2" stroke-dasharray="4 5" opacity=".8" vector-effect="non-scaling-stroke"/>
+    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--rota)" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    ${escalas}${ponto(1, "var(--rota)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
   </svg>${riscos ? `<span class="etq amb pl-risco">${riscos} tempestade${riscos > 1 ? "s" : ""}</span>` : ""}`;
 }
 
@@ -6944,7 +6953,7 @@ const AG_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const AG_TIPOS = ["prazo", "dia", "bloco", "lembrete"];  // a ordem na faixa de cima e no mes
 
 registrarAjuda({
-  agenda: ["Agenda", "Um calendário só para olhar, como o do Google: nada aqui muda as suas tarefas, e tocar num item abre a ficha dele. Os filtros escolhem o que aparece: Lembretes (o que tem hora), Tarefas do dia (dia marcado ou estrela: na faixa de cima, ou no horário do bloco em que a tarefa foi posta), Prazos (a marca \"vence\" no dia do prazo) e Blocos da grade (só na Semana: o fundo com os blocos do dia; as tarefas postas neles continuam, com Tarefas do dia). No Mês, toque num dia para abrir a semana dele."],
+  agenda: ["Agenda", "Um calendário só para olhar, como o do Google: nada aqui muda as suas tarefas, e tocar num item abre a ficha dele. Os filtros escolhem o que aparece: Lembretes (o que tem hora), Tarefas do dia (dia marcado ou estrela: na faixa de cima, ou no horário do bloco em que a tarefa foi posta), Prazos (a marca \"vence\" no dia do prazo) e Blocos da grade (só na Semana: o fundo com os blocos do dia; as tarefas postas neles continuam, com Tarefas do dia). No Mês, toque num dia para abrir a semana dele. Os itens sem horário ficam recolhidos em até 2 linhas por dia: toque em +N para ver todos e em ▴ para recolher."],
   agendamodo: ["Semana ou mês", "Veja a semana de domingo a sábado, hora a hora, ou o mês inteiro. As setas andam uma semana ou um mês e Hoje volta para o período de hoje. Na semana, dois itens no mesmo horário ficam lado a lado. Isto só muda a tela: nada é gravado."],
 });
 
@@ -7044,11 +7053,12 @@ function agEstado() {
   const e = T.agenda;
   if (!e || (e.modo !== "semana" && e.modo !== "mes") || !AG_DATA.test(String(e.inicio))) {
     const hoje = diaDeAgora(agora());
-    return (T.agenda = { modo: "semana", inicio: agDomingo(hoje), filtros: agFiltrosPadrao() });
+    return (T.agenda = { modo: "semana", inicio: agDomingo(hoje), filtros: agFiltrosPadrao(), cimaAberta: false });
   }
   e.inicio = e.modo === "mes" ? agPrimeiro(e.inicio) : agDomingo(e.inicio);
   const f = e.filtros && typeof e.filtros === "object" ? e.filtros : {};
   e.filtros = Object.fromEntries(AG_FILTROS.map(([k]) => [k, f[k] !== false]));
+  e.cimaAberta = e.cimaAberta === true;
   return e;
 }
 /* Os dias mostrados: a semana, ou as semanas inteiras do mes (5 ou 6: o mes que caberia em 4 ganha a seguinte). */
@@ -7106,6 +7116,16 @@ function agFundo(b) {
   const ini = Math.max(AG_DE, minDeHora(b.inicio)), fim = Math.min(AG_ATE, minDeHora(b.fim));
   return fim > ini ? `<div class="ag-bloco" style="top:${agPx(ini - AG_DE)}px;height:${agPx(fim - ini)}px"><span>${esc(b.nome)}</span></div>` : "";
 }
+/* O rotulo do '+N' da faixa recolhida, para o leitor de tela: quantos itens ficam escondidos e de que dia (ex.: "quarta, 16") */
+const agRotuloMais = (n, dia) => `Mostrar mais ${n} ${n === 1 ? "item" : "itens"} de ${DIAS_DA_SEMANA[dataLocal(dia).getDay()]}, ${dataLocal(dia).getDate()}`;
+/* A faixa sem horario de um dia: ate 2 itens aparecem sempre; com 3 ou mais, recolhida mostra o primeiro e '+N', aberta
+   mostra todos e o '▴' que recolhe. */
+function agFaixaCima(d, aberta) {
+  if (d.cima.length < 3) return d.cima.map(agBotao).join("");
+  const mais = (v, aria, exp, txt) => `<button type="button" class="ag-mais-cima" data-acao="agenda-cima" data-v="${v}" aria-expanded="${exp}" aria-label="${aria}">${txt}</button>`;
+  return aberta ? d.cima.map(agBotao).join("") + mais("fechar", "Recolher os itens sem horário", "true", "▴")
+    : agBotao(d.cima[0]) + mais("abrir", agRotuloMais(d.cima.length - 1, d.dia), "false", `+${d.cima.length - 1}`);
+}
 /* A semana: o cabecalho dos dias e a faixa "dia inteiro" ficam presos no alto; a coluna das horas, na esquerda. */
 function agTelaSemana(est, p, ms) {
   const hoje = diaDeAgora(ms), ev = eventosDaAgenda(PV.itens.values(), p.ini, p.fim, est.filtros, ms), agoraMin = minDeAgora(ms);
@@ -7114,7 +7134,7 @@ function agTelaSemana(est, p, ms) {
     return { dia, cima: l.filter(e => !e.ini), grade, faixas: Math.max(1, ...grade.map(e => e.faixas)), hoje: dia === hoje };
   });
   const cab = dias.map(d => { const dt = dataLocal(d.dia); return `<div class="ag-cab${d.hoje ? " hoje" : ""}"><small>${SEM_ABREV[dt.getDay()]}</small><b>${dt.getDate()}</b></div>`; }).join("");
-  const cima = dias.map(d => `<div class="ag-diainteiro${d.hoje ? " hoje" : ""}">${d.cima.map(agBotao).join("")}</div>`).join("");
+  const cima = dias.map(d => `<div class="ag-diainteiro${d.hoje ? " hoje" : ""}">${agFaixaCima(d, est.cimaAberta)}</div>`).join("");
   const horas = Array.from({ length: (AG_ATE - AG_DE) / 60 }, (_, k) => `<span class="ag-h" style="top:${k * AG_HORA_PX}px">${k + AG_DE / 60}h</span>`).join("");
   const colunas = dias.map(d => {
     const fundo = est.filtros.blocos ? (blocosDoDia(d.dia) || []).map(agFundo).join("") : "";
@@ -7188,6 +7208,13 @@ registrarAcoes({
     const est = agEstado(), k = d && d.v;
     if (!AG_FILTROS.some(([v]) => v === k)) return;
     est.filtros[k] = !est.filtros[k];
+    desenhar();
+  },
+  /* a faixa sem horario da semana: v "abrir" mostra todos os itens de todos os dias, "fechar" recolhe */
+  "agenda-cima"(d) {
+    const v = d && d.v;
+    if (v !== "abrir" && v !== "fechar") return;
+    agEstado().cimaAberta = v === "abrir";
     desenhar();
   },
   /* o dia tocado no mes abre a semana dele */
@@ -11319,7 +11346,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.3";
+const VERSAO = "4.4";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";

@@ -1,4 +1,4 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#b0126b"><link rel="icon" href="icone.png"><style>:root{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Plano de Voo</title>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#5a3fd6"><link rel="icon" href="icone.png"><style>:root{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Plano de Voo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Plano de Voo 4.0, "cabine nova": a mesma carta aeronautica de dia e cabine a noite, mais leve.
@@ -13,39 +13,52 @@
 
 /* ---------- tokens ---------- */
 :root {
-  --papel: #eef2f6; --folha: #ffffff; --folha-2: #e3e9ef;
-  --tinta: #13233a; --tinta-2: #4f6179; --linha: #d3dce5;
+  --papel: #edf1f7; --folha: #ffffff; --folha-2: #e4eaf3;
+  --tinta: #13233a; --tinta-2: #4f6179; --linha: #cfd9e6;
   /* --ambar (era #b86d00), --verde (#1c8356) e --vermelho (#c0392b) escurecidos: como texto (etiquetas) passam de
      4,5:1 no --folha, no --papel (a folha que sobe) e no --folha-2 (a ficha do passo) */
-  --magenta: #b0126b; --ceu: #1b6aad; --ambar: #965800; --verde: #19754d; --vermelho: #ba372a;
+  --destaque: #5a3fd6; --ceu: #1b6aad; --ambar: #965800; --verde: #19754d; --vermelho: #ba372a;
   --sobre-cor: #ffffff; --sombra: 0 6px 24px rgba(19, 35, 58, .10); --sombra-leve: 0 1px 3px rgba(19, 35, 58, .08);
-  --raio: 14px; --raio-p: 8px; --barra: 62px;
+  --raio: 10px; --raio-p: 6px; --barra: 62px;
   --titulo: "Barlow Condensed", "Arial Narrow", "Segoe UI", sans-serif;
   --texto: "Barlow", "Segoe UI", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
   /* o ceu e as nuvens do mapa do plano (voo.js le estes pelo nome) */
-  --ceu-alto: #9fd0f2; --ceu-baixo: #e9f4fb; --nuvem: #ffffff; --nuvem-brava: #5c6b7c; --rota: #b0126b;
+  --ceu-alto: #9fd0f2; --ceu-baixo: #e9f4fb; --nuvem: #ffffff; --nuvem-brava: #5c6b7c; --rota: #5a3fd6;
+  /* a camada futurista: degrade da marca, brilho, borda viva, halo e a grade do fundo */
+  --grad: linear-gradient(90deg, #5a3fd6, #3f57d6); --brilho: rgba(90, 63, 214, .38); --borda-viva: rgba(90, 63, 214, .22);
+  /* o halo a .085 (era .10): --ceu, --ambar, --verde e --vermelho passam de 4,5:1 ate no pico dele (testes/visual.test.mjs) */
+  --halo: rgba(110, 90, 255, .085); --grade: rgba(20, 40, 80, .035);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --papel: #0b1220; --folha: #141d2e; --folha-2: #1b2740;
-  --tinta: #e8eef7; --tinta-2: #96a7bc; --linha: #27344c;
-  --magenta: #ff5fb0; --ceu: #63b7f3; --ambar: #f2b33d; --verde: #4fc48d; --vermelho: #ff6f61;
-  --sobre-cor: #0b1220; --sombra: 0 8px 28px rgba(0, 0, 0, .5); --sombra-leve: 0 1px 3px rgba(0, 0, 0, .4);
-  --ceu-alto: #0a1730; --ceu-baixo: #1c3156; --nuvem: #3b4d6b; --nuvem-brava: #8a97a8; --rota: #ff5fb0;
+  --papel: #060a13; --folha: #0d1524; --folha-2: #141f36;
+  --tinta: #e9f1fb; --tinta-2: #8fa3bd; --linha: #22304b;
+  --destaque: #a78bff; --ceu: #63b7f3; --ambar: #f2b33d; --verde: #4fc48d; --vermelho: #ff6f61;
+  --sobre-cor: #0b1220; --sombra: 0 10px 30px rgba(0, 0, 0, .55); --sombra-leve: 0 1px 3px rgba(0, 0, 0, .4);
+  --ceu-alto: #0a1730; --ceu-baixo: #1c3156; --nuvem: #3b4d6b; --nuvem-brava: #8a97a8; --rota: #a78bff;
+  --grad: linear-gradient(90deg, #a78bff, #8fa3ff); --brilho: rgba(157, 123, 255, .65); --borda-viva: rgba(167, 139, 255, .24);
+  --halo: rgba(140, 110, 255, .12); --grade: rgba(140, 170, 220, .045);
   color-scheme: dark } }
 :root[data-theme="dark"] {
-  --papel: #0b1220; --folha: #141d2e; --folha-2: #1b2740;
-  --tinta: #e8eef7; --tinta-2: #96a7bc; --linha: #27344c;
-  --magenta: #ff5fb0; --ceu: #63b7f3; --ambar: #f2b33d; --verde: #4fc48d; --vermelho: #ff6f61;
-  --sobre-cor: #0b1220; --sombra: 0 8px 28px rgba(0, 0, 0, .5); --sombra-leve: 0 1px 3px rgba(0, 0, 0, .4);
-  --ceu-alto: #0a1730; --ceu-baixo: #1c3156; --nuvem: #3b4d6b; --nuvem-brava: #8a97a8; --rota: #ff5fb0;
+  --papel: #060a13; --folha: #0d1524; --folha-2: #141f36;
+  --tinta: #e9f1fb; --tinta-2: #8fa3bd; --linha: #22304b;
+  --destaque: #a78bff; --ceu: #63b7f3; --ambar: #f2b33d; --verde: #4fc48d; --vermelho: #ff6f61;
+  --sobre-cor: #0b1220; --sombra: 0 10px 30px rgba(0, 0, 0, .55); --sombra-leve: 0 1px 3px rgba(0, 0, 0, .4);
+  --ceu-alto: #0a1730; --ceu-baixo: #1c3156; --nuvem: #3b4d6b; --nuvem-brava: #8a97a8; --rota: #a78bff;
+  --grad: linear-gradient(90deg, #a78bff, #8fa3ff); --brilho: rgba(157, 123, 255, .65); --borda-viva: rgba(167, 139, 255, .24);
+  --halo: rgba(140, 110, 255, .12); --grade: rgba(140, 170, 220, .045);
   color-scheme: dark }
 
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; min-height: 100vh; background: var(--papel); color: var(--tinta); font: 400 16px/1.45 var(--texto); -webkit-tap-highlight-color: transparent; }
+/* a grade do fundo, com a claridade do --halo no alto: uma camada parada atras de tudo, a pagina rola por cima dela e
+   nenhum toque cai nela (nunca o background-attachment parado, que trava a rolagem no WebView) */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(130% 50% at 50% 0%, var(--halo), transparent 62%),
+    linear-gradient(var(--grade) 1px, transparent 1px) 0 0 / 26px 26px, linear-gradient(90deg, var(--grade) 1px, transparent 1px) 0 0 / 26px 26px; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
@@ -67,8 +80,11 @@ img { max-width: 100%; }
 #app { min-height: 100vh; min-height: 100dvh; }
 #topo { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 56px;
   padding: calc(4px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 4px max(16px, env(safe-area-inset-left, 0px));
-  background: color-mix(in srgb, var(--papel) 94%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-#topo h1 { min-width: 0; overflow-wrap: anywhere; }
+  /* opaco e sem desfoque (custa bateria no celular): a grade e o halo do fundo repintados aqui, nas medidas da tela, casam
+     com os da camada parada porque o topo fica sempre no alto; o que rola por baixo some */
+  background: radial-gradient(130vw 50vh at 50% 0%, var(--halo), transparent 62%), linear-gradient(var(--grade) 1px, transparent 1px) 0 0 / 26px 26px,
+    linear-gradient(90deg, var(--grade) 1px, transparent 1px) 0 0 / 26px 26px, var(--papel); }
+#topo h1 { min-width: 0; overflow-wrap: anywhere; font-size: 1.5rem; letter-spacing: .06em; text-transform: uppercase; }
 .topo-botoes { display: flex; gap: 4px; flex: none; }
 .bt-icone { width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--tinta-2); display: grid; place-items: center; }
 .bt-icone:hover { background: var(--folha-2); color: var(--tinta); }
@@ -76,37 +92,50 @@ img { max-width: 100%; }
 #palco { width: 100%; max-width: 880px; margin: 0 auto; min-width: 0; display: flex; flex-direction: column; gap: 16px;
   padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(var(--barra) + 104px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
 
-.abas { position: fixed; inset: auto 0 0 0; z-index: 30; display: flex; background: var(--folha); border-top: 1px solid var(--linha); box-shadow: 0 -2px 12px rgba(19, 35, 58, .06);
+.abas { position: fixed; inset: auto 0 0 0; z-index: 30; display: flex; background: var(--folha); box-shadow: 0 -2px 12px rgba(19, 35, 58, .06);
   padding: 0 max(4px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(4px, env(safe-area-inset-left, 0px)); }
+#abas { border-top: 1px solid var(--borda-viva); }
 .abas button { flex: 1; min-width: 0; height: var(--barra); padding: 0 2px; border: 0; background: none; position: relative; display: grid; place-items: center; align-content: center; gap: 3px;
   font: 600 max(12px, .72rem)/1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-2); }
 .abas button > span:not(.conta) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .abas button svg { width: 22px; height: 22px; }
-.abas button[aria-current="page"] { color: var(--magenta); }
-.abas button[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 24%; right: 24%; height: 3px; border-radius: 0 0 3px 3px; background: var(--magenta); }
-.abas .conta { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 20px; padding: 3px 5px; border-radius: 10px; background: var(--magenta); color: var(--sobre-cor);
+.abas button[aria-current="page"] { color: var(--destaque); }
+.abas button[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 24%; right: 24%; height: 3px; border-radius: 0 0 3px 3px; background: var(--destaque); }
+.abas .conta { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 20px; padding: 3px 5px; border-radius: 10px; background: var(--destaque); color: var(--sobre-cor);
   font: 400 12px/1 var(--mono); text-align: center; }
 .marca { display: none; }
 
 #mais { position: fixed; z-index: 40; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--barra) + 16px + env(safe-area-inset-bottom, 0px));
-  width: 60px; height: 60px; padding: 0; border: 0; border-radius: 50%; background: var(--magenta); color: var(--sobre-cor); box-shadow: var(--sombra); display: grid; place-items: center; }
+  width: 60px; height: 60px; padding: 0; border: 0; border-radius: 50%; background: var(--grad); color: var(--sobre-cor); box-shadow: 0 0 20px -4px var(--brilho); display: grid; place-items: center; }
 #mais svg { width: 28px; height: 28px; transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
 #mais[aria-expanded="true"] svg { transform: rotate(45deg); }
 
 @media (min-width: 900px) {
   #app { display: grid; grid-template-columns: 108px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "abas topo" "abas palco"; }
-  #topo { grid-area: topo; padding-left: max(16px, calc((100% - 880px) / 2 + 16px)); padding-right: max(16px, calc((100% - 880px) / 2 + 16px)); }
+  #topo { grid-area: topo; padding-left: max(16px, calc((100% - 880px) / 2 + 16px)); padding-right: max(16px, calc((100% - 880px) / 2 + 16px));
+    background-position: 0 0, -4px 0, -4px 0; }  /* o topo comeca depois dos 108 px das abas (4 x 26 + 4): a grade dele recua 4 px */
   .abas { grid-area: abas; position: sticky; top: 0; inset: auto; height: 100vh; height: 100dvh; flex-direction: column; gap: 4px; padding: 14px 0;
-    border-top: 0; border-right: 1px solid var(--linha); box-shadow: none; }
+    box-shadow: none; }
+  #abas { border-top: 0; border-right: 1px solid var(--borda-viva); }
   .abas button { flex: none; height: 72px; }
   .abas button[aria-current="page"]::before { top: 18%; bottom: 18%; left: 0; right: auto; width: 3px; height: auto; border-radius: 0 3px 3px 0; }
   .marca { display: block; padding: 6px 0 14px; text-align: center; font: 700 1rem/1.05 var(--titulo); letter-spacing: .14em; color: var(--tinta); }
   #palco { grid-area: palco; padding-bottom: 120px; }
   #mais { right: 28px; bottom: 28px; }
 }
+/* no PC (mouse): a camada parada tira o ClearType (o alisamento colorido das letras) de todo texto que rola por cima dela;
+   ali a grade e o halo vao para o fundo da propria pagina, que rola junto, e os cartoes voltam a ter o ClearType. O topo
+   repinta esse fundo e o nucleo.js (fundoDoTopo) o desloca pela rolagem; o halo do topo tem a altura do da pagina para
+   subir junto. O celular fica com a camada parada. */
+@media (hover: hover) and (pointer: fine) {
+  body::before { display: none; }
+  body { background: radial-gradient(130vw 50vh at 50% 0%, var(--halo), transparent 62%) no-repeat, linear-gradient(var(--grade) 1px, transparent 1px) 0 0 / 26px 26px,
+    linear-gradient(90deg, var(--grade) 1px, transparent 1px) 0 0 / 26px 26px, var(--papel); }
+  #topo { background-size: 100% 50vh, 26px 26px, 26px 26px; background-repeat: no-repeat, repeat, repeat; }
+}
 
 /* ---------- cartoes, secoes e fichas ---------- */
-.cartao { background: var(--folha); border-radius: var(--raio); box-shadow: var(--sombra); padding: 13px; min-width: 0; }
+.cartao { background: var(--folha); border: 1px solid var(--borda-viva); border-radius: var(--raio); box-shadow: var(--sombra); padding: 13px; min-width: 0; }
 .secao { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .secao > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .secao > header .esq { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -129,7 +158,7 @@ img { max-width: 100%; }
 .ficha .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .ficha .estrela { width: 48px; padding: 0; border: 0; background: none; color: var(--tinta-2); display: grid; place-items: center; border-radius: 0 var(--raio) var(--raio) 0; }
 .ficha .estrela svg { width: 22px; height: 22px; }
-.ficha .estrela[aria-pressed="true"] { color: var(--magenta); }
+.ficha .estrela[aria-pressed="true"] { color: var(--destaque); }
 .ficha .estrela[aria-pressed="true"] svg { fill: currentColor; }
 .ficha .virar { max-width: 104px; padding: 6px 12px; border: 0; background: none; color: var(--ceu); font: 600 .84rem/1.15 var(--titulo); letter-spacing: .05em; text-transform: uppercase; }
 .ficha.sapo { box-shadow: inset 4px 0 0 var(--verde), var(--sombra-leve); }
@@ -139,7 +168,7 @@ img { max-width: 100%; }
 .etq { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 2px 6px; border: 1px solid var(--linha); border-radius: 6px;
   font: 400 max(12px, .7rem)/1.25 var(--mono); color: var(--tinta-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .etq svg { width: 12px; height: 12px; flex: none; }
-.etq.mag { border-color: var(--magenta); color: var(--magenta); }
+.etq.mag { border-color: var(--destaque); color: var(--destaque); box-shadow: 0 0 10px -3px var(--brilho); }
 .etq.ceu { border-color: var(--ceu); color: var(--ceu); }
 .etq.amb { border-color: var(--ambar); color: var(--ambar); }
 .etq.ver { border-color: var(--verde); color: var(--verde); }
@@ -160,7 +189,7 @@ img { max-width: 100%; }
 .bt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 16px; border: 1px solid var(--linha); border-radius: var(--raio-p);
   background: var(--folha); color: var(--tinta); font: 600 .95rem/1.1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; text-decoration: none; }
 .bt:hover { border-color: var(--tinta-2); }
-.bt.forte { background: var(--magenta); border-color: var(--magenta); color: var(--sobre-cor); }
+.bt.forte { background: var(--grad); background-origin: border-box; border-color: transparent; color: var(--sobre-cor); box-shadow: 0 0 20px -4px var(--brilho); }  /* o degrade cobre a borda transparente: sem a origem na borda, a ponta oposta do degrade aparece nela */
 .bt.ceu { background: var(--ceu); border-color: var(--ceu); color: var(--sobre-cor); }
 .bt.leve { background: none; border-color: transparent; color: var(--ceu); }
 .bt.perigo { color: var(--vermelho); border-color: color-mix(in srgb, var(--vermelho) 45%, var(--linha)); }
@@ -186,13 +215,13 @@ input[type="text"], input[type="email"], input[type="date"], input[type="time"],
   width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); color: var(--tinta); }
 textarea { min-height: 96px; resize: vertical; line-height: 1.4; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--ceu); outline-offset: 0; border-color: var(--ceu); }
-input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; accent-color: var(--magenta); }
-input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--magenta); }
+input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; accent-color: var(--destaque); }
+input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--destaque); }
 .rapido { display: flex; gap: 8px; }
 .rapido input { flex: 1; min-width: 0; }
 
 /* secao recolhivel: o summary e a linha de 44 px; o contador (.conta no titulo) fica a direita */
-.dobra { min-width: 0; background: var(--folha); border-radius: var(--raio); box-shadow: var(--sombra-leve); }
+.dobra { min-width: 0; background: var(--folha); border: 1px solid var(--borda-viva); border-radius: var(--raio); box-shadow: var(--sombra-leve); }
 .dobra > summary { list-style: none; min-height: 44px; padding: 8px 14px; display: flex; align-items: center; gap: 8px; cursor: pointer;
   font: 600 1.05rem/1.2 var(--titulo); letter-spacing: .02em; }
 .dobra > summary::-webkit-details-marker { display: none; }
@@ -216,7 +245,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 .anel { flex: none; }
 .anel circle { fill: none; stroke-width: 4; }
 .anel-fundo { stroke: var(--folha-2); }
-.anel-feito { stroke: var(--magenta); stroke-linecap: round; transition: stroke-dasharray .6s cubic-bezier(.2, .8, .2, 1); }
+.anel-feito { stroke: var(--destaque); stroke-linecap: round; transition: stroke-dasharray .6s cubic-bezier(.2, .8, .2, 1); }
 
 .aviso { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--ambar); border-radius: var(--raio-p);
   background: color-mix(in srgb, var(--ambar) 10%, var(--folha)); font-size: .95rem; }
@@ -227,20 +256,21 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 @keyframes veu { from { background: rgba(8, 14, 26, 0); } }
 #folha { position: relative; width: 100%; max-height: 92vh; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px;
   padding: 24px max(16px, env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
-  background: var(--papel); border-top: 3px solid var(--magenta); border-radius: var(--raio) var(--raio) 0 0; box-shadow: var(--sombra);
-  animation: folha-sobe .22s cubic-bezier(.2, .8, .2, 1); }
+  background: var(--papel); border: 1px solid var(--borda-viva); border-bottom: 0; border-top: 2px solid var(--destaque); border-radius: var(--raio) var(--raio) 0 0;
+  box-shadow: 0 -6px 22px -10px var(--brilho), var(--sombra); animation: folha-sobe .22s cubic-bezier(.2, .8, .2, 1); }
 @keyframes folha-sobe { from { transform: translateY(100%); } }
 #folha::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--linha); }  /* o puxador */
 #folha > * { flex-shrink: 0; }  /* a folha rola: nenhum bloco dentro dela e espremido quando o conteudo passa da altura */
 /* cheia: a tela toda no celular, com o cabecalho e o rodape parados nas pontas */
 #folha.cheia { height: 100vh; height: 100dvh; max-height: none; padding-top: 0; border-radius: 0; }
 #folha.cheia::before { display: none; }
+@media (max-width: 699.98px) { #folha.cheia { border-inline: 0; } }  /* a tela toda no celular: sem a linha violeta colada nas bordas da tela */
 #folha.cheia > .folha-cab { position: sticky; top: 0; z-index: 2; margin: 0 -16px; padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; background: var(--papel); }
 #folha.cheia > .rodape { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom, 0px)); z-index: 2; margin: auto -16px calc(-18px - env(safe-area-inset-bottom, 0px));
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: var(--papel); border-top: 1px solid var(--linha); }
 @media (min-width: 700px) {
   #veu { align-items: center; padding: 24px; }
-  #folha { width: min(100%, 620px); max-height: min(90vh, 860px); padding-top: 16px; border: 1px solid var(--linha); border-top: 3px solid var(--magenta); border-radius: var(--raio);
+  #folha { width: min(100%, 620px); max-height: min(90vh, 860px); padding-top: 16px; border-bottom: 1px solid var(--borda-viva); border-radius: var(--raio);
     animation-name: folha-aparece; }
   #folha::before { display: none; }
   #folha.cheia { width: min(100%, 720px); height: auto; max-height: min(92vh, 900px); border-radius: var(--raio); }
@@ -283,7 +313,10 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 .anexo .tirar svg { width: 16px; height: 16px; transform: rotate(45deg); }
 
 /* ---------- ceu do dia (cabecalho do Hoje): muda com a hora ---------- */
-.ceu-do-dia { position: relative; overflow: hidden; padding: 14px; border-radius: var(--raio); color: #13233a; background: linear-gradient(180deg, #8fc6ef, #eef7fd); }
+/* a linha viva dos cartoes, por dentro (sombra, nao borda): os ceus abaixo trocam o fundo inteiro, e numa borda de verdade o
+   degrade repetiria a ponta oposta nela; no escuro, a noite (preta) se separa da pagina por ela */
+.ceu-do-dia { position: relative; overflow: hidden; padding: 14px; border-radius: var(--raio); color: #13233a; background: linear-gradient(180deg, #8fc6ef, #eef7fd);
+  box-shadow: inset 0 0 0 1px var(--borda-viva); }
 .ceu-do-dia.madrugada { color: #f1f4fb; background: linear-gradient(180deg, #1d2a5c, #5b3d8a); }
 .ceu-do-dia.manha { color: #13233a; background: linear-gradient(180deg, #8fc6ef, #f3f9fd); }
 .ceu-do-dia.tarde { color: #13233a; background: linear-gradient(180deg, #6fa9dc, #f0c46a); }
@@ -317,7 +350,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 .saindo > .ficha { animation: sai .26s ease-in forwards; }
 #confete { position: fixed; inset: 0; z-index: 95; width: 100%; height: 100%; pointer-events: none; display: none; }
 #confete.ativo { display: block; }
-.milhas-voa { position: fixed; z-index: 96; pointer-events: none; font: 600 1.1rem/1 var(--titulo); color: var(--magenta); animation: milhas-voa .9s ease-out forwards; }
+.milhas-voa { position: fixed; z-index: 96; pointer-events: none; font: 600 1.1rem/1 var(--titulo); color: var(--destaque); animation: milhas-voa .9s ease-out forwards; }
 @keyframes milhas-voa { to { opacity: 0; transform: translateY(-40px); } }
 /* o carimbo (POUSOU, RESOLVIDO): entra grande e inclinado, assenta como um carimbo e some */
 .milhas-voa.carimbo { padding: 6px 14px; border: 3px solid currentColor; border-radius: 8px; background: color-mix(in srgb, var(--papel) 88%, transparent);
@@ -358,7 +391,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 /* ---------- entrar na conta (entrar.js): sem cabecalho, abas nem "+"; a marca no alto e um cartao por etapa ---------- */
 .entrar { width: 100%; max-width: 440px; margin: 0 auto; padding-top: 16px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .entrar-cab { padding: 24px 16px; }
-.entrar-cab svg { width: 40px; height: 40px; color: var(--magenta); }
+.entrar-cab svg { width: 40px; height: 40px; color: var(--destaque); }
 .entrar-cab h1 { font: 700 1.8rem/1.05 var(--titulo); letter-spacing: .14em; text-transform: uppercase; color: var(--tinta); }
 .entrar-form { display: flex; flex-direction: column; gap: 12px; }
 .entrar-form b { overflow-wrap: anywhere; }
@@ -370,11 +403,11 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; accent-color: var(--
 [data-arrasta] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 [data-arrasta] img { -webkit-user-drag: none; }
 .arrastado { opacity: .35; }
-.copia-arrastada { position: fixed; z-index: 95; margin: 0; pointer-events: none; opacity: .92; padding: 6px 10px; border: 1px solid var(--magenta); border-radius: var(--raio-p);
+.copia-arrastada { position: fixed; z-index: 95; margin: 0; pointer-events: none; opacity: .92; padding: 6px 10px; border: 1px solid var(--destaque); border-radius: var(--raio-p);
   background: var(--folha); color: var(--tinta); box-shadow: var(--sombra); text-align: left; font: inherit; overflow-wrap: anywhere; }
-[data-solta].solta-aqui { outline: 2px dashed var(--magenta); outline-offset: 2px; }
-.antes-daqui { box-shadow: 0 -3px 0 var(--magenta); }
-.depois-daqui { box-shadow: 0 3px 0 var(--magenta); }
+[data-solta].solta-aqui { outline: 2px dashed var(--destaque); outline-offset: 2px; }
+.antes-daqui { box-shadow: 0 -3px 0 var(--destaque); }
+.depois-daqui { box-shadow: 0 3px 0 var(--destaque); }
 body.arrastando, body.arrastando * { cursor: grabbing !important; }
 
 /* ---------- Acoes (telas-acoes.js): o trilho das listas, os filtros ligados e a matriz ---------- */
@@ -393,7 +426,7 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; }
 .quad .sub { font-size: .85rem; }
 .quad .linha { min-height: 44px; padding: 8px 2px; border: 0; border-top: 1px solid var(--linha); background: none; color: var(--tinta); text-align: left;
   font-size: .92rem; line-height: 1.3; overflow-wrap: anywhere; }
-.quad.q1 { border-top-color: var(--magenta); } .quad.q1 h3 { color: var(--magenta); }
+.quad.q1 { border-top-color: var(--destaque); } .quad.q1 h3 { color: var(--destaque); }
 .quad.q2 { border-top-color: var(--ceu); } .quad.q2 h3 { color: var(--ceu); }
 .quad.q3 { border-top-color: var(--ambar); } .quad.q3 h3 { color: var(--ambar); }
 .quad.q4 h3 { color: var(--tinta-2); }
@@ -411,12 +444,12 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; }
   display: grid; place-items: center; align-content: center; gap: 4px; font: 600 max(12px, .72rem)/1.15 var(--titulo); letter-spacing: .04em; text-transform: uppercase;
   text-align: center; overflow-wrap: anywhere; }
 .tipos button svg { width: 22px; height: 22px; }
-.tipos button[aria-pressed="true"] { border-color: var(--magenta); color: var(--magenta); box-shadow: inset 0 0 0 1px var(--magenta); }
+.tipos button[aria-pressed="true"] { border-color: var(--destaque); color: var(--destaque); box-shadow: inset 0 0 0 1px var(--destaque); }
 .tipos.minutos button .mono { font-size: 1.3rem; color: var(--tinta); }
 .rodape.entre { justify-content: space-between; align-items: center; }
 .rodape .lado { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .midia { display: flex; align-items: center; gap: 4px; min-height: 44px; }
-.bt-icone.ouvindo, .bt-icone.ouvindo:hover { background: var(--magenta); color: var(--sobre-cor); }
+.bt-icone.ouvindo, .bt-icone.ouvindo:hover { background: var(--destaque); color: var(--sobre-cor); }
 .ent-captura { display: flex; flex-direction: column; gap: 10px; }
 .ent-captura textarea { min-height: 88px; font-size: 1.1rem; }
 .ent-linha { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -465,7 +498,7 @@ textarea.ficha-titulo { min-height: 44px; resize: none; field-sizing: content; f
 /* a pilula com icone (a estrela do Fazer hoje): o icone do tamanho do texto, cheio quando marcada */
 .pilula > svg { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
 .pilula[aria-pressed="true"] > svg { fill: currentColor; }
-.serie-pergunta { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--magenta); }
+.serie-pergunta { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--destaque); }
 /* os passos da tarefa (cada um e uma tarefa: a linha e a das listas, .ficha) e as setas do Mudar ordem ao lado */
 .passos { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .passos-lista { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -487,7 +520,7 @@ p.de-mae { margin: 0; }
 .hist-lista { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 .hist-lista li { display: flex; flex-direction: column; gap: 2px; padding-left: 10px; border-left: 2px solid var(--linha); overflow-wrap: anywhere; }
 /* o timer de foco e a linha do fim de bloco */
-.cronometro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-left: 4px solid var(--magenta); }
+.cronometro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; border-left: 4px solid var(--destaque); }
 .cron-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cronometro .t { font-size: 1.8rem; line-height: 1; }
 .fim-linha { display: flex; flex-direction: column; gap: 8px; }
@@ -497,12 +530,13 @@ p.de-mae { margin: 0; }
 /* ---------- aba Hoje (telas-hoje.js) ---------- */
 /* segmentos Hoje · Amanha · Semana · Agenda */
 .segmentos-linha { display: flex; align-items: center; gap: 8px; }
-.segmentos { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: var(--raio); background: var(--folha-2); }
-.segmento { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; border-radius: 10px; background: none; color: var(--tinta-2); display: flex; align-items: center; justify-content: center; gap: 6px;
+.segmentos { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--borda-viva); border-radius: var(--raio);
+  background: var(--folha-2); }
+.segmento { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; border-radius: var(--raio-p); background: none; color: var(--tinta-2); display: flex; align-items: center; justify-content: center; gap: 6px;
   font: 600 .95rem/1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; }
 .segmento svg { width: 18px; height: 18px; flex: none; }
 .segmento > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.segmento[aria-pressed="true"] { background: var(--folha); color: var(--magenta); box-shadow: var(--sombra-leve); }
+.segmento[aria-pressed="true"] { background: var(--folha); color: var(--destaque); box-shadow: inset 0 0 0 1px var(--borda-viva), 0 0 16px -6px var(--brilho); }
 @media (max-width: 439px) { .segmento svg { display: none; } }  /* no celular (4 segmentos) o nome inteiro vale mais que o icone */
 /* o ceu do dia: data e placar, a pista com o aviao, os tres contadores (fichas claras sobre qualquer ceu) */
 .ceu-do-dia { display: flex; flex-direction: column; gap: 10px; }
@@ -521,11 +555,11 @@ p.de-mae { margin: 0; }
 .ceu-contadores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .ceu-n { min-width: 0; min-height: 52px; padding: 6px 2px; border: 0; border-radius: var(--raio-p); display: grid; place-items: center; align-content: center; gap: 3px; text-align: center; }
 .ceu-n b { font-size: 1.3rem; font-weight: 400; line-height: 1; }
-.ceu-n b.alerta { color: var(--magenta); }
+.ceu-n b.alerta { color: var(--destaque); }
 .ceu-n span { max-width: 100%; font: 600 max(12px, .72rem)/1.1 var(--titulo); letter-spacing: .03em; text-transform: uppercase; color: var(--tinta-2); overflow-wrap: anywhere; }
 button.ceu-n:hover { background: var(--folha); }
 /* o cartao Agora */
-.agora-cartao { display: flex; flex-direction: column; gap: 10px; border-top: 3px solid var(--magenta); }
+.agora-cartao { display: flex; flex-direction: column; gap: 10px; border-top: 2px solid var(--destaque); box-shadow: 0 -6px 22px -10px var(--brilho), var(--sombra); }
 .agora-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .agora-filtros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .agora-filtros select { padding-left: 8px; padding-right: 4px; }
@@ -551,7 +585,7 @@ button.ceu-n:hover { background: var(--folha); }
 .cg-painel { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
 .hj-quem { display: flex; flex-direction: column; gap: 4px; }
 .hj-ferramentas { display: flex; align-items: center; gap: 8px; }
-/* a linha do tempo dos blocos: a hora a esquerda, o traco e o ponto; o bloco de agora em magenta; o vazio, uma linha fina */
+/* a linha do tempo dos blocos: a hora a esquerda, o traco e o ponto; o bloco de agora em destaque; o vazio, uma linha fina */
 .tl { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
 .tl-bloco { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 0 10px; }
 .tl-hora { padding-top: 13px; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; line-height: 1; color: var(--tinta); }
@@ -559,17 +593,17 @@ button.ceu-n:hover { background: var(--folha); }
 .tl-corpo { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 0 14px 14px; border-left: 2px solid var(--linha); }
 .tl-corpo::before { content: ""; position: absolute; left: -7px; top: 14px; width: 12px; height: 12px; border: 2px solid var(--linha); border-radius: 50%; background: var(--papel); }
 .tl-nome { min-height: 40px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 600 1.05rem/1.2 var(--titulo); letter-spacing: .02em; overflow-wrap: anywhere; }
-.tl-bloco.agora .tl-corpo { border-left-color: var(--magenta); }
-.tl-bloco.agora .tl-corpo::before { border-color: var(--magenta); background: var(--magenta); }
+.tl-bloco.agora .tl-corpo { border-left-color: var(--destaque); }
+.tl-bloco.agora .tl-corpo::before { border-color: var(--destaque); background: var(--destaque); }
 .tl-bloco.passou .tl-nome, .tl-bloco.passou .tl-hora { color: var(--tinta-2); }
 .tl-bloco.fino .tl-hora { padding-top: 7px; }
 .tl-bloco.fino .tl-corpo { padding-bottom: 4px; }
 .tl-bloco.fino .tl-corpo::before { left: -5px; top: 10px; width: 8px; height: 8px; }
 .tl-bloco.fino .tl-nome { min-height: 28px; font: 400 .92rem/1.2 var(--texto); letter-spacing: 0; color: var(--tinta-2); }
-.marca-agora { padding: 2px 6px; border-radius: 6px; background: var(--magenta); color: var(--sobre-cor); font: 400 12px/1.2 var(--mono); letter-spacing: 0; }
+.marca-agora { padding: 2px 6px; border-radius: 6px; background: var(--destaque); color: var(--sobre-cor); font: 400 12px/1.2 var(--mono); letter-spacing: 0; }
 /* Montar o dia 1-3-5 */
 .dia-linha .caixa svg { width: 22px; height: 22px; }
-.dia-linha .caixa[aria-pressed="true"] { color: var(--magenta); }
+.dia-linha .caixa[aria-pressed="true"] { color: var(--destaque); }
 .dia-linha .caixa[aria-pressed="true"] svg { fill: currentColor; }
 .dia-sapo { align-self: center; min-width: 58px; min-height: 44px; margin-right: 6px; padding: 0 8px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: none; color: var(--tinta-2);
   font: 400 12px/1 var(--mono); }
@@ -589,7 +623,7 @@ button.ceu-n:hover { background: var(--folha); }
 .sem-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .sem-dia { min-width: 0; min-height: 56px; padding: 10px 12px; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 10px; text-align: left;
   border: 1.5px solid var(--linha); border-radius: var(--raio); background: var(--folha); color: var(--tinta); font: inherit; box-shadow: var(--sombra); cursor: pointer; }
-.sem-dia.hoje { border-color: var(--magenta); }
+.sem-dia.hoje { border-color: var(--destaque); }
 .sem-dia.lotado { border-color: var(--ambar); }
 .sem-nome { display: flex; flex-direction: column; gap: 2px; text-transform: uppercase; }
 .sem-nome b { font: 600 1.1rem/1 var(--titulo); letter-spacing: .06em; }
@@ -664,10 +698,10 @@ button.ceu-n:hover { background: var(--folha); }
 .lt-num { position: relative; z-index: 1; width: 44px; height: 44px; padding: 0; border: 2px solid var(--linha); border-radius: 50%; background: var(--folha); color: var(--tinta);
   display: grid; place-items: center; font: 600 1.05rem/1 var(--titulo); }
 .lt-num svg { width: 20px; height: 20px; }
-.lt-escala.vez .lt-num { border-color: var(--magenta); color: var(--magenta); box-shadow: 0 0 0 3px color-mix(in srgb, var(--magenta) 18%, transparent); }
+.lt-escala.vez .lt-num { border-color: var(--destaque); color: var(--destaque); box-shadow: 0 0 0 3px color-mix(in srgb, var(--destaque) 18%, transparent); }
 .lt-escala.feita .lt-num, .lt-destino.feita .lt-num { border-color: var(--verde); background: var(--verde); color: var(--sobre-cor); }
 .lt-escala.feita::before { background: var(--verde); }
-.lt-bandeira { border-color: var(--magenta); color: var(--magenta); }
+.lt-bandeira { border-color: var(--destaque); color: var(--destaque); }
 .lt-corpo { min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: 22px; }
 .lt-destino .lt-corpo { padding-bottom: 4px; }
 .lt-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
@@ -697,19 +731,19 @@ button.ceu-n:hover { background: var(--folha); }
 /* o assistente: os passos dele, a corrente de tras para frente, os detalhes da escala aberta */
 .as-passos { display: flex; gap: 6px; }
 .as-passos i { flex: 1; height: 4px; border-radius: 2px; background: var(--linha); }
-.as-passos i.ok { background: var(--magenta); }
+.as-passos i.ok { background: var(--destaque); }
 .as-rasc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .as-rasc .bt { margin-left: auto; }
 .as-hoje { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .cadeia { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .elo { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); color: var(--tinta); }
-.elo.destino { border: 2px solid var(--magenta); }
+.elo.destino { border: 2px solid var(--destaque); }
 .elo.abre { min-height: 52px; font: inherit; text-align: left; }
 .elo .nome { font: 600 1.05rem/1.2 var(--titulo); overflow-wrap: anywhere; }
 .elo .meta { display: flex; flex-wrap: wrap; gap: 4px; }
 .seta { display: flex; align-items: center; gap: 6px; padding-left: 12px; color: var(--tinta-2); font-size: .85rem; }
 .seta svg { width: 16px; height: 16px; }
-.det { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-left: 3px solid var(--magenta); border-radius: 0 var(--raio-p) var(--raio-p) 0; background: var(--folha); }
+.det { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-left: 3px solid var(--destaque); border-radius: 0 var(--raio-p) var(--raio-p) 0; background: var(--folha); }
 .linha-passo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; overflow-wrap: anywhere; }
 
 /* ---------- o Hangar (hangar.js) ---------- */
@@ -745,7 +779,7 @@ button.ceu-n:hover { background: var(--folha); }
 .av-seq text { font: 400 12px var(--mono); fill: var(--tinta-2); text-anchor: middle; }
 .av-chao { stroke: var(--linha); stroke-width: 1; }
 .av-col.bipar rect, .av-amostra.bipar rect { fill: var(--ceu); }
-.av-col.furar rect, .av-amostra.furar rect { fill: var(--magenta); }
+.av-col.furar rect, .av-amostra.furar rect { fill: var(--destaque); }
 .av-col.vibrar rect, .av-amostra.vibrar rect { fill: none; stroke: var(--tinta-2); stroke-width: 2; stroke-dasharray: 3 2; }
 .av-legenda { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .88rem; }
 .av-legenda > span { display: inline-flex; align-items: center; gap: 6px; }
@@ -859,18 +893,18 @@ button.ceu-n:hover { background: var(--folha); }
 .rev-cab-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }  /* "Passo k de 9" e Recomeçar */
 .rev-cab h3 { font-size: 1.35rem; }
 .rev-progresso { display: block; height: 6px; border-radius: 3px; background: var(--folha-2); overflow: hidden; }
-.rev-progresso i { display: block; height: 100%; background: var(--magenta); transform-origin: left center; transform: scaleX(var(--rev, 0)); transition: transform .3s ease-out; }
+.rev-progresso i { display: block; height: 100%; background: var(--destaque); transform-origin: left center; transform: scaleX(var(--rev, 0)); transition: transform .3s ease-out; }
 .rev-corpo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .rev-corpo h4 { margin: 4px 0 0; }
 .rev-linhas { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .rev-linha { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; box-shadow: var(--sombra-leve); }
-.rev-linha.escolhida { box-shadow: inset 4px 0 0 var(--magenta), var(--sombra-leve); }  /* uma das importantes da semana */
+.rev-linha.escolhida { box-shadow: inset 4px 0 0 var(--destaque), var(--sombra-leve); }  /* uma das importantes da semana */
 .rev-abre { display: grid; align-content: center; gap: 2px; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .rev-abre b { font-weight: 600; overflow-wrap: anywhere; }
 .rev-abre small { font-size: max(12px, .82rem); line-height: 1.3; color: var(--tinta-2); overflow-wrap: anywhere; }
 .rev-botoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rev-numeros { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; font-size: 1.05rem; }
-.rev-numeros b { font-size: 1.8rem; color: var(--magenta); }
+.rev-numeros b { font-size: 1.8rem; color: var(--destaque); }
 .rev-feitas { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .rev-feitas li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; background: var(--folha); border-radius: var(--raio-p); }
 .rev-feitas li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
@@ -910,8 +944,8 @@ button.ceu-n:hover { background: var(--folha); }
 .ag-canto { left: 0; z-index: 5; }
 .ag-cab { min-width: 0; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--tinta-2); font-size: 12px; line-height: 1.1; }
 .ag-cab b { min-width: 24px; padding: 2px 4px; border-radius: 12px; text-align: center; font: 600 1rem/1 var(--titulo); color: var(--tinta); }
-.ag-cab.hoje small { color: var(--magenta); font-weight: 600; }
-.ag-cab.hoje b { background: var(--magenta); color: var(--sobre-cor); }
+.ag-cab.hoje small { color: var(--destaque); font-weight: 600; }
+.ag-cab.hoje b { background: var(--destaque); color: var(--sobre-cor); }
 .ag-calha-dia, .ag-diainteiro { position: sticky; top: var(--ag-cab); z-index: 3; background: var(--folha); border-bottom: 2px solid var(--linha); }
 .ag-calha-dia { left: 0; z-index: 5; }
 .ag-diainteiro { min-width: 0; min-height: 12px; display: grid; align-content: start; gap: 2px; padding: 2px 0; border-left: 1px solid var(--linha); }
@@ -926,14 +960,16 @@ button.ceu-n:hover { background: var(--folha); }
 .ag-ev > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ag-ev-h, .ag-ev-m { font-weight: 600; }
 .ag-diainteiro .ag-ev { position: relative; width: 100%; }
+.ag-mais-cima { position: relative; width: 100%; min-height: 44px; padding: 2px 4px; border: 1px solid var(--folha); border-radius: var(--raio-p); background: var(--folha-2); color: var(--tinta-2); font: 600 12px/1.25 var(--texto); text-align: center; }
 .ag-ev.dia { padding-left: 6px; box-shadow: inset 3px 0 0 var(--ceu); }
 .ag-ev.bloco { padding-left: 6px; box-shadow: inset 3px 0 0 var(--verde); }
 .ag-ev.lembrete { background: var(--ceu); color: var(--sobre-cor); }
-.ag-ev.prazo { background: var(--magenta); color: var(--sobre-cor); }
+.ag-ev.prazo { background: var(--destaque); color: var(--sobre-cor); }
 .ag-ev.feito { background: var(--folha-2); color: var(--tinta-2); box-shadow: none; }
 .ag-ev.feito .ag-ev-t { text-decoration: line-through; }
-.ag-agora { position: absolute; left: 0; right: 0; z-index: 2; height: 2px; margin-top: -1px; background: var(--magenta); pointer-events: none; }
-.ag-agora::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--magenta); }
+/* a linha do agora e o ponto levam um contorno da cor da folha: sobre um lembrete (azul) o violeta sozinho some */
+.ag-agora { position: absolute; left: 0; right: 0; z-index: 2; height: 2px; margin-top: -1px; background: var(--destaque); box-shadow: 0 0 0 1px var(--folha); pointer-events: none; }
+.ag-agora::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--destaque); box-shadow: 0 0 0 1px var(--folha); }
 .ag-oculto { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ag-mes { min-width: 0; padding: 4px; border-radius: var(--raio); background: var(--folha); box-shadow: var(--sombra); }
 .ag-mgrade { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto; grid-auto-rows: minmax(84px, auto); gap: 2px; }
@@ -943,13 +979,13 @@ button.ceu-n:hover { background: var(--folha); }
 .ag-mdia:hover { background: var(--folha-2); }
 .ag-mdia.fora { background: var(--papel); color: var(--tinta-2); }
 .ag-mn { align-self: flex-start; min-width: 22px; padding: 2px 4px; border-radius: 11px; text-align: center; font: 600 .9rem/1 var(--titulo); }
-.ag-mdia.hoje .ag-mn { background: var(--magenta); color: var(--sobre-cor); }
+.ag-mdia.hoje .ag-mn { background: var(--destaque); color: var(--sobre-cor); }
 .ag-mi, .ag-mais { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; border-radius: 4px; font-size: 12px; line-height: 1.3; }
 .ag-mi { background: var(--folha-2); color: var(--tinta); }
 .ag-mi.dia { box-shadow: inset 2px 0 0 var(--ceu); }
 .ag-mi.bloco { box-shadow: inset 2px 0 0 var(--verde); }
 .ag-mi.lembrete { background: var(--ceu); color: var(--sobre-cor); }
-.ag-mi.prazo { background: var(--magenta); color: var(--sobre-cor); }
+.ag-mi.prazo { background: var(--destaque); color: var(--sobre-cor); }
 .ag-mi.feito { background: var(--folha-2); color: var(--tinta-2); box-shadow: none; text-decoration: line-through; }
 .ag-mais { font-weight: 600; color: var(--tinta-2); }
 @media (max-width: 559px) { .ag-semana, .ag-mes { margin-inline: -12px; } }
@@ -4036,6 +4072,15 @@ function pintarPagina() {
   avisarAndroid();
   if (typeof atualizarCronometro === "function") atualizarCronometro();  // o timer de foco
 }
+/* No PC (mouse) a grade e o halo rolam com a pagina (estilo.css, "no PC"), e o topo, parado no alto, repinta esse fundo:
+   rolando, o fundo do topo anda o mesmo tanto, e grade e halo seguem sem degrau na borda de baixo dele. So aparencia; no
+   celular a camada e parada e o fundo do topo tambem. */
+const TOPO_NO_PC = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(hover: hover) and (pointer: fine)") : null;
+function fundoDoTopo() {
+  const topo = document.getElementById("topo");
+  if (topo) topo.style.backgroundPositionY = TOPO_NO_PC.matches && window.scrollY ? -window.scrollY + "px" : "";
+}
+if (TOPO_NO_PC && window.addEventListener) window.addEventListener("scroll", fundoDoTopo, { passive: true });
 /* As fichas levam o nome do item para deslizarem de um lugar para outro na troca de tela. Lista longa fica sem
    nome (animar cada uma custa caro) e um nome repetido estragaria a transicao inteira: so o primeiro leva. */
 function nomearFichas(palco) {
@@ -4473,7 +4518,7 @@ function preencherAnexos(raiz) {
 // efeitos.js: confete, vibracao, som, contador rolando e celebrar(nivel). Nada aqui grava no Banco.
 const EF_CONFETES = [60, 120, 200, 320, 500];
 const EF_VIBRACAO = [[10], [15, 40, 15], [20, 40, 20, 40, 20], [30, 50, 30, 50, 30], [40, 60, 40, 60, 40, 60, 40]];
-const EF_CORES = ["--magenta", "--ceu", "--ambar", "--verde"];
+const EF_CORES = ["--destaque", "--ceu", "--ambar", "--verde"];
 let efAudio = null, efConfete = null;
 
 const efNivel = n => Math.max(1, Math.min(5, Math.round(Number(n)) || 1));
@@ -4527,7 +4572,7 @@ function confete(quantos, x, y) {
   const largura = tela.width = window.innerWidth, altura = tela.height = window.innerHeight, pincel = tela.getContext("2d");
   if (!pincel) return;
   const css = typeof getComputedStyle === "function" ? getComputedStyle(document.documentElement) : null;
-  const cores = EF_CORES.map((v, k) => (css && css.getPropertyValue(v).trim()) || ["#b0126b", "#1b6aad", "#965800", "#19754d"][k]);
+  const cores = EF_CORES.map((v, k) => (css && css.getPropertyValue(v).trim()) || ["#5a3fd6", "#1b6aad", "#965800", "#19754d"][k]);
   const ox = x == null ? largura / 2 : x, oy = y == null ? altura * 0.6 : y;
   const bolas = Array.from({ length: quantos }, () => {
     const ang = Math.random() * Math.PI * 2, vel = 2 + Math.random() * 7;
@@ -4727,8 +4772,8 @@ function oQueFoiTocado(p, rotas, W, H, x, y) {
   return escala ? { escala: escala.id } : null;
 }
 
-/* As cores sao os tokens do estilo.css, lidos na hora (o tema pode ter mudado); a rota e o magenta da marca. */
-const VOO_CORES = { ceu: "--ceu", tinta: "--tinta", tinta2: "--tinta-2", rota: "--magenta", nuvem: "--nuvem", brava: "--nuvem-brava",
+/* As cores sao os tokens do estilo.css, lidos na hora (o tema pode ter mudado); a rota e o violeta da marca (--rota). */
+const VOO_CORES = { ceu: "--ceu", tinta: "--tinta", tinta2: "--tinta-2", rota: "--rota", nuvem: "--nuvem", brava: "--nuvem-brava",
   verde: "--verde", ambar: "--ambar", folha: "--folha", linha: "--linha" };
 function coresDoTema() {
   const cs = getComputedStyle(document.documentElement), cores = {};
@@ -4801,8 +4846,8 @@ function ligarMapa(canvas, aoTocarEscala, aoTocarPlano) {
       const x = ((c.x + (parado ? 0 : seg * c.v)) % 1.2 - 0.1) * W;
       nuvem(x, c.y * H, c.s, cores.nuvem, 0.55);
     }
-    // rota: tracejada inteira, cheia no trecho ja voado
-    ctx.lineWidth = 2; ctx.strokeStyle = cores.rota; ctx.setLineDash([5, 6]); ctx.globalAlpha = 0.55; ctx.beginPath();
+    // rota: tracejada inteira, cheia no trecho ja voado (a tracejada a 0,8 fica acima de 3:1 contra o ceu, nos dois temas)
+    ctx.lineWidth = 2; ctx.strokeStyle = cores.rota; ctx.setLineDash([5, 6]); ctx.globalAlpha = 0.8; ctx.beginPath();
     for (let i = 0; i <= 60; i++) { const [x, y] = pontoDaRota(i / 60, W, H); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
     ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.beginPath();
     const passos = Math.max(1, Math.round(pos * 60));
@@ -4891,9 +4936,9 @@ function miniRota(p) {
   const escalas = p.escalas.map((e, i) => ponto(posicaoDaEscala(i, n), e.feita ? "var(--verde)" : "var(--tinta-2)", 7)).join("");
   const riscos = p.tempestades.filter(s => !s.resolvida).length;
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
-    <path d="${caminho(1)}" fill="none" stroke="var(--magenta)" stroke-width="2" stroke-dasharray="4 5" opacity=".6" vector-effect="non-scaling-stroke"/>
-    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--magenta)" stroke-width="3" vector-effect="non-scaling-stroke"/>
-    ${escalas}${ponto(1, "var(--magenta)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
+    <path d="${caminho(1)}" fill="none" stroke="var(--rota)" stroke-width="2" stroke-dasharray="4 5" opacity=".8" vector-effect="non-scaling-stroke"/>
+    <path d="${caminho(Math.max(prog, 0.001))}" fill="none" stroke="var(--rota)" stroke-width="3" vector-effect="non-scaling-stroke"/>
+    ${escalas}${ponto(1, "var(--rota)", 9)}${ponto(prog, "var(--folha)", 15)}${ponto(prog, "var(--tinta)", 10)}
   </svg>${riscos ? `<span class="etq amb pl-risco">${riscos} tempestade${riscos > 1 ? "s" : ""}</span>` : ""}`;
 }
 
@@ -7911,7 +7956,7 @@ const AG_DATA = /^\d{4}-\d{2}-\d{2}$/;
 const AG_TIPOS = ["prazo", "dia", "bloco", "lembrete"];  // a ordem na faixa de cima e no mes
 
 registrarAjuda({
-  agenda: ["Agenda", "Um calendário só para olhar, como o do Google: nada aqui muda as suas tarefas, e tocar num item abre a ficha dele. Os filtros escolhem o que aparece: Lembretes (o que tem hora), Tarefas do dia (dia marcado ou estrela: na faixa de cima, ou no horário do bloco em que a tarefa foi posta), Prazos (a marca \"vence\" no dia do prazo) e Blocos da grade (só na Semana: o fundo com os blocos do dia; as tarefas postas neles continuam, com Tarefas do dia). No Mês, toque num dia para abrir a semana dele."],
+  agenda: ["Agenda", "Um calendário só para olhar, como o do Google: nada aqui muda as suas tarefas, e tocar num item abre a ficha dele. Os filtros escolhem o que aparece: Lembretes (o que tem hora), Tarefas do dia (dia marcado ou estrela: na faixa de cima, ou no horário do bloco em que a tarefa foi posta), Prazos (a marca \"vence\" no dia do prazo) e Blocos da grade (só na Semana: o fundo com os blocos do dia; as tarefas postas neles continuam, com Tarefas do dia). No Mês, toque num dia para abrir a semana dele. Os itens sem horário ficam recolhidos em até 2 linhas por dia: toque em +N para ver todos e em ▴ para recolher."],
   agendamodo: ["Semana ou mês", "Veja a semana de domingo a sábado, hora a hora, ou o mês inteiro. As setas andam uma semana ou um mês e Hoje volta para o período de hoje. Na semana, dois itens no mesmo horário ficam lado a lado. Isto só muda a tela: nada é gravado."],
 });
 
@@ -8011,11 +8056,12 @@ function agEstado() {
   const e = T.agenda;
   if (!e || (e.modo !== "semana" && e.modo !== "mes") || !AG_DATA.test(String(e.inicio))) {
     const hoje = diaDeAgora(agora());
-    return (T.agenda = { modo: "semana", inicio: agDomingo(hoje), filtros: agFiltrosPadrao() });
+    return (T.agenda = { modo: "semana", inicio: agDomingo(hoje), filtros: agFiltrosPadrao(), cimaAberta: false });
   }
   e.inicio = e.modo === "mes" ? agPrimeiro(e.inicio) : agDomingo(e.inicio);
   const f = e.filtros && typeof e.filtros === "object" ? e.filtros : {};
   e.filtros = Object.fromEntries(AG_FILTROS.map(([k]) => [k, f[k] !== false]));
+  e.cimaAberta = e.cimaAberta === true;
   return e;
 }
 /* Os dias mostrados: a semana, ou as semanas inteiras do mes (5 ou 6: o mes que caberia em 4 ganha a seguinte). */
@@ -8073,6 +8119,16 @@ function agFundo(b) {
   const ini = Math.max(AG_DE, minDeHora(b.inicio)), fim = Math.min(AG_ATE, minDeHora(b.fim));
   return fim > ini ? `<div class="ag-bloco" style="top:${agPx(ini - AG_DE)}px;height:${agPx(fim - ini)}px"><span>${esc(b.nome)}</span></div>` : "";
 }
+/* O rotulo do '+N' da faixa recolhida, para o leitor de tela: quantos itens ficam escondidos e de que dia (ex.: "quarta, 16") */
+const agRotuloMais = (n, dia) => `Mostrar mais ${n} ${n === 1 ? "item" : "itens"} de ${DIAS_DA_SEMANA[dataLocal(dia).getDay()]}, ${dataLocal(dia).getDate()}`;
+/* A faixa sem horario de um dia: ate 2 itens aparecem sempre; com 3 ou mais, recolhida mostra o primeiro e '+N', aberta
+   mostra todos e o '▴' que recolhe. */
+function agFaixaCima(d, aberta) {
+  if (d.cima.length < 3) return d.cima.map(agBotao).join("");
+  const mais = (v, aria, exp, txt) => `<button type="button" class="ag-mais-cima" data-acao="agenda-cima" data-v="${v}" aria-expanded="${exp}" aria-label="${aria}">${txt}</button>`;
+  return aberta ? d.cima.map(agBotao).join("") + mais("fechar", "Recolher os itens sem horário", "true", "▴")
+    : agBotao(d.cima[0]) + mais("abrir", agRotuloMais(d.cima.length - 1, d.dia), "false", `+${d.cima.length - 1}`);
+}
 /* A semana: o cabecalho dos dias e a faixa "dia inteiro" ficam presos no alto; a coluna das horas, na esquerda. */
 function agTelaSemana(est, p, ms) {
   const hoje = diaDeAgora(ms), ev = eventosDaAgenda(PV.itens.values(), p.ini, p.fim, est.filtros, ms), agoraMin = minDeAgora(ms);
@@ -8081,7 +8137,7 @@ function agTelaSemana(est, p, ms) {
     return { dia, cima: l.filter(e => !e.ini), grade, faixas: Math.max(1, ...grade.map(e => e.faixas)), hoje: dia === hoje };
   });
   const cab = dias.map(d => { const dt = dataLocal(d.dia); return `<div class="ag-cab${d.hoje ? " hoje" : ""}"><small>${SEM_ABREV[dt.getDay()]}</small><b>${dt.getDate()}</b></div>`; }).join("");
-  const cima = dias.map(d => `<div class="ag-diainteiro${d.hoje ? " hoje" : ""}">${d.cima.map(agBotao).join("")}</div>`).join("");
+  const cima = dias.map(d => `<div class="ag-diainteiro${d.hoje ? " hoje" : ""}">${agFaixaCima(d, est.cimaAberta)}</div>`).join("");
   const horas = Array.from({ length: (AG_ATE - AG_DE) / 60 }, (_, k) => `<span class="ag-h" style="top:${k * AG_HORA_PX}px">${k + AG_DE / 60}h</span>`).join("");
   const colunas = dias.map(d => {
     const fundo = est.filtros.blocos ? (blocosDoDia(d.dia) || []).map(agFundo).join("") : "";
@@ -8155,6 +8211,13 @@ registrarAcoes({
     const est = agEstado(), k = d && d.v;
     if (!AG_FILTROS.some(([v]) => v === k)) return;
     est.filtros[k] = !est.filtros[k];
+    desenhar();
+  },
+  /* a faixa sem horario da semana: v "abrir" mostra todos os itens de todos os dias, "fechar" recolhe */
+  "agenda-cima"(d) {
+    const v = d && d.v;
+    if (v !== "abrir" && v !== "fechar") return;
+    agEstado().cimaAberta = v === "abrir";
     desenhar();
   },
   /* o dia tocado no mes abre a semana dele */
@@ -12286,7 +12349,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.3";
+const VERSAO = "4.4";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
