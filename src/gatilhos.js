@@ -2,20 +2,17 @@
    chave "ditado.gatilhos", como [{ frase, atalho, link }]; o Ditado (no PC) le a mesma lista e vale as mesmas regras.
    Aqui so o modelo: ler, validar, link de teste e gravar. As telas do Ajustes ficam em outro arquivo. */
 const GAT_CHAVE = "ditado.gatilhos";
-const GAT_LEMBRETES = ["me lembrar de", "me lembra de", "me lembre de", "e lembra de", "lembrar de", "lembra de", "lembrete"];
+const GAT_LEMBRETE = /^(me lembra|me lembre|me lembrar|lembra de|lembrar de|lembrete)(\W|$)/;
 
-/* minusculo e sem acento, com o MESMO numero de caracteres (o que nao decompoe em uma letra so fica como esta) */
+/* a dobra da frase: minusculo, sem acento, pontuacao vira espaco e os espacos se juntam ("Pesquisar,  Produto!" = "pesquisar produto") */
 function gatDobrar(texto) {
   let saida = "";
   for (const c of String(texto)) {
     const base = c.normalize("NFD")[0].toLowerCase();
     saida += base.length === 1 ? base : c;
   }
-  return saida;
+  return saida.replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 }
-
-/* as palavras dobradas, juntas por um espaco so: "  Pesquisar   Produto " e "pesquisar produto" sao a mesma frase */
-const gatPalavras = frase => gatDobrar(frase).split(/\s+/).filter(Boolean).join(" ");
 
 /* a lista da config, tolerante: o que nao for lista vira [], e entrada sem frase ou sem link e pulada (como o Ditado) */
 function gatLista() {
@@ -30,22 +27,18 @@ function gatLista() {
   return saida;
 }
 
-/* a frase colide com a abertura de lembrete ("me lembra de ...") quando comeca por ela, ou e so o comeco dela ("me lembra") */
-function gatEhDeLembrete(frase) {
-  const p = gatPalavras(frase);
-  if (!p) return false;
-  return GAT_LEMBRETES.some(a => (p + " ").startsWith(a + " ") || (a + " ").startsWith(p + " "));
-}
+/* a frase (ja dobrada) abre como um lembrete: "me lembra o time" viraria lembrete no Ditado, nao link */
+const gatEhDeLembrete = frase => GAT_LEMBRETE.test(frase);
 
 /* os erros da lista que se edita, na ordem das linhas e, em cada uma, frase, link, atalho. linha conta de 0. */
 function gatValidar(lista) {
   const erros = [];
-  const frases = new Set(lista.map(g => gatPalavras(g.frase || "")).filter(Boolean));
+  const frases = new Set(lista.map(g => gatDobrar(g.frase || "")).filter(Boolean));
   const vistas = new Set();
   const atalhos = new Set();
   lista.forEach((g, linha) => {
     const erro = (campo, texto) => erros.push({ linha, campo, texto });
-    const frase = gatPalavras(g.frase || "");
+    const frase = gatDobrar(g.frase || "");
     if (!frase) erro("frase", "Escreva a frase");
     else if (vistas.has(frase)) erro("frase", "Essa frase já está na lista");
     else if (gatEhDeLembrete(frase)) erro("frase", "Essa frase já é usada para lembretes");
@@ -66,7 +59,7 @@ function gatLinkDeTeste(g) {
   return String(g.link).replace(/\{busca\}/g, encodeURIComponent("teste"));
 }
 
-/* grava so a chave dos gatilhos (o banco junta chave a chave), com o atalho em minusculo e aparado */
+/* grava so a chave dos gatilhos (o banco junta chave a chave), com frase, link e atalho aparados e o atalho em minusculo */
 function gatGravar(lista) {
-  Banco.cfg({ [GAT_CHAVE]: lista.map(g => ({ frase: g.frase, atalho: String(g.atalho || "").trim().toLowerCase(), link: g.link })) });
+  Banco.cfg({ [GAT_CHAVE]: lista.map(g => ({ frase: String(g.frase).trim(), atalho: String(g.atalho || "").trim().toLowerCase(), link: String(g.link).trim() })) });
 }

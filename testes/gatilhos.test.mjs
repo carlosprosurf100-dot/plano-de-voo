@@ -26,10 +26,10 @@ test("gatLista: tolera lixo como o Ditado", () => {
     { frase: "Sem atalho", atalho: "", link: "https://exemplo.com/a" }]);
 });
 
-test("gatDobrar: minusculo e sem acento, mesmo tamanho", () => {
+test("gatDobrar: minusculo, sem acento, pontuacao vira espaco", () => {
   const m = carregar({});
   assert.equal(m.r(`gatDobrar("Métricas Ação")`), "metricas acao");
-  assert.equal(m.r(`gatDobrar("ÇÃO ñ")`).length, 5);
+  assert.equal(m.r(`gatDobrar("  Pesquisar,   Produto! ")`), "pesquisar produto");
 });
 
 test("gatValidar: lista boa nao tem erro", () => {
@@ -48,12 +48,18 @@ test("gatValidar: frase repetida, sem ligar para maiuscula, acento ou espacos", 
     [{ linha: 2, campo: "frase", texto: "Essa frase já está na lista" }]);
 });
 
-test("gatValidar: frase de lembrete e recusada, mas lembrar o time passa", () => {
+test("gatValidar: frase de lembrete e recusada, o resto passa", () => {
   const JA = "Essa frase já é usada para lembretes";
-  assert.deepEqual(validar([g("me lembra")]), [{ linha: 0, campo: "frase", texto: JA }]);
-  assert.deepEqual(validar([g("Me lembra de comprar")]), [{ linha: 0, campo: "frase", texto: JA }]);
-  assert.deepEqual(validar([g("Lembrete")]), [{ linha: 0, campo: "frase", texto: JA }]);
-  assert.deepEqual(validar([g("lembrar o time")]), []);
+  for (const f of ["me lembra", "Me lembra de comprar", "me lembra o time", "me lembre disso", "me lembrar amanhã", "lembra de x", "lembrar de x", "Lembrete", "lembrete:"])
+    assert.deepEqual(validar([g(f)]), [{ linha: 0, campo: "frase", texto: JA }], f);
+  for (const f of ["me", "e", "lembra", "lembrar", "lembretes do dia", "lembrar o time"]) assert.deepEqual(validar([g(f)]), [], f);
+});
+
+test("gatValidar: pontuacao conta como espaco", () => {
+  assert.deepEqual(validar([g("pesquisar produto"), g("Pesquisar, produto")]),
+    [{ linha: 1, campo: "frase", texto: "Essa frase já está na lista" }]);
+  assert.deepEqual(validar([g("Resumo!", "resumo")]),
+    [{ linha: 0, campo: "atalho", texto: "Esse atalho já está na lista ou é igual a uma frase" }]);
 });
 
 test("gatValidar: link precisa de http:// ou https://", () => {
@@ -93,7 +99,7 @@ test("gatLinkDeTeste: troca {busca} por teste, ou deixa o link como esta", () =>
 
 test("gatGravar: so o gatilho muda na config, com o atalho em minusculo e aparado", () => {
   const m = carregar({});
-  m.r(`gatGravar(${J([g("Pesquisar produto", " PP "), g("Outra", "")])})`);
+  m.r(`gatGravar(${J([g("  Pesquisar produto ", " PP ", " https://exemplo.com/{busca} "), g("Outra", "")])})`);
   const gravou = m.r("__cfg");
   assert.deepEqual(gravou[gravou.length - 1], { "ditado.gatilhos": [
     { frase: "Pesquisar produto", atalho: "pp", link: "https://exemplo.com/{busca}" },
