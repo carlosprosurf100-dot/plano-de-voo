@@ -1465,6 +1465,157 @@ function idDoPassoAntigo(itemId, subId) {
 }
 
 "use strict";
+/* mapa.js (4.5): a arvore do Mapa (Planos > Mapa) como dado puro: Torre > rota > plano > escala > conexao e tarefa >
+   passo, mais o Patio e os Pousados. Sem tela, sem banco e sem gravar nada: so le PV.planos e PV.itens. Quem desenha e
+   a tela do Mapa; este arquivo so diz o que pende de que.
+   Cada no leva uma `chave` unica (a do pai + "/" + o pedaco), entao o mesmo plano em dois lugares tem duas chaves.
+   Pedacos: r:<rota> (r:_ = sem rota), p:<plano>, e:<escala>, d (Destino, so em plano com escalas), s (Sem escala),
+   i:<item>, l:<lista>; raizes: r:..., patio, pousados. Nada aqui e HTML: titulo e texto puro.
+   - Os planos no ar so (rascunho fica de fora; pousado vai para o fim). Um plano que ja esta no caminho de cima nao
+     abre de novo (circulo); um plano que chega em dois lugares aparece nos dois.
+   - So o que esta aberto (sem feitoEm). O passo de tarefa (item.pai) fica sob a mae quando a mae esta no mapa. */
+
+const MAPA_LISTAS = [["proximas", "Próximas ações"], ["referencia", "Anotações"], ["entrada", "Caixa de entrada"], ["aguardando", "Aguardando"], ["umdia", "Um dia"]];
+const mapaNoAr = p => !!p && p.estado === "em_voo";
+const mapaAberto = i => !!i && !i.feitoEm && i.lista !== "lixo" && i.lista !== "origem" && i.lista !== "feito";
+const mapaPorOrdem = (a, b) => (chaveDeOrdem(a) - chaveDeOrdem(b)) || ((a.criado || 0) - (b.criado || 0));
+
+/* A mae esta no mapa? Aberta, e fora de plano numa lista do Patio, dentro de um plano no ar, ou no "Plano apagado" do
+   Patio (o plano dela sumiu, com o banco lido inteiro). Uma mae que e passo de outra nao conta: ela nem aparece no
+   alto, e o passo dela valeria por si so. */
+const mapaNaLista = i => MAPA_LISTAS.some(([l]) => l === i.lista);
+function mapaMaeNoMapa(m) {
+  if (!mapaAberto(m) || contaComoPasso(m)) return false;
+  if (!m.plano) return mapaNaLista(m);
+  if (PV.planos.has(m.plano)) return mapaNoAr(PV.planos.get(m.plano)) && m.lista !== "passo";
+  return !!PV.leuEm && mapaNaLista(m);
+}
+const mapaPassoSobMae = i => contaComoPasso(i) && mapaMaeNoMapa(PV.itens.get(i.pai));
+
+function mapaNoItem(chavePai, i) {
+  const chave = chavePai + "/i:" + i.id;
+  const filhos = i.lista === "passo" ? [] : passosAbertosDe(i.id).map(f => ({ chave: chave + "/i:" + f.id, tipo: "item", titulo: f.titulo || "(sem título)", id: f.id, passoDoPlano: false, filhos: [] }));
+  return { chave, tipo: "item", titulo: i.titulo || "(sem título)", id: i.id, passoDoPlano: i.lista === "passo", filhos };
+}
+
+/* O plano como no; `filhos` so o plano do alto (um pousado e folha). `caminho`: os planos ja no caminho de cima.
+   Plano sem escalas: os que chegam no destino dele sao filhos direto (sem o grupo Destino, um nivel a menos). */
+function mapaNoPlano(chavePai, p, caminho, folha) {
+  const chave = chavePai + "/p:" + p.id, acima = new Set(caminho).add(p.id), filhos = [];
+  const conexoes = (base, escalaId) => planosQueChegam(p.id, escalaId).filter(q => mapaNoAr(q) && !acima.has(q.id)).map(q => mapaNoPlano(base, q, acima));
+  const itensDe = escalaId => {
+    const abertos = acoesDoPlano(p.id, escalaId).filter(i => mapaAberto(i) && !mapaPassoSobMae(i));
+    return [...abertos.filter(i => i.lista !== "passo"), ...abertos.filter(i => i.lista === "passo")];
+  };
+  if (!folha) {
+    p.escalas.forEach((e, k) => {
+      const ch = chave + "/e:" + e.id;
+      filhos.push({ chave: ch, tipo: "escala", titulo: "Escala " + (k + 1) + " · " + e.nome, id: e.id, planoId: p.id, numero: k + 1, feita: !!e.feita,
+        filhos: [...conexoes(ch, e.id), ...itensDe(e.id).map(i => mapaNoItem(ch, i))] });
+    });
+    const sem = itensDe(null);
+    if (!p.escalas.length) filhos.push(...conexoes(chave, null));
+    else {
+      const destino = conexoes(chave + "/d", null);
+      if (destino.length) filhos.push({ chave: chave + "/d", tipo: "grupo", titulo: "Destino", id: "destino", filhos: destino });
+    }
+    if (sem.length) filhos.push({ chave: chave + "/s", tipo: "grupo", titulo: "Sem escala", id: "semescala", filhos: sem.map(i => mapaNoItem(chave + "/s", i)) });
+  }
+  const vez = trechoDaVez(p);
+  return { chave, tipo: "plano", titulo: p.destino || "Sem destino", id: p.id, feitas: p.escalas.filter(e => e.feita).length, total: p.escalas.length,
+    vez: vez ? vez.nome : null, conexoes: planosQueChegam(p.id).filter(mapaNoAr).length, final: !!p.final, pousou: p.estado === "pousou", filhos };
+}
+
+/* Os planos no ar que abrem a arvore: os destinos finais, depois os que nao chegam em nenhum plano no ar, depois o
+   resgate de quem ficou de fora (um circulo: A chega em B, que chega em A). */
+function mapaRaizes() {
+  const vivos = planosVivos(), raizes = [], vistos = new Set();
+  const marcar = p => { if (vistos.has(p.id)) return; vistos.add(p.id); planosQueChegam(p.id).filter(mapaNoAr).forEach(marcar); };
+  for (const p of [...vivos.filter(p => p.final), ...vivos.filter(p => !p.final && !ondeChega(p).some(o => mapaNoAr(o.plano)))]) { raizes.push(p); marcar(p); }
+  for (const p of vivos) if (!vistos.has(p.id)) { raizes.push(p); marcar(p); }
+  return raizes;
+}
+/* Os planos (ids, sem repetir) dentro de um galho. */
+function mapaPlanosDe(no, ids = new Set()) {
+  if (no.tipo === "plano") ids.add(no.id);
+  no.filhos.forEach(f => mapaPlanosDe(f, ids));
+  return ids;
+}
+
+function mapaArvore(filtro) {
+  filtro = filtro || "";
+  const tem = r => (filtro === "" || filtro === (r || "_"));
+  const raizes = mapaRaizes(), nomesDeRota = rotas();
+  /* o Patio: as tarefas abertas fora de plano, por lista; depois as de plano apagado (so com o banco lido inteiro) */
+  const abertosSemPlano = [...PV.itens.values()].filter(i => mapaAberto(i) && !i.plano && !mapaPassoSobMae(i));
+  const doPatio = lista => abertosSemPlano.filter(i => i.lista === lista).sort(mapaPorOrdem);
+  const apagados = PV.leuEm ? [...PV.itens.values()].filter(i => mapaAberto(i) && i.plano && !PV.planos.has(i.plano)
+    && (mapaNaLista(i) || i.lista === "passo") && !mapaPassoSobMae(i)).sort(mapaPorOrdem) : [];
+  const pousados = [...PV.planos.values()].filter(p => p.estado === "pousou").sort((a, b) => (b.mudado || 0) - (a.mudado || 0));
+  const rotaDe = i => rotaDoItem(i);
+
+  /* os galhos de rota */
+  const porRota = new Map();
+  for (const p of raizes) { const r = rotaDoPlano(p) || "_"; if (!porRota.has(r)) porRota.set(r, []); porRota.get(r).push(p); }
+  const ordemDeRota = [...nomesDeRota.map(r => [r.id, r.nome]), ["_", "Sem rota"]];
+  const galhos = [];
+  for (const [id, nome] of ordemDeRota) {
+    const planos = porRota.get(id) || [];
+    if (!tem(id === "_" ? null : id)) continue;
+    if (id === "_" && !planos.length) continue;
+    const chave = "r:" + id, filhos = planos.map(p => mapaNoPlano(chave, p, new Set()));
+    galhos.push({ chave, tipo: "rota", titulo: nome, id: id === "_" ? null : id, planos: mapaPlanosDe({ tipo: "", filhos }).size, filhos });
+  }
+  const planosNaTorre = new Set();
+  galhos.forEach(g => mapaPlanosDe(g, planosNaTorre));
+
+  /* o Patio, filtrado */
+  const listas = [];
+  for (const [id, nome] of MAPA_LISTAS) {
+    const itens = doPatio(id).filter(i => tem(rotaDe(i)));
+    if (itens.length) listas.push({ chave: "patio/l:" + id, tipo: "lista", titulo: nome, id, filhos: itens.map(i => mapaNoItem("patio/l:" + id, i)) });
+  }
+  const apagadosVistos = apagados.filter(i => tem(rotaDe(i)));
+  if (apagadosVistos.length) listas.push({ chave: "patio/l:apagado", tipo: "lista", titulo: "Plano apagado", id: "apagado", filhos: apagadosVistos.map(i => mapaNoItem("patio/l:apagado", i)) });
+  const noPatio = listas.reduce((n, l) => n + l.filhos.length, 0);
+  if (listas.length) galhos.push({ chave: "patio", tipo: "patio", titulo: "Pátio", id: "patio", filhos: listas });
+
+  const pousadosVistos = pousados.filter(p => tem(rotaDoPlano(p)));
+  if (pousadosVistos.length) galhos.push({ chave: "pousados", tipo: "pousados", titulo: "Pousados", id: "pousados", filhos: pousadosVistos.map(p => mapaNoPlano("pousados", p, new Set(), true)) });
+
+  /* as pilulas: Tudo e so as rotas que tem algo (um plano, uma tarefa do Patio ou um pousado) */
+  const comAlgo = new Set([...porRota.keys(), ...[...abertosSemPlano.filter(mapaNaLista), ...apagados].map(i => rotaDe(i) || "_"), ...pousados.map(p => rotaDoPlano(p) || "_")]);
+  const filtros = [["", "Tudo"], ...nomesDeRota.filter(r => comAlgo.has(r.id)).map(r => [r.id, r.nome])];
+  if (comAlgo.has("_")) filtros.push(["_", "Sem rota"]);
+  return { torre: { planos: planosNaTorre.size, patio: noPatio }, filtros, galhos };
+}
+
+/* Todas as chaves, de cima para baixo. */
+function mapaChaves(arvore) {
+  const saida = [], ir = no => { saida.push(no.chave); no.filhos.forEach(ir); };
+  arvore.galhos.forEach(ir);
+  return saida;
+}
+
+/* As chaves da raiz ate o primeiro no que e o alvo ({ tipo: "plano" | "item", id }), ele incluso; null se nao ha. A
+   tarefa aberta que nao esta na arvore (a de um plano pousado) cai no plano dela; a concluida, a do lixo e a de
+   rascunho nao estao no mapa. */
+function mapaCaminhoAte(arvore, alvo) {
+  const achar = (no, tipo, id, trilha) => {
+    const aqui = trilha.concat(no.chave);
+    if (no.tipo === tipo && no.id === id) return aqui;
+    for (const f of no.filhos) { const c = achar(f, tipo, id, aqui); if (c) return c; }
+    return null;
+  };
+  const buscar = (tipo, id) => { for (const g of arvore.galhos) { const c = achar(g, tipo, id, []); if (c) return c; } return null; };
+  if (!alvo || !alvo.id) return null;
+  const direto = buscar(alvo.tipo, alvo.id);
+  if (direto || alvo.tipo !== "item") return direto;
+  const item = acharItem(alvo.id), planoId = item && mapaAberto(item) ? planoDe(item) : null;
+  return planoId ? buscar("plano", planoId) : null;
+}
+
+"use strict";
 /* Acoes que se repetem: todo dia, em dias da semana ou todo mes num dia. Cada repeticao (a ocorrencia) e
    uma tarefa comum, que se conclui, adia, filtra e entra em Hoje como qualquer outra, com o campo
    `serie: { id, data }`. A regra mora em cfg["serie.<id>"] (sem lista nova: o Android e o Ditado so leem
@@ -4654,7 +4805,7 @@ registrarAjuda({
   lista: ["Lista", "Onde a tarefa mora: Caixa de entrada (ainda sem decidir), Próximas ações, Aguardando (depende de alguém), Um dia, talvez, ou Anotações (material de consulta, sem data). Mudar aqui leva a tarefa ao salvar."],
   fquando: ["Quando", "A estrela de hoje, o dia marcado (não toca), o lembrete com dia e hora (toca, com o tipo de aviso), o prazo, o bloco da grade e a repetição. A seção abre sozinha quando a tarefa tem alguma data."],
   fonde: ["Onde e quanto", "Onde dá para fazer (vários lugares), quantos minutos leva, quantas milhas vale (100, 250 ou 500), a rota e a subcategoria, e se é o sapo do dia."],
-  fligacoes: ["Ligações", "A que plano de voo e escala a tarefa pertence, o processo que ela acompanha, o agente de IA que a faz e de quem você está esperando algo."],
+  fligacoes: ["Ligações", "A que plano de voo e escala a tarefa pertence, o processo que ela acompanha, o agente de IA que a faz e de quem você está esperando algo. No alto fica a lista do que está ligado a ela (o plano, a escala, a tarefa-mãe, os passos e o processo): toque num deles para abrir."],
   maisficha: ["Mais opções", "Virar plano abre o assistente com esta tarefa como destino; se um plano em voo já nasceu dela, Abrir o plano de voo leva até ele. Virar anotação guarda como material de consulta, sem data. Virar processo junta a um caso que você acompanha. Lixo manda para o lixo, com Desfazer; na lixeira, apaga de vez."],
 });
 
@@ -4959,11 +5110,9 @@ function fxOpcoesDePlano(it, E) {
   return h;
 }
 function fxCorpoLigacoes(it, E) {
-  const L = E.ab.lista, pr = it.processo && PV.processos.get(it.processo);
-  let h = L !== "origem" ? campo("Plano de voo e escala", `<select id="e-plano">${fxOpcoesDePlano(it, E)}</select>`, "planos") : "";
-  if (it.processo) h += `<div class="campo"><div class="rotulo-linha"><span class="rotulo">Processo</span>${ajuda("processo")}</div>${pr
-    ? `<button type="button" class="bt leve proc-link" data-acao="ficha-abrir-processo" data-id="${esc(it.id)}" aria-label="Abrir o processo ${esc(pr.titulo || "Processo")}">${ICO.processo}<span>${esc(pr.titulo || "Processo")}</span>${ICO.seta}</button>`
-    : '<p class="sub">Processo não encontrado</p>'}</div>`;
+  const L = E.ab.lista;
+  /* a lista do que esta ligado vem primeiro (4.5): plano, escala, mae, passos e processo */
+  let h = mpLigacoesDaFicha(it) + (L !== "origem" ? campo("Plano de voo e escala", `<select id="e-plano">${fxOpcoesDePlano(it, E)}</select>`, "planos") : "");
   h += iaSecaoDaFicha(E.ia && it.ia ? Object.assign({}, it, { ia: Object.assign({}, it.ia, E.ia) }) : it);
   h += campo("Esperando de quem", `<input type="text" id="e-quem" value="${esc(E.quem)}" autocomplete="off" placeholder="Nome da pessoa ou empresa">`, "aguardando");
   return h;
@@ -5050,7 +5199,7 @@ const FX_AVISOS = {
 };
 const fxTemQuando = (E, it) => !!(E.hoje || E.dia || E.quando || E.prazo || E.bloco || (E.rep && E.rep.tipo) || it.hoje);
 const fxTemOnde = E => !!((E.ctxs && E.ctxs.length) || E.minutos || E.milhas || E.rota || E.sapo);
-const fxTemLigacoes = (E, it) => !!(E.plano || it.processo || iaDe(it) || E.quem);
+const fxTemLigacoes = (E, it) => !!(E.plano || it.processo || iaDe(it) || E.quem || maeDe(it) || temPassoAberto(it));
 function fxDesenhar(f) {
   const E = f.E, it = acharItem(f.id);
   E.antesDoDia = null;  // a folha refeita comeca outra edicao do dia (fxDiaDigitado)
@@ -5064,9 +5213,10 @@ function fxDesenhar(f) {
   const dividir = !passo && !origem && !anot && !mae && ATIVAS.includes(L);
   const corpoPassos = (dividir ? blocoPassos(it, { ordenando: E.ordenando, rascunho: E.passoNovo })
     : filhos.length ? `<div id="e-passos">${fxListaDePassos(it, { ordenando: E.ordenando })}</div>` : "") + fxPassosAntigos(it);
-  const topo = campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) + (mae ? fxCampoPassoDe(it, mae) : "") +
+  const topo = mpCaminhoDaFicha(it) + campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) + (mae ? fxCampoPassoDe(it, mae) : "") +
     campo("Detalhes", `<textarea id="e-nota" rows="3" placeholder="Detalhes, links, telefone…">${esc(E.nota)}</textarea>`) + blocoLinks(it) +
-    campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select>`, "lista") + aviso;
+    campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select>`, "lista") + aviso +
+    mpVerNoMapaDaFicha(it);  // 4.5: no alto, sempre a vista, nunca numa secao fechada
   const n = E.fotos.length + E.anexos.length, sid = s => `fx-${s}-${it.id}`;
   const anexar = Cap.fotos ? `<div class="av-botoes"><button type="button" class="bt" data-acao="ficha-anexar" data-id="${id}">${ICO.anexo}Anexar foto ou arquivo</button>${ajuda("anexar")}</div>` : "";
   const secoes = [
@@ -7491,12 +7641,12 @@ registrarForms({
      novo (mudarPlano grava numa copia do plano vivo). Botao que grava tem a trava do toque duplo (toqueRepetido).
    Os nomes do 3.0 ficam (ACOES_PLANOS, ACOES_DESTINO, FORMS_PLANOS, abrirPlano, mudarPlano, pousarPlano...); o resto leva pl. */
 
-const PL_SUBS = [["voos", "Voos"], ["destinos", "Destinos"], ["processos", "Processos"], ["hangar", "Hangar"]];
+const PL_SUBS = [["voos", "Voos"], ["destinos", "Destinos"], ["processos", "Processos"], ["hangar", "Hangar"], ["mapa", "Mapa"]];
 const plProgAnterior = new Map();  // ate onde o aviao de cada plano ja foi desenhado: ele voa dali ate o progresso novo
 let plMapa = null;                 // o mapa ligado ao canvas da tela do plano (voo.js)
 
 registrarAjuda({
-  planossubs: ["Planos", "Voos são os planos no ar, com os rascunhos e os que já pousaram. Destinos são as metas grandes de cada rota, com os voos que chegam nelas. Processos acompanham o que depende dos outros. O Hangar mostra tudo o que está aberto, rota por rota."],
+  planossubs: ["Planos", "Voos são os planos no ar, com os rascunhos e os que já pousaram. Destinos são as metas grandes de cada rota, com os voos que chegam nelas. Processos acompanham o que depende dos outros. O Hangar mostra tudo o que está aberto, rota por rota. O Mapa mostra tudo pendurado em quem manda em quê, da rota até o passo de cada tarefa."],
   voos: ["Voos no ar", "Cada cartão é um plano em voo: o céu mostra o caminho e o avião no progresso, e embaixo vem a próxima ação aberta. Os planos que chegam nele aparecem logo abaixo, recuados. Toque no cartão para abrir o plano."],
   pousados: ["Pousados", "Os planos que chegaram ao destino. Ficam guardados aqui; dá para abrir e, se precisar, voltar para o ar."],
   pousar: ["Pousar", "Confirma que o plano chegou ao destino. Os passos e as tarefas que sobraram continuam onde estão, e o plano vai para Pousados. Se ele chega em outro plano, aquela escala para de esperar por ele."],
@@ -7766,7 +7916,7 @@ function telaPlano(p) {
   const proxima = prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS";
   return [
     `<header class="pl-cab"><div class="pl-cab-linha"><button type="button" class="bt leve" data-acao="fechar-plano">${ICO.voltar}Planos</button>
-      <span class="av-botoes"><button type="button" class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button>${Cap.amostra ? `<button type="button" class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}` : ""}</span></div>
+      <span class="av-botoes"><button type="button" class="bt" data-acao="plano-ver-no-mapa">${ICO.planos}Ver no mapa</button><button type="button" class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button>${Cap.amostra ? `<button type="button" class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}` : ""}</span></div>
       <div class="pl-titulo"><h2 class="pl-destino">${esc(p.destino)}</h2>${ajuda("planos")}</div>${p.final || p.estado === "pousou" ? `<span class="meta">${p.final ? '<span class="etq mag">destino final</span>' : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</span>` : ""}
       ${p.porque ? `<p class="sub">Porque: ${esc(p.porque)}</p>` : ""}${blocoOndeChega(p)}</header>`,
     blocoDeOndeVeio(p),
@@ -7981,6 +8131,7 @@ function telaPlanos() {
   const corpo = sub === "destinos" ? listaDeDestinos()
     : sub === "processos" ? (typeof telaProcessos === "function" ? telaProcessos() : emObras("Processos"))
     : sub === "hangar" ? (typeof telaHangar === "function" ? telaHangar() : emObras("Hangar"))
+    : sub === "mapa" ? telaMapa()
     : listaEmVoo();
   return `<nav class="pl-subs" aria-label="Partes dos planos">${pilulas(PL_SUBS, sub, "planos-sub")}${ajuda("planossubs")}</nav>\n${corpo}`;
 }
@@ -8229,6 +8380,284 @@ registrarAba("planos", "Planos", ICO.planos, 4);
 registrarEntrada("planos", () => { if (T.subs.planos === "hangar" && !T.planoAberto && typeof hgPedirArquivo === "function") hgPedirArquivo(); });
 registrarAcoes({ ...ACOES_PLANOS, ...ACOES_DESTINO });
 registrarForms(FORMS_PLANOS);
+
+"use strict";
+/* telas-mapa.js (4.5): a parte "Mapa" de Planos: a arvore de mapa.js desenhada recuada. Para ver e abrir, nao para editar:
+   a seta ▸/▾ abre e fecha o galho, o "›" abre a coisa (o plano, a tarefa ou a lista). O que ficou aberto e lembrado neste
+   aparelho (pv:mapa, como as outras escolhas de tela), nunca no banco. Rotas abrem sozinhas; o resto nasce fechado.
+   Contrato da linha (a folha "Ver no mapa" usa): <div class="mp-linha mp-<tipo>" data-chave style="--nivel:n">, e a linha que
+   acende leva mp-acesa por 2 s (em todo desenho desses 2 s: o eco do banco redesenha a tela logo depois). */
+
+/* alvo: a chave a rolar ate depois do proximo desenho; acesa: { chave, ate }, a linha acesa ate esse instante */
+const MP = { filtro: "", alvo: null, acesa: null };
+const MP_CHAVE = "pv:mapa", MP_LIMITE = 400, MP_NIVEIS = 9, MP_ACESA = 2000;
+let mpMemoria = null;  // a escolha desta pagina que o aparelho nao guardou (cheio, bloqueado): vale no lugar do que se le
+
+registrarAjuda({
+  mapa: ["Mapa", "Tudo o que está no ar, pendurado em quem manda em quê: rotas, planos, escalas, conexões e tarefas. O Pátio são as tarefas fora de plano. Toque numa linha para abrir ou fechar o galho; a seta › abre o plano, a tarefa ou a lista."],
+});
+
+/* ---------- o que ficou aberto ---------- */
+function mpLer() {
+  if (mpMemoria) return mpMemoria;
+  try {
+    const v = JSON.parse(lerDoAparelho(MP_CHAVE));
+    if (v && typeof v === "object" && !Array.isArray(v)) return v;
+  } catch (e) { /* lixo ou nada: o padrao */ }
+  return {};
+}
+function mpAberto(chave, memo) {
+  const lembrado = (memo || mpLer())[chave];
+  return typeof lembrado === "boolean" ? lembrado : String(chave).split("/").pop().startsWith("r:");
+}
+function mpLembrar(chave, aberto) {
+  const novo = { ...mpLer() };
+  delete novo[chave];  // sai e entra: o mais recente fica no fim
+  novo[chave] = !!aberto;
+  const todas = Object.keys(novo);
+  for (const k of todas.slice(0, Math.max(0, todas.length - MP_LIMITE))) delete novo[k];
+  mpGravar(novo);
+}
+/* Uma gravacao so. Se o aparelho nao ficou com ela, esta pagina segue com a dela (o que leu mais o que ele escolheu). */
+function mpGravar(novo) {
+  const texto = JSON.stringify(novo);
+  gravarNoAparelho(MP_CHAVE, texto);
+  mpMemoria = lerDoAparelho(MP_CHAVE) === texto ? null : novo;
+}
+
+/* ---------- o progresso de um plano: bolinhas, aviao na da vez e o placar ---------- */
+/* O progresso em palavras (texto puro): o que as bolinhas dizem ao leitor de tela. */
+function mpProgressoTexto(p) {
+  const escalas = p.escalas || [], total = escalas.length;
+  if (!total) return `sem escalas · ${plural(planosQueChegam(p.id).filter(mapaNoAr).length, "conexão", "conexões")}`;
+  const feitas = escalas.filter(e => e.feita).length, vez = escalas.find(e => !e.feita);
+  return vez ? `${feitas} de ${total} escalas, a próxima é ${vez.nome}` : `${total} de ${total} escalas, todas feitas`;
+}
+function mpProgresso(p) {
+  const escalas = p.escalas || [], total = escalas.length, texto = mpProgressoTexto(p);
+  if (!total) return `<span class="meta">${esc(texto)}</span>`;
+  const feitas = escalas.filter(e => e.feita).length, vez = escalas.find(e => !e.feita);
+  const bolinhas = escalas.map(e => (e.feita ? '<i class="mp-b feita"></i>' : e === vez ? `<i class="mp-b vez">${ICO.aviao}</i>` : '<i class="mp-b"></i>')).join("");
+  return `<span class="mp-rota" role="img" aria-label="${esc(texto)}">${bolinhas}</span><span class="mp-placar mono">${feitas}/${total}</span>`;
+}
+
+/* ---------- as linhas ---------- */
+function mpTexto(no) {
+  const t = esc(no.titulo);
+  if (no.tipo === "rota") return `${t} · ${no.planos ? plural(no.planos, "plano no ar", "planos no ar") : "nenhum plano no ar"}`;
+  if (no.tipo === "patio") return `Pátio · ${plural(no.filhos.reduce((n, l) => n + l.filhos.length, 0), "tarefa fora de plano", "tarefas fora de plano")}`;
+  if (no.tipo === "lista" || no.tipo === "pousados") return `${t} · ${no.filhos.length}`;
+  if (no.tipo === "plano") return `<span class="mp-ico" aria-hidden="true">${ICO.aviao}</span>${t}${no.final ? ' <span class="etq mag">destino final</span>' : ""}`;
+  if (no.tipo === "escala") return `${t}${no.feita ? ' <span class="etq ver">feita</span>' : ""}`;
+  if (no.tipo === "item") return no.passoDoPlano ? `${t} <span class="etq">passo do plano</span>` : `<span class="mp-ico" aria-hidden="true">☐</span>${t}`;
+  return t;
+}
+const mpAbrivel = no => no.tipo === "plano" || no.tipo === "item" || (no.tipo === "lista" && no.id !== "apagado");
+/* O nome do que leva a coisa (a seta, ou a linha sem galho): "Ir para o plano X", nunca o "Abrir X" do galho ao lado. A
+   linha sem galho e o botao inteiro: o nome dela leva tambem o que ela mostra (texto puro; quem chama escapa). */
+const MP_IR = { plano: "Ir para o plano", item: "Ir para a tarefa", lista: "Ir para a lista" };
+const mpIrPara = (no, ...mais) => [`${MP_IR[no.tipo]} ${no.titulo}`, ...mais.filter(Boolean)].join(", ");
+const mpAcesa = chave => !!MP.acesa && MP.acesa.chave === chave && agora() < MP.acesa.ate;
+
+function mpLinhas(no, nivel, memo, saida) {
+  const aberto = mpAberto(no.chave, memo), n = Math.min(nivel, MP_NIVEIS), chave = esc(no.chave), t = esc(no.titulo);
+  const classe = `mp-linha mp-${no.tipo}${no.passoDoPlano ? " mp-passo-plano" : ""}${mpAcesa(no.chave) ? " mp-acesa" : ""}`;
+  const abre = `<div class="${classe}" data-chave="${chave}" style="--nivel:${n}">`;
+  const dados = `data-tipo="${esc(no.tipo)}" data-id="${esc(no.id)}"`;
+  const plano = no.tipo === "plano" ? PV.planos.get(no.id) : null;
+  const prog = plano && plano.estado !== "pousou" ? mpProgresso(plano) : "";
+  if (!no.filhos.length) {
+    if (!mpAbrivel(no)) { saida.push(`${abre}<span class="mp-txt">${mpTexto(no)}</span></div>`); return; }
+    const nome = mpIrPara(no, no.final && "destino final", prog && mpProgressoTexto(plano), no.passoDoPlano && "passo do plano");
+    saida.push(`${abre}<button type="button" class="mp-galho mp-folha" data-acao="mapa-abrir" ${dados} aria-label="${esc(nome)}"><span class="mp-txt">${mpTexto(no)}</span>${prog ? `<span class="mp-prog">${prog}</span>` : ""}</button></div>`);
+    return;
+  }
+  saida.push(`${abre}<button type="button" class="mp-galho" data-acao="mapa-galho" data-chave="${chave}" aria-expanded="${aberto}" aria-label="${aberto ? "Fechar" : "Abrir"} ${t}">` +
+    `<span class="mp-seta" aria-hidden="true">${aberto ? "▾" : "▸"}</span><span class="mp-txt">${mpTexto(no)}</span></button>` +
+    (mpAbrivel(no) ? `<button type="button" class="mp-abrir" data-acao="mapa-abrir" ${dados} aria-label="${esc(mpIrPara(no))}">›</button>` : "") +
+    (prog ? `<div class="mp-prog">${prog}</div>` : "") + "</div>");
+  if (!aberto) return;
+  let rotulado = false;
+  for (const f of no.filhos) {
+    if (no.tipo === "escala" && f.tipo === "plano" && !rotulado) { rotulado = true; saida.push(`<p class="mp-rotulo" style="--nivel:${Math.min(nivel + 1, MP_NIVEIS)}">Conexões que chegam aqui</p>`); }
+    mpLinhas(f, nivel + 1, memo, saida);
+  }
+}
+
+function telaMapa() {
+  let arv = mapaArvore(MP.filtro);  // os filtros nao dependem do filtro: a arvore sai uma vez so
+  if (!mpFiltroValido(arv.filtros)) { MP.filtro = ""; arv = mapaArvore(""); }  // a rota do filtro sumiu: Tudo
+  const memo = mpLer(), linhas = [];
+  arv.galhos.forEach(g => mpLinhas(g, 0, memo, linhas));
+  const vazia = !arv.torre.planos && !arv.galhos.some(g => g.tipo === "patio" || g.tipo === "pousados");
+  const topo = `<header class="mp-torre"><span class="mp-torre-nome">TORRE</span> · ${plural(arv.torre.planos, "plano no ar", "planos no ar")} · ${arv.torre.patio} no pátio</header>` +
+    `<div class="mp-ctrl">${pilulas(arv.filtros, MP.filtro, "mapa-filtro")}<button type="button" class="bt leve" data-acao="mapa-fechar-tudo">Fechar tudo</button>${ajuda("mapa")}</div>`;
+  if (MP.alvo) mpAcenderDepois();
+  return `${topo}\n` + (vazia ? vazio("Nada no ar", "Quando houver planos no ar ou tarefas abertas, elas aparecem aqui.") : `<div class="mp-arvore">${linhas.join("")}</div>`);
+}
+const mpFiltroValido = filtros => MP.filtro === "" || filtros.some(([v]) => v === MP.filtro);
+
+/* ---------- acender a linha de uma chave (a folha "Ver no mapa") ---------- */
+/* Depois do desenho: rola ate a linha uma vez e a acende por 2 s. A linha viva ganha a classe agora; os desenhos que
+   vierem nesses 2 s a trazem de novo (mpLinhas), e o relogio apaga so a sua (outro Ver no mapa pode ter acendido outra). */
+function mpAcenderDepois(tentativa = 0) {
+  const roda = () => mpAcender(tentativa);
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(roda);
+  else setTimeout(roda, 0);
+}
+const mpLinhasVivas = chave => (typeof document !== "undefined" && document.querySelectorAll ? [...document.querySelectorAll(".mp-linha")] : [])
+  .filter(l => l.dataset && l.dataset.chave === chave);  // comparado em JS: a chave nunca vira seletor
+function mpAcender(tentativa) {
+  if (!MP.alvo) return;
+  const el = mpLinhasVivas(MP.alvo)[0];
+  if (!el) { if (tentativa < 4) mpAcenderDepois(tentativa + 1); else MP.alvo = null; return; }
+  const acesa = MP.acesa = { chave: MP.alvo, ate: agora() + MP_ACESA };
+  MP.alvo = null;
+  const quieto = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (el.scrollIntoView) el.scrollIntoView({ block: "center", behavior: quieto ? "auto" : "smooth" });
+  el.classList.add("mp-acesa");
+  setTimeout(() => {
+    if (MP.acesa !== acesa) return;
+    MP.acesa = null;
+    for (const l of mpLinhasVivas(acesa.chave)) l.classList.remove("mp-acesa");
+  }, MP_ACESA);
+}
+
+/* ---------- toques ---------- */
+registrarAcoes({
+  "mapa-galho"(d) {
+    if (toqueRepetido()) return;
+    mpLembrar(d.chave, !mpAberto(d.chave));
+    desenhar();
+  },
+  "mapa-abrir"(d) {
+    if (toqueRepetido()) return;
+    if (d.tipo === "plano") abrirPlano(d.id);
+    else if (d.tipo === "item") abrirEdicao(d.id);
+    else if (d.tipo === "lista") {
+      if (d.id === "entrada") navegar("entrada");
+      else if (d.id === "referencia") navegar("memoria", "anotacoes");
+      else if (["proximas", "aguardando", "umdia"].includes(d.id)) navegar("acoes", d.id);
+    }
+  },
+  "mapa-filtro"(d) { MP.filtro = mapaArvore("").filtros.some(([v]) => v === d.v) ? d.v : ""; desenhar(); },
+  /* Uma gravacao so: as rotas fechadas. O resto ja nasce fechado, entao esquecer o que estava aberto fecha tudo. */
+  "mapa-fechar-tudo"() {
+    mpGravar(Object.fromEntries(mapaArvore("").galhos.filter(g => g.tipo === "rota").map(g => [g.chave, false])));
+    desenhar();
+  },
+});
+
+/* ---------- 4.5: da tarefa e do plano ao galho ---------- */
+/* Abre Planos > Mapa com o galho da coisa aberto e a linha acesa. Devolve false (e avisa) quando ela nao esta no mapa. */
+function verNoMapa(alvo) {
+  const caminho = mapaCaminhoAte(mapaArvore(""), alvo);
+  if (!caminho || !caminho.length) { brinde("Isto não está no mapa"); return false; }
+  MP.filtro = "";
+  for (const c of caminho.slice(0, -1)) mpLembrar(c, true);
+  MP.alvo = caminho[caminho.length - 1];
+  mpIrAoMapa();
+  return true;
+}
+/* Sai do que estiver na tela para Planos > Mapa: fecha as folhas, para a gravacao do processo (a tela dele sai) e
+   esquece o plano, o processo e a ordem abertos. O Ver no mapa e a rota do caminho da ficha passam por aqui. */
+function mpIrAoMapa() {
+  fecharTodasAsFolhas();
+  if (typeof procPararGravacao === "function") procPararGravacao();
+  T.planoAberto = null;
+  T.processoAberto = null;
+  T.ordenar = null;
+  T.subs.planos = "mapa";
+  botoesMudaram();  // a tela inteira troca: o segundo toque cairia numa linha do Mapa
+  navegar("planos");
+}
+
+/* O caminho da tarefa, de cima para baixo: rota > planos que ela alimenta > plano > escala > mae > esta tarefa. */
+function mpCaminhoDaFicha(it) {
+  const p = PV.planos.get(planoDe(it));
+  if (!p) return "";
+  const id = esc(it.id), dono = it.plano ? it : maeDe(it), mae = maeDe(it);
+  const elo = (v, extra, texto) => `<button type="button" class="mp-elo" data-acao="ficha-caminho" data-id="${id}" data-v="${v}"${extra}>${texto}</button>`;
+  const nomeDe = q => esc(q.destino) || "(sem nome)";
+  /* a cadeia inteira para cima (o caminho mostra os quatro mais perto); a rota e a do plano do alto dela, a raiz do
+     galho no Mapa: a rota de um plano do meio (a dele mesmo) abriria um Mapa filtrado onde a tarefa nao esta */
+  const acima = [], vistos = new Set([p.id]);
+  for (let atual = p; ;) {
+    const o = ondeChega(atual)[0];
+    if (!o || vistos.has(o.plano.id)) break;
+    vistos.add(o.plano.id);
+    acima.unshift(o.plano);
+    atual = o.plano;
+  }
+  const partes = [], rota = rotaPorId(rotaDoPlano(acima[0] || p));
+  if (rota) partes.push(elo("rota", ` data-rota="${esc(rota.id)}"`, esc(rota.nome)));
+  for (const q of acima.slice(-4).concat(p)) partes.push(elo("plano", ` data-plano="${esc(q.id)}"`, nomeDe(q)));
+  const escala = dono ? escalaValida(p, dono.escala) : null;
+  if (escala) partes.push(elo("escala", ` data-plano="${esc(p.id)}" data-escala="${esc(escala)}"`, `Escala ${p.escalas.findIndex(e => e.id === escala) + 1}`));
+  if (mae) partes.push(elo("mae", "", esc(mae.titulo) || "(sem título)"));
+  partes.push('<span aria-current="page">esta tarefa</span>');
+  return `<nav class="mp-caminho" aria-label="Caminho desta tarefa">${partes.join('<span aria-hidden="true">›</span>')}</nav>`;
+}
+
+/* O Ver no mapa da ficha: no alto, sempre a vista (nunca numa secao fechada). So quando a coisa pode estar no mapa: a
+   concluida, a do lixo e a da origem de um plano nunca estao. */
+const mpVerNoMapaDaFicha = it => (mapaAberto(it)
+  ? `<div class="mp-ver"><button type="button" class="bt" data-acao="ficha-ver-no-mapa" data-id="${esc(it.id)}">${ICO.planos}Ver no mapa</button></div>` : "");
+
+/* A lista de Ligacoes da ficha: o plano e a escala, a mae, os passos abertos e o processo. Nada ligado, nada de lista. */
+function mpLigacoesDaFicha(it) {
+  const id = esc(it.id), li = [], p = PV.planos.get(planoDe(it)), mae = maeDe(it), abertos = passosAbertosDe(it.id);
+  const lig = (acao, extra, corpo, rotulo) => `<button type="button" class="bt leve proc-link" data-acao="${acao}" data-id="${id}"${extra}${rotulo ? ` aria-label="${esc(rotulo)}"` : ""}>${corpo}${ICO.seta}</button>`;
+  if (p) {
+    const dono = it.plano ? it : mae, e = dono ? escalaValida(p, dono.escala) : null;
+    li.push(`<li>${lig("ficha-caminho", ` data-v="plano" data-plano="${esc(p.id)}"`, `<span>${esc(p.destino) || "(sem nome)"}</span>${p.estado === "pousou" ? "" : mpProgresso(p)}`)}</li>`);
+    if (e) li.push(`<li>${lig("ficha-caminho", ` data-v="escala" data-plano="${esc(p.id)}" data-escala="${esc(e)}"`,
+      `<span>Escala ${p.escalas.findIndex(x => x.id === e) + 1} de ${p.escalas.length} · ${esc(p.escalas.find(x => x.id === e).nome)}</span>`)}</li>`);
+  }
+  if (mae) li.push(`<li>${lig("ficha-abrir-mae", "", `<span>Tarefa-mãe: ${esc(mae.titulo) || "(sem título)"}</span>`, "Abrir a tarefa-mãe: " + (mae.titulo || "(sem título)"))}</li>`);
+  if (abertos.length) li.push(`<li><span class="sub">Passos · ${plural(abertos.length, "aberto", "abertos")}</span><ul class="mp-passos">${
+    abertos.map(f => `<li>${lig("ficha-abrir-ligado", ` data-alvo="${esc(f.id)}"`, `<span>${esc(f.titulo) || "(sem título)"}</span>`)}</li>`).join("")}</ul></li>`);
+  const pr = it.processo && PV.processos.get(it.processo);
+  if (it.processo) li.push(pr
+    ? `<li><span class="sub">Processo</span>${ajuda("processo")}<button type="button" class="bt leve proc-link" data-acao="ficha-abrir-processo" data-id="${id}" aria-label="Abrir o processo ${esc(pr.titulo || "Processo")}">${ICO.processo}<span>${esc(pr.titulo || "Processo")}</span>${ICO.seta}</button></li>`
+    : '<li><p class="sub">Processo não encontrado</p></li>');
+  return li.length ? `<ul class="mp-ligacoes">${li.join("")}</ul>` : "";
+}
+
+/* Rola ate a escala depois do desenho (o mesmo "depois do desenho" do mapa do plano). */
+function mpRolarParaEscalaDepois(escalaId) {
+  const roda = () => {
+    const el = document.getElementById("escala-" + escalaId);
+    const quieto = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: quieto ? "auto" : "smooth", block: "center" });
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(roda);
+  else setTimeout(roda, 0);
+}
+
+registrarAcoes({
+  /* o que nao esta no mapa avisa antes de salvar: a ficha fica aberta, como estava */
+  "ficha-ver-no-mapa"(d) {
+    if (toqueRepetido()) return;
+    if (!mapaCaminhoAte(mapaArvore(""), { tipo: "item", id: d.id })) { brinde("Isto não está no mapa"); return; }
+    return mpDaFicha(d, () => verNoMapa({ tipo: "item", id: d.id }));
+  },
+  "ficha-caminho"(d) {
+    return mpDaFicha(d, () => {
+      if (d.v === "rota") { MP.filtro = String(d.rota || ""); mpIrAoMapa(); }
+      else if (d.v === "plano") abrirPlano(d.plano);
+      else if (d.v === "escala") { abrirPlano(d.plano); mpRolarParaEscalaDepois(d.escala); }
+      else if (d.v === "mae") { const mae = maeDe(acharItem(d.id)); if (mae) abrirEdicao(mae.id); }
+    });
+  },
+  "ficha-abrir-ligado"(d) { return mpDaFicha(d, () => abrirEdicao(d.alvo)); },
+  "plano-ver-no-mapa"() { if (!toqueRepetido()) verNoMapa({ tipo: "plano", id: T.planoAberto }); },
+});
+/* Os toques da ficha: salvam o que ele mudou e so entao seguem (como o "Passo de"); parar no erro de gravacao. */
+async function mpDaFicha(d, seguir) {
+  if (toqueRepetido()) return;
+  if (await salvarItem(d.id)) seguir();
+}
 
 "use strict";
 /* assistente.js: o assistente de tras para frente. Monta um plano a partir do destino ("o que precisa estar pronto
@@ -11346,7 +11775,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.4";
+const VERSAO = "4.5";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
