@@ -330,11 +330,9 @@ function fxOpcoesDePlano(it, E) {
   return h;
 }
 function fxCorpoLigacoes(it, E) {
-  const L = E.ab.lista, pr = it.processo && PV.processos.get(it.processo);
-  let h = L !== "origem" ? campo("Plano de voo e escala", `<select id="e-plano">${fxOpcoesDePlano(it, E)}</select>`, "planos") : "";
-  if (it.processo) h += `<div class="campo"><div class="rotulo-linha"><span class="rotulo">Processo</span>${ajuda("processo")}</div>${pr
-    ? `<button type="button" class="bt leve proc-link" data-acao="ficha-abrir-processo" data-id="${esc(it.id)}" aria-label="Abrir o processo ${esc(pr.titulo || "Processo")}">${ICO.processo}<span>${esc(pr.titulo || "Processo")}</span>${ICO.seta}</button>`
-    : '<p class="sub">Processo não encontrado</p>'}</div>`;
+  const L = E.ab.lista;
+  /* a lista do que esta ligado vem primeiro (4.5): plano, escala, mae, passos, processo e o Ver no mapa */
+  let h = mpLigacoesDaFicha(it) + (L !== "origem" ? campo("Plano de voo e escala", `<select id="e-plano">${fxOpcoesDePlano(it, E)}</select>`, "planos") : "");
   h += iaSecaoDaFicha(E.ia && it.ia ? Object.assign({}, it, { ia: Object.assign({}, it.ia, E.ia) }) : it);
   h += campo("Esperando de quem", `<input type="text" id="e-quem" value="${esc(E.quem)}" autocomplete="off" placeholder="Nome da pessoa ou empresa">`, "aguardando");
   return h;
@@ -421,7 +419,7 @@ const FX_AVISOS = {
 };
 const fxTemQuando = (E, it) => !!(E.hoje || E.dia || E.quando || E.prazo || E.bloco || (E.rep && E.rep.tipo) || it.hoje);
 const fxTemOnde = E => !!((E.ctxs && E.ctxs.length) || E.minutos || E.milhas || E.rota || E.sapo);
-const fxTemLigacoes = (E, it) => !!(E.plano || it.processo || iaDe(it) || E.quem);
+const fxTemLigacoes = (E, it) => !!(E.plano || it.processo || iaDe(it) || E.quem || maeDe(it) || temPassoAberto(it));
 function fxDesenhar(f) {
   const E = f.E, it = acharItem(f.id);
   E.antesDoDia = null;  // a folha refeita comeca outra edicao do dia (fxDiaDigitado)
@@ -435,7 +433,7 @@ function fxDesenhar(f) {
   const dividir = !passo && !origem && !anot && !mae && ATIVAS.includes(L);
   const corpoPassos = (dividir ? blocoPassos(it, { ordenando: E.ordenando, rascunho: E.passoNovo })
     : filhos.length ? `<div id="e-passos">${fxListaDePassos(it, { ordenando: E.ordenando })}</div>` : "") + fxPassosAntigos(it);
-  const topo = campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) + (mae ? fxCampoPassoDe(it, mae) : "") +
+  const topo = mpCaminhoDaFicha(it) + campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) + (mae ? fxCampoPassoDe(it, mae) : "") +
     campo("Detalhes", `<textarea id="e-nota" rows="3" placeholder="Detalhes, links, telefone…">${esc(E.nota)}</textarea>`) + blocoLinks(it) +
     campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select>`, "lista") + aviso;
   const n = E.fotos.length + E.anexos.length, sid = s => `fx-${s}-${it.id}`;

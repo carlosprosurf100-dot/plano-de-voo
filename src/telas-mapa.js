@@ -133,3 +133,101 @@ registrarAcoes({
     desenhar();
   },
 });
+
+/* ---------- 4.5: da tarefa e do plano ao galho ---------- */
+/* Abre Planos > Mapa com o galho da coisa aberto e a linha acesa. Devolve false (e avisa) quando ela nao esta no mapa. */
+function verNoMapa(alvo) {
+  const caminho = mapaCaminhoAte(mapaArvore(""), alvo);
+  if (!caminho || !caminho.length) { brinde("Isto não está no mapa"); return false; }
+  MP.filtro = "";
+  for (const c of caminho.slice(0, -1)) mpLembrar(c, true);
+  MP.alvo = caminho[caminho.length - 1];
+  fecharTodasAsFolhas();
+  T.planoAberto = null;
+  T.processoAberto = null;
+  T.subs.planos = "mapa";
+  botoesMudaram();
+  navegar("planos");
+  return true;
+}
+
+/* O caminho da tarefa, de cima para baixo: rota > planos que ela alimenta > plano > escala > mae > esta tarefa. */
+function mpCaminhoDaFicha(it) {
+  const p = PV.planos.get(planoDe(it));
+  if (!p) return "";
+  const id = esc(it.id), dono = it.plano ? it : maeDe(it), mae = maeDe(it);
+  const elo = (v, extra, texto) => `<button type="button" class="mp-elo" data-acao="ficha-caminho" data-id="${id}" data-v="${v}"${extra}>${texto}</button>`;
+  const nomeDe = q => esc(q.destino) || "(sem nome)";
+  const partes = [], rota = rotaPorId(rotaDoPlano(p));
+  if (rota) partes.push(elo("rota", ` data-rota="${esc(rota.id)}"`, esc(rota.nome)));
+  const acima = [], vistos = new Set([p.id]);
+  for (let atual = p; acima.length < 4;) {
+    const o = ondeChega(atual)[0];
+    if (!o || vistos.has(o.plano.id)) break;
+    vistos.add(o.plano.id);
+    acima.unshift(o.plano);
+    atual = o.plano;
+  }
+  for (const q of acima.concat(p)) partes.push(elo("plano", ` data-plano="${esc(q.id)}"`, nomeDe(q)));
+  const escala = dono ? escalaValida(p, dono.escala) : null;
+  if (escala) partes.push(elo("escala", ` data-plano="${esc(p.id)}" data-escala="${esc(escala)}"`, `Escala ${p.escalas.findIndex(e => e.id === escala) + 1}`));
+  if (mae) partes.push(elo("mae", "", esc(mae.titulo) || "(sem título)"));
+  partes.push('<span aria-current="page">esta tarefa</span>');
+  return `<nav class="mp-caminho" aria-label="Caminho desta tarefa">${partes.join('<span aria-hidden="true">›</span>')}</nav>`;
+}
+
+/* A lista de Ligacoes da ficha: o plano e a escala, a mae, os passos abertos, o processo e, no fim, o Ver no mapa. */
+function mpLigacoesDaFicha(it) {
+  const id = esc(it.id), li = [], p = PV.planos.get(planoDe(it)), mae = maeDe(it), abertos = passosAbertosDe(it.id);
+  const lig = (acao, extra, corpo, rotulo) => `<button type="button" class="bt leve proc-link" data-acao="${acao}" data-id="${id}"${extra}${rotulo ? ` aria-label="${esc(rotulo)}"` : ""}>${corpo}${ICO.seta}</button>`;
+  if (p) {
+    const dono = it.plano ? it : mae, e = dono ? escalaValida(p, dono.escala) : null;
+    li.push(`<li>${lig("ficha-caminho", ` data-v="plano" data-plano="${esc(p.id)}"`, `<span>${esc(p.destino) || "(sem nome)"}</span>${p.estado === "pousou" ? "" : mpProgresso(p)}`)}</li>`);
+    if (e) li.push(`<li>${lig("ficha-caminho", ` data-v="escala" data-plano="${esc(p.id)}" data-escala="${esc(e)}"`,
+      `<span>Escala ${p.escalas.findIndex(x => x.id === e) + 1} de ${p.escalas.length} · ${esc(p.escalas.find(x => x.id === e).nome)}</span>`)}</li>`);
+  }
+  if (mae) li.push(`<li>${lig("ficha-abrir-mae", "", `<span>Tarefa-mãe: ${esc(mae.titulo) || "(sem título)"}</span>`, "Abrir a tarefa-mãe: " + mae.titulo)}</li>`);
+  if (abertos.length) li.push(`<li><span class="sub">Passos · ${plural(abertos.length, "aberto", "abertos")}</span><ul class="mp-passos">${
+    abertos.map(f => `<li>${lig("ficha-abrir-ligado", ` data-alvo="${esc(f.id)}"`, `<span>${esc(f.titulo) || "(sem título)"}</span>`)}</li>`).join("")}</ul></li>`);
+  const pr = it.processo && PV.processos.get(it.processo);
+  if (it.processo) li.push(pr
+    ? `<li><span class="sub">Processo</span><button type="button" class="bt leve proc-link" data-acao="ficha-abrir-processo" data-id="${id}" aria-label="Abrir o processo ${esc(pr.titulo || "Processo")}">${ICO.processo}<span>${esc(pr.titulo || "Processo")}</span>${ICO.seta}</button></li>`
+    : '<li><p class="sub">Processo não encontrado</p></li>');
+  li.push(`<li><button type="button" class="bt" data-acao="ficha-ver-no-mapa" data-id="${id}">${ICO.planos}Ver no mapa</button></li>`);
+  return `<ul class="mp-ligacoes">${li.join("")}</ul>`;
+}
+
+/* Rola ate a escala depois do desenho (o mesmo "depois do desenho" do mapa do plano). */
+function mpRolarParaEscalaDepois(escalaId) {
+  const roda = () => {
+    const el = document.getElementById("escala-" + escalaId);
+    const quieto = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (el && el.scrollIntoView) el.scrollIntoView({ behavior: quieto ? "auto" : "smooth", block: "center" });
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(roda);
+  else setTimeout(roda, 0);
+}
+
+registrarAcoes({
+  "ficha-ver-no-mapa"(d) { return mpDaFicha(d, () => verNoMapa({ tipo: "item", id: d.id })); },
+  "ficha-caminho"(d) {
+    return mpDaFicha(d, () => {
+      if (d.v === "rota") {
+        fecharTodasAsFolhas();
+        MP.filtro = String(d.rota || "");
+        T.planoAberto = null;
+        T.subs.planos = "mapa";
+        navegar("planos");
+      } else if (d.v === "plano") abrirPlano(d.plano);
+      else if (d.v === "escala") { abrirPlano(d.plano); mpRolarParaEscalaDepois(d.escala); }
+      else if (d.v === "mae") { const mae = maeDe(acharItem(d.id)); if (mae) abrirEdicao(mae.id); }
+    });
+  },
+  "ficha-abrir-ligado"(d) { return mpDaFicha(d, () => abrirEdicao(d.alvo)); },
+  "plano-ver-no-mapa"() { if (!toqueRepetido()) verNoMapa({ tipo: "plano", id: T.planoAberto }); },
+});
+/* Os toques da ficha: salvam o que ele mudou e so entao seguem (como o "Passo de"); parar no erro de gravacao. */
+async function mpDaFicha(d, seguir) {
+  if (toqueRepetido()) return;
+  if (await salvarItem(d.id)) seguir();
+}

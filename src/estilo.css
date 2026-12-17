@@ -1017,3 +1017,12 @@ span.mp-rota .mp-b { flex: none; }
 .mp-linha.mp-rota, .mp-patio, .mp-pousados { font-weight: 600; }
 .mp-passo-plano { color: var(--tinta-2); background: var(--folha-2); box-shadow: none; border: 1px dashed var(--linha); }
 .mp-linha.mp-acesa { background: var(--folha-2); box-shadow: 0 0 0 2px var(--destaque); }
+/* o caminho da tarefa (no alto da ficha) e a lista de Ligacoes: cada pedaco e um alvo de 44 px; os titulos quebram, nunca cortam */
+.mp-caminho { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; min-width: 0; color: var(--tinta-2); font-size: .9rem; }
+.mp-caminho > span { overflow-wrap: anywhere; padding: 0 4px; }
+.mp-caminho > span[aria-current] { color: var(--tinta); font-weight: 600; }
+.mp-elo { display: inline-flex; align-items: center; min-height: 44px; max-width: 100%; padding: 4px 6px; border: 0; background: none; color: var(--ceu); font: inherit; text-align: left; overflow-wrap: anywhere; }
+.mp-ligacoes { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mp-ligacoes li { min-width: 0; }
+.mp-ligacoes .mp-passos { list-style: none; margin: 0; padding: 0 0 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.mp-ligacoes .proc-link { flex-wrap: wrap; }

@@ -289,7 +289,7 @@ function telaPlano(p) {
   const proxima = prox ? "PRÓXIMA ESCALA: " + esc(prox.nome.toUpperCase().slice(0, 34)) : n ? "TODAS AS ESCALAS FEITAS" : "SEM ESCALAS";
   return [
     `<header class="pl-cab"><div class="pl-cab-linha"><button type="button" class="bt leve" data-acao="fechar-plano">${ICO.voltar}Planos</button>
-      <span class="av-botoes"><button type="button" class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button>${Cap.amostra ? `<button type="button" class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}` : ""}</span></div>
+      <span class="av-botoes"><button type="button" class="bt" data-acao="plano-ver-no-mapa">${ICO.planos}Ver no mapa</button><button type="button" class="bt" data-acao="editar-plano">${ICO.lapis}Editar</button>${Cap.amostra ? `<button type="button" class="bt ceu" data-acao="copiloto">Copiloto</button>${ajuda("copiloto")}` : ""}</span></div>
       <div class="pl-titulo"><h2 class="pl-destino">${esc(p.destino)}</h2>${ajuda("planos")}</div>${p.final || p.estado === "pousou" ? `<span class="meta">${p.final ? '<span class="etq mag">destino final</span>' : ""}${p.estado === "pousou" ? '<span class="etq ver">pousou</span>' : ""}</span>` : ""}
       ${p.porque ? `<p class="sub">Porque: ${esc(p.porque)}</p>` : ""}${blocoOndeChega(p)}</header>`,
     blocoDeOndeVeio(p),

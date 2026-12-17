@@ -326,6 +326,15 @@ async function tudo() {
   // link com acao abre a folha Agora
   location.hash = "#item=ex-4&acao=agora"; await pausa(400);
   diz("o link com acao=agora abre a folha Agora", !!folhaAtual && !!folhaAtual.A && tem("em 2 min"), (document.querySelector("#folha") || {}).innerText);
+  // 16/12/2026 4.5: da ficha ao galho no Mapa
+  fecharTodasAsFolhas();
+  Banco.plano(novoPlano({ id: "mp-c", destino: "Mapa: plano do caminho", rota: "trabalho", escalas: [{ id: "mp-c1", nome: "Primeira", feita: false }] }));
+  Banco.item(novoItem({ id: "mp-t", titulo: "Mapa: tarefa do caminho", lista: "proximas", plano: "mp-c", escala: "mp-c1" }));
+  abrirEdicao("mp-t"); await pausa(200);
+  diz("a ficha mostra o caminho da tarefa", !!q(".mp-caminho") && q(".mp-caminho").innerText.includes("Mapa: plano do caminho"));
+  await clica('#folha [data-acao="ficha-ver-no-mapa"]'); await pausa(400);
+  const linha = todos(".mp-linha").find(l => l.dataset.chave.endsWith("/i:mp-t"));
+  diz("Ver no mapa abre Planos › Mapa e acende a linha da tarefa", T.subs.planos === "mapa" && !!linha && linha.classList.contains("mp-acesa"));
 }
 """
 

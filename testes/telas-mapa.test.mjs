@@ -209,3 +209,146 @@ test("Mapa: acender a linha do alvo depois do desenho, uma vez so", () => {
   m.r("telaMapa()");
   assert.deepEqual(m.r("__rolou.length"), 1);
 });
+
+/* ---------- 4.5: da tarefa e do plano ao galho ---------- */
+const MUNDO_FICHA = (extra = {}) => ({
+  planos: [{ id: "F", destino: "Final F", rota: "trabalho", final: true, escalas: [] },
+    { id: "P", destino: "Plano P", rota: "trabalho", ...ligar("F", null), escalas: [esc("e1"), esc("e2")] }],
+  itens: [{ id: "t", titulo: "Tarefa mae", lista: "proximas", plano: "P", escala: "e2" },
+    { id: "t1", titulo: "Passo um", lista: "proximas", plano: null, escala: null, pai: "t" },
+    { id: "t2", titulo: "Passo dois", lista: "proximas", plano: null, escala: null, pai: "t" }, ...(extra.itens || [])],
+});
+const caminhoDe = h => (/<nav class="mp-caminho".*?<\/nav>/s.exec(h) || [""])[0];
+
+test("ficha: caminho rota > planos de cima > plano > Escala N > mae > esta tarefa; cada pedaco abre o que nomeia", async () => {
+  const m = carregar(MUNDO_FICHA());
+  m.r('abrirEdicao("t1")');
+  const nav = caminhoDe(m.html());
+  assert.match(nav, /aria-label="Caminho desta tarefa"/);
+  const txt = semTags(nav).replace(/\s+/g, " ");
+  const pos = ["Trabalho", "Final F", "Plano P", "Escala 2", "Tarefa mae", "esta tarefa"].map(s => txt.indexOf(s));
+  assert.ok(pos.every(k => k >= 0) && pos.every((k, i) => !i || k > pos[i - 1]), txt);
+  assert.match(nav, /<span aria-hidden="true">›<\/span>/);
+  assert.match(nav, /data-acao="ficha-caminho" data-id="t1" data-v="rota" data-rota="trabalho"/);
+  assert.match(nav, /data-v="plano" data-plano="F"/);
+  assert.match(nav, /data-v="escala" data-plano="P" data-escala="e2"/);
+  assert.match(nav, /data-v="mae"/);
+  assert.match(nav, /<span aria-current="page">esta tarefa<\/span>/);
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES["ficha-caminho"]({ id: "t1", v: "rota", rota: "trabalho" })');
+  assert.deepEqual([m.r("T.rota"), m.r("T.subs.planos"), m.r("MP.filtro"), m.r("folhaAtual")], ["planos", "mapa", "trabalho", null]);
+  m.r('abrirEdicao("t1")');
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES["ficha-caminho"]({ id: "t1", v: "plano", plano: "P" })');
+  assert.deepEqual([m.r("T.planoAberto"), m.r("folhaAtual")], ["P", null]);
+  m.r('abrirEdicao("t1")');
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES["ficha-caminho"]({ id: "t1", v: "mae" })');
+  assert.equal(m.r("folhaAtual.id"), "t");
+});
+
+test("ficha: o caminho da escala abre o plano e rola ate a escala depois do desenho", async () => {
+  const m = carregar(MUNDO_FICHA());
+  m.r(`var __rolou = []; document.getElementById = (f => id => { const el = f(id); if (id === "escala-e2") el.scrollIntoView = o => __rolou.push(o); return el; })(document.getElementById);
+    requestAnimationFrame = fn => fn();`);
+  m.r('abrirEdicao("t")');
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES["ficha-caminho"]({ id: "t", v: "escala", plano: "P", escala: "e2" })');
+  assert.equal(m.r("T.planoAberto"), "P");
+  assert.deepEqual(m.r("__rolou"), [{ behavior: "smooth", block: "center" }]);
+});
+
+test("ficha: sem plano, sem caminho; a lista de Ligacoes tem o Ver no mapa sempre e o processo uma vez so", () => {
+  const m = carregar({ itens: [{ id: "x", titulo: "Solta", lista: "proximas", plano: null }] });
+  m.r('abrirEdicao("x")');
+  assert.ok(!m.html().includes("mp-caminho"));
+  assert.match(m.html(), /<ul class="mp-ligacoes">.*data-acao="ficha-ver-no-mapa" data-id="x"/s);
+  const m2 = carregar({ ...MUNDO_FICHA(), processos: [{ id: "ab", titulo: "Conta PJ" }] });
+  m2.r('PV.itens.get("t").processo = "ab"');
+  m2.r('abrirEdicao("t")');
+  const h = m2.html();
+  assert.equal(h.split('data-acao="ficha-abrir-processo"').length - 1, 1);
+  assert.match(h, /data-acao="ficha-abrir-processo" data-id="t" aria-label="Abrir o processo Conta PJ"/);
+  assert.ok(h.indexOf("ficha-abrir-processo") < h.indexOf("ficha-ver-no-mapa"), "o Ver no mapa fecha a lista");
+  assert.ok(h.indexOf('class="mp-ligacoes"') < h.indexOf('id="e-plano"'), "a lista vem antes do campo do plano");
+});
+
+test("ficha: Ligacoes lista plano com bolinhas, Escala N de M, mae, passos abertos e processo; passo abre a propria ficha", async () => {
+  const m = carregar(MUNDO_FICHA());
+  m.r('abrirEdicao("t")');
+  const ul = /<ul class="mp-ligacoes">.*?<\/ul>/s.exec(m.html())[0];
+  assert.match(ul, /data-acao="ficha-caminho" data-id="t" data-v="plano" data-plano="P"/);
+  assert.match(ul, /class="mp-rota"/);
+  assert.match(semTags(ul), /Escala 2 de 2 · Escala e2/);
+  assert.match(semTags(ul), /Passos · 2 abertos/);
+  assert.match(ul, /data-acao="ficha-abrir-ligado" data-id="t" data-alvo="t1"/);
+  assert.match(ul, /data-acao="ficha-abrir-ligado" data-id="t" data-alvo="t2"/);
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES["ficha-abrir-ligado"]({ id: "t", alvo: "t1" })');
+  assert.equal(m.r("folhaAtual.id"), "t1");
+  assert.match(m.html(), /data-acao="ficha-abrir-mae" data-id="t1"/);
+  const ul2 = /<ul class="mp-ligacoes">.*?<\/ul>/s.exec(m.html())[0];
+  assert.match(ul2, /data-acao="ficha-abrir-mae" data-id="t1"/);
+  assert.match(m.html(), /<details class="dobra" id="fx-ligacoes-t1" open>/, "a secao Ligacoes abre quando ha mae ou passos");
+});
+
+test("Ver no mapa: abre Planos > Mapa com o galho aberto e acende a linha; filtro volta para Tudo", async () => {
+  const m = carregar(MUNDO_FICHA());
+  m.r('MP.filtro = "saude"; abrirEdicao("t")');
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES["ficha-ver-no-mapa"]({ id: "t" })');
+  assert.deepEqual([m.r("T.rota"), m.r("T.subs.planos"), m.r("MP.filtro"), m.r("folhaAtual"), m.r("T.planoAberto")], ["planos", "mapa", "", null, null]);
+  const alvo = m.r("MP.alvo");
+  assert.ok(alvo.endsWith("/i:t"), alvo);
+  const cs = alvo.split("/");
+  for (let k = 1; k < cs.length; k++) assert.equal(m.r(`mpAberto(${J(cs.slice(0, k).join("/"))})`), true, cs.slice(0, k).join("/"));
+  assert.ok(m.r("telaMapa()").includes(`data-chave="${alvo}"`));
+});
+
+test("Ver no mapa: concluida, no lixo ou de rascunho -> aviso 'Isto não está no mapa' e nada muda; de plano pousado -> a linha do plano em Pousados", () => {
+  const m = carregar({ planos: [{ id: "Z", destino: "Pousou", rota: "saude", estado: "pousou", escalas: [esc("e1")] }],
+    itens: [{ id: "c", titulo: "Feita", lista: "feito", plano: null, feitoEm: 5 }, { id: "l", titulo: "Lixo", lista: "lixo", plano: null },
+      { id: "z", titulo: "No pousado", lista: "proximas", plano: "Z", escala: "e1" }] });
+  m.r('T.rota = "hoje"; T.subs.planos = "planos"');
+  for (const id of ["c", "l"]) {
+    assert.equal(m.r(`verNoMapa({ tipo: "item", id: ${J(id)} })`), false);
+  }
+  assert.deepEqual(m.r("__brindes"), ["Isto não está no mapa", "Isto não está no mapa"]);
+  assert.deepEqual([m.r("T.rota"), m.r("T.subs.planos"), m.r("MP.alvo")], ["hoje", "planos", null]);
+  assert.equal(m.r('verNoMapa({ tipo: "item", id: "z" })'), true);
+  assert.match(m.r("MP.alvo"), /\/p:Z$/);
+  assert.equal(m.r('verNoMapa({ tipo: "plano", id: "nao-existe" })'), false);
+});
+
+test("tela do plano: botao Ver no mapa no cabecalho leva ao plano no Mapa", () => {
+  const m = carregar(MUNDO_FICHA());
+  m.r('abrirPlano("P")');
+  const h = m.r("telaPlano(PV.planos.get('P'))");
+  assert.match(h, /<span class="av-botoes"><button type="button" class="bt" data-acao="plano-ver-no-mapa">.*?Ver no mapa<\/button><button type="button" class="bt" data-acao="editar-plano">/s);
+  m.semTrava();
+  m.r('ACOES["plano-ver-no-mapa"]({})');
+  assert.deepEqual([m.r("T.subs.planos"), m.r("T.planoAberto")], ["mapa", null]);
+  assert.match(m.r("MP.alvo"), /\/p:P$/);
+});
+
+test("caminho e ligacoes escapam titulos com HTML", () => {
+  const m = carregar({
+    planos: [{ id: "F", destino: "Final " + RUIM, rota: "trabalho", final: true, escalas: [] },
+      { id: "P", destino: "Plano " + RUIM, rota: "trabalho", ...ligar("F", null), escalas: [esc("e1", { nome: "Escala " + RUIM })] }],
+    itens: [{ id: "t", titulo: "Mae " + RUIM, lista: "proximas", plano: "P", escala: "e1" },
+      { id: "t1", titulo: "Passo " + RUIM, lista: "proximas", plano: null, escala: null, pai: "t" }],
+  });
+  m.r("rotas = () => [{ id: 'trabalho', nome: " + J("Rota " + RUIM) + " }]");
+  for (const id of ["t", "t1"]) {
+    m.r(`abrirEdicao(${J(id)})`);
+    const h = m.html();
+    assert.ok(!h.includes("<img src=x"), id);
+    assert.ok(h.includes("&lt;img src=x"), id);
+  }
+});
