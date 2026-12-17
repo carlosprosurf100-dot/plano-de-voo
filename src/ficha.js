@@ -240,6 +240,8 @@ function fxCorpoOnde(E, it) {
     if (E.novaSub) h += campo("Nome da subcategoria nova", `<form class="rapido" data-form="ficha-sub-nova" autocomplete="off"><input type="text" id="e-sub-nome" data-foco value="${esc(E.subNome)}" enterkeyhint="done"><button type="submit" class="bt">Criar</button></form>`);
   }
   if (!anot && L !== "passo") h += `<div class="trilho" role="group" aria-label="Sapo do dia">${pil("ficha-sapo", "1", "Sapo do dia", E.sapo)}${ajuda("sapo")}</div>`;
+  /* a anotacao nao tem a secao Ligacoes: o Ver no mapa dela fica no fim da Pasta */
+  if (anot && it) h += `<div><button type="button" class="bt" data-acao="ficha-ver-no-mapa" data-id="${esc(it.id)}">${ICO.planos}Ver no mapa</button></div>`;
   return h;
 }
 

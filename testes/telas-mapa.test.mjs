@@ -352,3 +352,30 @@ test("caminho e ligacoes escapam titulos com HTML", () => {
     assert.ok(h.includes("&lt;img src=x"), id);
   }
 });
+
+test("ficha: anotacao tem o Ver no mapa uma vez so, no fim da Pasta, e cai na linha dela no Patio", async () => {
+  const m = carregar({ itens: [{ id: "a", titulo: "Anotacao", lista: "referencia", plano: null }] });
+  m.r('abrirEdicao("a")');
+  const h = m.html();
+  assert.equal(h.split('data-acao="ficha-ver-no-mapa"').length - 1, 1);
+  assert.ok(!h.includes("mp-ligacoes"), "a secao Ligacoes continua fora da anotacao");
+  assert.match(h, /id="fx-onde-a"[^>]*>.*data-acao="ficha-ver-no-mapa" data-id="a">.*Ver no mapa<\/button><\/div><\/div><\/details>/s);
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES["ficha-ver-no-mapa"]({ id: "a" })');
+  assert.deepEqual([m.r("T.rota"), m.r("T.subs.planos"), m.r("folhaAtual")], ["planos", "mapa", null]);
+  assert.match(m.r("MP.alvo"), /patio\/l:referencia\/i:a$/);
+});
+
+test("Ver no mapa e caminho: se o salvar falha, nada navega", async () => {
+  const m = carregar(MUNDO_FICHA());
+  m.r('T.rota = "hoje"; T.subs.planos = "planos"; abrirEdicao("t")');
+  const antes = () => J([m.r("folhaAtual && folhaAtual.id"), m.r("T.rota"), m.r("T.subs.planos"), m.r("T.planoAberto"), m.r("MP.alvo")]);
+  const foto = antes();
+  m.r("salvarItem = async () => false");
+  for (const [nome, d] of [["ficha-ver-no-mapa", { id: "t" }], ["ficha-caminho", { id: "t", v: "plano", plano: "P" }], ["ficha-caminho", { id: "t", v: "rota", rota: "trabalho" }]]) {
+    m.semTrava();
+    await m.r(`ACOES[${J(nome)}](${J(d)})`);
+    assert.equal(antes(), foto, nome + " " + d.v);
+  }
+});
