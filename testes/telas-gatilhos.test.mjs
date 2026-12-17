@@ -124,13 +124,59 @@ test("erro de frase repetida e de atalho aparecem nos campos delas, e a frase co
   assert.ok(!m.html().includes("<img") && m.html().includes("&lt;img"), "o editor escapa");
 });
 
-test("mudar a frase de outro para repetir: o erro de outra linha nao some calado", () => {
+test("editar a linha de CIMA para repetir a de baixo: a mensagem fica no campo da linha editada", () => {
   const m = com([g("Um", "a"), g("Dois", "b")]);
   acao(m, "gat-editar", { id: "0" });
-  digitar(m, "Dois", "a", "https://exemplo.com/");
+  digitar(m, "dois", "a", "https://exemplo.com/");
   acao(m, "gat-salvar");
   assert.deepEqual(gravados(m), [], "conflito: nao grava");
-  assert.match(m.html(), /role="alert"/);
+  let h = m.html();
+  assert.match(h, /id="gat-frase"[^>]*aria-invalid="true"/);
+  assert.match(h, /id="gat-erro-frase" role="alert">Já existe outro gatilho com essa frase</);
+  assert.ok(!h.includes('class="aviso"'), "sem faixa quando o campo e conhecido");
+  digitar(m, "Um", "B", "https://exemplo.com/");
+  acao(m, "gat-salvar");
+  h = m.html();
+  assert.match(h, /id="gat-atalho"[^>]*aria-invalid="true"/);
+  assert.match(h, /id="gat-erro-atalho" role="alert">Já existe outro gatilho com esse atalho</);
+  assert.deepEqual(gravados(m), []);
+});
+
+test("uma linha velha invalida nao trava a gravacao das outras, e fica como estava", () => {
+  const velha = { frase: "me lembra do time", atalho: "", link: "ftp://x" };
+  const m = com([velha, g("Boa", "b")]);
+  m.r(`PV.cfg = { "ditado.gatilhos": ${J([velha, g("Boa", "b")])} }`);
+  assert.equal(m.r("gatLista().length"), 2);
+  acao(m, "gat-editar", { id: "1" });
+  digitar(m, "Boa nova", "b", "https://exemplo.com/novo");
+  acao(m, "gat-salvar");
+  assert.deepEqual(gravados(m).pop(), [velha, g("Boa nova", "b", "https://exemplo.com/novo")]);
+  assert.equal(m.r("__brindes").pop(), "Gatilho salvo. O Ditado pega em até 1 minuto.");
+});
+
+test("lista mudada em outro aparelho: apagar acha a linha pela frase; se sumiu, nao grava e avisa", () => {
+  const m = com([g("Um", "a"), g("Dois", "b"), g("Tres", "c")]);
+  acao(m, "gat-editar", { id: "2" });
+  m.r(`PV.cfg = { "ditado.gatilhos": ${J([g("Tres", "c"), g("Um", "a")])} }`);
+  acao(m, "gat-apagar");
+  acao(m, "confirmar-ok");
+  assert.deepEqual(gravados(m).pop().map(x => x.frase), ["Um"], "apagou a Tres, nao a que estava no indice");
+  const n = gravados(m).length;
+  acao(m, "gat-editar", { id: "0" });
+  m.r(`PV.cfg = { "ditado.gatilhos": [] }`);
+  acao(m, "gat-apagar");
+  acao(m, "confirmar-ok");
+  assert.equal(gravados(m).length, n, "nada gravou");
+  assert.equal(m.r("__brindes").pop(), "Esse gatilho já tinha sido apagado.");
+});
+
+test("salvar uma linha cujo indice ficou velho edita a mesma frase, onde ela esta agora", () => {
+  const m = com([g("Um", "a"), g("Dois", "b")]);
+  acao(m, "gat-editar", { id: "1" });
+  m.r(`PV.cfg = { "ditado.gatilhos": ${J([g("Dois", "b"), g("Um", "a")])} }`);
+  digitar(m, "Dois novo", "b", "https://exemplo.com/");
+  acao(m, "gat-salvar");
+  assert.deepEqual(gravados(m).pop().map(x => x.frase), ["Dois novo", "Um"]);
 });
 
 test("Testar e um link: href e o link de teste do que esta digitado e acompanha o campo", () => {

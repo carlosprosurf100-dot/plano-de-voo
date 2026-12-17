@@ -50,7 +50,7 @@ function abrirEditorDeGatilho(indice) {
   const g = indice === null ? { frase: "", atalho: "", link: "" } : Object.assign({}, lista[indice]);
   botoesMudaram();
   abrirFolha({
-    Gat: { indice, g, erros: [], fora: "" },
+    Gat: { indice, g, erros: [], fora: "", original: indice === null ? null : lista[indice].frase },
     guardar() { gatGuardarDigitado(); },
     desenhar() { return gatDesenharEditor(this.Gat); },
   });
@@ -86,12 +86,41 @@ function gatDesenharEditor(Gat) {
     `<div class="rodape entre"><span>${lado}</span><button type="button" class="bt forte" data-acao="gat-salvar">Salvar</button></div>`;
 }
 
+/* onde a linha deste editor esta na lista de agora: no mesmo indice se ainda tem a frase de quando abriu; senao, onde
+   essa frase foi parar (outro aparelho mexeu na lista); -1 se sumiu. Gatilho novo: -1. */
+function gatAcharLinha(lista, Gat) {
+  if (Gat.indice === null) return -1;
+  const o = Gat.original;
+  if (lista[Gat.indice] && lista[Gat.indice].frase === o) return Gat.indice;
+  return lista.findIndex(t => t.frase === o);
+}
+
 /* a lista com a linha editada no lugar (ou no fim, se e nova ou se a linha sumiu em outro aparelho) */
 function gatListaComALinha(Gat) {
   const lista = gatLista(), linha = { frase: Gat.g.frase, atalho: Gat.g.atalho, link: Gat.g.link };
-  const k = Gat.indice !== null && Gat.indice < lista.length ? Gat.indice : lista.length;
+  const achada = gatAcharLinha(lista, Gat), k = achada >= 0 ? achada : lista.length;
   lista[k] = linha;
   return { lista, k };
+}
+
+/* Os erros que valem para esta gravacao: os da linha editada e os que ela CAUSA em outra linha (o gatValidar culpa a
+   linha de baixo de um par repetido, entao editar a de cima faz o erro cair na outra). Erro que ja existia sem a linha
+   editada (uma linha velha invalida) nao trava ninguem. Os causados viram mensagem no mesmo campo da linha editada;
+   o que nao der para ligar a um campo vai para "fora" (a faixa). */
+function gatErrosDaGravacao(lista, k) {
+  const todos = gatValidar(lista);
+  const sem = lista.slice(); sem[k] = { frase: "", atalho: "", link: "" };
+  const antes = gatValidar(sem).filter(e => e.linha !== k).map(e => e.linha + "|" + e.campo + "|" + e.texto);
+  const proprios = todos.filter(e => e.linha === k), erros = proprios.slice(), nomeados = new Set(proprios.map(e => e.campo));
+  let fora = "";
+  const meu = String(lista[k].atalho || "").trim().toLowerCase();
+  for (const e of todos) {
+    if (e.linha === k || antes.includes(e.linha + "|" + e.campo + "|" + e.texto)) continue;
+    const campo = e.campo === "frase" ? "frase" : e.campo === "atalho" && meu && meu === lista[e.linha].atalho ? "atalho" : "";
+    if (campo && !nomeados.has(campo)) { nomeados.add(campo); erros.push({ linha: k, campo, texto: campo === "frase" ? "Já existe outro gatilho com essa frase" : "Já existe outro gatilho com esse atalho" }); }
+    else if (!campo && !fora) fora = `Isso conflita com o gatilho “${String(lista[e.linha].frase).trim()}”: ${e.texto}.`;
+  }
+  return { erros, fora };
 }
 
 /* "Testar" acompanha o link digitado: href com a busca "teste"; sem http(s), sem href e desligado */
@@ -114,10 +143,8 @@ const ACOES_GATILHOS = {
   "gat-salvar"() {
     const Gat = gatEditor(); if (!Gat || toqueRepetido()) return;
     gatGuardarDigitado(Gat);
-    const { lista, k } = gatListaComALinha(Gat), todos = gatValidar(lista);
-    Gat.erros = todos.filter(e => e.linha === k);
-    const outro = todos.find(e => e.linha !== k);
-    Gat.fora = !Gat.erros.length && outro ? `Isso conflita com o gatilho “${String(lista[outro.linha].frase).trim()}”: ${outro.texto}.` : "";
+    const { lista, k } = gatListaComALinha(Gat), r = gatErrosDaGravacao(lista, k);
+    Gat.erros = r.erros; Gat.fora = r.fora;
     if (Gat.erros.length || Gat.fora) return redesenharFolha("#" + (Gat.erros[0] ? "gat-" + Gat.erros[0].campo : "nenhum"));
     gatGravar(lista);
     botoesMudaram();
@@ -128,8 +155,9 @@ const ACOES_GATILHOS = {
     const Gat = gatEditor(); if (!Gat || Gat.indice === null || toqueRepetido()) return;
     confirmar("Apagar este gatilho?", "Apagar", () => {
       if (gatEditor() !== Gat) return;
-      const lista = gatLista();
-      lista.splice(Gat.indice, 1);
+      const lista = gatLista(), k = gatAcharLinha(lista, Gat);
+      if (k < 0) { botoesMudaram(); fecharFolha(); return brinde("Esse gatilho já tinha sido apagado."); }
+      lista.splice(k, 1);
       gatGravar(lista);
       botoesMudaram();
       fecharFolha();
