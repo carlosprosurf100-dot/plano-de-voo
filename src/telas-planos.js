@@ -14,7 +14,7 @@
      novo (mudarPlano grava numa copia do plano vivo). Botao que grava tem a trava do toque duplo (toqueRepetido).
    Os nomes do 3.0 ficam (ACOES_PLANOS, ACOES_DESTINO, FORMS_PLANOS, abrirPlano, mudarPlano, pousarPlano...); o resto leva pl. */
 
-const PL_SUBS = [["voos", "Voos"], ["destinos", "Destinos"], ["processos", "Processos"], ["hangar", "Hangar"]];
+const PL_SUBS = [["voos", "Voos"], ["destinos", "Destinos"], ["processos", "Processos"], ["hangar", "Hangar"], ["mapa", "Mapa"]];
 const plProgAnterior = new Map();  // ate onde o aviao de cada plano ja foi desenhado: ele voa dali ate o progresso novo
 let plMapa = null;                 // o mapa ligado ao canvas da tela do plano (voo.js)
 
@@ -504,6 +504,7 @@ function telaPlanos() {
   const corpo = sub === "destinos" ? listaDeDestinos()
     : sub === "processos" ? (typeof telaProcessos === "function" ? telaProcessos() : emObras("Processos"))
     : sub === "hangar" ? (typeof telaHangar === "function" ? telaHangar() : emObras("Hangar"))
+    : sub === "mapa" ? telaMapa()
     : listaEmVoo();
   return `<nav class="pl-subs" aria-label="Partes dos planos">${pilulas(PL_SUBS, sub, "planos-sub")}${ajuda("planossubs")}</nav>\n${corpo}`;
 }
