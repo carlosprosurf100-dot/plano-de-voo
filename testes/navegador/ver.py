@@ -187,6 +187,13 @@ CENAS = {
                  ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Registro', ".ficha.log"]),
     "busca": ('__processos(); var B = busAbrir(); B.termo = "transportadora"; redesenharFolha("#nenhum");', ["#folha .folha-cab h2|Buscar em tudo", "#folha .bus-grupo"]),
     "ajustes": ('ajAbrir();', ["#folha.ajustes .folha-cab h2|Ajustes", "#folha .aj-blocos"]),
+    # os gatilhos do Ditado (4.6): so dados de exemplo, links de https://exemplo.com
+    "gatilhos": ('Banco.cfg({ "ditado.gatilhos": [{ frase: "Pesquisar produto", atalho: "pp", link: "https://exemplo.com/busca?q={busca}" }, { frase: "Abrir o painel de pedidos da loja de exemplo com um nome bem comprido", atalho: "", link: "https://exemplo.com/um/endereco/bem/comprido/para/testar/a/quebra/da/linha?pedido={busca}" }] }); abrirGatilhos();',
+                 ["#folha .folha-cab h2|Gatilhos do Ditado", "#folha .escolha .etq.mono|pp", '#folha [data-acao="gat-novo"]|Criar um gatilho']),
+    "gatilho-editor": ('Banco.cfg({ "ditado.gatilhos": [{ frase: "Pesquisar produto", atalho: "pp", link: "https://exemplo.com/busca?q={busca}" }] }); abrirEditorDeGatilho(null); '
+                       'document.getElementById("gat-frase").value = "Pesquisar produto"; document.getElementById("gat-atalho").value = "pp"; document.getElementById("gat-link").value = "exemplo.com/sem-http"; '
+                       'botoesMudaramEm = 0; ACOES["gat-salvar"]();',
+                       ["#folha .folha-cab h2|Novo gatilho", "#folha .gat-erro|Essa frase já está na lista", "#folha .gat-erro|O link precisa começar", '#folha a#gat-testar[aria-disabled="true"]|Testar']),
     "revisao-1": ('abrirRevisao();', ["#folha.revisao .rev-cab .rotulo|Passo 1 de 9"]),
     "revisao-8": ('revS().passo = 7; var f = abrirRevisao(); f.semAberta = "ex-12"; redesenharFolha("#nenhum");', ["#folha.revisao .rev-cab .rotulo|Passo 8 de 9", "#folha .rev-dias"]),
     # o tipo escolhido e o microfone ouvindo pintam o destaque (violeta) como texto e como fundo; sem o microfone na

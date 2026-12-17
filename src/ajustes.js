@@ -1,6 +1,6 @@
 "use strict";
 /* ajustes.js: a folha dos Ajustes (a engrenagem do cabecalho) e o tema da tela.
-   Na ordem do desenho: Tema (cfg.tema: auto | claro | escuro) · Tipos de aviso · Ajustes do celular (o bloco do
+   Na ordem do desenho: Tema (cfg.tema: auto | claro | escuro) · Tipos de aviso · Gatilhos do Ditado (telas-gatilhos.js) · Ajustes do celular (o bloco do
    nativo.js) · Lugar no registro (cfg["registro.lugar"], a chave que era do Registro do 3.0) · Celebracoes
    (cfg.celebracao = { vibrar, som }; de fabrica vibra e nao toca som) · Revisao semanal (fazer agora, a ultima e a
    sequencia) · Exemplos (so quando existem) · Conta (o e-mail e sair deste aparelho) · Versao.
@@ -10,7 +10,7 @@
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.5";
+const VERSAO = "4.6";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
@@ -64,6 +64,7 @@ function ajDesenhar() {
     ajBloco("Tema", "tema", `<div class="trilho" role="group" aria-label="Tema">${AJ_TEMAS.map(([v, t]) =>
       `<button type="button" class="pilula" data-acao="aj-tema" data-v="${v}" aria-pressed="${v === tema}">${t}</button>`).join("")}</div>`) +
     ajBloco("Tipos de aviso", "tipoaviso", `<p class="sub">Como os lembretes insistem até você responder.</p><div class="aj-botoes"><button type="button" class="bt" data-acao="av-tipos">${ICO.sino}Tipos de aviso</button></div>`) +
+    ajBloco("Gatilhos do Ditado", "gatilhos", gatCorpoDoBloco()) +
     ajBloco("Ajustes do celular", "celular", ajCorpoDoCelular()) +
     ajBloco("Lugar no registro", "lugar", ajChave("reg-lugar", "reg-lugar", lugar, "Guardar o lugar de cada mudança") +
       (lugar && Lugar.negado ? `<div class="aviso"><span>${AJ_NEGOU}</span></div>` : "")) +

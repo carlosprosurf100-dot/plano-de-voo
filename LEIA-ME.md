@@ -103,6 +103,7 @@ por fim a partida (`acoes.js`).
 | `src/assistente.js` | O assistente de trás para frente (rascunho salvo, um plano dentro do outro, 4 passos) e a decolagem |
 | `src/hangar.js` | O Hangar: rotas (nome, peso, subcategorias), locais, grade por dia, rotinas, horas livres sem grade, equilíbrio, passos parados, sem plano |
 | `src/telas-avisos.js` | Tipos de aviso (lista e editor rápido e avançado, testar), o campo na tarefa ("Só nesta tarefa") e a linha da não confirmada |
+| `src/telas-gatilhos.js` | Ajustes > Gatilhos do Ditado (4.6): a lista, o editor (frase, atalho, link, com o erro ao lado do campo), o Testar (um link `<a target="_blank">` cujo href acompanha o campo) e o Apagar. A lista mora na config (`ditado.gatilhos`) e o Ditado, no PC, a lê em até 1 minuto |
 | `src/telas-processos.js` | Os processos: lista por estado, tela do processo (protocolos, linha do tempo, anexos, gravar áudio com `MediaRecorder`, próxima ação, resolver, arquivar), juntar da triagem e virar processo |
 | `src/telas-memoria.js` | A aba Memória: Anotações (pastas, busca, nova), Concluídos (por dia, com as milhas), Progresso e Lixo (restaurar, esvaziar) |
 | `src/telas-progresso.js` | Memória › Progresso: as milhas da semana ou do mês, uma barra por dia, a soma por rota e por plano ("Voo livre" para o que está fora de plano) e a sequência de dias |
@@ -134,7 +135,7 @@ por fim a partida (`acoes.js`).
 | `avisos`, `fila`, `grade`, `planos`, `rotas`, `subtarefas`, `recorrencia`, `registro`, `lugar`, `celebracao`, `processos`, `semana`, `gestos`, `busca` `.test.mjs` | As regras puras |
 | `nuvem`, `integracao` `.test.mjs` | Fila sem internet, ao vivo, cache e a leitura que cruza com um envio |
 | `nucleo`, `componentes`, `voo`, `partida`, `nativo`, `visor` `.test.mjs` | A pilha de folhas e o histórico, as peças, o mapa, a partida e o Ditado, o app Android, o visor |
-| `captura`, `triagem`, `ficha`, `passos`, `folhas-tarefa`, `hoje`, `acoes`, `ia`, `anotacoes`, `assistente`, `telas-planos`, `hangar`, `telas-avisos`, `telas-processos`, `telas-memoria`, `telas-progresso`, `telas-agenda`, `passos-tarefas`, `telas-registro`, `revisao`, `ajustes` `.test.mjs` | Cada tela e cada folha |
+| `captura`, `triagem`, `ficha`, `passos`, `folhas-tarefa`, `hoje`, `acoes`, `ia`, `anotacoes`, `assistente`, `telas-planos`, `hangar`, `telas-avisos`, `telas-gatilhos`, `telas-processos`, `telas-memoria`, `telas-progresso`, `telas-agenda`, `passos-tarefas`, `telas-registro`, `revisao`, `ajustes` `.test.mjs` | Cada tela e cada folha |
 | `navegador/ver.py` | Conferência e fotos de todas as cenas no Edge escondido |
 | `navegador/caminho.py` | O caminho inteiro com cliques de verdade no Edge escondido |
 

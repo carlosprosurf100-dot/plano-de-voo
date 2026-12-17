@@ -208,7 +208,7 @@ img { max-width: 100%; }
 /* o envoltorio de um trecho que se refaz sozinho (a ficha, a grade): nao muda o desenho, so marca o lugar */
 .trecho { display: contents; }
 .rotulo-linha { display: flex; align-items: center; gap: 8px; min-height: 24px; }
-input[type="text"], input[type="email"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="number"], input[type="search"], select, textarea {
+input[type="text"], input[type="email"], input[type="date"], input[type="time"], input[type="datetime-local"], input[type="number"], input[type="search"], input[type="url"], select, textarea {
   width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); color: var(--tinta); }
 textarea { min-height: 96px; resize: vertical; line-height: 1.4; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--ceu); outline-offset: 0; border-color: var(--ceu); }
@@ -881,6 +881,7 @@ button.ceu-n:hover { background: var(--folha); }
 .aj-bloco .sub { overflow-wrap: anywhere; }  /* um e-mail comprido quebra, nunca empurra a folha de lado */
 .aj-chave { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; overflow-wrap: anywhere; }
 .aj-chave input { flex: none; margin: 0; }
+.gat-erro { margin: 0; color: var(--vermelho); font-size: .92rem; }
 .aj-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .aj-versao { text-align: center; }
 
