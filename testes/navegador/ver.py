@@ -142,7 +142,7 @@ CENAS = {
               ['#abas [data-ir="planos"][aria-current="page"]', ".pl-cab .pl-destino", ".linha-tempo"]),
     "assistente-2": (ASSIST + 'W.p.rasc.passo = 2; W.aberta = "w1"; redesenharFolha("#nenhum");', ["#folha.cheia #w-escala", "#folha .det"]),
     "hangar": ('__ir("planos", "hangar");', ['[data-acao="planos-sub"][aria-pressed="true"]|Hangar', ".hg"]),
-    "mapa": ('__ir("planos", "mapa");', ['[data-acao="planos-sub"][aria-pressed="true"]|Mapa', ".mp-torre|TORRE", "span.mp-rota"]),
+    "mapa": ('for (const c of mapaChaves(mapaArvore("")).filter(c => /\\/(p:[^/]+|d)$/.test(c))) mpLembrar(c, true); __ir("planos", "mapa");', ['[data-acao="planos-sub"][aria-pressed="true"]|Mapa', ".mp-torre|TORRE", "span.mp-rota"]),
     "mapa-aberto": ('Banco.plano(novoPlano({ id: "mp-longo", exemplo: true, destino: "%s", chega: [{ plano: "ex-voo", escala: "ex-v2" }], escalas: Array.from({ length: 12 }, (_, k) => ({ id: "mp-e" + k, nome: "Escala bem comprida número " + k, feita: k < 3 })) })); for (const c of mapaChaves(mapaArvore(""))) mpLembrar(c, true); __ir("planos", "mapa");' % LONGO,
                     [".mp-torre|TORRE", ".mp-placar", ".mp-passo-plano|passo do plano", ".mp-rotulo|Conexões que chegam aqui", '.mp-linha[data-chave="patio"]']),
     "grade": ('abrirGrade();', ["#folha .folha-cab h2|Grade de slots"]),
