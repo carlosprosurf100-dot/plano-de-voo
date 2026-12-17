@@ -35,6 +35,16 @@ ASSIST = ('abrirAssistente({ planoId: "ex-rascunho" }); botoesMudaramEm = 0; var
           'W.p.tempestades = [{ id: "t1", nome: "Nome já registrado", planoB: "Ter outras duas opções", resolvida: false }]; gravarAssistente(W, true); ' % LONGO
           + 'Banco.item(novoItem({ titulo: "Consultar o site do registro", lista: "passo", plano: W.p.id, escala: "w1" })); '
           + 'Banco.plano(comoRascunho(novoPlano({ id: "dentro", exemplo: true, estado: "rascunho", destino: "Contador escolhido", escalas: [{ id: "d1", nome: "Três propostas", feita: false }], chega: [{ plano: W.p.id, escala: "w1" }] }))); ')
+# 4.5: o caminho e a lista de Ligacoes da ficha com uma cadeia de tres planos, nomes compridos, processo e passos
+MAPA_FICHA = ('Banco.plano(novoPlano({ id: "mf-f", exemplo: true, final: true, rota: "trabalho", destino: "Destino final com um nome razoavelmente comprido" })); '
+              'Banco.plano(novoPlano({ id: "mf-p", exemplo: true, rota: "trabalho", destino: "Dívida com as marcas paga em mercadoria", chega: [{ plano: "mf-f", escala: null }], '
+              'escalas: [{ id: "mf-p1", nome: "Crédito das três marcas confirmado", feita: false }, { id: "mf-p2", nome: "Crédito abatido na planilha", feita: false }] })); '
+              'Banco.plano(novoPlano({ id: "mf-q", exemplo: true, rota: "trabalho", destino: "%s", chega: [{ plano: "mf-p", escala: "mf-p1" }], '
+              'escalas: Array.from({ length: 12 }, (_, k) => ({ id: "mf-q" + k, nome: "Escala bem comprida número " + k, feita: k < 3 })) })); '
+              '__processos(); '
+              'Banco.item(novoItem({ id: "mf-t", exemplo: true, titulo: "%s", lista: "proximas", plano: "mf-q", escala: "mf-q4", processo: "pr-1" })); '
+              'Banco.item(novoItem({ id: "mf-t1", exemplo: true, titulo: "Passo: %s", lista: "proximas", pai: "mf-t", ordem: 0 })); '
+              'Banco.item(novoItem({ id: "mf-t2", exemplo: true, titulo: "Outro passo da mesma tarefa", lista: "proximas", pai: "mf-t", ordem: 1 })); ' % (LONGO, LONGO, LONGO))
 # o que as cenas usam: pintar uma aba direto, mudar a hora do relogio do app e criar processos de exemplo
 AJUDANTES = """
 function __ir(rota, sub) {
@@ -143,8 +153,26 @@ CENAS = {
     "assistente-2": (ASSIST + 'W.p.rasc.passo = 2; W.aberta = "w1"; redesenharFolha("#nenhum");', ["#folha.cheia #w-escala", "#folha .det"]),
     "hangar": ('__ir("planos", "hangar");', ['[data-acao="planos-sub"][aria-pressed="true"]|Hangar', ".hg"]),
     "mapa": ('for (const c of mapaChaves(mapaArvore("")).filter(c => /\\/(p:[^/]+|d)$/.test(c))) mpLembrar(c, true); __ir("planos", "mapa");', ['[data-acao="planos-sub"][aria-pressed="true"]|Mapa', ".mp-torre|TORRE", "span.mp-rota"]),
-    "mapa-aberto": ('Banco.plano(novoPlano({ id: "mp-longo", exemplo: true, destino: "%s", chega: [{ plano: "ex-voo", escala: "ex-v2" }], escalas: Array.from({ length: 12 }, (_, k) => ({ id: "mp-e" + k, nome: "Escala bem comprida número " + k, feita: k < 3 })) })); for (const c of mapaChaves(mapaArvore(""))) mpLembrar(c, true); __ir("planos", "mapa");' % LONGO,
-                    [".mp-torre|TORRE", ".mp-placar", ".mp-passo-plano|passo do plano", ".mp-rotulo|Conexões que chegam aqui", '.mp-linha[data-chave="patio"]']),
+    "mapa-aberto": ('Banco.plano(novoPlano({ id: "mp-longo", exemplo: true, destino: "%s", chega: [{ plano: "ex-voo", escala: "ex-v2" }], escalas: Array.from({ length: 12 }, (_, k) => ({ id: "mp-e" + k, nome: "Escala bem comprida número " + k, feita: k < 3 })) })); '
+                    'Banco.plano(novoPlano({ id: "mp-fundo", exemplo: true, destino: "%s", chega: [{ plano: "mp-longo", escala: "mp-e5" }], escalas: [{ id: "mp-f1", nome: "%s", feita: false }] })); '
+                    'Banco.item(novoItem({ id: "mp-ft", exemplo: true, titulo: "%s", lista: "proximas", plano: "mp-fundo", escala: "mp-f1" })); '
+                    'Banco.item(novoItem({ id: "mp-fp", exemplo: true, titulo: "%s", lista: "proximas", pai: "mp-ft", ordem: 0 })); '
+                    'for (const c of mapaChaves(mapaArvore(""))) mpLembrar(c, true); __ir("planos", "mapa");' % (LONGO, LONGO, LONGO, LONGO, LONGO),
+                    [".mp-torre|TORRE", ".mp-placar", ".mp-passo-plano|passo do plano", ".mp-rotulo|Conexões que chegam aqui", '.mp-linha[data-chave="patio"]',
+                     '.mp-linha[style="--nivel:8"]', '.mp-linha[style="--nivel:9"]']),
+    # a ficha de um passo: o caminho fundo (rota > tres planos > Escala > mae > esta tarefa), o Ver no mapa no alto e a lista com a mae
+    "mapa-ficha-passo": (MAPA_FICHA + 'abrirEdicao("mf-t1");',
+                         ["#folha .mp-caminho", '#folha .mp-caminho [aria-current="page"]|esta tarefa', '#folha .mp-ver [data-acao="ficha-ver-no-mapa"]|Ver no mapa',
+                          "#folha .mp-ligacoes", '#folha .mp-ligacoes [data-acao="ficha-abrir-mae"]']),
+    # a ficha da mae: a lista com o plano (bolinhas), a escala, os passos e o processo com o "?"; o Ver no mapa no alto
+    "mapa-ficha-mae": (MAPA_FICHA + 'abrirEdicao("mf-t"); document.getElementById("fx-ligacoes-mf-t").scrollIntoView();',
+                       ["#folha .mp-caminho", "#folha .mp-ligacoes span.mp-rota", "#folha .mp-ligacoes .mp-passos", '#folha .mp-ligacoes [data-acao="ficha-abrir-processo"]',
+                        '#folha .mp-ligacoes [data-ajuda="processo"]', '#folha .mp-ver [data-acao="ficha-ver-no-mapa"]|Ver no mapa']),
+    # a anotacao: sem a secao Ligacoes, o Ver no mapa no alto, como nas outras fichas
+    "mapa-anotacao": ('abrirEdicao("ex-anot");', ['#folha .mp-ver [data-acao="ficha-ver-no-mapa"]|Ver no mapa']),
+    # toda linha acesa (o pior caso do contraste da linha do Ver no mapa, inclusive o passo do plano)
+    "mapa-acesa": (MAPA_FICHA + 'for (const c of mapaChaves(mapaArvore(""))) mpLembrar(c, true); __ir("planos", "mapa"); for (const l of document.querySelectorAll(".mp-linha")) l.classList.add("mp-acesa");',
+                   [".mp-linha.mp-acesa", ".mp-passo-plano.mp-acesa"]),
     "grade": ('abrirGrade();', ["#folha .folha-cab h2|Grade de slots"]),
     "processos": ('__processos(); __ir("planos", "processos");', ['[data-acao="planos-sub"][aria-pressed="true"]|Processos', ".proc-cartao"]),
     "processo": ('__processos(); T.processoAberto = "pr-1"; __ir("planos", "processos");', ['#abas [data-ir="planos"][aria-current="page"]', ".proc-protocolos .proc-protocolo", ".proc-novo-ev"]),
