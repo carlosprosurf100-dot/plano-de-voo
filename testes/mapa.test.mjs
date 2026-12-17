@@ -9,7 +9,7 @@ const chaves = (m, filtro = "") => m.r(`mapaChaves(mapaArvore(${J(filtro)}))`);
 const achar = (arv, chave) => { const ir = no => (no.chave === chave ? no : no.filhos.map(ir).find(Boolean)); return arv.galhos.map(ir).find(Boolean); };
 const ligar = (plano, escala) => ({ chega: [{ plano, escala }] });
 
-test("mapa: rota > destino final > Destino > plano > escala > conexao e tarefas > passos; rascunho fora", () => {
+test("mapa: rota > destino final > plano > escala > conexao e tarefas > passos; rascunho fora", () => {
   const m = carregar({
     planos: [{ id: "F", destino: "Meta", rota: "trabalho", final: true },
       Object.assign({ id: "P", destino: "Plano P", rota: "trabalho", escalas: [esc("e1"), esc("e2")] }, ligar("F", null)),
@@ -18,17 +18,31 @@ test("mapa: rota > destino final > Destino > plano > escala > conexao e tarefas 
     itens: [{ id: "t1", lista: "proximas", escala: "e1", plano: "P" }, { id: "t1a", lista: "proximas", plano: null, pai: "t1" }, { id: "s2", lista: "passo", escala: "e2", plano: "P" }],
   });
   const c = chaves(m);
-  for (const k of ["r:trabalho/p:F/d/p:P/e:e1/p:V", "r:trabalho/p:F/d/p:P/e:e1/i:t1", "r:trabalho/p:F/d/p:P/e:e1/i:t1/i:t1a", "r:trabalho/p:F/d/p:P/e:e2/i:s2"])
+  for (const k of ["r:trabalho/p:F/p:P/e:e1/p:V", "r:trabalho/p:F/p:P/e:e1/i:t1", "r:trabalho/p:F/p:P/e:e1/i:t1/i:t1a", "r:trabalho/p:F/p:P/e:e2/i:s2"])
     assert.ok(c.includes(k), "falta " + k + " em " + c.join(" | "));
   assert.ok(!c.some(k => k.includes("p:R")));
   const arv = m.r('mapaArvore("")');
-  assert.equal(achar(arv, "r:trabalho/p:F/d/p:P/e:e2/i:s2").passoDoPlano, true);
-  assert.equal(achar(arv, "r:trabalho/p:F/d/p:P/e:e1/i:t1").passoDoPlano, false);
-  const P = achar(arv, "r:trabalho/p:F/d/p:P");
+  assert.equal(achar(arv, "r:trabalho/p:F/p:P/e:e2/i:s2").passoDoPlano, true);
+  assert.equal(achar(arv, "r:trabalho/p:F/p:P/e:e1/i:t1").passoDoPlano, false);
+  const P = achar(arv, "r:trabalho/p:F/p:P");
   assert.equal(P.feitas, 0); assert.equal(P.total, 2); assert.equal(P.vez, "Escala e1"); assert.equal(P.conexoes, 1);
   assert.equal(achar(arv, "r:trabalho/p:F").final, true);
   assert.equal(achar(arv, "r:trabalho").planos, 3);
   assert.equal(arv.torre.planos, 3);
+});
+
+test("mapa: plano sem escalas pendura direto os planos que chegam no destino; plano com escalas os poe sob Destino", () => {
+  const m = carregar({
+    planos: [{ id: "F", rota: "trabalho", final: true }, Object.assign({ id: "A", rota: "trabalho", escalas: [esc("e1")] }, ligar("F", null)),
+      Object.assign({ id: "B", rota: "trabalho" }, ligar("A", null)), Object.assign({ id: "C", rota: "trabalho" }, ligar("B", null))],
+    itens: [{ id: "x", lista: "proximas", plano: "F", escala: null }] });
+  const c = chaves(m);
+  for (const k of ["r:trabalho/p:F/p:A", "r:trabalho/p:F/p:A/d/p:B", "r:trabalho/p:F/p:A/d/p:B/p:C", "r:trabalho/p:F/s/i:x"])
+    assert.ok(c.includes(k), "falta " + k + " em " + c.join(" | "));
+  assert.ok(!c.some(k => k.endsWith("/p:F/d") || k.endsWith("/p:B/d")), "plano sem escalas nao tem o grupo Destino");
+  const arv = m.r('mapaArvore("")');
+  assert.deepEqual(achar(arv, "r:trabalho/p:F").filhos.map(f => [f.tipo, f.titulo]), [["plano", "A"], ["grupo", "Sem escala"]]);
+  assert.deepEqual(achar(arv, "r:trabalho/p:F/p:A").filhos.map(f => [f.tipo, f.titulo]), [["escala", "Escala 1 · Escala e1"], ["grupo", "Destino"]]);
 });
 
 test("mapa: plano que chega em dois lugares aparece nos dois, com chaves diferentes; circulo termina", () => {
@@ -71,6 +85,19 @@ test("mapa: Plano apagado so depois da leitura inteira (PV.leuEm)", () => {
   assert.ok(!chaves(m).includes("patio/l:apagado/i:z") && !chaves(m).some(k => k.startsWith("patio/l:apagado")));
   m.r("PV.leuEm = 1");
   assert.ok(chaves(m).includes("patio/l:apagado/i:z"));
+});
+
+test("mapa: a mae no Plano apagado leva os passos dela; o passo nao aparece de novo pela propria lista", () => {
+  const m = carregar({ itens: [{ id: "m", lista: "proximas", plano: "sumiu", escala: null }, { id: "m1", lista: "proximas", plano: null, escala: null, pai: "m" },
+    { id: "m2", lista: "proximas", plano: "sumiu", escala: null, pai: "m" }] });
+  m.r("PV.leuEm = 1");
+  const c = chaves(m);
+  assert.deepEqual(c.filter(k => k.endsWith("/i:m1")), ["patio/l:apagado/i:m/i:m1"]);
+  assert.deepEqual(c.filter(k => k.endsWith("/i:m2")), ["patio/l:apagado/i:m/i:m2"]);
+  assert.equal(m.r('mapaArvore("")').torre.patio, 1);
+  /* antes da leitura inteira a mae ainda nao aparece: o passo vem pela propria lista */
+  m.r("PV.leuEm = 0");
+  assert.deepEqual(chaves(m).filter(k => k.endsWith("/i:m1")), ["patio/l:proximas/i:m1"]);
 });
 
 test("mapa: filtro por rota segue na Torre, no Patio e nos Pousados; filtros so com rotas que tem algo", () => {
