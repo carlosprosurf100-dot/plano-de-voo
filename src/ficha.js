@@ -25,7 +25,7 @@ registrarAjuda({
   lista: ["Lista", "Onde a tarefa mora: Caixa de entrada (ainda sem decidir), Próximas ações, Aguardando (depende de alguém), Um dia, talvez, ou Anotações (material de consulta, sem data). Mudar aqui leva a tarefa ao salvar."],
   fquando: ["Quando", "A estrela de hoje, o dia marcado (não toca), o lembrete com dia e hora (toca, com o tipo de aviso), o prazo, o bloco da grade e a repetição. A seção abre sozinha quando a tarefa tem alguma data."],
   fonde: ["Onde e quanto", "Onde dá para fazer (vários lugares), quantos minutos leva, quantas milhas vale (100, 250 ou 500), a rota e a subcategoria, e se é o sapo do dia."],
-  fligacoes: ["Ligações", "A que plano de voo e escala a tarefa pertence, o processo que ela acompanha, o agente de IA que a faz e de quem você está esperando algo."],
+  fligacoes: ["Ligações", "A que plano de voo e escala a tarefa pertence, o processo que ela acompanha, o agente de IA que a faz e de quem você está esperando algo. No alto fica a lista do que está ligado a ela (o plano, a escala, a tarefa-mãe, os passos e o processo): toque num deles para abrir."],
   maisficha: ["Mais opções", "Virar plano abre o assistente com esta tarefa como destino; se um plano em voo já nasceu dela, Abrir o plano de voo leva até ele. Virar anotação guarda como material de consulta, sem data. Virar processo junta a um caso que você acompanha. Lixo manda para o lixo, com Desfazer; na lixeira, apaga de vez."],
 });
 
@@ -240,8 +240,6 @@ function fxCorpoOnde(E, it) {
     if (E.novaSub) h += campo("Nome da subcategoria nova", `<form class="rapido" data-form="ficha-sub-nova" autocomplete="off"><input type="text" id="e-sub-nome" data-foco value="${esc(E.subNome)}" enterkeyhint="done"><button type="submit" class="bt">Criar</button></form>`);
   }
   if (!anot && L !== "passo") h += `<div class="trilho" role="group" aria-label="Sapo do dia">${pil("ficha-sapo", "1", "Sapo do dia", E.sapo)}${ajuda("sapo")}</div>`;
-  /* a anotacao nao tem a secao Ligacoes: o Ver no mapa dela fica no fim da Pasta */
-  if (anot && it) h += `<div><button type="button" class="bt" data-acao="ficha-ver-no-mapa" data-id="${esc(it.id)}">${ICO.planos}Ver no mapa</button></div>`;
   return h;
 }
 
@@ -333,7 +331,7 @@ function fxOpcoesDePlano(it, E) {
 }
 function fxCorpoLigacoes(it, E) {
   const L = E.ab.lista;
-  /* a lista do que esta ligado vem primeiro (4.5): plano, escala, mae, passos, processo e o Ver no mapa */
+  /* a lista do que esta ligado vem primeiro (4.5): plano, escala, mae, passos e processo */
   let h = mpLigacoesDaFicha(it) + (L !== "origem" ? campo("Plano de voo e escala", `<select id="e-plano">${fxOpcoesDePlano(it, E)}</select>`, "planos") : "");
   h += iaSecaoDaFicha(E.ia && it.ia ? Object.assign({}, it, { ia: Object.assign({}, it.ia, E.ia) }) : it);
   h += campo("Esperando de quem", `<input type="text" id="e-quem" value="${esc(E.quem)}" autocomplete="off" placeholder="Nome da pessoa ou empresa">`, "aguardando");
@@ -437,7 +435,8 @@ function fxDesenhar(f) {
     : filhos.length ? `<div id="e-passos">${fxListaDePassos(it, { ordenando: E.ordenando })}</div>` : "") + fxPassosAntigos(it);
   const topo = mpCaminhoDaFicha(it) + campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) + (mae ? fxCampoPassoDe(it, mae) : "") +
     campo("Detalhes", `<textarea id="e-nota" rows="3" placeholder="Detalhes, links, telefone…">${esc(E.nota)}</textarea>`) + blocoLinks(it) +
-    campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select>`, "lista") + aviso;
+    campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select>`, "lista") + aviso +
+    mpVerNoMapaDaFicha(it);  // 4.5: no alto, sempre a vista, nunca numa secao fechada
   const n = E.fotos.length + E.anexos.length, sid = s => `fx-${s}-${it.id}`;
   const anexar = Cap.fotos ? `<div class="av-botoes"><button type="button" class="bt" data-acao="ficha-anexar" data-id="${id}">${ICO.anexo}Anexar foto ou arquivo</button>${ajuda("anexar")}</div>` : "";
   const secoes = [

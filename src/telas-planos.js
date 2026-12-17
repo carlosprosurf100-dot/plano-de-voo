@@ -19,7 +19,7 @@ const plProgAnterior = new Map();  // ate onde o aviao de cada plano ja foi dese
 let plMapa = null;                 // o mapa ligado ao canvas da tela do plano (voo.js)
 
 registrarAjuda({
-  planossubs: ["Planos", "Voos são os planos no ar, com os rascunhos e os que já pousaram. Destinos são as metas grandes de cada rota, com os voos que chegam nelas. Processos acompanham o que depende dos outros. O Hangar mostra tudo o que está aberto, rota por rota."],
+  planossubs: ["Planos", "Voos são os planos no ar, com os rascunhos e os que já pousaram. Destinos são as metas grandes de cada rota, com os voos que chegam nelas. Processos acompanham o que depende dos outros. O Hangar mostra tudo o que está aberto, rota por rota. O Mapa mostra tudo pendurado em quem manda em quê, da rota até o passo de cada tarefa."],
   voos: ["Voos no ar", "Cada cartão é um plano em voo: o céu mostra o caminho e o avião no progresso, e embaixo vem a próxima ação aberta. Os planos que chegam nele aparecem logo abaixo, recuados. Toque no cartão para abrir o plano."],
   pousados: ["Pousados", "Os planos que chegaram ao destino. Ficam guardados aqui; dá para abrir e, se precisar, voltar para o ar."],
   pousar: ["Pousar", "Confirma que o plano chegou ao destino. Os passos e as tarefas que sobraram continuam onde estão, e o plano vai para Pousados. Se ele chega em outro plano, aquela escala para de esperar por ele."],

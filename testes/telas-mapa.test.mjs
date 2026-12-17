@@ -87,6 +87,16 @@ test("Mapa: tocar no galho abre e fecha e fica lembrado no aparelho", () => {
   assert.equal((e.match(/mp-rotulo/g) || []).length, 1);
 });
 
+test("Mapa: o toque que e eco (os botoes acabaram de mudar) nao abre nem fecha o galho", () => {
+  const m = carregar(MUNDO());
+  lista(m, "mapa");
+  m.r('botoesMudaram(); ACOES["mapa-galho"]({ chave: "r:trabalho/p:P" })');
+  assert.equal(m.r('mpAberto("r:trabalho/p:P")'), false);
+  m.semTrava();
+  m.r('ACOES["mapa-galho"]({ chave: "r:trabalho/p:P" })');
+  assert.equal(m.r('mpAberto("r:trabalho/p:P")'), true);
+});
+
 test("Mapa: lixo ou nada no armazenamento nao quebra (padrao)", () => {
   for (const ruim of ["{x", "7", "null", "[1]", '"a"']) {
     const ls = guarda({ "pv:mapa": ruim });
@@ -107,6 +117,42 @@ test("Mapa: lixo ou nada no armazenamento nao quebra (padrao)", () => {
   assert.match(lista(s, "mapa"), /data-chave="r:trabalho" aria-expanded="true"/);
 });
 
+test("Mapa: com o que estava guardado e o aparelho recusando gravar, o toque e o Fechar tudo valem nesta pagina", () => {
+  const ls = guarda({ "pv:mapa": J({ "r:trabalho/p:Q": true }) });
+  ls.setItem = () => { throw new Error("cheio"); };
+  const m = carregar({ ...MUNDO(), globais: { localStorage: ls } });
+  assert.match(lista(m, "mapa"), /data-chave="r:trabalho\/p:Q" aria-expanded="true"/, "o que estava guardado vale");
+  toque(m, "mapa-galho", { chave: "r:trabalho/p:P" });
+  let h = m.r("telaMapa()");
+  assert.match(h, /data-chave="r:trabalho\/p:P" aria-expanded="true"/);
+  assert.match(h, /data-chave="r:trabalho\/p:Q" aria-expanded="true"/, "o que foi lido continua por baixo");
+  toque(m, "mapa-galho", { chave: "r:trabalho/p:Q" });
+  assert.match(m.r("telaMapa()"), /data-chave="r:trabalho\/p:Q" aria-expanded="false"/);
+  toque(m, "mapa-galho", { chave: "r:trabalho/p:Q" });
+  toque(m, "mapa-fechar-tudo");
+  h = m.r("telaMapa()");
+  assert.ok(!h.includes('aria-expanded="true"'), "Fechar tudo vale tambem sem gravar");
+  toque(m, "mapa-galho", { chave: "r:trabalho" });
+  assert.match(m.r("telaMapa()"), /data-chave="r:trabalho\/p:Q" aria-expanded="false"/, "o Q lido do aparelho ficou fechado");
+});
+
+test("Mapa: Fechar tudo grava uma vez so, so com as rotas fechadas", () => {
+  const ls = guarda(), conta = { n: 0 }, gravar = ls.setItem;
+  ls.setItem = (k, v) => { conta.n++; gravar(k, v); };
+  const m = carregar({ ...MUNDO(), globais: { localStorage: ls } });
+  m.r('for (const c of mapaChaves(mapaArvore(""))) mpLembrar(c, true)');
+  conta.n = 0;
+  toque(m, "mapa-fechar-tudo");
+  assert.equal(conta.n, 1);
+  const rotas = m.r('mapaArvore("").galhos.filter(g => g.tipo === "rota").map(g => g.chave)');
+  assert.ok(rotas.includes("r:trabalho") && rotas.includes("r:saude"));
+  assert.deepEqual(JSON.parse(ls.mem.get("pv:mapa")), Object.fromEntries(rotas.map(c => [c, false])));
+  const h = m.r("telaMapa()");
+  assert.ok(!h.includes('aria-expanded="true"'), "tudo fechado");
+  toque(m, "mapa-galho", { chave: "r:trabalho" });
+  assert.match(m.r("telaMapa()"), /data-chave="r:trabalho\/p:P" aria-expanded="false"/, "o plano aberto antes ficou fechado");
+});
+
 test("Mapa: guarda so as 400 escolhas mais recentes", () => {
   const ls = guarda();
   const m = carregar({ globais: { localStorage: ls } });
@@ -122,10 +168,18 @@ test("Mapa: seta abre plano, ficha e lista; tarefa sem passos abre pela linha", 
   const m = carregar({ ...MUNDO(), itens: [...MUNDO().itens, { id: "u1", titulo: "Um dia", lista: "umdia", plano: null }, { id: "n1", titulo: "Nota", lista: "referencia", plano: null }, { id: "c1", titulo: "Caixa", lista: "entrada", plano: null }, { id: "a1", titulo: "Espera", lista: "aguardando", plano: null }] });
   for (const c of ["pousados", "patio", "patio/l:proximas", "patio/l:umdia", "patio/l:referencia", "patio/l:entrada", "patio/l:aguardando", "r:trabalho/p:P", "r:trabalho/p:P/e:e2"]) m.r(`mpLembrar(${J(c)}, true)`);
   const h = m.r("telaMapa()");
-  assert.match(h, /<button type="button" class="mp-abrir" data-acao="mapa-abrir" data-tipo="plano" data-id="P" aria-label="Abrir Plano P">›<\/button>/);
-  assert.match(h, /<button type="button" class="mp-galho mp-folha" data-acao="mapa-abrir" data-tipo="item" data-id="t1">/);
-  assert.match(h, /<button type="button" class="mp-galho mp-folha" data-acao="mapa-abrir" data-tipo="plano" data-id="Z">/);  // pousado: folha
-  assert.match(h, /data-acao="mapa-abrir" data-tipo="lista" data-id="proximas" aria-label="Abrir Próximas ações"/);
+  assert.match(h, /<button type="button" class="mp-abrir" data-acao="mapa-abrir" data-tipo="plano" data-id="P" aria-label="Ir para o plano Plano P">›<\/button>/);
+  assert.match(h, /data-acao="mapa-galho" data-chave="r:trabalho\/p:Q" aria-expanded="false" aria-label="Abrir Plano Q">/, "o galho fechado e o Abrir");
+  assert.match(h, /data-acao="mapa-abrir" data-tipo="plano" data-id="Q" aria-label="Ir para o plano Plano Q">/, "a seta ao lado e o Ir para");
+  assert.match(h, /<button type="button" class="mp-galho mp-folha" data-acao="mapa-abrir" data-tipo="item" data-id="t1" aria-label="Ir para a tarefa Tarefa um">/);
+  assert.match(h, /data-tipo="item" data-id="s1" aria-label="Ir para a tarefa Passo solto, passo do plano">/);
+  assert.match(h, /<button type="button" class="mp-galho mp-folha" data-acao="mapa-abrir" data-tipo="plano" data-id="Z" aria-label="Ir para o plano Pousou">/);  // pousado: folha
+  assert.match(h, /data-acao="mapa-abrir" data-tipo="lista" data-id="proximas" aria-label="Ir para a lista Próximas ações"/);
+  assert.match(h, /data-acao="mapa-galho" data-chave="patio\/l:proximas" aria-expanded="true" aria-label="Fechar Próximas ações"/);
+  assert.equal((h.match(/aria-label="Abrir Plano P"/g) || []).length, 0, "o galho aberto e o Fechar, a seta e o Ir para: nenhum Abrir repetido");
+  /* plano no ar sem nada embaixo: a linha abre o plano, e o nome leva o que ela mostra */
+  const s = carregar({ planos: [{ id: "S", destino: "Solo", rota: "trabalho", final: true }] });
+  assert.match(lista(s, "mapa"), /data-tipo="plano" data-id="S" aria-label="Ir para o plano Solo, destino final, sem escalas · 0 conexões">/);
   toque(m, "mapa-abrir", { tipo: "plano", id: "P" });
   assert.equal(m.r("T.planoAberto"), "P");
   m.r("T.planoAberto = null");
@@ -190,24 +244,77 @@ test("Mapa: titulos e ids com HTML saem escapados no texto, no aria-label, no da
   assert.match(h, /Escala 1 · Escala &quot;&gt;&lt;img/, "a escala chegou escapada");
   assert.ok(h.includes(`data-chave="r:trabalho/p:${IDE}"`), "data-chave escapado");
   assert.ok(h.includes(`data-id="${IDE}"`), "data-id escapado");
-  assert.ok(h.includes(`aria-label="Abrir Plano &quot;&gt;&lt;img`), "aria-label escapado");
+  assert.ok(h.includes(`aria-label="Fechar Plano &quot;&gt;&lt;img`), "aria-label do galho escapado");
+  assert.ok(h.includes(`aria-label="Ir para o plano Plano &quot;&gt;&lt;img`), "aria-label da seta escapado");
   assert.ok(h.includes(`/i:t1${IDE}"`), "id da tarefa escapado");
 });
 
-test("Mapa: acender a linha do alvo depois do desenho, uma vez so", () => {
+test("Mapa: acender a linha do alvo depois do desenho: rola uma vez, fica acesa nos desenhos dos 2 s e apaga pela chave", () => {
   const m = carregar(MUNDO());
   m.r(`var __classes = [], __rolou = [], __esperas = [];
     document.querySelectorAll = () => [{ dataset: { chave: "outra" }, classList: { add() {}, remove() {} } },
       { dataset: { chave: "r:trabalho/p:P" }, scrollIntoView: o => __rolou.push(o), classList: { add: c => __classes.push("+" + c), remove: c => __classes.push("-" + c) } }];
     requestAnimationFrame = fn => fn();
-    var __st = setTimeout; setTimeout = (fn, ms) => { __esperas.push(ms); return 0; };
+    setTimeout = (fn, ms) => { __esperas.push([ms, fn]); return 0; };
     MP.alvo = "r:trabalho/p:P"; telaMapa();`);
   assert.equal(m.r("MP.alvo"), null);
   assert.deepEqual(m.r("__rolou"), [{ block: "center", behavior: "smooth" }]);
   assert.deepEqual(m.r("__classes"), ["+mp-acesa"]);
-  assert.deepEqual(m.r("__esperas"), [2000]);
+  assert.deepEqual(m.r("__esperas.map(e => e[0])"), [2000]);
+  /* o eco do banco redesenha a tela dentro dos 2 s: a linha continua acesa e nao rola de novo */
+  const h = m.r("telaMapa()");
+  assert.match(linha(h, "r:trabalho/p:P")[0], /^<div class="mp-linha mp-plano mp-acesa" data-chave="r:trabalho\/p:P"/);
+  assert.ok(!linha(h, "r:trabalho")[0].includes("mp-acesa"), "so a linha do alvo");
+  assert.equal(m.r("__rolou.length"), 1);
+  /* outro Ver no mapa nesse meio tempo: o relogio do primeiro nao apaga o segundo */
+  m.r('MP.alvo = "r:trabalho/p:P"; telaMapa()');
+  m.r("__esperas[0][1]()");
+  assert.ok(m.r("telaMapa()").includes("mp-acesa"), "o relogio velho nao apaga a linha acesa de novo");
+  assert.deepEqual(m.r("__classes"), ["+mp-acesa", "+mp-acesa"]);
+  /* os 2 s do ultimo passam: apaga a linha viva e o proximo desenho vem sem */
+  m.r("__esperas[1][1]()");
+  assert.deepEqual(m.r("__classes"), ["+mp-acesa", "+mp-acesa", "-mp-acesa"]);
+  assert.ok(!m.r("telaMapa()").includes("mp-acesa"));
+  /* passada a janela, mesmo sem o relogio (aba em segundo plano), o desenho nao acende */
+  m.r('MP.acesa = { chave: "r:trabalho/p:P", ate: agora() - 1 }');
+  assert.ok(!m.r("telaMapa()").includes("mp-acesa"));
+});
+
+test("Mapa: com movimento reduzido a rolagem ate a linha e seca (behavior auto)", () => {
+  const m = carregar(MUNDO());
+  m.r(`var __rolou = [];
+    document.querySelectorAll = () => [{ dataset: { chave: "r:trabalho/p:P" }, scrollIntoView: o => __rolou.push(o), classList: { add() {}, remove() {} } }];
+    requestAnimationFrame = fn => fn();
+    matchMedia = q => ({ matches: q === "(prefers-reduced-motion: reduce)" });
+    MP.alvo = "r:trabalho/p:P"; telaMapa();`);
+  assert.deepEqual(m.r("__rolou"), [{ block: "center", behavior: "auto" }]);
+});
+
+test("Mapa: cada desenho monta a arvore uma vez so", () => {
+  const m = carregar(MUNDO());
+  m.r("var __arvores = 0; { const real = mapaArvore; mapaArvore = f => { __arvores++; return real(f); }; }");
   m.r("telaMapa()");
-  assert.deepEqual(m.r("__rolou.length"), 1);
+  assert.equal(m.r("__arvores"), 1);
+  m.r('__arvores = 0; MP.filtro = "trabalho"; telaMapa()');
+  assert.equal(m.r("__arvores"), 1);
+  /* a rota do filtro sumiu: volta para Tudo */
+  m.r('MP.filtro = "sumiu"');
+  assert.match(m.r("telaMapa()"), /data-acao="mapa-filtro" data-v="" aria-pressed="true">Tudo</);
+  assert.equal(m.r("MP.filtro"), "");
+});
+
+test("Mapa: o recuo sobe 10 px por nivel ate o nono; mais fundo fica no nono", () => {
+  const cadeia = ["A", "B", "C", "D", "E"].map((id, k, ids) => ({ id, destino: "Plano " + id, rota: "trabalho", escalas: [esc("e1")], ...(k ? ligar(ids[k - 1], "e1") : {}) }));
+  const m = carregar({ planos: cadeia, itens: [{ id: "t", titulo: "Funda", lista: "proximas", plano: "E", escala: "e1" }] });
+  m.r('for (const c of mapaChaves(mapaArvore(""))) mpLembrar(c, true)');
+  const h = m.r("telaMapa()");
+  const nivel = chave => /style="--nivel:(\d+)"/.exec(linha(h, chave)[0])[1];
+  assert.equal(nivel("r:trabalho/p:A/e:e1/p:B/e:e1/p:C/e:e1/p:D"), "7");
+  assert.equal(nivel("r:trabalho/p:A/e:e1/p:B/e:e1/p:C/e:e1/p:D/e:e1"), "8");
+  assert.equal(nivel("r:trabalho/p:A/e:e1/p:B/e:e1/p:C/e:e1/p:D/e:e1/p:E"), "9");
+  assert.equal(nivel("r:trabalho/p:A/e:e1/p:B/e:e1/p:C/e:e1/p:D/e:e1/p:E/e:e1/i:t"), "9");
+  assert.ok(!/--nivel:(1\d|[2-9]\d)/.test(h), "nada passa do nono nivel");
+  assert.match(h, /<p class="mp-rotulo" style="--nivel:9">Conexões que chegam aqui<\/p>/);
 });
 
 /* ---------- 4.5: da tarefa e do plano ao galho ---------- */
@@ -219,6 +326,22 @@ const MUNDO_FICHA = (extra = {}) => ({
     { id: "t2", titulo: "Passo dois", lista: "proximas", plano: null, escala: null, pai: "t" }, ...(extra.itens || [])],
 });
 const caminhoDe = h => (/<nav class="mp-caminho".*?<\/nav>/s.exec(h) || [""])[0];
+/* a lista de Ligacoes inteira (a dos passos e outra <ul> dentro dela): ate o </ul> que fecha a de fora */
+const ligacoesDe = h => {
+  const k = h.indexOf('<ul class="mp-ligacoes">'), re = /<\/?ul\b[^>]*>/g;
+  if (k < 0) return "";
+  re.lastIndex = k;
+  for (let n = 0, m; (m = re.exec(h));) if (!(n += m[0][1] === "/" ? -1 : 1)) return h.slice(k, re.lastIndex);
+  return h.slice(k);
+};
+/* M12: o Ver no mapa fica no alto da ficha, sempre a vista: depois do campo Lista (e do aviso dele), antes das secoes */
+const VER = 'data-acao="ficha-ver-no-mapa"';
+const verNoAlto = (h, id) => {
+  const k = h.indexOf(VER);
+  assert.equal(h.split(VER).length - 1, 1, "o Ver no mapa uma vez so");
+  assert.ok(h.includes(`<div class="mp-ver"><button type="button" class="bt" ${VER} data-id="${id}">`), "a marca do botao");
+  assert.ok(k > h.indexOf('id="e-lista"') && k < h.indexOf("<details"), "depois da Lista e antes da primeira secao recolhivel");
+};
 
 test("ficha: caminho rota > planos de cima > plano > Escala N > mae > esta tarefa; cada pedaco abre o que nomeia", async () => {
   const m = carregar(MUNDO_FICHA());
@@ -262,18 +385,23 @@ test("ficha: o caminho da escala abre o plano e rola ate a escala depois do dese
   assert.deepEqual(m.r("__rolou"), [{ behavior: "smooth", block: "center" }]);
 });
 
-test("ficha: sem plano, sem caminho; a lista de Ligacoes tem o Ver no mapa sempre e o processo uma vez so", () => {
+test("ficha: sem plano, sem caminho nem lista de Ligacoes, e o Ver no mapa no alto; o processo uma vez so", () => {
   const m = carregar({ itens: [{ id: "x", titulo: "Solta", lista: "proximas", plano: null }] });
   m.r('abrirEdicao("x")');
   assert.ok(!m.html().includes("mp-caminho"));
-  assert.match(m.html(), /<ul class="mp-ligacoes">.*data-acao="ficha-ver-no-mapa" data-id="x"/s);
+  assert.ok(!m.html().includes("mp-ligacoes"), "nada ligado: sem a lista vazia");
+  verNoAlto(m.html(), "x");
   const m2 = carregar({ ...MUNDO_FICHA(), processos: [{ id: "ab", titulo: "Conta PJ" }] });
   m2.r('PV.itens.get("t").processo = "ab"');
   m2.r('abrirEdicao("t")');
   const h = m2.html();
   assert.equal(h.split('data-acao="ficha-abrir-processo"').length - 1, 1);
   assert.match(h, /data-acao="ficha-abrir-processo" data-id="t" aria-label="Abrir o processo Conta PJ"/);
-  assert.ok(h.indexOf("ficha-abrir-processo") < h.indexOf("ficha-ver-no-mapa"), "o Ver no mapa fecha a lista");
+  assert.match(ligacoesDe(h), /<span class="sub">Processo<\/span><button type="button" class="ajuda" data-ajuda="processo"/, "o ? do processo");
+  assert.match(m2.r("AJUDA.planossubs[1]"), /Mapa/);
+  assert.match(m2.r("AJUDA.fligacoes[1]"), /lista/);
+  verNoAlto(h, "t");
+  assert.ok(!ligacoesDe(h).includes(VER), "o Ver no mapa saiu da lista de Ligacoes");
   assert.ok(h.indexOf('class="mp-ligacoes"') < h.indexOf('id="e-plano"'), "a lista vem antes do campo do plano");
 });
 
@@ -345,21 +473,27 @@ test("caminho e ligacoes escapam titulos com HTML", () => {
       { id: "t1", titulo: "Passo " + RUIM, lista: "proximas", plano: null, escala: null, pai: "t" }],
   });
   m.r("rotas = () => [{ id: 'trabalho', nome: " + J("Rota " + RUIM) + " }]");
-  for (const id of ["t", "t1"]) {
-    m.r(`abrirEdicao(${J(id)})`);
-    const h = m.html();
-    assert.ok(!h.includes("<img src=x"), id);
-    assert.ok(h.includes("&lt;img src=x"), id);
-  }
+  const R = "&quot;&gt;&lt;img src=x onerror=1&gt;";
+  m.r('abrirEdicao("t1")');
+  let h = m.html();
+  assert.ok(!h.includes("<img src=x"), "HTML solto na ficha do passo");
+  const nav = caminhoDe(h), ul = ligacoesDe(h);
+  for (const nome of ["Rota ", "Final ", "Plano ", "Mae "]) assert.ok(nav.includes(">" + nome + R + "<"), "no caminho: " + nome + " | " + nav);
+  for (const nome of ["Plano ", "· Escala ", "Tarefa-mãe: Mae "]) assert.ok(ul.includes(nome + R + "<"), "na lista: " + nome + " | " + ul);
+  assert.ok(ul.includes(`aria-label="Abrir a tarefa-mãe: Mae ${R}"`), "o nome do botao da mae");
+  m.r('abrirEdicao("t")');
+  h = m.html();
+  assert.ok(!h.includes("<img src=x"), "HTML solto na ficha da mae");
+  assert.ok(ligacoesDe(h).includes(">Passo " + R + "<"), "o passo na lista");
 });
 
-test("ficha: anotacao tem o Ver no mapa uma vez so, no fim da Pasta, e cai na linha dela no Patio", async () => {
+test("ficha: anotacao tem o Ver no mapa uma vez so, no alto (fora da Pasta), e cai na linha dela no Patio", async () => {
   const m = carregar({ itens: [{ id: "a", titulo: "Anotacao", lista: "referencia", plano: null }] });
   m.r('abrirEdicao("a")');
   const h = m.html();
-  assert.equal(h.split('data-acao="ficha-ver-no-mapa"').length - 1, 1);
+  verNoAlto(h, "a");
   assert.ok(!h.includes("mp-ligacoes"), "a secao Ligacoes continua fora da anotacao");
-  assert.match(h, /id="fx-onde-a"[^>]*>.*data-acao="ficha-ver-no-mapa" data-id="a">.*Ver no mapa<\/button><\/div><\/div><\/details>/s);
+  assert.ok(!/id="fx-onde-a"[^>]*>(?:(?!<\/details>).)*ficha-ver-no-mapa/s.test(h), "nao esta mais no fim da Pasta");
   m.preencher({});
   m.semTrava();
   await m.r('ACOES["ficha-ver-no-mapa"]({ id: "a" })');
@@ -377,5 +511,73 @@ test("Ver no mapa e caminho: se o salvar falha, nada navega", async () => {
     m.semTrava();
     await m.r(`ACOES[${J(nome)}](${J(d)})`);
     assert.equal(antes(), foto, nome + " " + d.v);
+  }
+});
+
+test("ficha: mae sem titulo -> '(sem título)' no texto e no nome do botao", () => {
+  for (const sem of ["delete PV.itens.get('t').titulo", "PV.itens.get('t').titulo = ''"]) {
+    const m = carregar(MUNDO_FICHA());
+    m.r(sem);
+    m.r('abrirEdicao("t1")');
+    const ul = ligacoesDe(m.html());
+    assert.match(ul, /aria-label="Abrir a tarefa-mãe: \(sem título\)"/, sem);
+    assert.match(ul, /<span>Tarefa-mãe: \(sem título\)<\/span>/, sem);
+    assert.ok(!ul.includes("undefined"), sem);
+  }
+});
+
+test("Ver no mapa da ficha: o que nao esta no mapa avisa sem salvar e sem fechar a ficha", async () => {
+  const m = carregar({ planos: [{ id: "R", destino: "Rascunho", rota: "trabalho", estado: "rascunho", escalas: [esc("e1")] }],
+    itens: [{ id: "r", titulo: "No rascunho", lista: "proximas", plano: "R", escala: "e1" }] });
+  m.r('T.rota = "hoje"; abrirEdicao("r")');
+  m.preencher({});
+  m.semTrava();
+  m.r("__gravou.length = 0");
+  await m.r('ACOES["ficha-ver-no-mapa"]({ id: "r" })');
+  assert.deepEqual(m.r("__brindes"), ["Isto não está no mapa"]);
+  assert.deepEqual([m.r("folhaAtual && folhaAtual.id"), m.r("__gravou.length"), m.r("T.rota")], ["r", 0, "hoje"]);
+});
+
+test("caminho da rota e Ver no mapa saem da tela do processo: param a gravacao e esquecem processo, plano e ordem", async () => {
+  for (const [nome, d] of [["ficha-caminho", { id: "t", v: "rota", rota: "trabalho" }], ["ficha-ver-no-mapa", { id: "t" }]]) {
+    const m = carregar({ ...MUNDO_FICHA(), processos: [{ id: "ab", titulo: "Conta PJ" }] });
+    m.r('var __parou = 0; procPararGravacao = () => { __parou++; }; T.rota = "planos"; T.subs.planos = "processos"; T.processoAberto = "ab"; T.ordenar = "P"; abrirEdicao("t")');
+    m.preencher({});
+    m.semTrava();
+    await m.r(`ACOES[${J(nome)}](${J(d)})`);
+    assert.deepEqual([m.r("T.rota"), m.r("T.subs.planos"), m.r("T.processoAberto"), m.r("T.planoAberto"), m.r("T.ordenar"), m.r("folhaAtual")], ["planos", "mapa", null, null, null, null], nome);
+    assert.ok(m.r("__parou") >= 1, nome + ": a gravacao do processo parou");
+    assert.equal(m.r("toqueRepetido()"), true, nome + ": os botoes mudaram (o segundo toque nao cai no Mapa)");
+  }
+});
+
+test("ficha: a rota do caminho e a do plano do alto da cadeia, e tocar nela abre um Mapa onde a tarefa esta", async () => {
+  const m = carregar({
+    planos: [{ id: "F", destino: "Final F", rota: "trabalho", final: true, escalas: [] },
+      { id: "P", destino: "Plano P", rota: "saude", ...ligar("F", null), escalas: [esc("e1")] }],
+    itens: [{ id: "t", titulo: "Tarefa", lista: "proximas", plano: "P", escala: "e1" }] });
+  m.r('abrirEdicao("t")');
+  const nav = caminhoDe(m.html());
+  assert.match(nav, /data-v="rota" data-rota="trabalho">Trabalho</);
+  m.preencher({});
+  m.semTrava();
+  await m.r('ACOES["ficha-caminho"]({ id: "t", v: "rota", rota: "trabalho" })');
+  assert.equal(m.r("MP.filtro"), "trabalho");
+  assert.ok(m.r('mapaCaminhoAte(mapaArvore(MP.filtro), { tipo: "item", id: "t" })'), "a tarefa esta no Mapa filtrado na rota do caminho");
+});
+
+test("ficha: o Ver no mapa sempre a vista, uma vez so, na tarefa, no passo da tarefa e no passo do plano; nunca na concluida, no lixo ou na origem", () => {
+  const m = carregar({ ...MUNDO_FICHA(), itens: [...MUNDO_FICHA().itens, { id: "pp", titulo: "Passo do plano", lista: "passo", plano: "P", escala: "e1" },
+    { id: "c", titulo: "Feita", lista: "proximas", plano: "P", escala: "e1", feitoEm: 5 }, { id: "lx", titulo: "No lixo", lista: "lixo", plano: null },
+    { id: "or", titulo: "Origem", lista: "origem", plano: null }] });
+  for (const id of ["t", "t1", "pp"]) {
+    m.r(`abrirEdicao(${J(id)})`);
+    verNoAlto(m.html(), id);
+    m.r("fecharTodasAsFolhas()");
+  }
+  for (const id of ["c", "lx", "or"]) {
+    m.r(`abrirEdicao(${J(id)})`);
+    assert.ok(!m.html().includes(VER), id + ": nunca esta no mapa, sem o botao");
+    m.r("fecharTodasAsFolhas()");
   }
 });
