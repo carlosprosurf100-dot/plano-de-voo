@@ -175,17 +175,23 @@ test("Mapa: nada no ar", () => {
   assert.match(h, /data-acao="mapa-fechar-tudo"/);
 });
 
-test("Mapa: titulos com HTML saem escapados no texto, no aria-label e no data-chave", () => {
+test("Mapa: titulos e ids com HTML saem escapados no texto, no aria-label, no data-chave e no data-id", () => {
+  const ID = 'x"><img src=x onerror=1>', IDE = "x&quot;&gt;&lt;img src=x onerror=1&gt;";
   const m = carregar({
-    planos: [{ id: "P", destino: "Plano " + RUIM, rota: "trabalho", escalas: [esc("e1", { nome: "Escala " + RUIM })] }],
-    itens: [{ id: "t1", titulo: "Tarefa " + RUIM, lista: "proximas", plano: "P", escala: "e1" }, { id: "t2", titulo: "Solta " + RUIM, lista: "proximas", plano: null }],
+    planos: [{ id: ID, destino: "Plano " + RUIM, rota: "trabalho", escalas: [esc("e1", { nome: "Escala " + RUIM })] }],
+    itens: [{ id: "t1" + ID, titulo: "Tarefa " + RUIM, lista: "proximas", plano: ID, escala: "e1" }, { id: "t2", titulo: "Solta " + RUIM, lista: "proximas", plano: null }],
   });
-  m.r('mpLembrar("r:trabalho/p:P", true); mpLembrar("r:trabalho/p:P/e:e1", true); mpLembrar("patio", true); mpLembrar("patio/l:proximas", true)');
+  m.r("rotas = () => [{ id: 'trabalho', nome: " + J("Rota " + RUIM) + " }]");
+  m.r('for (const c of mapaChaves(mapaArvore(""))) mpLembrar(c, true)');
   const h = m.r("telaMapa()");
   assert.ok(!h.includes("<img src=x"), "HTML solto na tela");
   assert.ok(h.includes("&lt;img src=x"));
-  m.r("PV.planos.get('P').escalas[0].nome = 'Fim'; rotas = () => [{ id: 'trabalho', nome: " + J("Rota " + RUIM) + " }]");
-  assert.ok(!m.r("telaMapa()").includes("<img src=x"));
+  assert.match(linha(h, "r:trabalho")[0], /Rota &quot;&gt;&lt;img src=x onerror=1&gt;/, "o nome da rota chegou escapado");
+  assert.match(h, /Escala 1 · Escala &quot;&gt;&lt;img/, "a escala chegou escapada");
+  assert.ok(h.includes(`data-chave="r:trabalho/p:${IDE}"`), "data-chave escapado");
+  assert.ok(h.includes(`data-id="${IDE}"`), "data-id escapado");
+  assert.ok(h.includes(`aria-label="Abrir Plano &quot;&gt;&lt;img`), "aria-label escapado");
+  assert.ok(h.includes(`/i:t1${IDE}"`), "id da tarefa escapado");
 });
 
 test("Mapa: acender a linha do alvo depois do desenho, uma vez so", () => {
