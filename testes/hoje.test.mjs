@@ -133,7 +133,8 @@ test("torre e cartão Agora: a missão pode ser o passo da vez (com o ↳), nunc
   const m = com([tarefa("mae", { titulo: "Pagar boleto", milhas: 500 }), passo("p1", 0, { milhas: 500 }), passo("p2", 1, { milhas: 500 }), passo("p3", 2, { dia: HOJE }), tarefa("solta", { hoje: null })]);
   const todas = () => m.r('(() => { const x = missaoAgora("", 0, ""); return x.missao ? [x.missao, ...x.fila].map(i => i.id) : []; })()');
   assert.equal(todas()[0], "p1", "o passo da vez, que herda o de hoje da mae");
-  assert.deepEqual([...todas()].sort(), ["p1", "p3", "solta"], "a mae e o passo que nao e da vez ficam de fora; o de data propria entra");
+  assert.deepEqual([...todas()].sort(), ["p1", "p3"], "a mae e o passo que nao e da vez ficam de fora; o de data propria entra; a solta sem data so nos proximos dias");
+  assert.deepEqual(m.r('missaoAgora("", 0, "", "dias").fila.concat(missaoAgora("", 0, "", "dias").missao).map(i => i.id)').sort(), ["solta"]);
   const c = cartao(tela(m));
   assert.match(c, /data-id="p1"[\s\S]*<span class="de-mae">↳ Pagar boleto<\/span>/);
   assert.match(c, /data-acao="agora-fazer" data-id="p1"/);
@@ -449,7 +450,7 @@ test("missaoAgora: o que vence agora vem antes do sapo; depois o sapo e os ponto
     tarefa("lembrete", { hoje: null, quando: "2026-12-10T11:00" })]);
   const r = m.r('(() => { const x = missaoAgora("", 0, ""); return [x.missao.id, x.fila.map(i => i.id)]; })()');
   assert.equal(r[0], "venceu");
-  assert.deepEqual(r[1], ["lembrete", "sapo", "solta"]);
+  assert.deepEqual(r[1], ["lembrete", "sapo"], "a sem data nao e de hoje: fica para os proximos dias");
 });
 
 test("missaoAgora: com um lugar, fica de fora a tarefa de outro lugar; o tempo e o Quem faz também filtram", () => {
@@ -774,7 +775,7 @@ test("Hoje: a vencida marcada para outro dia sai do Hoje e um aviso leva para a 
   assert.doesNotMatch(tela(sem), /marcada para outro dia/, "sem vencida fora do Hoje, sem aviso");
 });
 
-test("cartão Agora: Próximo passa para a seguinte da fila; depois da última volta para a primeira que ele pulou", () => {
+test("cartão Agora: Próximo passa para a seguinte da fila; depois da última acabou, sem missão e sem gravar", () => {
   const m = com(["a", "b", "c"].map(id => tarefa(id)));
   const missao = () => (/data-acao="agora-fazer" data-id="([^"]+)"/.exec(cartao(tela(m))) || [])[1];
   assert.equal(missao(), "a");
@@ -784,11 +785,71 @@ test("cartão Agora: Próximo passa para a seguinte da fila; depois da última v
   acao(m, "agora-proximo");
   assert.equal(missao(), "c");
   acao(m, "agora-proximo");
-  assert.equal(missao(), "a", "passou por todas: volta para a primeira que pulou");
+  assert.equal(m.r("hjMissao().acabou"), true, "passou por todas: acabou");
+  assert.equal(missao(), undefined, "sem missao no cartao");
   assert.equal(gravados(m, "a").length + gravados(m, "b").length + gravados(m, "c").length, 0, "pular nao grava nada");
-  /* a torre tambem tem o Proximo, e a fila mostra a que ele pulou no fim */
-  acao(m, "agora-trocar");
-  assert.match(m.html(), /data-acao="agora-proximo"/);
+/* a torre tambem tem o Proximo, e a fila mostra a que ele pulou no fim */
+  const dois = com([tarefa("a"), tarefa("b")]);
+  acao(dois, "agora-trocar");
+  assert.match(dois.html(), /data-acao="agora-proximo"/);
   const so = com([tarefa("x")]);
   assert.doesNotMatch(cartao(tela(so)), /agora-proximo/, "com uma tarefa so, sem Proximo");
+});
+
+/* ---------- 18/12/2026: Agora so com o de hoje; proximos dias; o fim da fila ---------- */
+const fila = (m, modo = "hoje") => m.r(`(() => { const x = missaoAgora("", 0, "", ${J(modo)}); return (x.missao ? [x.missao, ...x.fila] : []).map(i => i.id); })()`);
+const tresItens = () => com([tarefa("h"), tarefa("amanha", { hoje: AMANHA }), tarefa("solta", { hoje: null })]);
+
+test("missaoAgora hoje: só as de hoje", () => {
+  assert.deepEqual(fila(tresItens()), ["h"]);
+});
+
+test("missaoAgora dias: amanhã antes de sem data, nada de hoje; diaDaMissao diz o dia", () => {
+  const m = tresItens();
+  assert.deepEqual(fila(m, "dias"), ["amanha", "solta"]);
+  assert.equal(m.r('diaDaMissao(PV.itens.get("amanha"), Date.now())'), AMANHA);
+  assert.equal(m.r('diaDaMissao(PV.itens.get("solta"), Date.now())'), "");
+});
+
+test("missaoAgora dias: os dias em ordem, a regra da torre dentro do dia; além de 7 dias fica de fora", () => {
+  const m = com([tarefa("d3", { hoje: "2026-12-13" }), tarefa("d1b", { hoje: AMANHA }), tarefa("d1a", { hoje: AMANHA, sapo: true }), tarefa("longe", { hoje: "2026-12-30" }), tarefa("solta", { hoje: null })]);
+  assert.deepEqual(fila(m, "dias"), ["d1a", "d1b", "d3", "solta"]);
+});
+
+test("sem data só nos próximos dias, no fim", () => {
+  const m = com([tarefa("h"), tarefa("solta", { hoje: null }), tarefa("amanha", { hoje: AMANHA })]);
+  assert.ok(!fila(m).includes("solta"));
+  assert.equal(fila(m, "dias").pop(), "solta");
+});
+
+test("lembrete mais tarde hoje é de hoje", () => {
+  const m = com([tarefa("x", { hoje: null, quando: HOJE + "T18:00" })]);
+  assert.deepEqual(fila(m), ["x"]);
+  assert.deepEqual(fila(m, "dias"), []);
+});
+
+test("Próximo até o fim: acabou, sem missão, nada gravado", () => {
+  const m = com(["a", "b", "c"].map(id => tarefa(id)));
+  for (let k = 0; k < 3; k++) acao(m, "agora-proximo");
+  assert.deepEqual(m.r("(() => { const x = hjMissao(); return [x.acabou, x.missao, x.total, x.vistos]; })()"), [true, null, 3, 3]);
+  assert.equal(["a", "b", "c"].reduce((n, id) => n + gravados(m, id).length, 0), 0);
+});
+
+test("fim da fila: tarefa nova de hoje volta a ser missão", () => {
+  const m = com(["a", "b"].map(id => tarefa(id)));
+  for (let k = 0; k < 2; k++) acao(m, "agora-proximo");
+  assert.equal(m.r("hjMissao().acabou"), true);
+  m.r(`Banco.item(${J(tarefa("nova"))})`);
+  assert.deepEqual(m.r("(() => { const x = hjMissao(); return [x.missao.id, x.acabou]; })()"), ["nova", false]);
+});
+
+test("modo dias: total e vistos contam a fila dos dias", () => {
+  const m = com([tarefa("h"), tarefa("d1", { hoje: AMANHA }), tarefa("d2", { hoje: "2026-12-12" }), tarefa("solta", { hoje: null })]);
+  m.r('T.torre.modo = "dias"');
+  const tv = () => m.r("(() => { const x = hjMissao(); return [x.total, x.vistos, x.acabou]; })()");
+  assert.deepEqual(tv(), [3, 0, false]);
+  acao(m, "agora-proximo");
+  assert.deepEqual(tv(), [3, 1, false]);
+  acao(m, "agora-proximo"); acao(m, "agora-proximo");
+  assert.deepEqual(tv(), [3, 3, true]);
 });

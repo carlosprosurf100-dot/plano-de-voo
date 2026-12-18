@@ -90,35 +90,52 @@ function ceuDoDia(agoraMs) {
 }
 
 /* ---------- a missao: a regra da torre ---------- */
-/* As proximas acoes e o que vence hoje na caixa de entrada, que cabem no lugar (ctx) e no tempo (min, 0 = sem limite),
-   pela ordem da torre (vence agora, sapo, pontos). quem: "" | "eu" | "ia". A tarefa com passo aberto nunca e a missao: o
-   passo da vez e (e o passo com data propria de hoje); os outros passos esperam a vez deles (passoLiberado, passos.js). */
-function missaoAgora(ctx, min, quem) {
+/* A fila do cartao Agora (18/12/2026: "so com o de hoje"). Modo "hoje": o que e de hoje e esta aberto (paraHoje), que cabe
+   no lugar (ctx) e no tempo (min, 0 = sem limite), pela ordem da torre (vence agora, sapo, pontos). Modo "dias": as proximas
+   acoes abertas que NAO sao de hoje, dia a dia pelos proximos 7 (amanha primeiro, a regra da torre dentro de cada dia) e,
+   por ultimo, as sem data. quem: "" | "eu" | "ia". A tarefa com passo aberto nunca e a missao: o passo da vez e (e o passo
+   com data propria de hoje); os outros passos esperam a vez deles (passoLiberado, passos.js). */
+function diaDaMissao(i, agoraMs) {
+  const itens = [...PV.itens.values()];
+  for (let n = 1; n <= 7; n++) { const d = diaMais(agoraMs, n); if (deHoje(i, d, agoraMs, itens)) return d; }
+  return "";
+}
+function missaoAgora(ctx, min, quem, modo = "hoje") {
   const agoraMs = agora(), local = ctxVivo(ctx), lim = Number(min) || 0, itens = [...PV.itens.values()], maes = maesComPassoAberto(itens);
-  const venceNaEntrada = abertos("entrada").filter(i => venceHoje(i, agoraMs));
-  const base = [...abertos("proximas"), ...venceNaEntrada].filter(i => !maes.has(i.id) && passoLiberado(i, itens) &&
-    (!lim || !i.minutos || i.minutos <= lim) && cabeNoLocal(i, local));
-  const fila = hjFiltroQuem(ordenarParaATorre(base, agoraMs), quem);
+  const cabe = i => !maes.has(i.id) && passoLiberado(i, itens) && (!lim || !i.minutos || i.minutos <= lim) && cabeNoLocal(i, local);
+  const deHojeAbertas = paraHoje().filter(i => !i.feitoEm);
+  let fila;
+  if (modo === "dias") {
+    const hojeIds = new Set(deHojeAbertas.map(i => i.id)), dia = diaISO(new Date(agoraMs)), porDia = new Map(), semData = [];
+    for (const i of abertos("proximas")) {
+      if (hojeIds.has(i.id) || !cabe(i)) continue;
+      const d = diaDaMissao(i, agoraMs);
+      if (d) porDia.set(d, [...(porDia.get(d) || []), i]);
+      else if (!planejadaParaDepois(i, dia)) semData.push(i);
+    }
+    fila = [...[...porDia.keys()].sort().flatMap(d => ordenarParaATorre(porDia.get(d), agoraMs)), ...ordenarParaATorre(semData, agoraMs)];
+  } else fila = ordenarParaATorre(deHojeAbertas.filter(cabe), agoraMs);
+  fila = hjFiltroQuem(fila, quem);
   return { missao: fila[0] || null, fila: fila.slice(1) };
 }
-/* A missao da sessao: a da regra, ou a que ele escolheu na fila da torre (T.torre.id), enquanto ela couber. */
+/* A missao da sessao: a da regra, ou a que ele escolheu na fila da torre (T.torre.id), enquanto ela couber.
+   Proximo (15/12/2026): as que ele pulou nesta sessao (T.torre.pulados) vao para o fim da fila, na ordem em que pulou. Pulou
+   todas: acabou (sem missao, nada se grava). Ao abrir o app de novo, a fila e a da regra. */
 function hjMissao() {
-  const { missao, fila } = missaoAgora(T.torre.ctx, T.torre.min, T.quem), todas = missao ? [missao, ...fila] : [];
+  const modo = T.torre.modo || "hoje", { missao, fila } = missaoAgora(T.torre.ctx, T.torre.min, T.quem, modo), todas = missao ? [missao, ...fila] : [];
+  const pulados = T.torre.pulados || [], total = todas.length, vistos = todas.filter(i => pulados.includes(i.id)).length;
+  if (total > 0 && vistos === total) return { missao: null, fila: [], total, vistos, acabou: true };
   const escolhida = T.torre.id && todas.find(i => i.id === T.torre.id);
-  if (escolhida) return { missao: escolhida, fila: todas.filter(i => i !== escolhida) };
-  /* Proximo (15/12/2026): as que ele pulou nesta sessao vao para o fim da fila, na ordem em que pulou; pulou todas, a
-     primeira que pulou volta a ser a missao. Nada se grava: ao abrir o app de novo, a fila e a da regra. */
-  const pulados = T.torre.pulados || [], frente = todas.filter(i => !pulados.includes(i.id));
-  const fim = pulados.map(id => todas.find(i => i.id === id)).filter(Boolean), ordem = [...frente, ...fim];
-  return { missao: ordem[0] || null, fila: ordem.slice(1) };
+  if (escolhida) return { missao: escolhida, fila: todas.filter(i => i !== escolhida), total, vistos, acabou: false };
+  const frente = todas.filter(i => !pulados.includes(i.id)), fim = pulados.map(id => todas.find(i => i.id === id)).filter(Boolean), ordem = [...frente, ...fim];
+  return { missao: ordem[0] || null, fila: ordem.slice(1), total, vistos, acabou: false };
 }
 /* Proximo: a missao de agora vai para o fim da fila (T.torre.pulados) e a seguinte aparece, no cartao e na torre. */
 function hjProximaMissao() {
   if (toqueRepetido()) return;
-  const { missao, fila } = hjMissao();
-  if (!missao || !fila.length) return;
+  const { missao } = hjMissao();
+  if (!missao) return;
   T.torre.pulados = (T.torre.pulados || []).filter(id => id !== missao.id).concat(missao.id);
-  if (fila.every(i => T.torre.pulados.includes(i.id))) brinde("Você passou por todas. Voltando para a primeira que pulou.");
   hjMudouAMissao();
 }
 function hjSemMissao() {
