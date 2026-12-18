@@ -61,7 +61,7 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
     back() { historia.push(["back"]); naFila(() => irPara(-1), true); },
     go(n) { historia.push(["go", n]); naFila(() => irPara(n), true); },
   };
-  const ctx = vm.createContext(Object.assign({ console, Date, setTimeout: espera, clearTimeout, URLSearchParams, document: documento, window: janela, history: historico, location: local, performance: { now: () => 0 } }, globais));
+  const ctx = vm.createContext(Object.assign({ console, Date, setTimeout: espera, clearTimeout, URLSearchParams, atob, btoa, TextDecoder, TextEncoder, document: documento, window: janela, history: historico, location: local, performance: { now: () => 0 } }, globais));
   if (agoraEm != null) vm.runInContext(`var __agora = ${Number(agoraEm)}; const __Data = Date;
     Date = class extends __Data { constructor(...a) { if (a.length) super(...a); else super(__agora); } static now() { return __agora; } };`, ctx);
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);

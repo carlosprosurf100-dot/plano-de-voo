@@ -72,8 +72,8 @@ def main() -> None:
     env.update({"SUPABASE_REF": ref, "SUPABASE_URL": url, "SUPABASE_ANON": chaves["anon"], "SUPABASE_SERVICE": chaves["service_role"]})
     gravar_env(env)
     (RAIZ / "src" / "config.js").write_text(
-        '"use strict";\n/* Endereco do banco e chave PUBLICA (anon). Publica por desenho: quem protege os dados e a RLS. */\n'
-        f'const NUVEM = {{ url: "{url}", chave: "{chaves["anon"]}" }};\n', encoding="utf-8")
+        '"use strict";\n/* Banco padrao (o do Carlos) e chave PUBLICA (anon); conexao.js escolhe o banco do aparelho: link, guardado ou este. */\n'
+        f'const NUVEM = conexaoNaPartida({{ url: "{url}", chave: "{chaves["anon"]}" }}, globalThis.localStorage, globalThis.location, globalThis.history);\n', encoding="utf-8")
     print("pronto:", ref, "| estado ACTIVE_HEALTHY | chaves gravadas")
 
 
