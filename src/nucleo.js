@@ -258,7 +258,7 @@ function historicoVoltou(ev) {
     if (--voltasNoAr === 0) terminarVoltas();
     return;
   }
-  if (pedidoDoEndereco(location.hash)) return;
+  if (pedidoDoEndereco(location.hash) || location.hash.startsWith("#conectar=")) return;  // quem trata e o enderecoMudou
   folhaVoltou(ev);
   acertarEndereco();
 }
@@ -266,6 +266,8 @@ function historicoVoltou(ev) {
    tarefa; outra aba no endereco (link ou digitada) troca de aba */
 function enderecoMudou() {
   if (voltasNoAr) return;
+  // um link de conexao colado na barra de endereco com a pagina ja aberta: so a partida le o #conectar=
+  if (location.hash.startsWith("#conectar=")) { location.reload(); return; }
   if (lerItemDoEndereco()) return;
   const r = location.hash.slice(1);
   if (TELAS[r] && r !== T.rota) navegar(r);

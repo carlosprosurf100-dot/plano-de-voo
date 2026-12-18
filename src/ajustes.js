@@ -57,7 +57,7 @@ function ajCorpoDaConta() {
   const quem = PV.email ? `<p class="sub">Você entrou como <b>${esc(PV.email)}</b>.</p>` : "";
   const local = Banco.nuvem === true ? "" : '<p class="sub">Modo local: os dados estão só neste navegador.</p>';
   const c = Conexao.atual, nome = c && !c.padrao && c.nome ? `<p class="sub">Banco de <b>${esc(c.nome)}</b>.${ajuda("banco")}</p>` : "";
-  const sair = Banco.nuvem === true ? '<div class="aj-botoes"><button type="button" class="bt" data-acao="sair">Sair deste aparelho</button><button type="button" class="bt" data-acao="aj-trocar-banco">Trocar de banco</button></div>' : "";
+  const sair = Banco.nuvem === true ? '<div class="aj-botoes"><button type="button" class="bt" data-acao="sair">Sair deste aparelho</button><button type="button" class="bt" data-acao="aj-trocar-banco">Trocar de banco</button>' + ajuda("banco") + '</div>' : "";
   return nome + quem + local + sair;
 }
 function ajDesenhar() {

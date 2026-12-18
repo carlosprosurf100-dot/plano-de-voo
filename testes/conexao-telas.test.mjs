@@ -9,7 +9,7 @@ const REF = "abcdefghijklmnopqrst", OUTRO = "tsrqponmlkjihgfedcba";
 const jwt = p => `${b64({ alg: "HS256", typ: "JWT" })}.${b64(p)}.assinatura`;
 const ANON = jwt({ iss: "supabase", ref: REF, role: "anon" });
 const SITE = "https://carlosprosurf100-dot.github.io/plano-de-voo/";
-const LINK = SITE + "#conectar=" + b64({ u: REF, k: ANON, n: "Vera" });
+const LINK = SITE + "#conectar=" + b64({ u: REF, k: ANON, n: "Ana" });
 const ATUAL = { ref: OUTRO, url: "https://" + OUTRO + ".supabase.co", chave: jwt({ ref: OUTRO, role: "anon" }), nome: "", padrao: true };
 const J = JSON.stringify;
 
@@ -37,8 +37,8 @@ test("tela de entrar do banco padrao: sem linha de banco e com Usar outro banco"
 });
 
 test("tela de entrar de banco conectado: diz de quem e o banco", () => {
-  const { m } = pagina({}, { ...ATUAL, nome: "Vera", padrao: false });
-  assert.match(entrar(m), /<p class="sub">Banco de <b>Vera<\/b><\/p>/);
+  const { m } = pagina({}, { ...ATUAL, nome: "Ana", padrao: false });
+  assert.match(entrar(m), /<p class="sub">Banco de <b>Ana<\/b><\/p>/);
 });
 
 test("Usar outro banco abre o passo de colar; Voltar volta", () => {
@@ -56,12 +56,62 @@ test("Usar outro banco abre o passo de colar; Voltar volta", () => {
   assert.equal(m.r("Entrar.etapa"), "email");
 });
 
+test("os controles novos tem o seu ?: Usar outro banco, o campo do link e o Trocar de banco dos Ajustes", () => {
+  const { m } = pagina();
+  assert.match(entrar(m), /data-acao="entrar-outro-banco">Usar outro banco<\/button><button type="button" class="ajuda" data-ajuda="conectar"/);
+  assert.match(entrar(m, "banco"), /Link de conexão<\/label><button type="button" class="ajuda" data-ajuda="conectar"/);
+  assert.ok(m.r('Array.isArray(AJUDA.conectar) && AJUDA.conectar[0] === "Usar outro banco"'));
+  m.r("ajAbrir()");
+  assert.match(m.html(), /data-acao="aj-trocar-banco">Trocar de banco<\/button><button type="button" class="ajuda" data-ajuda="banco"/);
+});
+
 test("colar link valido troca", async () => {
-  const { m, guarda } = pagina({ "pv:fila": '[{"x":1}]', "pv-sessao-x": "1", "pv:aparelho": "a1", "pv:cache": "{}" });
+  const { m, guarda } = pagina({ "pv:fila": "[]", "pv-sessao-x": "1", "pv:aparelho": "a1", "pv:cache": "{}" });
   entrar(m, "banco");
   await m.r(`FORMS_ENTRAR["entrar-banco"]({ link: { value: ${J("  " + LINK + "\nVeja o app no celular.")} } })`);
   assert.equal(m.r("__recarregou"), 1);
-  assert.deepEqual(JSON.parse(guarda.getItem("pv:banco")), { ref: REF, url: "https://" + REF + ".supabase.co", chave: ANON, nome: "Vera" });
+  assert.deepEqual(JSON.parse(guarda.getItem("pv:banco")), { ref: REF, url: "https://" + REF + ".supabase.co", chave: ANON, nome: "Ana" });
+  assert.deepEqual(guarda.chaves(), ["pv:aparelho", "pv:banco"]);
+});
+
+test("colar o link do mesmo banco nao mexe em nada: fila, cache e sessao ficam, e segue para o e-mail", async () => {
+  const inicial = { "pv:fila": '[{"x":1},{"y":2}]', "pv-sessao-x": "1", "pv:aparelho": "a1", "pv:cache": "{}", "pv:banco": "{}" };
+  const { m, guarda } = pagina(inicial, { ...ATUAL, ref: REF, url: "https://" + REF + ".supabase.co", nome: "Ana", padrao: false });
+  entrar(m, "banco");
+  await m.r(`FORMS_ENTRAR["entrar-banco"]({ link: { value: ${J(LINK)} } })`);
+  assert.equal(m.r("__recarregou"), 0);
+  assert.deepEqual(guarda.chaves(), Object.keys(inicial).sort());
+  assert.equal(guarda.getItem("pv:fila"), inicial["pv:fila"]);
+  assert.equal(m.r("Entrar.etapa"), "email");
+  assert.deepEqual(m.r("__brindes"), ["Este já é o banco deste aparelho."]);
+  assert.equal(m.r("Conexao.pedido"), null);
+});
+
+test("colar link de outro banco com mudancas esperando pergunta antes e Manter nao muda nada", async () => {
+  const inicial = { "pv:fila": '[{"x":1},{"y":2},{"z":3}]', "pv-sessao-x": "1", "pv:aparelho": "a1", "pv:cache": "{}" };
+  const { m, guarda } = pagina(inicial);
+  entrar(m, "banco");
+  await m.r(`FORMS_ENTRAR["entrar-banco"]({ link: { value: ${J(LINK)} } })`);
+  assert.match(m.html(), /Este link liga este aparelho ao banco de <b>Ana<\/b>\. Trocar agora tira este aparelho do banco atual, e 3 mudanças que ainda não subiram se perdem\./);
+  assert.equal(m.r("__recarregou"), 0);
+  assert.deepEqual(guarda.chaves(), Object.keys(inicial).sort(), "nada mudou ate responder");
+  toque(m, "fechar-folha");  // Manter
+  assert.equal(m.r("Conexao.pedido"), null);
+  assert.equal(m.r("__recarregou"), 0);
+  assert.deepEqual(guarda.chaves(), Object.keys(inicial).sort());
+  assert.equal(guarda.getItem("pv:fila"), inicial["pv:fila"]);
+  assert.equal(m.r("Entrar.etapa"), "banco");
+});
+
+test("colar link de outro banco com mudancas esperando e responder Trocar troca", async () => {
+  const { m, guarda } = pagina({ "pv:fila": '[{"x":1}]', "pv-sessao-x": "1", "pv:aparelho": "a1", "pv:cache": "{}" });
+  entrar(m, "banco");
+  await m.r(`FORMS_ENTRAR["entrar-banco"]({ link: { value: ${J(LINK)} } })`);
+  assert.match(m.html(), /, e 1 mudança que ainda não subiu se perde\./);
+  toque(m, "confirmar-ok");
+  await m.esperar();
+  assert.equal(m.r("__recarregou"), 1);
+  assert.equal(JSON.parse(guarda.getItem("pv:banco")).ref, REF);
   assert.deepEqual(guarda.chaves(), ["pv:aparelho", "pv:banco"]);
 });
 
@@ -87,11 +137,11 @@ test("trocarDeBanco: so sai da conta se tem e-mail, aguenta Banco.sair falhar e 
 });
 
 test("ajustes trocar de banco pergunta e volta ao padrao", async () => {
-  const { m, guarda } = pagina({ "pv:banco": "{}", "pv:fila": "[]", "pv:aparelho": "a1" }, { ...ATUAL, nome: "Vera", padrao: false });
+  const { m, guarda } = pagina({ "pv:banco": "{}", "pv:fila": "[]", "pv:aparelho": "a1" }, { ...ATUAL, nome: "Ana", padrao: false });
   m.r('PV.email = "ana@x.com"');
   m.r('ajAbrir()');
   const h = m.html();
-  assert.match(h, /Banco de <b>Vera<\/b>\./);
+  assert.match(h, /Banco de <b>Ana<\/b>\./);
   assert.match(h, /data-ajuda="banco"/);
   assert.match(h, /<button type="button" class="bt" data-acao="aj-trocar-banco">Trocar de banco<\/button>/);
   assert.ok(m.r('Array.isArray(AJUDA.banco) && AJUDA.banco[0] === "Banco"'));
@@ -119,7 +169,7 @@ test("pedido de banco num aparelho com fila pergunta antes", async () => {
   const { m, guarda } = pagina({ "pv:fila": '[{"a":1},{"b":2}]', "pv:aparelho": "a1" });
   m.r(`Conexao.pedido = conexaoDoLink(${J(LINK)})`);
   m.r("conexaoAvisarNaPartida()");
-  assert.match(m.html(), /Este link liga este aparelho ao banco de <b>Vera<\/b>\. Trocar agora tira este aparelho do banco atual, e 2 mudanças que ainda não subiram se perdem\./);
+  assert.match(m.html(), /Este link liga este aparelho ao banco de <b>Ana<\/b>\. Trocar agora tira este aparelho do banco atual, e 2 mudanças que ainda não subiram se perdem\./);
   assert.match(m.html(), />Manter<\/button>/);
   assert.match(m.html(), />Trocar<\/button>/);
   const antes = guarda.chaves();
@@ -146,17 +196,37 @@ test("pedido sem nada na fila nao fala de mudancas perdidas", () => {
   assert.ok(!m.html().includes("se perde"));
 });
 
-test("link invalido mostra aviso uma vez", () => {
+const LINK_RUIM = "O link de conexão aberto não é válido. Peça o link de novo.";
+test("link invalido, com a conta aberta: aviso passageiro (brinde), uma vez, e que nao some com a primeira leitura", () => {
   const { m } = pagina();
   m.r("Conexao.linkInvalido = true; conexaoAvisarNaPartida()");
-  assert.equal(m.r("PV.erro"), "O link de conexão aberto não é válido. Peça o link de novo.");
-  m.r('PV.erro = ""; conexaoAvisarNaPartida()');
-  assert.equal(m.r("PV.erro"), "");
+  assert.deepEqual(m.r("__brindes"), [LINK_RUIM]);
+  assert.equal(m.r("PV.erro"), "", "nao fica em PV.erro: a leitura do banco o apagaria na hora");
+  m.r("conexaoAvisarNaPartida()");
+  assert.equal(m.r("__brindes.length"), 1);
   assert.equal(m.r("Conexao.linkInvalido"), false);
 });
 
+test("link invalido antes de entrar: o aviso aparece na tela de entrar", () => {
+  const { m } = pagina();
+  m.r("PV.precisaEntrar = true; PV.pronto = false; Conexao.linkInvalido = true; conexaoAvisarNaPartida()");
+  assert.equal(m.r("Entrar.erro"), LINK_RUIM);
+  assert.match(m.r("telaAtual()"), /O link de conexão aberto não é válido\. Peça o link de novo\./);
+  assert.equal(m.r("Conexao.linkInvalido"), false);
+});
+
+test("colar um link de conexao na barra com a pagina aberta recarrega, para a partida le-lo", async () => {
+  const { m } = pagina();
+  m.seguirLink("#conectar=xyz");
+  await m.assentar();
+  assert.equal(m.r("__recarregou"), 1);
+  m.seguirLink("#planos");
+  await m.assentar();
+  assert.equal(m.r("__recarregou"), 1, "outro endereco nao recarrega");
+});
+
 /* ---- banco pausado: a tela de entrar ---- */
-const PESSOA = { ...ATUAL, ref: REF, url: "https://" + REF + ".supabase.co", nome: "Vera", padrao: false };
+const PESSOA = { ...ATUAL, ref: REF, url: "https://" + REF + ".supabase.co", nome: "Ana", padrao: false };
 function paginaComRede(atual, roteiro) {
   const fetch = async url => {
     const x = roteiro(url);

@@ -1,7 +1,7 @@
 "use strict";
 /* Entrar na conta (e-mail -> codigo de 6 digitos) e as fotos que vem do banco. Antes de entrar a pagina nao tem
    cabecalho, abas nem "+" (nucleo.js): a tela traz a marca, um cartao com o campo da etapa e o erro, que diz o que
-   fazer. Os dois campos dividem o mesmo "?" (AJUDA.entrar). */
+   fazer. Os dois campos dividem o mesmo "?" (AJUDA.entrar); "Usar outro banco" e o campo do link tem o seu (AJUDA.conectar). */
 
 const Entrar = { email: "", etapa: "email", enviando: false, erro: "" };
 
@@ -10,7 +10,7 @@ function telaEntrar() {
   const banco = Conexao.atual && !Conexao.atual.padrao && Conexao.atual.nome ? `<p class="sub">Banco de <b>${esc(Conexao.atual.nome)}</b></p>` : "";
   const passo = Entrar.etapa === "banco"
     ? `<form data-form="entrar-banco" class="cartao entrar-form" autocomplete="off">
-        ${campo("Link de conexão", `<input type="text" id="entrar-link" name="link" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Cole aqui o link que você recebeu">`)}
+        ${campo("Link de conexão", `<input type="text" id="entrar-link" name="link" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Cole aqui o link que você recebeu">`, "conectar")}
         <div class="entrar-botoes"><button class="bt forte" type="submit">Conectar</button>
           <button class="bt leve" type="button" data-acao="entrar-voltar">Voltar</button></div>
       </form>`
@@ -18,7 +18,7 @@ function telaEntrar() {
     ? `<form data-form="entrar-email" class="cartao entrar-form" autocomplete="on">
         ${campo("Seu e-mail", `<input type="email" id="entrar-email" name="email" inputmode="email" autocomplete="email" required value="${esc(Entrar.email)}" placeholder="voce@exemplo.com">`, "entrar")}
         <button class="bt forte" type="submit"${parado}>${enviando ? "Enviando…" : "Enviar o código"}</button>
-        <button class="bt leve" type="button" data-acao="entrar-outro-banco">Usar outro banco</button>
+        <div class="entrar-botoes"><button class="bt leve" type="button" data-acao="entrar-outro-banco">Usar outro banco</button>${ajuda("conectar")}</div>
       </form>`
     : `<form data-form="entrar-codigo" class="cartao entrar-form" autocomplete="one-time-code">
         <p class="sub">Mandamos um código de 6 números para <b>${esc(Entrar.email)}</b>. Ele vale por 10 minutos.</p>
@@ -52,6 +52,17 @@ const FORMS_ENTRAR = {
   async "entrar-banco"(f) {
     const c = conexaoDoLink(f.link.value);
     if (!c) { Entrar.erro = "Este link não é um link de conexão do Plano de Voo. Copie de novo a mensagem inteira e cole aqui."; desenhar(); return "folha"; }
+    // o mesmo banco que este aparelho ja usa: nada muda (fila, cache e sessao ficam); so segue para o e-mail
+    if (Conexao.atual && c.ref === Conexao.atual.ref) {
+      Entrar.etapa = "email"; Entrar.erro = ""; desenhar();
+      brinde("Este já é o banco deste aparelho.");
+      return "folha";
+    }
+    // outro banco com mudancas que ainda nao subiram: a mesma pergunta da partida (Trocar / Manter)
+    if (conexaoFilaTamanho(localStorage) > 0) {
+      Conexao.pedido = c; conexaoPerguntou = false; conexaoAvisarNaPartida();
+      return "folha";
+    }
     await trocarDeBanco(c);
     return "folha";
   },

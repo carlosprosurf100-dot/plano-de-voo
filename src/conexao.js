@@ -97,6 +97,10 @@ function conexaoChavesDoAparelho(guarda) {
   for (let i = 0; i < guarda.length; i++) chaves.push(guarda.key(i));
   return chaves;
 }
+/* quantas mudancas esperam para subir (pv:fila) */
+function conexaoFilaTamanho(guarda) {
+  try { const fila = JSON.parse(guarda.getItem("pv:fila")); return Array.isArray(fila) ? fila.length : 0; } catch (e) { return 0; }
+}
 /* limpo = nada esperando para ser enviado e nenhuma sessao de outro banco */
 function aparelhoLimpo(guarda) {
   const fila = guarda.getItem("pv:fila");
@@ -150,14 +154,13 @@ function conexaoAvisarNaPartida() {
   conexaoPerguntou = true;
   if (Conexao.linkInvalido) {
     Conexao.linkInvalido = false;
-    PV.erro = "O link de conexão aberto não é válido. Peça o link de novo.";
-    if (PV.precisaEntrar) Entrar.erro = PV.erro;  // a tela de entrar nao mostra PV.erro
-    desenhar();
+    const aviso = "O link de conexão aberto não é válido. Peça o link de novo.";
+    // a tela de entrar nao mostra PV.erro; e logado, a primeira leitura do banco apagaria um PV.erro na hora
+    if (PV.precisaEntrar) { Entrar.erro = aviso; desenhar(); } else brinde(aviso);
   }
   const c = Conexao.pedido;
   if (!c) return;
-  let n = 0;
-  try { const fila = JSON.parse(localStorage.getItem("pv:fila")); n = Array.isArray(fila) ? fila.length : 0; } catch (e) { n = 0; }
+  const n = conexaoFilaTamanho(localStorage);
   const texto = `Este link liga este aparelho ao banco de <b>${esc(c.nome)}</b>. Trocar agora tira este aparelho do banco atual` +
     (n > 0 ? `, e ${plural(n, "mudança que ainda não subiu se perde", "mudanças que ainda não subiram se perdem")}` : "") + ".";
   confirmar(texto, "Trocar", () => trocarDeBanco(c), { html: true, cancelar: "Manter", aoFechar: () => { Conexao.pedido = null; } });

@@ -14,6 +14,7 @@
      O banco ainda recusa, SEM dar erro, um rascunho por cima de um plano que ja decolou. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
+const SEM_CONEXAO = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
 const VALIDADE_DOS_DADOS = 30000;  // depois disso, o que veio do banco nao serve de prova para calar um aviso
 
 /* A pagina altera as tarefas no lugar; para saber o que mudou de proposito, guarda-se a parte como
@@ -56,6 +57,7 @@ function comRecado(consulta, rec) {
 function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
+  let sondouPausa = false, leiturasBoas = 0;  // a sonda do banco pausado: uma vez por sequencia de falhas
   let doAparelho = [];  // respostas dadas na notificacao e ainda na fila do Android
   const retratos = criarRetratos();
   const primeiras = new Map();  // aparelho -> promessa do menor id dele no registro (uma leitura por sessao)
@@ -88,7 +90,20 @@ function criarBanco(cliente, guarda, opcoes) {
   async function autenticarAoVivo() {
     if (!sessao.token || !cliente.realtime) return true;
     try { cliente.realtime.setAuth(await sessao.token()); return true; }
-    catch (e) { if (e && e.semSessao) { perdeuSessao(); return false; } return true; }  // sem rede: segue com o que tem
+    catch (e) { if (e && e.semSessao) { perdeuSessao(); return false; } suspeitarDePausa(); return true; }  // sem rede: segue com o que tem
+  }
+  /* Banco de pessoa que falhou (leitura, ou o token no Android): confere, sem esperar nem travar nada, se o banco
+     gratis foi pausado. Uma vez por sequencia de falhas (a proxima leitura boa zera). So troca um aviso de "sem
+     conexao" ou nenhum: nao passa por cima de outro aviso, nem de uma leitura boa que chegou enquanto a sonda ia. */
+  function suspeitarDePausa() {
+    if (sondouPausa || typeof conexaoDePessoa !== "function" || !conexaoDePessoa()) return;  // (os testes soltos do nuvem.js nao carregam o conexao.js)
+    sondouPausa = true;
+    const boas = leiturasBoas, c = Conexao.atual;
+    conferirPausa(c.url, c.chave).then(pausado => {
+      if (!pausado || boas !== leiturasBoas || (PV.erro && PV.erro !== SEM_CONEXAO)) return;
+      PV.erro = TEXTO_PAUSADO;
+      avisar();
+    });
   }
   const ler = (k, padrao) => { try { const v = guarda.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { guarda.setItem(k, JSON.stringify(v)); } catch (e) { /* aparelho sem espaco: segue na memoria */ } };
@@ -286,14 +301,9 @@ function criarBanco(cliente, guarda, opcoes) {
     /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
     if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
-      const semConexao = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
-      if (!PV.pronto) PV.erro = semConexao;
+      if (!PV.pronto && PV.erro !== TEXTO_PAUSADO) PV.erro = SEM_CONEXAO;  // ja dito "pausado": nao volta atras
       avisar();
-      // banco de pessoa: confere, sem atrasar o aviso acima, se o banco gratis foi pausado
-      if (!PV.pronto && conexaoDePessoa() && await conferirPausa(Conexao.atual.url, Conexao.atual.chave) && PV.erro === semConexao && !PV.pronto) {
-        PV.erro = TEXTO_PAUSADO;
-        avisar();
-      }
+      suspeitarDePausa();
       return false;
     }
     const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
@@ -334,6 +344,7 @@ function criarBanco(cliente, guarda, opcoes) {
     PV.leuEm = agora();
     PV.pronto = true;
     PV.erro = "";
+    sondouPausa = false; leiturasBoas++;
     salvarCache();
     avisar();
     return true;

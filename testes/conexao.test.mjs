@@ -13,7 +13,7 @@ const ANON_OUTRO = jwt({ iss: "supabase", ref: OUTRO, role: "anon" });
 const SERVICO = jwt({ iss: "supabase", ref: REF, role: "service_role" });
 const SITE = "https://carlosprosurf100-dot.github.io/plano-de-voo/";
 /* o mesmo texto esta em test_conexao_py.py: os dois lados tem que gerar o mesmo link */
-const LINK_ESPERADO = SITE + "#conectar=eyJ1IjoiYWJjZGVmZ2hpamtsbW5vcHFyc3QiLCJrIjoiZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW1GaVkyUmxabWRvYVdwcmJHMXViM0J4Y25OMElpd2ljbTlzWlNJNkltRnViMjRpZlEuYXNzaW5hdHVyYSIsIm4iOiJWZXJhIFPDrWx2aWEifQ";
+const LINK_ESPERADO = SITE + "#conectar=eyJ1IjoiYWJjZGVmZ2hpamtsbW5vcHFyc3QiLCJrIjoiZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW1GaVkyUmxabWRvYVdwcmJHMXViM0J4Y25OMElpd2ljbTlzWlNJNkltRnViMjRpZlEuYXNzaW5hdHVyYSIsIm4iOiJBbmEgVGVzdGUifQ";
 
 const m = carregar({});
 const { r } = m;
@@ -36,15 +36,15 @@ function partida({ guarda = guardaDe(), hash = "", hist = historicoDe() } = {}) 
 }
 
 test("ida e volta", () => {
-  const link = sobre("linkDeConexao", { ref: REF, chave: ANON, nome: "Vera Sílvia" });
-  assert.deepEqual(sobre("conexaoDoLink", link), { ref: REF, url: "https://abcdefghijklmnopqrst.supabase.co", chave: ANON, nome: "Vera Sílvia" });
+  const link = sobre("linkDeConexao", { ref: REF, chave: ANON, nome: "Ana Teste" });
+  assert.deepEqual(sobre("conexaoDoLink", link), { ref: REF, url: "https://abcdefghijklmnopqrst.supabase.co", chave: ANON, nome: "Ana Teste" });
 });
 
 test("o link tem a forma combinada", () => {
-  const link = sobre("linkDeConexao", { ref: REF, chave: ANON, nome: "Vera Sílvia" });
+  const link = sobre("linkDeConexao", { ref: REF, chave: ANON, nome: "Ana Teste" });
   assert.ok(link.startsWith(SITE + "#conectar="));
   assert.equal(link, LINK_ESPERADO);
-  assert.equal(Buffer.from(link.split("#conectar=")[1], "base64url").toString("utf8"), `{"u":"${REF}","k":"${ANON}","n":"Vera Sílvia"}`);
+  assert.equal(Buffer.from(link.split("#conectar=")[1], "base64url").toString("utf8"), `{"u":"${REF}","k":"${ANON}","n":"Ana Teste"}`);
 });
 
 test("recusa chave que nao e anon", () => {
@@ -54,7 +54,7 @@ test("recusa chave que nao e anon", () => {
 });
 
 test("tolera texto em volta", () => {
-  const esperado = { ref: REF, url: "https://abcdefghijklmnopqrst.supabase.co", chave: ANON, nome: "Vera Sílvia" };
+  const esperado = { ref: REF, url: "https://abcdefghijklmnopqrst.supabase.co", chave: ANON, nome: "Ana Teste" };
   assert.deepEqual(sobre("conexaoDoLink", "  " + LINK_ESPERADO + " \nVeja o passo a passo"), esperado);
   assert.deepEqual(sobre("conexaoDoLink", LINK_ESPERADO.split("#conectar=")[1]), esperado);
 });
@@ -117,7 +117,7 @@ test("link invalido avisa e nao troca", () => {
 });
 
 test("link do mesmo banco nao pede nada", () => {
-  const guardada = { ref: REF, url: "https://" + REF + ".supabase.co", chave: ANON, nome: "Vera Sílvia" };
+  const guardada = { ref: REF, url: "https://" + REF + ".supabase.co", chave: ANON, nome: "Ana Teste" };
   const { res, Conexao } = partida({ guarda: guardaDe({ "pv:banco": JSON.stringify(guardada), "pv:fila": "[{}]" }), hash: "#conectar=" + LINK_ESPERADO.split("#conectar=")[1] });
   assert.equal(Conexao.pedido, null);
   assert.equal(res.ref, REF);
@@ -132,7 +132,7 @@ test("link do banco padrao num aparelho com fila nao pede nada", () => {
 });
 
 test("a guardada vence o padrao", () => {
-  const guardada = { ref: REF, url: "https://" + REF + ".supabase.co", chave: ANON, nome: "Vera Sílvia" };
+  const guardada = { ref: REF, url: "https://" + REF + ".supabase.co", chave: ANON, nome: "Ana Teste" };
   const { res } = partida({ guarda: guardaDe({ "pv:banco": JSON.stringify(guardada) }) });
   assert.deepEqual(res, { ...guardada, padrao: false });
 });

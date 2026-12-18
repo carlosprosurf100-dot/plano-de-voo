@@ -204,10 +204,23 @@ CENAS = {
     "estrela": ('var e = PV.itens.get("ex-12"); e.hoje = diaISO(); Banco.item(e); __ir("acoes", "todas");', ['.estrela[aria-pressed="true"]']),
     "entrar": ('PV.precisaEntrar = true; desenhoAnterior = null; desenhar();', [".entrar #entrar-email"]),
     # 4.7: a tela de entrar de um banco conectado (ref e chave de mentira) e o passo de colar o link de outro banco
-    "entrar-de-banco": ('Conexao.atual = { ref: "abcdefghijklmnopqrst", url: "https://abcdefghijklmnopqrst.supabase.co", chave: "x", nome: "Vera Sílvia", padrao: false }; '
-                        'PV.precisaEntrar = true; desenhoAnterior = null; desenhar();', [".entrar .sub|Banco de Vera Sílvia", '.entrar [data-acao="entrar-outro-banco"]|Usar outro banco']),
+    "entrar-de-banco": ('Conexao.atual = { ref: "abcdefghijklmnopqrst", url: "https://abcdefghijklmnopqrst.supabase.co", chave: "x", nome: "Ana Teste", padrao: false }; '
+                        'PV.precisaEntrar = true; desenhoAnterior = null; desenhar();', [".entrar .sub|Banco de Ana Teste", '.entrar [data-acao="entrar-outro-banco"]|Usar outro banco']),
     "entrar-outro-banco": ('PV.precisaEntrar = true; Entrar.etapa = "banco"; Entrar.erro = "Este link não é um link de conexão do Plano de Voo. Copie de novo a mensagem inteira e cole aqui."; desenhoAnterior = null; desenhar();',
                            [".entrar #entrar-link", ".entrar .aviso|Este link não é um link de conexão", '.entrar [data-acao="entrar-voltar"]|Voltar']),
+    # a tela de entrar mostra o "?" do Usar outro banco; e a pergunta do link de outro banco, por cima dela, com mudancas esperando
+    "entrar-ajuda-banco": ('PV.precisaEntrar = true; Entrar.etapa = "email"; Entrar.erro = ""; desenhoAnterior = null; desenhar();',
+                           ['.entrar .entrar-botoes .ajuda[data-ajuda="conectar"]', '.entrar [data-acao="entrar-outro-banco"]|Usar outro banco']),
+    "entrar-pergunta-link": ('PV.precisaEntrar = true; Entrar.etapa = "email"; desenhoAnterior = null; desenhar(); '
+                             'localStorage.setItem("pv:fila", JSON.stringify([{ a: 1 }, { b: 2 }])); '
+                             'Conexao.pedido = { ref: "abcdefghijklmnopqrst", url: "https://abcdefghijklmnopqrst.supabase.co", chave: "x", nome: "Ana Teste" }; '
+                             'conexaoPerguntou = false; conexaoAvisarNaPartida();',
+                             ["#folha .pergunta|Este link liga este aparelho ao banco de Ana Teste", '#folha [data-acao="fechar-folha"]|Manter', '#folha [data-acao="confirmar-ok"]|Trocar']),
+    # Ajustes > Conta com o banco de uma pessoa conectado: a linha "Banco de ..." e o Trocar de banco, os dois com o "?"
+    "ajustes-banco-de-pessoa": ('Banco.nuvem = true; PV.email = "ana@exemplo.com"; '
+                                'Conexao.atual = { ref: "abcdefghijklmnopqrst", url: "https://abcdefghijklmnopqrst.supabase.co", chave: "x", nome: "Ana Teste", padrao: false }; ajAbrir();',
+                                ["#folha.ajustes .folha-cab h2|Ajustes", "#folha .sub|Banco de Ana Teste", '#folha [data-acao="aj-trocar-banco"]|Trocar de banco',
+                                 '#folha .aj-botoes .ajuda[data-ajuda="banco"]']),
 }
 # antes do app: limpa o aparelho e anota os erros; as transicoes de tela sao contadas (cenas) ou desligadas (caminho)
 INICIO = """<script>

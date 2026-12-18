@@ -3,7 +3,7 @@
 // direto (o que o assistente gravava); o que o assistente mostra durante a recarga e testado com o assistente.js.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assentar, carregar, portao } from "./apoio-integracao.mjs";
+import { assentar, carregar, guardaFalsa, portao } from "./apoio-integracao.mjs";
 
 const nomes = p => p.escalas.map(e => e.nome);
 const linha = (id, dados) => ({ id, dono: "u1", lista: dados.lista, dados: Object.assign({ id }, dados), mudado: new Date(dados.mudado).toISOString() });
@@ -123,7 +123,7 @@ async function leituraFalha(atual, pausado) {
   await assentar(10);
   return m.r("PV.erro");
 }
-const DE_PESSOA = { ref: "abcdefghijklmnopqrst", url: "https://abcdefghijklmnopqrst.supabase.co", chave: "k", nome: "Vera", padrao: false };
+const DE_PESSOA = { ref: "abcdefghijklmnopqrst", url: "https://abcdefghijklmnopqrst.supabase.co", chave: "k", nome: "Ana", padrao: false };
 
 test("leitura falha no banco de uma pessoa e o banco responde pausado: o aviso diz que esta pausado", async () => {
   assert.match(await leituraFalha(DE_PESSOA, true), /^O banco deste Plano de Voo não está respondendo, e o mais provável é que esteja pausado/);
@@ -133,4 +133,90 @@ test("leitura falha no banco de uma pessoa sem internet: continua Sem conexao", 
 });
 test("leitura falha no banco padrao: continua Sem conexao, mesmo com o banco respondendo pausado", async () => {
   assert.equal(await leituraFalha({ ...DE_PESSOA, nome: "", padrao: true }, true), SEM_CONEXAO);
+});
+
+/* ---- banco pausado com o app ja aberto (quem volta ao app depois de uma semana: o cache abre na hora) ---- */
+const CACHE = JSON.stringify({ dono: "u1", itens: [], planos: [], processos: [], cfg: {}, tipos: [], respostas: [] });
+const PAUSADO = /^O banco deste Plano de Voo não está respondendo, e o mais provável é que esteja pausado/;
+const guardaComCache = () => guardaFalsa({ "pv:cache": CACHE });
+const SONDAS = "var __sondas = [];";
+
+test("com cache e leitura falhando, banco de pessoa pausado: o aviso de pausa aparece e a proxima leitura boa o apaga", async () => {
+  const m = carregar({ guarda: guardaComCache() });
+  m.r(SONDAS);
+  m.sb.estado.foraDoAr = true;
+  m.r(`Conexao.atual = ${JSON.stringify(DE_PESSOA)};
+    globalThis.fetch = async u => { __sondas.push(String(u)); return { status: 540, ok: false, text: async () => "Project paused." }; };`);
+  await m.r("Banco.ligar(aoMudarDados)");
+  await assentar(10);
+  assert.equal(m.r("PV.pronto"), true, "abriu com o cache");
+  assert.match(m.r("PV.erro"), PAUSADO);
+  m.sb.estado.foraDoAr = false;
+  assert.equal(await m.r("Banco.atualizar()"), true);
+  assert.equal(m.r("PV.erro"), "");
+});
+
+test("com cache, a sonda roda uma vez por sequencia de falhas e a leitura boa rearma", async () => {
+  const m = carregar({ guarda: guardaComCache() });
+  m.r(SONDAS);
+  m.sb.estado.foraDoAr = true;
+  m.r(`Conexao.atual = ${JSON.stringify(DE_PESSOA)};
+    globalThis.fetch = async u => { __sondas.push(String(u)); return { status: 540, ok: false, text: async () => "Project paused." }; };`);
+  await m.r("Banco.ligar(aoMudarDados)");
+  await assentar(10);
+  await m.r("Banco.atualizar()"); await m.r("Banco.atualizar()");
+  await assentar(10);
+  assert.equal(m.r("__sondas.length"), 1);
+  m.sb.estado.foraDoAr = false;
+  await m.r("Banco.atualizar()");
+  m.sb.estado.foraDoAr = true;
+  await m.r("Banco.atualizar()");
+  await assentar(10);
+  assert.equal(m.r("__sondas.length"), 2);
+});
+
+test("a sonda nao segura o ligar(): banco que nem responde a sonda nao atrasa a partida", async () => {
+  const m = carregar({ guarda: guardaComCache() });
+  m.sb.estado.foraDoAr = true;
+  m.r(`Conexao.atual = ${JSON.stringify(DE_PESSOA)}; globalThis.fetch = () => new Promise(() => {});`);
+  const r = await Promise.race([m.r("Banco.ligar(aoMudarDados)").then(() => "ligou"), new Promise(res => setTimeout(() => res("preso"), 200))]);
+  assert.equal(r, "ligou");
+});
+
+test("enquanto o aviso de pausa esta na tela, outra falha nao o troca por Sem conexao", async () => {
+  const m = carregar();  // sem cache: a tela so tem o aviso
+  m.sb.estado.foraDoAr = true;
+  m.r(`Conexao.atual = ${JSON.stringify(DE_PESSOA)};
+    globalThis.fetch = async u => ({ status: 540, ok: false, text: async () => "Project paused." });`);
+  await m.r("Banco.ligar(aoMudarDados)");
+  await assentar(10);
+  assert.match(m.r("PV.erro"), PAUSADO);
+  await m.r("Banco.atualizar()");
+  await assentar(10);
+  assert.match(m.r("PV.erro"), PAUSADO);
+});
+
+test("banco padrao: a sonda nunca roda, nem com cache e leitura falhando", async () => {
+  const m = carregar({ guarda: guardaComCache() });
+  m.r(SONDAS);
+  m.sb.estado.foraDoAr = true;
+  m.r(`Conexao.atual = ${JSON.stringify({ ...DE_PESSOA, nome: "", padrao: true })};
+    globalThis.fetch = async u => { __sondas.push(String(u)); return { status: 540, ok: false, text: async () => "Project paused." }; };`);
+  await m.r("Banco.ligar(aoMudarDados)");
+  await m.r("Banco.atualizar()");
+  await assentar(10);
+  assert.equal(m.r("__sondas.length"), 0);
+  assert.equal(m.r("PV.erro"), "");
+});
+
+test("no Android o token pode falhar sem a marca de sem sessao (540): a sonda tambem roda e o aviso aparece", async () => {
+  const m = carregar({ guarda: guardaComCache() });
+  m.r(SONDAS);
+  m.r(`Conexao.atual = ${JSON.stringify(DE_PESSOA)};
+    globalThis.fetch = async u => { __sondas.push(String(u)); return { status: 540, ok: false, text: async () => "Project paused." }; };
+    var __sb = window.supabase.createClient(); __sb.realtime = { setAuth() {} };
+    var B2 = criarBanco(__sb, window.localStorage, { sessao: { obter: async () => ({ usuario: "u1", email: "e@x.com" }), token: async () => { throw new Error("540"); } } });`);
+  await m.r("B2.ligar(aoMudarDados)");
+  await assentar(10);
+  assert.match(m.r("PV.erro"), PAUSADO);
 });
