@@ -84,6 +84,18 @@ test("deHoje: mãe com a estrela de hoje e 3 passos sem data: só o passo da vez
   assert.deepEqual(r(`[...PV.itens.values()].filter(i => !i.feitoEm && deHoje(i, ${J(HOJE)}, Date.now())).map(i => i.id)`), ["m", "solta"]);
 });
 
+test("deHoje: o passo da vez mandado para amanhã sai de hoje, mesmo com a mãe de hoje; amanhã ele volta", () => {
+  const AMANHA = "2026-12-11";
+  // o caso do Carlos (18/12/2026): mae com o dia de hoje, o passo da vez com o "Amanha" do menu rapido
+  const r = mundo([{ id: "m", dia: HOJE }, passo("a", 0, { dia: AMANHA }), passo("b", 1), { id: "solta", hoje: HOJE }]);
+  assert.deepEqual(deHoje(r), ["solta"], "nem o passo adiado nem a mae (que tem passo aberto)");
+  assert.deepEqual(ehDeHojeEm(r), ["solta"]);
+  assert.deepEqual(r(`[...PV.itens.values()].filter(i => deHoje(i, ${J(AMANHA)}, Date.now())).map(i => i.id)`), ["a", "solta"], "amanha o passo volta (a solta segue pela estrela velha)");
+  // o mesmo com a estrela na mae, e com o lembrete do passo levado para amanha
+  const r2 = mundo([{ id: "m", hoje: HOJE }, passo("a", 0, { quando: AMANHA + "T09:00" })]);
+  assert.deepEqual(deHoje(r2), []);
+});
+
 test("deHoje: um passo que não é o da vez, com o dia marcado para hoje, também é de hoje", () => {
   const r = mundo([{ id: "m", hoje: HOJE }, passo("a", 0), passo("b", 1, { dia: HOJE }), passo("c", 2)]);
   assert.deepEqual(deHoje(r), ["a", "b"]);
