@@ -863,3 +863,21 @@ test("concluir a mãe com passos abertos: o brinde soma as milhas voadas dos pas
   assert.deepEqual(m.r("__celebrou").map(c => c[1]), ["+550 milhas"]);
   assert.equal(m.r('milhasVoadas(PV.itens.get("a"))'), 0);
 });
+
+/* ---------- a data da estrela antiga (4.8.2, pedido de 18/12/2026) ---------- */
+test("Fazer hoje com estrela de outro dia mostra quando ela foi marcada; a de hoje nao mostra nada", () => {
+  let m = comTarefas(tarefa("a", { hoje: "2026-12-07" }));
+  m.r('abrirEdicao("a")');
+  const h = m.html();
+  assert.match(h, /data-acao="ficha-hoje" aria-pressed="true"/);
+  assert.match(h, /marcada em 07\/12/);
+  m.r('ACOES["ficha-hoje"]({})');
+  assert.match(m.html(), /data-acao="ficha-hoje" aria-pressed="false"/);
+  assert.doesNotMatch(m.html(), /marcada/, "tirou a estrela: a data some");
+  m = comTarefas(tarefa("b", { hoje: "2026-12-09" }));
+  m.r('abrirEdicao("b")');
+  assert.match(m.html(), /marcada ontem/);
+  m = comTarefas(tarefa("c", { hoje: HOJE }));
+  m.r('abrirEdicao("c")');
+  assert.doesNotMatch(m.html(), /marcada/, "estrela de hoje: nada a dizer");
+});

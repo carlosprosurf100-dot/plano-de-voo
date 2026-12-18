@@ -137,13 +137,13 @@ test("a guardada vence o padrao", () => {
   assert.deepEqual(res, { ...guardada, padrao: false });
 });
 
-test("manifesto sem backup e versao 4.8.1", () => {
+test("manifesto sem backup e versao 4.8.2", () => {
   const ler = c => readFileSync(new URL("../" + c, import.meta.url), "utf8");
   assert.match(ler("app/android/app/src/main/AndroidManifest.xml"), /android:allowBackup="false"/);
   const gradle = ler("app/android/app/build.gradle");
-  assert.match(gradle, /versionCode 32\b/);
-  assert.match(gradle, /versionName "4\.8\.1"/);
-  assert.match(ler("src/ajustes.js"), /VERSAO = "4\.8\.1"/);
+  assert.match(gradle, /versionCode 33\b/);
+  assert.match(gradle, /versionName "4\.8\.2"/);
+  assert.match(ler("src/ajustes.js"), /VERSAO = "4\.8\.2"/);
 });
 
 /* ---- banco pausado ---- */
