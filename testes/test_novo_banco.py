@@ -386,7 +386,9 @@ class TestMensagemDitado(Base):
 
     def test_mensagem_com_ditado(self):
         m = novo_banco.mensagem("Ana", "LINK", DITADO)
-        self.assertIn(f"1. Baixe o instalador: {DITADO}\n", m)
+        self.assertIn(f"1. Baixe o instalador: {DITADO}\n"
+                      "   Se o navegador avisar que o arquivo n\u00e3o \u00e9 baixado com frequ\u00eancia, escolha \"Manter\".\n"
+                      "2. Abra o arquivo", m)
         self.assertIn("Executar assim mesmo", m)
         self.assertIn("e no Ditado: o c\u00f3digo por e-mail tem limite por hora.", m)
         self.assertLess(m.index("No computador, para ditar por voz"), m.index("Entre primeiro no celular"))

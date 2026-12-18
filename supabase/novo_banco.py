@@ -76,6 +76,7 @@ def mensagem(nome_visivel: str, link: str, link_ditado: str = "") -> str:
     if link_ditado:
         bloco = f"""No computador, para ditar por voz (Windows 10 ou 11, 64 bits, 8 GB de memória):
 1. Baixe o instalador: {link_ditado}
+   Se o navegador avisar que o arquivo não é baixado com frequência, escolha "Manter".
 2. Abra o arquivo "Instalar Ditado.exe". Se aparecer "O Windows protegeu o computador", clique em "Mais informações" e depois em "Executar assim mesmo" (a imagem que vou te mandar mostra onde).
 3. Na primeira vez ele baixa a voz (700 MB) e pede o mesmo link de cima; depois, o seu e-mail e o código.
 4. Escolha um nome de chamada: dizer esse nome e uma frase anota direto no seu Plano de Voo.
