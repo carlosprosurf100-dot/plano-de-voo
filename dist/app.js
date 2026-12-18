@@ -1,8 +1,176 @@
 "use strict";
-/* Endereco do banco e chave PUBLICA (anon). Publica por desenho: quem protege os dados e a RLS. */
-const NUVEM = { url: "https://nuwspqbuemkwinrfwqri.supabase.co", chave: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im51d3NwcWJ1ZW1rd2lucmZ3cXJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTI5MTcsImV4cCI6MjExMTM4ODkxN30.GyPGE-08GCWXyU_Tho32nS_kdpGAg8v4WH22lT-ROJQ" };
+/* Qual banco este aparelho usa. Tres jeitos, nesta ordem: o link #conectar= (quem recebe o link de quem montou o banco),
+   a conexao guardada no aparelho (pv:banco) e o banco padrao (config.js). Sem efeito ao carregar: so funcoes e o estado
+   Conexao; quem chama a partida e o config.js. A chave do link tem que ser a PUBLICA (anon) do proprio projeto. */
+const SITE_DO_PLANO = "https://carlosprosurf100-dot.github.io/plano-de-voo/";
+const CONEXAO_CHAVE = "pv:banco";
+/* atual: a conexao em uso; pedido: link de outro banco que nao foi aceito porque o aparelho tem coisa nao enviada;
+   linkInvalido: abriram um #conectar= que nao vale */
+const Conexao = { atual: null, pedido: null, linkInvalido: false };
+
+/* base64url (sem os "=") <-> texto UTF-8 */
+function conexaoTexto64(b64) {
+  const limpo = String(b64).replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(limpo + "=".repeat((4 - (limpo.length % 4)) % 4));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+function conexao64Texto(texto) {
+  const bytes = new TextEncoder().encode(texto);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function conexaoJson64(b64) {
+  try { return JSON.parse(conexaoTexto64(b64)); } catch (e) { return null; }
+}
+
+/* a chave tem que ser um JWT de tres partes, role anon, do mesmo ref */
+function conexaoChaveVale(chave, ref) {
+  if (typeof chave !== "string") return false;
+  const partes = chave.split(".");
+  if (partes.length !== 3 || !partes.every(p => /^[A-Za-z0-9_-]+$/.test(p))) return false;
+  const corpo = conexaoJson64(partes[1]);
+  return !!corpo && typeof corpo === "object" && corpo.role === "anon" && corpo.ref === ref;
+}
+function conexaoNomeVale(nome) {
+  return typeof nome === "string" && nome.trim().length >= 1 && nome.trim().length <= 40 && !/[\u0000-\u001f\u007f-\u009f]/.test(nome.trim());
+}
+/* { ref, chave, nome } vindo de fora -> a conexao completa, ou null */
+function conexaoMontar(ref, chave, nome) {
+  if (typeof ref !== "string" || !/^[a-z]{20}$/.test(ref) || !conexaoChaveVale(chave, ref) || !conexaoNomeVale(nome)) return null;
+  return { ref, url: "https://" + ref + ".supabase.co", chave, nome: nome.trim() };
+}
+
+/* o link inteiro (...#conectar=X) ou so o X; espaco em volta e texto depois do X (o resto da mensagem do WhatsApp) nao contam */
+function conexaoDoLink(texto) {
+  const t = String(texto == null ? "" : texto).trim();
+  const i = t.indexOf("#conectar=");
+  const m = /^[A-Za-z0-9_-]+/.exec(i >= 0 ? t.slice(i + "#conectar=".length) : t);
+  if (!m) return null;
+  const o = conexaoJson64(m[0]);
+  return o && typeof o === "object" ? conexaoMontar(o.u, o.k, o.n) : null;
+}
+function linkDeConexao({ ref, chave, nome }) {
+  return SITE_DO_PLANO + "#conectar=" + conexao64Texto(JSON.stringify({ u: ref, k: chave, n: nome }));
+}
+
+/* Banco gratis pausado (o Supabase pausa o que fica uma semana sem uso). Medido num projeto de verdade: pausado, o banco
+   responde HTTP 540 "Project paused", ou nem chega a responder (erro de rede). So vale para o banco de uma pessoa: o
+   banco padrao e pago e nao pausa. */
+const TEXTO_PAUSADO = "O banco deste Plano de Voo não está respondendo, e o mais provável é que esteja pausado: o Supabase pausa banco grátis que fica uma semana sem uso. Para religar, entre em supabase.com, abra o projeto plano-de-voo e toque em “Resume project” (ou peça a quem instalou o app para você). Seus dados voltam como estavam.";
+function bancoPausado(status, corpo) {
+  return status === 540 || (status >= 500 && /paused/i.test(String(corpo == null ? "" : corpo)));
+}
+/* este aparelho usa o banco de uma pessoa (nao o padrao)? */
+function conexaoDePessoa() { return !!Conexao.atual && !Conexao.atual.padrao; }
+/* so depois de uma leitura ou envio que ja falhou. Nunca lanca. */
+async function conferirPausa(url, chave) {
+  const pedir = async (alvo, opcoes) => {
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const relogio = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
+    try { return await fetch(alvo, Object.assign({ cache: "no-store" }, opcoes, ctl ? { signal: ctl.signal } : {})); }
+    finally { if (relogio) clearTimeout(relogio); }
+  };
+  try {
+    let r;
+    try { r = await pedir(url + "/auth/v1/health", { headers: { apikey: chave } }); }
+    catch (e) {
+      // o banco nao respondeu: se o site do plano responde, a internet esta boa e o banco e que esta mudo
+      try { const s = await pedir(SITE_DO_PLANO + "icone.png", { method: "HEAD" }); return !!s.ok; } catch (e2) { return false; }
+    }
+    let corpo = "";
+    try { corpo = await r.text(); } catch (e) { corpo = ""; }
+    return bancoPausado(r.status, corpo);
+  } catch (e) { return false; }
+}
+
+function conexaoGuardada(guarda) {
+  try {
+    const o = JSON.parse(guarda.getItem(CONEXAO_CHAVE));
+    const c = o && typeof o === "object" ? conexaoMontar(o.ref, o.chave, o.nome) : null;
+    return c && o.url === c.url ? c : null;
+  } catch (e) { return null; }
+}
+
+function conexaoChavesDoAparelho(guarda) {
+  const chaves = [];
+  for (let i = 0; i < guarda.length; i++) chaves.push(guarda.key(i));
+  return chaves;
+}
+/* quantas mudancas esperam para subir (pv:fila) */
+function conexaoFilaTamanho(guarda) {
+  try { const fila = JSON.parse(guarda.getItem("pv:fila")); return Array.isArray(fila) ? fila.length : 0; } catch (e) { return 0; }
+}
+/* limpo = nada esperando para ser enviado e nenhuma sessao de outro banco */
+function aparelhoLimpo(guarda) {
+  const fila = guarda.getItem("pv:fila");
+  if (fila && fila !== "[]") return false;
+  return !conexaoChavesDoAparelho(guarda).some(k => String(k).startsWith("pv-sessao"));
+}
+/* trocar de banco: sai o que e do banco antigo; ficam o aparelho, o lugar, o mapa e o aviso dispensado */
+function limparAparelho(guarda) {
+  for (const k of conexaoChavesDoAparelho(guarda)) if (/^pv-sessao/.test(k)) guarda.removeItem(k);
+  for (const k of [CONEXAO_CHAVE, "pv:fila", "pv:cache", "pv:fotos-pendentes"]) guarda.removeItem(k);
+}
+
+/* o banco que esta pagina usa; mexe em Conexao */
+function conexaoNaPartida(padrao, guarda, endereco, historico) {
+  const guardada = conexaoGuardada(guarda);
+  const usada = guardada ? { ...guardada, padrao: false }
+    : { ref: (/^https:\/\/([a-z0-9]+)\./.exec(padrao.url) || [])[1] || "", url: padrao.url, chave: padrao.chave, nome: "", padrao: true };
+  let escolhida = usada;
+  const hash = endereco && typeof endereco.hash === "string" ? endereco.hash : "";
+  if (hash.startsWith("#conectar=")) {
+    historico.replaceState(historico.state, "", endereco.pathname + endereco.search);
+    const link = conexaoDoLink(hash);
+    if (!link) Conexao.linkInvalido = true;
+    else if (link.ref !== usada.ref) {
+      if (aparelhoLimpo(guarda)) {
+        limparAparelho(guarda);
+        guarda.setItem(CONEXAO_CHAVE, JSON.stringify(link));
+        escolhida = { ...link, padrao: false };
+      } else Conexao.pedido = link;
+    }
+  }
+  Conexao.atual = escolhida;
+  return escolhida;
+}
+
+/* trocar o banco deste aparelho: sai da conta do banco antigo (se falhar, segue), limpa o que era dele, guarda o novo
+   (c) ou volta ao padrao (null) e recarrega a pagina */
+async function trocarDeBanco(c) {
+  if (typeof PV !== "undefined" && PV.email) { try { await Banco.sair(); } catch (e) { /* sem rede: o aparelho sai do banco mesmo assim */ } }
+  limparAparelho(localStorage);
+  if (c) localStorage.setItem(CONEXAO_CHAVE, JSON.stringify({ ref: c.ref, url: c.url, chave: c.chave, nome: c.nome }));
+  else localStorage.removeItem(CONEXAO_CHAVE);
+  location.reload();
+}
+
+/* o que a partida avisa, uma vez, quando o primeiro desenho acaba (aoMudarDados, acoes.js): o link de outro banco que
+   espera resposta, ou o link que nao vale. Vale tambem antes de entrar: quem abre o link pode nao estar logado. */
+let conexaoPerguntou = false;
+function conexaoAvisarNaPartida() {
+  if (conexaoPerguntou) return;
+  conexaoPerguntou = true;
+  if (Conexao.linkInvalido) {
+    Conexao.linkInvalido = false;
+    const aviso = "O link de conexão aberto não é válido. Peça o link de novo.";
+    // a tela de entrar nao mostra PV.erro; e logado, a primeira leitura do banco apagaria um PV.erro na hora
+    if (PV.precisaEntrar) { Entrar.erro = aviso; desenhar(); } else brinde(aviso);
+  }
+  const c = Conexao.pedido;
+  if (!c) return;
+  const n = conexaoFilaTamanho(localStorage);
+  const texto = `Este link liga este aparelho ao banco de <b>${esc(c.nome)}</b>. Trocar agora tira este aparelho do banco atual` +
+    (n > 0 ? `, e ${plural(n, "mudança que ainda não subiu se perde", "mudanças que ainda não subiram se perdem")}` : "") + ".";
+  confirmar(texto, "Trocar", () => trocarDeBanco(c), { html: true, cancelar: "Manter", aoFechar: () => { Conexao.pedido = null; } });
+}
 
 const TIPOS_PADRAO = {"lembrete": {"nome": "Lembrete", "simbolo": "sino", "passos": [{"espera": 0, "jeito": "bipar", "bipes": 1}, {"espera": 5, "jeito": "bipar", "bipes": 2}, {"espera": 5, "jeito": "bipar", "bipes": 3}], "repetir": {"espera": 15, "vezes": 0}}, "urgente": {"nome": "Urgente", "simbolo": "sirene", "passos": [{"espera": 0, "jeito": "vibrar", "bipes": 0}, {"espera": 1, "jeito": "vibrar", "bipes": 0}, {"espera": 1, "jeito": "bipar", "bipes": 1}, {"espera": 1, "jeito": "bipar", "bipes": 1}, {"espera": 1, "jeito": "furar", "bipes": 1}, {"espera": 1, "jeito": "furar", "bipes": 2}, {"espera": 1, "jeito": "furar", "bipes": 3}, {"espera": 1, "jeito": "furar", "bipes": 4}, {"espera": 1, "jeito": "furar", "bipes": 5}, {"espera": 1, "jeito": "furar", "bipes": 6}, {"espera": 1, "jeito": "furar", "bipes": 7}, {"espera": 1, "jeito": "furar", "bipes": 8}, {"espera": 1, "jeito": "furar", "bipes": 9}, {"espera": 1, "jeito": "furar", "bipes": 10}], "repetir": {"espera": 15, "vezes": 3}}, "um": {"nome": "Um aviso só", "simbolo": "sino", "passos": [{"espera": 0, "jeito": "bipar", "bipes": 1}], "repetir": {"espera": 15, "vezes": 0}}};
+"use strict";
+/* Banco padrao (o do Carlos) e chave PUBLICA (anon); conexao.js escolhe o banco do aparelho: link, guardado ou este. */
+const NUVEM = conexaoNaPartida({ url: "https://nuwspqbuemkwinrfwqri.supabase.co", chave: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im51d3NwcWJ1ZW1rd2lucmZ3cXJpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4MTI5MTcsImV4cCI6MjExMTM4ODkxN30.GyPGE-08GCWXyU_Tho32nS_kdpGAg8v4WH22lT-ROJQ" }, globalThis.localStorage, globalThis.location, globalThis.history);
+
 "use strict";
 /* Dados do Plano de Voo: o que existe, onde fica guardado e como muda.
    Guardado na parte PRIVADA do banco da pagina (data/users/<id>/pv), que so o
@@ -3081,6 +3249,7 @@ const AJUDA = {
   programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo é um programa: janela e ícone próprios, e um ícone de avião ao lado do relógio. Em segundo plano a janela some, mas ele continua recebendo o que você dita. Os dados são os mesmos do celular."],
   voz: ["Caixa de entrada por voz", "Com o Ditado ligado no PC, segure Ctrl direito + Shift direito em qualquer programa, fale e solte. A frase não é escrita onde o cursor está: vai direto para a caixa de entrada. A janela do Plano de Voo precisa estar aberta no PC (pode ficar atrás das outras; minimizada não recebe). Se estiver fechada, as frases esperam e entram quando você abrir."],
   entrar: ["Entrar", "Você recebe um código de 6 números no e-mail e digita aqui. Não há senha para lembrar. Cada aparelho entra uma vez e depois lembra."],
+  conectar: ["Usar outro banco", "Se alguém montou um banco só seu, ela manda um link de conexão. Cole aqui a mensagem inteira: o app acha o link sozinho e liga este aparelho ao seu banco. Se este aparelho tiver mudanças que ainda não subiram, o app avisa antes de trocar."],
   fila: ["Mudanças esperando", "Sem internet, o que você cria ou muda fica guardado neste aparelho e sobe sozinho quando a conexão voltar, na mesma ordem."],
   foto: ["Foto ou print", "Anexe uma imagem ao item. No PC dá para colar direto (Ctrl+V) um print que você acabou de tirar."],
 
@@ -3412,7 +3581,7 @@ function historicoVoltou(ev) {
     if (--voltasNoAr === 0) terminarVoltas();
     return;
   }
-  if (pedidoDoEndereco(location.hash)) return;
+  if (pedidoDoEndereco(location.hash) || location.hash.startsWith("#conectar=")) return;  // quem trata e o enderecoMudou
   folhaVoltou(ev);
   acertarEndereco();
 }
@@ -3420,6 +3589,8 @@ function historicoVoltou(ev) {
    tarefa; outra aba no endereco (link ou digitada) troca de aba */
 function enderecoMudou() {
   if (voltasNoAr) return;
+  // um link de conexao colado na barra de endereco com a pagina ja aberta: so a partida le o #conectar=
+  if (location.hash.startsWith("#conectar=")) { location.reload(); return; }
   if (lerItemDoEndereco()) return;
   const r = location.hash.slice(1);
   if (TELAS[r] && r !== T.rota) navegar(r);
@@ -3557,10 +3728,12 @@ function mostrarBalao(bt) {
   b.style.top = (r.bottom + 8 + h > window.innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8) + "px";
 }
 /* Uma folha pequena: a pergunta, Cancelar e o botao que faz. Cancelar so fecha (a folha de baixo volta). */
-function confirmar(texto, botao, fn) {
+/* mais: { html: o texto ja e HTML seguro (quem chama passa o que e de fora por esc), cancelar: o rotulo do botao que
+   desiste, aoFechar: roda quando a pergunta fecha, confirmada ou nao } */
+function confirmar(texto, botao, fn, mais = {}) {
   botoesMudaram();  // ela abre onde estava o botao que a chamou
-  abrirFolha({ classe: "pequena", aoConfirmar: fn, desenhar: () => cabecalhoFolha("Confirmar") + `<p class="pergunta">${esc(texto)}</p>` +
-    rodape(`<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button><button type="button" class="bt forte" data-acao="confirmar-ok">${esc(botao)}</button>`) });
+  abrirFolha({ classe: "pequena", aoConfirmar: fn, aoFechar: mais.aoFechar, desenhar: () => cabecalhoFolha("Confirmar") + `<p class="pergunta">${mais.html ? texto : esc(texto)}</p>` +
+    rodape(`<button type="button" class="bt leve" data-acao="fechar-folha">${esc(mais.cancelar || "Cancelar")}</button><button type="button" class="bt forte" data-acao="confirmar-ok">${esc(botao)}</button>`) });
 }
 
 /* ---------- pequenas pecas de texto ---------- */
@@ -12017,7 +12190,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.6";
+const VERSAO = "4.7";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
@@ -12025,6 +12198,7 @@ let ajTemaPosto = "auto";  // o tema que esta no <html> agora (posto por aqui); 
 
 registrarAjuda({
   exemplos: ["Exemplos", "Na prévia, o app vem com tarefas, anotações e planos de exemplo, com o nome começando por “Exemplo:”, para você ver como cada parte funciona. Apagar os exemplos tira todos de uma vez, e só eles: o que você criou continua."],
+  banco: ["Banco", "Onde seus dados ficam guardados. Cada pessoa tem o seu banco. Trocar de banco tira este aparelho do banco atual: os dados continuam lá e voltam quando você conectar de novo."],
   conta: ["Conta", "O e-mail com que você entrou. Sair deste aparelho desconecta só este aparelho: seus dados continuam guardados na conta e aparecem nos outros. Para voltar, você entra de novo com o código que chega no e-mail. O que ainda não subiu por falta de internet se perde ao sair."],
 });
 
@@ -12062,8 +12236,9 @@ function ajCorpoDaRevisao() {
 function ajCorpoDaConta() {
   const quem = PV.email ? `<p class="sub">Você entrou como <b>${esc(PV.email)}</b>.</p>` : "";
   const local = Banco.nuvem === true ? "" : '<p class="sub">Modo local: os dados estão só neste navegador.</p>';
-  const sair = Banco.nuvem === true ? '<div class="aj-botoes"><button type="button" class="bt" data-acao="sair">Sair deste aparelho</button></div>' : "";
-  return quem + local + sair;
+  const c = Conexao.atual, nome = c && !c.padrao && c.nome ? `<p class="sub">Banco de <b>${esc(c.nome)}</b>.${ajuda("banco")}</p>` : "";
+  const sair = Banco.nuvem === true ? '<div class="aj-botoes"><button type="button" class="bt" data-acao="sair">Sair deste aparelho</button><button type="button" class="bt" data-acao="aj-trocar-banco">Trocar de banco</button>' + ajuda("banco") + '</div>' : "";
+  return nome + quem + local + sair;
 }
 function ajDesenhar() {
   const tema = ajTema(), cel = ajCelebracao(), lugar = lugarLigado();
@@ -12143,6 +12318,13 @@ registrarAcoes({
       for (const p of [...PV.planos.values()]) if (p.exemplo) Banco.apagarPlano(p.id);
       ajRefazer();
       brinde("Exemplos apagados. Agora é tudo seu.");
+    });
+  },
+  "aj-trocar-banco"() {
+    if (toqueRepetido()) return;
+    confirmar("Trocar de banco? Este aparelho sai deste banco e volta para a tela de entrar. Seus dados continuam guardados no banco; o que ainda não subiu por falta de internet se perde.", "Trocar", () => {
+      fecharTodasAsFolhas();
+      trocarDeBanco(null);
     });
   },
   /* do 3.0: confirma (dizendo o que se perde) e sai so deste aparelho; a tela de entrar e o retorno */
@@ -12687,6 +12869,7 @@ function recadoAgora() {
      O banco ainda recusa, SEM dar erro, um rascunho por cima de um plano que ja decolou. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
+const SEM_CONEXAO = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
 const VALIDADE_DOS_DADOS = 30000;  // depois disso, o que veio do banco nao serve de prova para calar um aviso
 
 /* A pagina altera as tarefas no lugar; para saber o que mudou de proposito, guarda-se a parte como
@@ -12729,6 +12912,7 @@ function comRecado(consulta, rec) {
 function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
+  let sondouPausa = false, leiturasBoas = 0;  // a sonda do banco pausado: uma vez por sequencia de falhas
   let doAparelho = [];  // respostas dadas na notificacao e ainda na fila do Android
   const retratos = criarRetratos();
   const primeiras = new Map();  // aparelho -> promessa do menor id dele no registro (uma leitura por sessao)
@@ -12761,7 +12945,20 @@ function criarBanco(cliente, guarda, opcoes) {
   async function autenticarAoVivo() {
     if (!sessao.token || !cliente.realtime) return true;
     try { cliente.realtime.setAuth(await sessao.token()); return true; }
-    catch (e) { if (e && e.semSessao) { perdeuSessao(); return false; } return true; }  // sem rede: segue com o que tem
+    catch (e) { if (e && e.semSessao) { perdeuSessao(); return false; } suspeitarDePausa(); return true; }  // sem rede: segue com o que tem
+  }
+  /* Banco de pessoa que falhou (leitura, ou o token no Android): confere, sem esperar nem travar nada, se o banco
+     gratis foi pausado. Uma vez por sequencia de falhas (a proxima leitura boa zera). So troca um aviso de "sem
+     conexao" ou nenhum: nao passa por cima de outro aviso, nem de uma leitura boa que chegou enquanto a sonda ia. */
+  function suspeitarDePausa() {
+    if (sondouPausa || typeof conexaoDePessoa !== "function" || !conexaoDePessoa()) return;  // (os testes soltos do nuvem.js nao carregam o conexao.js)
+    sondouPausa = true;
+    const boas = leiturasBoas, c = Conexao.atual;
+    conferirPausa(c.url, c.chave).then(pausado => {
+      if (!pausado || boas !== leiturasBoas || (PV.erro && PV.erro !== SEM_CONEXAO)) return;
+      PV.erro = TEXTO_PAUSADO;
+      avisar();
+    });
   }
   const ler = (k, padrao) => { try { const v = guarda.getItem(k); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; } };
   const gravar = (k, v) => { try { guarda.setItem(k, JSON.stringify(v)); } catch (e) { /* aparelho sem espaco: segue na memoria */ } };
@@ -12959,8 +13156,9 @@ function criarBanco(cliente, guarda, opcoes) {
     /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
     if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
-      if (!PV.pronto) PV.erro = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
+      if (!PV.pronto && PV.erro !== TEXTO_PAUSADO) PV.erro = SEM_CONEXAO;  // ja dito "pausado": nao volta atras
       avisar();
+      suspeitarDePausa();
       return false;
     }
     const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
@@ -13001,6 +13199,7 @@ function criarBanco(cliente, guarda, opcoes) {
     PV.leuEm = agora();
     PV.pronto = true;
     PV.erro = "";
+    sondouPausa = false; leiturasBoas++;
     salvarCache();
     avisar();
     return true;
@@ -13277,16 +13476,24 @@ const Banco = (typeof window !== "undefined" && window.supabase && typeof NUVEM 
 "use strict";
 /* Entrar na conta (e-mail -> codigo de 6 digitos) e as fotos que vem do banco. Antes de entrar a pagina nao tem
    cabecalho, abas nem "+" (nucleo.js): a tela traz a marca, um cartao com o campo da etapa e o erro, que diz o que
-   fazer. Os dois campos dividem o mesmo "?" (AJUDA.entrar). */
+   fazer. Os dois campos dividem o mesmo "?" (AJUDA.entrar); "Usar outro banco" e o campo do link tem o seu (AJUDA.conectar). */
 
 const Entrar = { email: "", etapa: "email", enviando: false, erro: "" };
 
 function telaEntrar() {
   const enviando = Entrar.enviando, parado = enviando ? " disabled" : "";
-  const passo = Entrar.etapa === "email"
+  const banco = Conexao.atual && !Conexao.atual.padrao && Conexao.atual.nome ? `<p class="sub">Banco de <b>${esc(Conexao.atual.nome)}</b></p>` : "";
+  const passo = Entrar.etapa === "banco"
+    ? `<form data-form="entrar-banco" class="cartao entrar-form" autocomplete="off">
+        ${campo("Link de conexão", `<input type="text" id="entrar-link" name="link" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Cole aqui o link que você recebeu">`, "conectar")}
+        <div class="entrar-botoes"><button class="bt forte" type="submit">Conectar</button>
+          <button class="bt leve" type="button" data-acao="entrar-voltar">Voltar</button></div>
+      </form>`
+    : Entrar.etapa === "email"
     ? `<form data-form="entrar-email" class="cartao entrar-form" autocomplete="on">
         ${campo("Seu e-mail", `<input type="email" id="entrar-email" name="email" inputmode="email" autocomplete="email" required value="${esc(Entrar.email)}" placeholder="voce@exemplo.com">`, "entrar")}
         <button class="bt forte" type="submit"${parado}>${enviando ? "Enviando…" : "Enviar o código"}</button>
+        <div class="entrar-botoes"><button class="bt leve" type="button" data-acao="entrar-outro-banco">Usar outro banco</button>${ajuda("conectar")}</div>
       </form>`
     : `<form data-form="entrar-codigo" class="cartao entrar-form" autocomplete="one-time-code">
         <p class="sub">Mandamos um código de 6 números para <b>${esc(Entrar.email)}</b>. Ele vale por 10 minutos.</p>
@@ -13295,7 +13502,7 @@ function telaEntrar() {
           <button class="bt leve" type="button" data-acao="entrar-voltar">Trocar o e-mail</button></div>
       </form>`;
   return `<div class="entrar">
-    <header class="vazio entrar-cab">${ICO.aviao}<h1>Plano de Voo</h1><p>Entre com o seu e-mail. Não há senha: chega um código.</p></header>
+    <header class="vazio entrar-cab">${ICO.aviao}<h1>Plano de Voo</h1><p>Entre com o seu e-mail. Não há senha: chega um código.</p>${banco}</header>
     ${Entrar.erro ? `<div class="aviso" role="alert">${esc(Entrar.erro)}</div>` : ""}
     ${passo}
     <p class="sub">Você entra uma vez em cada aparelho. Depois ele lembra.</p></div>`;
@@ -13310,12 +13517,39 @@ function mensagemDeLogin(e) {
   return "Não deu certo agora. Tente de novo em instantes.";
 }
 
+/* registradas pela partida (acoes.js) */
+const ACOES_ENTRAR = {
+  "entrar-outro-banco"() { Entrar.etapa = "banco"; Entrar.erro = ""; desenhar(); },
+  "entrar-voltar"() { Entrar.etapa = "email"; Entrar.erro = ""; desenhar(); },
+};
+
 const FORMS_ENTRAR = {
+  async "entrar-banco"(f) {
+    const c = conexaoDoLink(f.link.value);
+    if (!c) { Entrar.erro = "Este link não é um link de conexão do Plano de Voo. Copie de novo a mensagem inteira e cole aqui."; desenhar(); return "folha"; }
+    // o mesmo banco que este aparelho ja usa: nada muda (fila, cache e sessao ficam); so segue para o e-mail
+    if (Conexao.atual && c.ref === Conexao.atual.ref) {
+      Entrar.etapa = "email"; Entrar.erro = ""; desenhar();
+      brinde("Este já é o banco deste aparelho.");
+      return "folha";
+    }
+    // outro banco com mudancas que ainda nao subiram: a mesma pergunta da partida (Trocar / Manter)
+    if (conexaoFilaTamanho(localStorage) > 0) {
+      Conexao.pedido = c; conexaoPerguntou = false; conexaoAvisarNaPartida();
+      return "folha";
+    }
+    await trocarDeBanco(c);
+    return "folha";
+  },
   async "entrar-email"(f) {
     Entrar.email = f.email.value.trim().toLowerCase();
     Entrar.enviando = true; Entrar.erro = ""; desenhar();
     try { await Banco.enviarCodigo(Entrar.email); Entrar.etapa = "codigo"; }
-    catch (e) { Entrar.erro = mensagemDeLogin(e); }
+    catch (e) {
+      Entrar.erro = mensagemDeLogin(e);
+      // banco de pessoa que nao responde: pode estar pausado (banco gratis sem uso por uma semana)
+      if (conexaoDePessoa() && await conferirPausa(Conexao.atual.url, Conexao.atual.chave)) Entrar.erro = TEXTO_PAUSADO;
+    }
     Entrar.enviando = false; desenhar();
     return "folha";
   },
@@ -13792,6 +14026,7 @@ function aoMudarDados() {
   if (typeof conferirAssistente === "function") conferirAssistente();  // o rascunho aberto no assistente pode ter mudado em outro aparelho
   if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
   abrirItemDoEndereco();
+  conexaoAvisarNaPartida();  // o link de outro banco pergunta antes de trocar (conexao.js); so na primeira vez
   if (typeof procConferirGuardadas === "function") procConferirGuardadas();  // as gravacoes guardadas no aparelho (telas-processos.js)
 }
 
@@ -13802,12 +14037,12 @@ registrarAcoes({
   ...ACOES_NATIVAS,
   ...ACOES_IA,
   ...ACOES_ARRASTAR,
+  ...ACOES_ENTRAR,
   ...BUS_ACOES,
   "ver-foto"(d, bt) { abrirVisor(fotosDoBloco(bt), Number(d.k)); },
   "visor-fundo"(d, bt, ev) { tocouNoVisor(ev); },
   "visor-fechar"() { fecharVisor(); },
   "visor-passar"(d) { passarFoto(Number(d.dir)); },
-  "entrar-voltar"() { Entrar.etapa = "email"; Entrar.erro = ""; desenhar(); },
 });
 registrarForms({ ...FORMS_ENTRAR, ...FORMS_ARRASTAR });
 
