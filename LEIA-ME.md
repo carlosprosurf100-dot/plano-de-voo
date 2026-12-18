@@ -186,6 +186,7 @@ o que muda é a que banco o aparelho fala.
   Ele cria (ou reaproveita) a organização, o projeto e o usuário, aplica o esquema, configura o remetente (o Gmail dela) e o login,
   grava `SUPABASE_REF`, `SUPABASE_URL` e `SUPABASE_ANON` no mesmo `.env` e escreve `<pessoa>-mensagem.txt`
   (o texto de WhatsApp com o link). Pode rodar de novo: nada que já existe é criado outra vez. Não imprime token nem chave.
+- **Mensagem com o Ditado:** `python supabase/novo_banco.py <pessoa> --so-mensagem --ditado <link>` reescreve `<pessoa>-mensagem.txt` com os quatro passos do instalador do Ditado, usando só o que já está no arquivo da pessoa (sem chamar o Supabase e sem mexer em nenhuma chave). `--ditado` só vale com `--so-mensagem`. O link do instalador e a imagem do SmartScreen só vão para a pessoa com o OK do Carlos.
 - **Atualizar todos os bancos:** `python supabase/atualizar_bancos.py` aplica o esquema e confere o do Carlos e o de cada
   pessoa. Um banco com problema não impede os outros; o resultado é falha se algum falhar.
 - **Ordem de uma versão nova:** 1) `python supabase/copiar_banco.py` (cópia do banco do Carlos);

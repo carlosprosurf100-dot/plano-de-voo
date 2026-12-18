@@ -365,5 +365,69 @@ class TestPessoa(Base):
         self.assertTrue(m.rstrip().endswith("me avise que eu religo."))
 
 
+HOJE = (
+    "Oi, Ana! Seu Plano de Voo est\u00e1 pronto.\n\n"
+    "No computador: abra este link e entre com o seu e-mail (chega um c\u00f3digo de 6 n\u00fameros):\nLINK\n\n"
+    "No celular (Android):\n"
+    "1. Instale o app pelo arquivo que vou te mandar (o celular pede para permitir \"instalar apps desta fonte\").\n"
+    "2. Abra o app e toque em \"Usar outro banco\".\n"
+    "3. Cole este mesmo link e toque em \"Conectar\".\n"
+    "4. Entre com o seu e-mail e o c\u00f3digo.\n\n"
+    "Entre primeiro no celular e s\u00f3 depois no computador: o c\u00f3digo por e-mail tem limite por hora.\n\n"
+    "Seus dados ficam num banco s\u00f3 seu, no Supabase. Eu tenho acesso de administrador a ele para instalar as atualiza\u00e7\u00f5es.\n"
+    "Se um dia aparecer \"banco pausado\", \u00e9 porque ficou uma semana sem uso: me avise que eu religo.\n"
+)
+DITADO = "https://exemplo.invalid/Instalar-Ditado.exe"
+
+
+class TestMensagemDitado(Base):
+    def test_mensagem_sem_ditado_igual(self):
+        self.assertEqual(novo_banco.mensagem("Ana", "LINK"), HOJE)
+
+    def test_mensagem_com_ditado(self):
+        m = novo_banco.mensagem("Ana", "LINK", DITADO)
+        self.assertIn(f"1. Baixe o instalador: {DITADO}\n", m)
+        self.assertIn("Executar assim mesmo", m)
+        self.assertIn("e no Ditado: o c\u00f3digo por e-mail tem limite por hora.", m)
+        self.assertLess(m.index("No computador, para ditar por voz"), m.index("Entre primeiro no celular"))
+        self.assertIn("4. Escolha um nome de chamada", m)
+
+    def _pessoa_pronta(self, **extra):
+        novo_banco.gravar_pessoa("ana", {"SUPABASE_REF": REF, "SUPABASE_URL": f"https://{REF}.supabase.co", "SUPABASE_ANON": ANON, "PRONTO": "1", **extra})
+
+    def test_so_mensagem_nao_chama_api(self):
+        self._pessoa_pronta()
+        antes = (self.pasta / "ana.env").read_text(encoding="utf-8")
+        with mock.patch.object(novo_banco.urllib.request, "urlopen") as abrir, mock.patch.object(novo_banco, "chamar") as chamar:
+            novo_banco.so_mensagem("ana", DITADO)
+        abrir.assert_not_called()
+        chamar.assert_not_called()
+        texto = (self.pasta / "ana-mensagem.txt").read_text(encoding="utf-8")
+        self.assertIn(DITADO, texto)
+        self.assertIn(conexao.link_de_conexao(REF, ANON, "Ana"), texto)
+        self.assertEqual((self.pasta / "ana.env").read_text(encoding="utf-8"), antes)
+
+    def test_so_mensagem_usa_o_nome_dado(self):
+        self._pessoa_pronta()
+        novo_banco.so_mensagem("ana", DITADO, nome="Aninha")
+        self.assertIn("Oi, Aninha!", (self.pasta / "ana-mensagem.txt").read_text(encoding="utf-8"))
+
+    def test_so_mensagem_sem_valores_ou_sem_pronto_para_sem_escrever(self):
+        novo_banco.gravar_pessoa("ana", {"PRONTO": "1"})  # falta URL/ANON
+        with self.assertRaises(SystemExit):
+            novo_banco.so_mensagem("ana", DITADO)
+        self._pessoa_pronta()
+        novo_banco.gravar_pessoa("ana", {"PRONTO": "0"})
+        with self.assertRaises(SystemExit):
+            novo_banco.so_mensagem("ana", DITADO)
+        self.assertFalse((self.pasta / "ana-mensagem.txt").exists())
+
+    def test_ditado_sem_so_mensagem_e_erro(self):
+        with mock.patch.object(sys, "argv", ["novo_banco.py", "ana", "--ditado", DITADO]), redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+            with self.assertRaises(SystemExit) as e:
+                novo_banco.main()
+        self.assertEqual(e.exception.code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

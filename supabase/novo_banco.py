@@ -1,6 +1,7 @@
 """Monta o banco de UMA pessoa com o token de administracao dela e escreve o link e a mensagem de WhatsApp.
 
     python supabase/novo_banco.py <pessoa> [--nome "Ana"]
+    python supabase/novo_banco.py <pessoa> --so-mensagem --ditado <link>   (so reescreve a mensagem, sem rede)
 
 Le  ~/.plano-de-voo-bancos/<pessoa>.env   (PESSOA, EMAIL_APP, SUPABASE_ACCESS_TOKEN, SMTP_SENHA)
 SMTP_SENHA e a senha de app do Gmail de EMAIL_APP (a que o Google mostra, com ou sem espacos): o Gmail da pessoa
@@ -69,7 +70,18 @@ def gravar_pessoa(nome: str, valores: dict) -> None:
     p.write_text("\n".join(linhas) + "\n", encoding="utf-8")
 
 
-def mensagem(nome_visivel: str, link: str) -> str:
+def mensagem(nome_visivel: str, link: str, link_ditado: str = "") -> str:
+    bloco = ""
+    entre = "Entre primeiro no celular e só depois no computador: o código por e-mail tem limite por hora."
+    if link_ditado:
+        bloco = f"""No computador, para ditar por voz (Windows 10 ou 11, 64 bits, 8 GB de memória):
+1. Baixe o instalador: {link_ditado}
+2. Abra o arquivo "Instalar Ditado.exe". Se aparecer "O Windows protegeu o computador", clique em "Mais informações" e depois em "Executar assim mesmo" (a imagem que vou te mandar mostra onde).
+3. Na primeira vez ele baixa a voz (700 MB) e pede o mesmo link de cima; depois, o seu e-mail e o código.
+4. Escolha um nome de chamada: dizer esse nome e uma frase anota direto no seu Plano de Voo.
+
+"""
+        entre = "Entre primeiro no celular e só depois no computador e no Ditado: o código por e-mail tem limite por hora."
     return f"""Oi, {nome_visivel}! Seu Plano de Voo está pronto.
 
 No computador: abra este link e entre com o seu e-mail (chega um código de 6 números):
@@ -81,11 +93,21 @@ No celular (Android):
 3. Cole este mesmo link e toque em "Conectar".
 4. Entre com o seu e-mail e o código.
 
-Entre primeiro no celular e só depois no computador: o código por e-mail tem limite por hora.
+{bloco}{entre}
 
 Seus dados ficam num banco só seu, no Supabase. Eu tenho acesso de administrador a ele para instalar as atualizações.
 Se um dia aparecer "banco pausado", é porque ficou uma semana sem uso: me avise que eu religo.
 """
+
+
+def _link_validado(ref: str, anon: str, visivel: str) -> str:
+    """Monta o link de conexao e confere que o app o aceita (mesmo caminho do montar e do --so-mensagem)."""
+    link = link_de_conexao(ref, anon, visivel)
+    certo = conexao_do_link(link)
+    if not certo or (certo["ref"], certo["chave"], certo["nome"]) != (ref, anon, visivel.strip()):
+        raise SystemExit(f"o link gerado nao passa na validacao do app (nome {visivel!r}): o nome precisa ter de 1 a 40 caracteres, "
+                         "sem quebra de linha; use --nome. Se o nome esta certo, a chave anon do projeto e que nao vale.")
+    return link
 
 
 def _detalhe(corpo: str) -> str:
@@ -254,11 +276,7 @@ def montar(pessoa: str, api=None, nome: str | None = None) -> str:
     _passo("conferencia", True)
 
     visivel = nome or _inicial_maiuscula(env.get("PESSOA") or pessoa)
-    link = link_de_conexao(ref, anon, visivel)
-    certo = conexao_do_link(link)
-    if not certo or (certo["ref"], certo["chave"], certo["nome"]) != (ref, anon, visivel.strip()):
-        raise SystemExit(f"o link gerado nao passa na validacao do app (nome {visivel!r}): o nome precisa ter de 1 a 40 caracteres, "
-                         "sem quebra de linha; use --nome. Se o nome esta certo, a chave anon do projeto e que nao vale.")
+    link = _link_validado(ref, anon, visivel)
     arquivo = _arquivo(pessoa, "-mensagem.txt")
     arquivo.write_text(mensagem(visivel, link), encoding="utf-8")
     gravar_pessoa(pessoa, {"PRONTO": "1"})  # por ultimo: so agora o banco conta para atualizar_bancos.py
@@ -266,9 +284,38 @@ def montar(pessoa: str, api=None, nome: str | None = None) -> str:
     return link
 
 
-if __name__ == "__main__":
+def so_mensagem(pessoa: str, link_ditado: str, nome: str | None = None) -> Path:
+    """Reescreve <pessoa>-mensagem.txt com o link do Ditado, so com o que ja esta no arquivo da pessoa. Sem rede."""
+    env = ler_pessoa(pessoa)
+    if env.get("PRONTO") != "1":
+        raise SystemExit(f"o banco de {pessoa} ainda nao esta PRONTO: rode novo_banco.py {pessoa} antes")
+    ref, anon = env.get("SUPABASE_REF", ""), env.get("SUPABASE_ANON", "")
+    if not env.get("SUPABASE_URL") or not anon or not ref:
+        raise SystemExit(f"falta SUPABASE_URL/SUPABASE_ANON/SUPABASE_REF no arquivo de {pessoa}: rode novo_banco.py {pessoa} antes")
+    visivel = nome or _inicial_maiuscula(env.get("PESSOA") or pessoa)
+    link = _link_validado(ref, anon, visivel)
+    arquivo = _arquivo(pessoa, "-mensagem.txt")
+    arquivo.write_text(mensagem(visivel, link, link_ditado), encoding="utf-8")
+    print(f"mensagem com o Ditado em {arquivo}")
+    return arquivo
+
+
+def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("pessoa")
     ap.add_argument("--nome", help="nome que aparece no link (padrao: PESSOA, com a primeira letra maiuscula)")
+    ap.add_argument("--so-mensagem", action="store_true", help="so reescreve a mensagem, sem chamar o Supabase (exige --ditado)")
+    ap.add_argument("--ditado", metavar="URL", help="link do instalador do Ditado; so com --so-mensagem")
     a = ap.parse_args()
-    montar(a.pessoa, nome=a.nome)
+    if a.ditado and not a.so_mensagem:
+        ap.error("--ditado so vale junto com --so-mensagem")
+    if a.so_mensagem:
+        if not a.ditado:
+            ap.error("--so-mensagem precisa de --ditado URL")
+        so_mensagem(a.pessoa, a.ditado, nome=a.nome)
+    else:
+        montar(a.pessoa, nome=a.nome)
+
+
+if __name__ == "__main__":
+    main()
