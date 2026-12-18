@@ -403,10 +403,12 @@ function mostrarBalao(bt) {
   b.style.top = (r.bottom + 8 + h > window.innerHeight ? Math.max(8, r.top - h - 8) : r.bottom + 8) + "px";
 }
 /* Uma folha pequena: a pergunta, Cancelar e o botao que faz. Cancelar so fecha (a folha de baixo volta). */
-function confirmar(texto, botao, fn) {
+/* mais: { html: o texto ja e HTML seguro (quem chama passa o que e de fora por esc), cancelar: o rotulo do botao que
+   desiste, aoFechar: roda quando a pergunta fecha, confirmada ou nao } */
+function confirmar(texto, botao, fn, mais = {}) {
   botoesMudaram();  // ela abre onde estava o botao que a chamou
-  abrirFolha({ classe: "pequena", aoConfirmar: fn, desenhar: () => cabecalhoFolha("Confirmar") + `<p class="pergunta">${esc(texto)}</p>` +
-    rodape(`<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button><button type="button" class="bt forte" data-acao="confirmar-ok">${esc(botao)}</button>`) });
+  abrirFolha({ classe: "pequena", aoConfirmar: fn, aoFechar: mais.aoFechar, desenhar: () => cabecalhoFolha("Confirmar") + `<p class="pergunta">${mais.html ? texto : esc(texto)}</p>` +
+    rodape(`<button type="button" class="bt leve" data-acao="fechar-folha">${esc(mais.cancelar || "Cancelar")}</button><button type="button" class="bt forte" data-acao="confirmar-ok">${esc(botao)}</button>`) });
 }
 
 /* ---------- pequenas pecas de texto ---------- */

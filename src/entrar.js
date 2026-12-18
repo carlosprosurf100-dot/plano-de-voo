@@ -7,10 +7,18 @@ const Entrar = { email: "", etapa: "email", enviando: false, erro: "" };
 
 function telaEntrar() {
   const enviando = Entrar.enviando, parado = enviando ? " disabled" : "";
-  const passo = Entrar.etapa === "email"
+  const banco = Conexao.atual && !Conexao.atual.padrao && Conexao.atual.nome ? `<p class="sub">Banco de <b>${esc(Conexao.atual.nome)}</b></p>` : "";
+  const passo = Entrar.etapa === "banco"
+    ? `<form data-form="entrar-banco" class="cartao entrar-form" autocomplete="off">
+        ${campo("Link de conexão", `<input type="text" id="entrar-link" name="link" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Cole aqui o link que você recebeu">`)}
+        <div class="entrar-botoes"><button class="bt forte" type="submit">Conectar</button>
+          <button class="bt leve" type="button" data-acao="entrar-voltar">Voltar</button></div>
+      </form>`
+    : Entrar.etapa === "email"
     ? `<form data-form="entrar-email" class="cartao entrar-form" autocomplete="on">
         ${campo("Seu e-mail", `<input type="email" id="entrar-email" name="email" inputmode="email" autocomplete="email" required value="${esc(Entrar.email)}" placeholder="voce@exemplo.com">`, "entrar")}
         <button class="bt forte" type="submit"${parado}>${enviando ? "Enviando…" : "Enviar o código"}</button>
+        <button class="bt leve" type="button" data-acao="entrar-outro-banco">Usar outro banco</button>
       </form>`
     : `<form data-form="entrar-codigo" class="cartao entrar-form" autocomplete="one-time-code">
         <p class="sub">Mandamos um código de 6 números para <b>${esc(Entrar.email)}</b>. Ele vale por 10 minutos.</p>
@@ -19,7 +27,7 @@ function telaEntrar() {
           <button class="bt leve" type="button" data-acao="entrar-voltar">Trocar o e-mail</button></div>
       </form>`;
   return `<div class="entrar">
-    <header class="vazio entrar-cab">${ICO.aviao}<h1>Plano de Voo</h1><p>Entre com o seu e-mail. Não há senha: chega um código.</p></header>
+    <header class="vazio entrar-cab">${ICO.aviao}<h1>Plano de Voo</h1><p>Entre com o seu e-mail. Não há senha: chega um código.</p>${banco}</header>
     ${Entrar.erro ? `<div class="aviso" role="alert">${esc(Entrar.erro)}</div>` : ""}
     ${passo}
     <p class="sub">Você entra uma vez em cada aparelho. Depois ele lembra.</p></div>`;
@@ -34,7 +42,19 @@ function mensagemDeLogin(e) {
   return "Não deu certo agora. Tente de novo em instantes.";
 }
 
+/* registradas pela partida (acoes.js) */
+const ACOES_ENTRAR = {
+  "entrar-outro-banco"() { Entrar.etapa = "banco"; Entrar.erro = ""; desenhar(); },
+  "entrar-voltar"() { Entrar.etapa = "email"; Entrar.erro = ""; desenhar(); },
+};
+
 const FORMS_ENTRAR = {
+  async "entrar-banco"(f) {
+    const c = conexaoDoLink(f.link.value);
+    if (!c) { Entrar.erro = "Este link não é um link de conexão do Plano de Voo. Copie de novo a mensagem inteira e cole aqui."; desenhar(); return "folha"; }
+    await trocarDeBanco(c);
+    return "folha";
+  },
   async "entrar-email"(f) {
     Entrar.email = f.email.value.trim().toLowerCase();
     Entrar.enviando = true; Entrar.erro = ""; desenhar();

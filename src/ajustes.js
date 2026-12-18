@@ -10,7 +10,7 @@
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.6";
+const VERSAO = "4.7";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
@@ -18,6 +18,7 @@ let ajTemaPosto = "auto";  // o tema que esta no <html> agora (posto por aqui); 
 
 registrarAjuda({
   exemplos: ["Exemplos", "Na prévia, o app vem com tarefas, anotações e planos de exemplo, com o nome começando por “Exemplo:”, para você ver como cada parte funciona. Apagar os exemplos tira todos de uma vez, e só eles: o que você criou continua."],
+  banco: ["Banco", "Onde seus dados ficam guardados. Cada pessoa tem o seu banco. Trocar de banco tira este aparelho do banco atual: os dados continuam lá e voltam quando você conectar de novo."],
   conta: ["Conta", "O e-mail com que você entrou. Sair deste aparelho desconecta só este aparelho: seus dados continuam guardados na conta e aparecem nos outros. Para voltar, você entra de novo com o código que chega no e-mail. O que ainda não subiu por falta de internet se perde ao sair."],
 });
 
@@ -55,8 +56,9 @@ function ajCorpoDaRevisao() {
 function ajCorpoDaConta() {
   const quem = PV.email ? `<p class="sub">Você entrou como <b>${esc(PV.email)}</b>.</p>` : "";
   const local = Banco.nuvem === true ? "" : '<p class="sub">Modo local: os dados estão só neste navegador.</p>';
-  const sair = Banco.nuvem === true ? '<div class="aj-botoes"><button type="button" class="bt" data-acao="sair">Sair deste aparelho</button></div>' : "";
-  return quem + local + sair;
+  const c = Conexao.atual, nome = c && !c.padrao && c.nome ? `<p class="sub">Banco de <b>${esc(c.nome)}</b>.${ajuda("banco")}</p>` : "";
+  const sair = Banco.nuvem === true ? '<div class="aj-botoes"><button type="button" class="bt" data-acao="sair">Sair deste aparelho</button><button type="button" class="bt" data-acao="aj-trocar-banco">Trocar de banco</button></div>' : "";
+  return nome + quem + local + sair;
 }
 function ajDesenhar() {
   const tema = ajTema(), cel = ajCelebracao(), lugar = lugarLigado();
@@ -136,6 +138,13 @@ registrarAcoes({
       for (const p of [...PV.planos.values()]) if (p.exemplo) Banco.apagarPlano(p.id);
       ajRefazer();
       brinde("Exemplos apagados. Agora é tudo seu.");
+    });
+  },
+  "aj-trocar-banco"() {
+    if (toqueRepetido()) return;
+    confirmar("Trocar de banco? Este aparelho sai deste banco e volta para a tela de entrar. Seus dados continuam guardados no banco; o que ainda não subiu por falta de internet se perde.", "Trocar", () => {
+      fecharTodasAsFolhas();
+      trocarDeBanco(null);
     });
   },
   /* do 3.0: confirma (dizendo o que se perde) e sai so deste aparelho; a tela de entrar e o retorno */

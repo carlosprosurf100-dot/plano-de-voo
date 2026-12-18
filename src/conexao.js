@@ -101,3 +101,34 @@ function conexaoNaPartida(padrao, guarda, endereco, historico) {
   Conexao.atual = escolhida;
   return escolhida;
 }
+
+/* trocar o banco deste aparelho: sai da conta do banco antigo (se falhar, segue), limpa o que era dele, guarda o novo
+   (c) ou volta ao padrao (null) e recarrega a pagina */
+async function trocarDeBanco(c) {
+  if (typeof PV !== "undefined" && PV.email) { try { await Banco.sair(); } catch (e) { /* sem rede: o aparelho sai do banco mesmo assim */ } }
+  limparAparelho(localStorage);
+  if (c) localStorage.setItem(CONEXAO_CHAVE, JSON.stringify({ ref: c.ref, url: c.url, chave: c.chave, nome: c.nome }));
+  else localStorage.removeItem(CONEXAO_CHAVE);
+  location.reload();
+}
+
+/* o que a partida avisa, uma vez, quando o primeiro desenho acaba (aoMudarDados, acoes.js): o link de outro banco que
+   espera resposta, ou o link que nao vale. Vale tambem antes de entrar: quem abre o link pode nao estar logado. */
+let conexaoPerguntou = false;
+function conexaoAvisarNaPartida() {
+  if (conexaoPerguntou) return;
+  conexaoPerguntou = true;
+  if (Conexao.linkInvalido) {
+    Conexao.linkInvalido = false;
+    PV.erro = "O link de conexão aberto não é válido. Peça o link de novo.";
+    if (PV.precisaEntrar) Entrar.erro = PV.erro;  // a tela de entrar nao mostra PV.erro
+    desenhar();
+  }
+  const c = Conexao.pedido;
+  if (!c) return;
+  let n = 0;
+  try { const fila = JSON.parse(localStorage.getItem("pv:fila")); n = Array.isArray(fila) ? fila.length : 0; } catch (e) { n = 0; }
+  const texto = `Este link liga este aparelho ao banco de <b>${esc(c.nome)}</b>. Trocar agora tira este aparelho do banco atual` +
+    (n > 0 ? `, e ${plural(n, "mudança que ainda não subiu se perde", "mudanças que ainda não subiram se perdem")}` : "") + ".";
+  confirmar(texto, "Trocar", () => trocarDeBanco(c), { html: true, cancelar: "Manter", aoFechar: () => { Conexao.pedido = null; } });
+}

@@ -203,6 +203,11 @@ CENAS = {
     # a estrela de hoje acesa (a cor do destaque como texto)
     "estrela": ('var e = PV.itens.get("ex-12"); e.hoje = diaISO(); Banco.item(e); __ir("acoes", "todas");', ['.estrela[aria-pressed="true"]']),
     "entrar": ('PV.precisaEntrar = true; desenhoAnterior = null; desenhar();', [".entrar #entrar-email"]),
+    # 4.7: a tela de entrar de um banco conectado (ref e chave de mentira) e o passo de colar o link de outro banco
+    "entrar-de-banco": ('Conexao.atual = { ref: "abcdefghijklmnopqrst", url: "https://abcdefghijklmnopqrst.supabase.co", chave: "x", nome: "Vera Sílvia", padrao: false }; '
+                        'PV.precisaEntrar = true; desenhoAnterior = null; desenhar();', [".entrar .sub|Banco de Vera Sílvia", '.entrar [data-acao="entrar-outro-banco"]|Usar outro banco']),
+    "entrar-outro-banco": ('PV.precisaEntrar = true; Entrar.etapa = "banco"; Entrar.erro = "Este link não é um link de conexão do Plano de Voo. Copie de novo a mensagem inteira e cole aqui."; desenhoAnterior = null; desenhar();',
+                           [".entrar #entrar-link", ".entrar .aviso|Este link não é um link de conexão", '.entrar [data-acao="entrar-voltar"]|Voltar']),
 }
 # antes do app: limpa o aparelho e anota os erros; as transicoes de tela sao contadas (cenas) ou desligadas (caminho)
 INICIO = """<script>

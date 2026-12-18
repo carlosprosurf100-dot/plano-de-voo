@@ -23,6 +23,7 @@ function aoMudarDados() {
   if (typeof conferirAssistente === "function") conferirAssistente();  // o rascunho aberto no assistente pode ter mudado em outro aparelho
   if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
   abrirItemDoEndereco();
+  conexaoAvisarNaPartida();  // o link de outro banco pergunta antes de trocar (conexao.js); so na primeira vez
   if (typeof procConferirGuardadas === "function") procConferirGuardadas();  // as gravacoes guardadas no aparelho (telas-processos.js)
 }
 
@@ -33,12 +34,12 @@ registrarAcoes({
   ...ACOES_NATIVAS,
   ...ACOES_IA,
   ...ACOES_ARRASTAR,
+  ...ACOES_ENTRAR,
   ...BUS_ACOES,
   "ver-foto"(d, bt) { abrirVisor(fotosDoBloco(bt), Number(d.k)); },
   "visor-fundo"(d, bt, ev) { tocouNoVisor(ev); },
   "visor-fechar"() { fecharVisor(); },
   "visor-passar"(d) { passarFoto(Number(d.dir)); },
-  "entrar-voltar"() { Entrar.etapa = "email"; Entrar.erro = ""; desenhar(); },
 });
 registrarForms({ ...FORMS_ENTRAR, ...FORMS_ARRASTAR });
 
