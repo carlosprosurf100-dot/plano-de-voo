@@ -54,6 +54,36 @@ function linkDeConexao({ ref, chave, nome }) {
   return SITE_DO_PLANO + "#conectar=" + conexao64Texto(JSON.stringify({ u: ref, k: chave, n: nome }));
 }
 
+/* Banco gratis pausado (o Supabase pausa o que fica uma semana sem uso). Medido num projeto de verdade: pausado, o banco
+   responde HTTP 540 "Project paused", ou nem chega a responder (erro de rede). So vale para o banco de uma pessoa: o
+   banco padrao e pago e nao pausa. */
+const TEXTO_PAUSADO = "O banco deste Plano de Voo não está respondendo, e o mais provável é que esteja pausado: o Supabase pausa banco grátis que fica uma semana sem uso. Para religar, entre em supabase.com, abra o projeto plano-de-voo e toque em “Resume project” (ou peça a quem instalou o app para você). Seus dados voltam como estavam.";
+function bancoPausado(status, corpo) {
+  return status === 540 || (status >= 500 && /paused/i.test(String(corpo == null ? "" : corpo)));
+}
+/* este aparelho usa o banco de uma pessoa (nao o padrao)? */
+function conexaoDePessoa() { return !!Conexao.atual && !Conexao.atual.padrao; }
+/* so depois de uma leitura ou envio que ja falhou. Nunca lanca. */
+async function conferirPausa(url, chave) {
+  const pedir = async (alvo, opcoes) => {
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const relogio = ctl ? setTimeout(() => ctl.abort(), 8000) : null;
+    try { return await fetch(alvo, Object.assign({ cache: "no-store" }, opcoes, ctl ? { signal: ctl.signal } : {})); }
+    finally { if (relogio) clearTimeout(relogio); }
+  };
+  try {
+    let r;
+    try { r = await pedir(url + "/auth/v1/health", { headers: { apikey: chave } }); }
+    catch (e) {
+      // o banco nao respondeu: se o site do plano responde, a internet esta boa e o banco e que esta mudo
+      try { const s = await pedir(SITE_DO_PLANO + "icone.png", { method: "HEAD" }); return !!s.ok; } catch (e2) { return false; }
+    }
+    let corpo = "";
+    try { corpo = await r.text(); } catch (e) { corpo = ""; }
+    return bancoPausado(r.status, corpo);
+  } catch (e) { return false; }
+}
+
 function conexaoGuardada(guarda) {
   try {
     const o = JSON.parse(guarda.getItem(CONEXAO_CHAVE));

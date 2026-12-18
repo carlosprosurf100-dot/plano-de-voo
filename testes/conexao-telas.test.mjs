@@ -154,3 +154,40 @@ test("link invalido mostra aviso uma vez", () => {
   assert.equal(m.r("PV.erro"), "");
   assert.equal(m.r("Conexao.linkInvalido"), false);
 });
+
+/* ---- banco pausado: a tela de entrar ---- */
+const PESSOA = { ...ATUAL, ref: REF, url: "https://" + REF + ".supabase.co", nome: "Vera", padrao: false };
+function paginaComRede(atual, roteiro) {
+  const fetch = async url => {
+    const x = roteiro(url);
+    if (x === "cai") throw new TypeError("Failed to fetch");
+    return { status: x.status, ok: x.status < 300, text: async () => x.corpo || "" };
+  };
+  const guarda = guardaDe();
+  const m = carregar({ globais: { localStorage: guarda, fetch } });
+  m.r(`Banco.enviarCodigo = () => Promise.reject(new Error("Failed to fetch")); Banco.nuvem = true; Conexao.atual = ${J(atual)};`);
+  return m;
+}
+const PAUSADO = u => (u.endsWith("/auth/v1/health") ? { status: 540, corpo: "Project paused. Please unpause the project before proceeding." } : { status: 200 });
+
+test("entrar mostra pausado no banco de uma pessoa", async () => {
+  const m = paginaComRede(PESSOA, PAUSADO);
+  entrar(m, "email", { email: "a@b.c" });
+  m.r(`Entrar.email = "a@b.c"`);
+  await m.r(`FORMS_ENTRAR["entrar-email"]({ email: { value: "a@b.c" } })`);
+  assert.match(m.r("Entrar.erro"), /^O banco deste Plano de Voo não está respondendo, e o mais provável é que esteja pausado/);
+  assert.match(m.r("Entrar.erro"), /Resume project/);
+  assert.equal(m.r("Entrar.enviando"), false);
+});
+
+test("sem internet continua dizendo sem conexao", async () => {
+  const m = paginaComRede(PESSOA, () => "cai");
+  await m.r(`FORMS_ENTRAR["entrar-email"]({ email: { value: "a@b.c" } })`).catch(() => {});
+  assert.equal(m.r("Entrar.erro"), "Sem conexão. Confira a internet e tente de novo.");
+});
+
+test("no banco padrao o login continua dizendo sem conexao mesmo com banco mudo", async () => {
+  const m = paginaComRede(ATUAL, PAUSADO);
+  await m.r(`FORMS_ENTRAR["entrar-email"]({ email: { value: "a@b.c" } })`).catch(() => {});
+  assert.equal(m.r("Entrar.erro"), "Sem conexão. Confira a internet e tente de novo.");
+});

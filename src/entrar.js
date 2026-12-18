@@ -59,7 +59,11 @@ const FORMS_ENTRAR = {
     Entrar.email = f.email.value.trim().toLowerCase();
     Entrar.enviando = true; Entrar.erro = ""; desenhar();
     try { await Banco.enviarCodigo(Entrar.email); Entrar.etapa = "codigo"; }
-    catch (e) { Entrar.erro = mensagemDeLogin(e); }
+    catch (e) {
+      Entrar.erro = mensagemDeLogin(e);
+      // banco de pessoa que nao responde: pode estar pausado (banco gratis sem uso por uma semana)
+      if (conexaoDePessoa() && await conferirPausa(Conexao.atual.url, Conexao.atual.chave)) Entrar.erro = TEXTO_PAUSADO;
+    }
     Entrar.enviando = false; desenhar();
     return "folha";
   },

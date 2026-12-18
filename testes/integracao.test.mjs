@@ -111,3 +111,26 @@ test("plano recusado por ter decolado em outro aparelho e adotado mesmo sendo ma
   await assentar(12);
   assert.equal(n.pl("R").destino, "mais novo, ao vivo");
 });
+
+/* ---- banco pausado: a leitura que falha ---- */
+const SEM_CONEXAO = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
+async function leituraFalha(atual, pausado) {
+  const m = carregar();
+  m.sb.estado.foraDoAr = true;
+  m.r(`Conexao.atual = ${JSON.stringify(atual)};
+    globalThis.fetch = async u => { if (${pausado}) return { status: 540, ok: false, text: async () => "Project paused. Please unpause the project before proceeding." }; throw new TypeError("Failed to fetch"); };`);
+  await m.r("Banco.ligar(aoMudarDados)");
+  await assentar(10);
+  return m.r("PV.erro");
+}
+const DE_PESSOA = { ref: "abcdefghijklmnopqrst", url: "https://abcdefghijklmnopqrst.supabase.co", chave: "k", nome: "Vera", padrao: false };
+
+test("leitura falha no banco de uma pessoa e o banco responde pausado: o aviso diz que esta pausado", async () => {
+  assert.match(await leituraFalha(DE_PESSOA, true), /^O banco deste Plano de Voo não está respondendo, e o mais provável é que esteja pausado/);
+});
+test("leitura falha no banco de uma pessoa sem internet: continua Sem conexao", async () => {
+  assert.equal(await leituraFalha(DE_PESSOA, false), SEM_CONEXAO);
+});
+test("leitura falha no banco padrao: continua Sem conexao, mesmo com o banco respondendo pausado", async () => {
+  assert.equal(await leituraFalha({ ...DE_PESSOA, nome: "", padrao: true }, true), SEM_CONEXAO);
+});

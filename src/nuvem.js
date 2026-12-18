@@ -286,8 +286,14 @@ function criarBanco(cliente, guarda, opcoes) {
     /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
     if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
-      if (!PV.pronto) PV.erro = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
+      const semConexao = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
+      if (!PV.pronto) PV.erro = semConexao;
       avisar();
+      // banco de pessoa: confere, sem atrasar o aviso acima, se o banco gratis foi pausado
+      if (!PV.pronto && conexaoDePessoa() && await conferirPausa(Conexao.atual.url, Conexao.atual.chave) && PV.erro === semConexao && !PV.pronto) {
+        PV.erro = TEXTO_PAUSADO;
+        avisar();
+      }
       return false;
     }
     const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;

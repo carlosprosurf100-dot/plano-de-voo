@@ -145,3 +145,43 @@ test("manifesto sem backup e versao 4.7", () => {
   assert.match(gradle, /versionName "4\.7"/);
   assert.match(ler("src/ajustes.js"), /VERSAO = "4\.7"/);
 });
+
+/* ---- banco pausado ---- */
+const PAUSADO_CORPO = "Project paused. Please unpause the project before proceeding.";
+test("bancoPausado: 540 ou 5xx com paused; o resto nao", () => {
+  assert.equal(sobre("bancoPausado", 540, PAUSADO_CORPO), true);
+  assert.equal(sobre("bancoPausado", 503, "project is PAUSED"), true);
+  for (const [s, c] of [[200, "{}"], [401, ""], [404, ""], [0, ""], [500, "erro"]]) assert.equal(sobre("bancoPausado", s, c), false, `${s}`);
+});
+
+function comRede(roteiro) {
+  const chamadas = [];
+  const fetch = async (url, op = {}) => {
+    chamadas.push([url, op]);
+    const x = roteiro(url, op);
+    if (x === "cai") throw new TypeError("Failed to fetch");
+    return { status: x.status, ok: x.status >= 200 && x.status < 300, text: async () => x.corpo || "" };
+  };
+  return { chamadas, m: carregar({ globais: { fetch } }) };
+}
+const URL_P = "https://" + REF + ".supabase.co";
+
+test("conferirPausa: saude responde 540 -> pausado; responde 200 -> nao", async () => {
+  const a = comRede(() => ({ status: 540, corpo: PAUSADO_CORPO }));
+  assert.equal(await a.m.r(`conferirPausa(${JSON.stringify(URL_P)}, "k")`), true);
+  assert.equal(a.chamadas[0][0], URL_P + "/auth/v1/health");
+  assert.equal(a.chamadas[0][1].headers.apikey, "k");
+  const b = comRede(() => ({ status: 200, corpo: "{}" }));
+  assert.equal(await b.m.r(`conferirPausa(${JSON.stringify(URL_P)}, "k")`), false);
+});
+
+test("conferirPausa: banco nao responde mas o site responde -> pausado; sem internet -> nao", async () => {
+  const a = comRede(u => (u.endsWith("/auth/v1/health") ? "cai" : { status: 200 }));
+  assert.equal(await a.m.r(`conferirPausa(${JSON.stringify(URL_P)}, "k")`), true);
+  assert.equal(a.chamadas[1][0], SITE + "icone.png");
+  assert.equal(a.chamadas[1][1].method, "HEAD");
+  const b = comRede(() => "cai");
+  assert.equal(await b.m.r(`conferirPausa(${JSON.stringify(URL_P)}, "k")`), false);
+  const c = comRede(u => (u.endsWith("/auth/v1/health") ? "cai" : { status: 404 }));
+  assert.equal(await c.m.r(`conferirPausa(${JSON.stringify(URL_P)}, "k")`), false);
+});
