@@ -2,6 +2,7 @@
 // Tudo com ref e chaves de mentira, montadas aqui.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { carregar } from "./apoio-telas.mjs";
 
 const b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -134,4 +135,13 @@ test("a guardada vence o padrao", () => {
   const guardada = { ref: REF, url: "https://" + REF + ".supabase.co", chave: ANON, nome: "Vera Sílvia" };
   const { res } = partida({ guarda: guardaDe({ "pv:banco": JSON.stringify(guardada) }) });
   assert.deepEqual(res, { ...guardada, padrao: false });
+});
+
+test("manifesto sem backup e versao 4.7", () => {
+  const ler = c => readFileSync(new URL("../" + c, import.meta.url), "utf8");
+  assert.match(ler("app/android/app/src/main/AndroidManifest.xml"), /android:allowBackup="false"/);
+  const gradle = ler("app/android/app/build.gradle");
+  assert.match(gradle, /versionCode 30\b/);
+  assert.match(gradle, /versionName "4\.7"/);
+  assert.match(ler("src/ajustes.js"), /VERSAO = "4\.7"/);
 });

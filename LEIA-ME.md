@@ -2,7 +2,7 @@
 
 Organizador pessoal no método GTD (caixa de entrada, hoje, próximas ações, planos de trás para
 frente, um plano dentro do outro, processos que você acompanha), com os mesmos dados no site, no app
-Android e no PC. Um usuário só.
+Android e no PC. Um usuário por banco (veja [Outras pessoas](#outras-pessoas)).
 
 A versão 4.0 ("cabine nova") trocou as telas e manteve o banco, as regras, o app Android e o Ditado. São
 cinco abas (Hoje · Entrada · Ações · Planos · Memória), a busca em tudo e os Ajustes no cabeçalho, e o "+"
@@ -115,6 +115,7 @@ por fim a partida (`acoes.js`).
 | `src/nativo.js` | Ponte com o app Android: alarmes, avisos tocando, respostas, links `planodevoo://`; e o `#item=<id>` com que o aviso do PC (Ditado) abre a tarefa no site |
 | `src/lugar.js` | Lugar de cada mudança, id do aparelho e o recado das escritas (`x-pv-*`) |
 | `src/nuvem.js` | Banco na nuvem: fila sem internet, ao vivo, cache, `processos`, fotos e anexos; e o banco local da prévia |
+| `src/conexao.js` | De qual banco este aparelho é: o link `#conectar=`, a conexão guardada (`pv:banco`) e a escolha na partida; as folhas "Usar outro banco" e "Trocar de banco" (com aviso do que se perderia) |
 | `src/entrar.js` | A tela de entrar (e-mail e código) e as fotos que vêm do banco |
 | `src/visor.js` | Foto em tela cheia, com zoom. Entra no histórico: o voltar do Android fecha o visor |
 | `src/arrastar.js` | Arrastar com eventos de ponteiro: matriz, blocos do Hoje e de Amanhã, Mudar ordem do plano e dos passos |
@@ -123,7 +124,7 @@ por fim a partida (`acoes.js`).
 | `src/estilo.css` | O visual: as cores em variáveis (claro e escuro), as fontes de `vendor/fontes/`, alvos de 44 px |
 | `src/tipos-padrao.json` | Tipos de aviso de fábrica: **um arquivo só**, usado pela página e pelo app; o Ditado tem uma cópia |
 | `vendor/` | A biblioteca do Supabase e as fontes (Barlow, Barlow Condensed, IBM Plex Mono), embutidas no app |
-| `supabase/` | Esquema, provas e cópia de segurança |
+| `supabase/` | Esquema, provas e cópia de segurança; `conexao.py` (monta o link), `novo_banco.py` e `atualizar_bancos.py` (veja [Outras pessoas](#outras-pessoas)) |
 | `app/android/` | App Android (veja abaixo) |
 
 ### Os testes (`testes/`)
@@ -136,6 +137,8 @@ por fim a partida (`acoes.js`).
 | `nuvem`, `integracao` `.test.mjs` | Fila sem internet, ao vivo, cache e a leitura que cruza com um envio |
 | `nucleo`, `componentes`, `voo`, `partida`, `nativo`, `visor` `.test.mjs` | A pilha de folhas e o histórico, as peças, o mapa, a partida e o Ditado, o app Android, o visor |
 | `captura`, `triagem`, `ficha`, `passos`, `folhas-tarefa`, `hoje`, `acoes`, `ia`, `anotacoes`, `assistente`, `telas-planos`, `hangar`, `telas-avisos`, `telas-gatilhos`, `telas-processos`, `telas-memoria`, `telas-progresso`, `telas-agenda`, `passos-tarefas`, `telas-registro`, `revisao`, `ajustes` `.test.mjs` | Cada tela e cada folha |
+| `conexao`, `conexao-telas` `.test.mjs` | O link e a conexão guardada (regras puras) e as folhas de trocar de banco |
+| `test_conexao_py`, `test_novo_banco`, `test_atualizar_bancos`, `test_conferir_alvo` `.py` | O mesmo link em Python, a montagem do banco de uma pessoa e a atualização de todos os bancos (rodam sem rede, com a API de mentira): `python -m unittest discover -s testes -p "test_*.py"` |
 | `navegador/ver.py` | Conferência e fotos de todas as cenas no Edge escondido |
 | `navegador/caminho.py` | O caminho inteiro com cliques de verdade no Edge escondido |
 
@@ -154,6 +157,35 @@ por fim a partida (`acoes.js`).
 | `Recado` | Cabeçalhos `x-pv-origem` e `x-pv-aparelho` que o Java manda em cada escrita (o Java nunca manda lugar) |
 | `EntradaActivity` | Ícone "Caixa de entrada" e Compartilhar: qualquer tipo de arquivo; imagem até 15 MB vai para `fotos`, o resto até 50 MB para `anexos` |
 | `MainActivity`, `PlanoWidget`, `CapturaTile` | A página, o widget e o botão "+ Plano de Voo" da barra de notificações |
+
+## Outras pessoas
+
+Cada pessoa usa o app com **o banco dela** (um projeto Supabase só dela). O código e o site são os mesmos;
+o que muda é a que banco o aparelho fala.
+
+- **`pv:banco`** é a chave do `localStorage` onde o aparelho guarda o banco dele: `{"ref","url","chave","nome"}`
+  (a chave é a pública, `anon`). Sem `pv:banco` e sem link, a página usa o banco de quem fez o site, como sempre.
+  Trocar de banco apaga a fila, o cache, as fotos pendentes e a sessão; mantém o id do aparelho, o lugar e os
+  ajustes dispensados. Se houver mudança sem enviar, a página pergunta antes e diz quantas se perderiam.
+- **O link** é o endereço do site com `#conectar=<payload>`. O `<payload>` é o JSON `{"u":<ref>,"k":<chave anon>,"n":<nome>}`
+  em base64url, sem `=`. Só vale com chave `anon` do mesmo `ref`; chave `service_role` é recusada e nada é guardado.
+  Quem abre o link vê "Banco de <nome>" na tela de entrar. `src/conexao.js` e `supabase/conexao.py` geram o mesmo link.
+- **Montar o banco de uma pessoa:** ela cria a conta no Supabase e gera um token de acesso; ele e o e-mail que ela usará
+  no app (que tem de ser membro da organização dela) vão num arquivo `<pessoa>.env` em `~/.plano-de-voo-bancos/`
+  (`PESSOA=`, `EMAIL_APP=`, `SUPABASE_ACCESS_TOKEN=`). Depois: `python supabase/novo_banco.py <pessoa> --nome "Nome"`.
+  Ele cria (ou reaproveita) a organização, o projeto e o usuário, aplica o esquema e a configuração do login,
+  grava `SUPABASE_REF`, `SUPABASE_URL` e `SUPABASE_ANON` no mesmo `.env` e escreve `<pessoa>-mensagem.txt`
+  (o texto de WhatsApp com o link). Pode rodar de novo: nada que já existe é criado outra vez. Não imprime token nem chave.
+- **Atualizar todos os bancos:** `python supabase/atualizar_bancos.py` aplica o esquema e confere o do Carlos e o de cada
+  pessoa. Um banco com problema não impede os outros; o resultado é falha se algum falhar.
+- **Ordem de uma versão nova:** 1) `python supabase/copiar_banco.py` (cópia do banco do Carlos);
+  2) `python montar.py`; 3) `python publicar_site.py`, que **começa rodando `atualizar_bancos.py` e não publica se algum
+  banco falhar** (banco primeiro, site depois); 4) o APK (`versionCode` e `versionName` em `app/android/app/build.gradle`
+  e o `npx cap sync android` antes, como em [Como mexer](#como-mexer)).
+- **Android:** o app tem `android:allowBackup="false"`, para o Android não levar o banco guardado e a sessão para
+  o backup do Google nem para outro aparelho.
+- **Nunca versione nada de `~/.plano-de-voo-bancos/`** (tokens, chaves, links e mensagens). Este repositório é público:
+  nenhum ref, chave, e-mail ou link de conexão real entra em código, teste, exemplo ou documento (os testes usam um ref de mentira).
 
 ## Planos, processos, passos e rascunhos
 
