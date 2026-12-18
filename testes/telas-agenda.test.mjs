@@ -427,7 +427,7 @@ test("Hoje › Agenda: o quarto segmento; o seg aceita agenda; o titulo do usuar
   const m = com([tarefa("x", { titulo: RUIM, dia: "2026-12-16" }), tarefa("y", { titulo: RUIM, quando: "2026-12-16T10:00" })]);
   m.r(`T.subs.hoje = "hoje"`);
   const h = m.r("telaHoje()");
-  assert.deepEqual([...h.matchAll(/data-acao="seg" data-seg="(\w+)"/g)].map(x => x[1]), ["hoje", "amanha", "semana", "agenda"]);
+  assert.deepEqual([...h.matchAll(/data-acao="seg" data-seg="(\w+)"/g)].map(x => x[1]), ["agora", "hoje", "amanha", "semana", "agenda"]);
   acao(m, "seg", { seg: "agenda" });
   assert.equal(m.r("T.subs.hoje"), "agenda");
   const a = m.r("telaHoje()");

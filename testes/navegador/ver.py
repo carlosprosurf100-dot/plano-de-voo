@@ -101,8 +101,14 @@ function __processos() {
 """
 # nome: (codigo, o que tem de estar na tela). "seletor|texto": o seletor visivel, com esse texto.
 CENAS = {
-    "hoje": ('__fichas(); desenhar();', ['#abas [data-ir="hoje"][aria-current="page"]', ".ceu-do-dia", ".agora-cartao", ".ceu-chip|4 dias seguidos"]),
-    "hoje-noite": ('__hora(21); __fichas(); document.documentElement.dataset.theme = "dark"; desenhoAnterior = null; desenhar();', [".ceu-do-dia.noite", '.segmento[aria-pressed="true"]|Hoje', ".ceu-chip|milhas hoje"]),
+    "hoje": ('T.subs.hoje = "hoje"; __fichas(); desenhar();', ['#abas [data-ir="hoje"][aria-current="page"]', ".ceu-do-dia", ".ceu-chip|4 dias seguidos", '.segmento[aria-pressed="true"]|Hoje']),
+    # 4.8: o cartao Agora mora no segmento Agora (o primeiro); o fim da fila de hoje oferece os proximos dias; e o modo Proximos dias, com o chip do dia
+    "agora": ('T.torre.modo = "hoje"; T.torre.pulados = []; __ir("hoje", "agora");', ['.segmento[aria-pressed="true"]|Agora', ".agora-cartao", ".agora-contador|de hoje", '.agora-cartao [data-acao="agora-proximo"]']),
+    "agora-fim": ('T.torre.modo = "hoje"; var x = missaoAgora(T.torre.ctx, T.torre.min, T.quem); T.torre.pulados = [x.missao, ...x.fila].map(i => i.id); __ir("hoje", "agora");',
+                  [".agora-cartao", '.agora-cartao [data-acao="agora-dias"]|Ver os próximos dias', '.agora-cartao [data-acao="agora-recomecar"]|Recomeçar']),
+    "agora-dias": ('Banco.item(novoItem({ titulo: "Mandar o orçamento", lista: "proximas", hoje: diaISO(new Date(agora() + 864e5)), exemplo: true })); T.torre.modo = "dias"; T.torre.pulados = []; __ir("hoje", "agora");',
+                   [".agora-cartao", ".agora-contador|dos próximos dias", ".agora-contador .etq", '.agora-cartao [data-acao="agora-recomecar"]|Voltar para hoje']),
+    "hoje-noite": ('T.subs.hoje = "hoje"; __hora(21); __fichas(); document.documentElement.dataset.theme = "dark"; desenhoAnterior = null; desenhar();', [".ceu-do-dia.noite", '.segmento[aria-pressed="true"]|Hoje', ".ceu-chip|milhas hoje"]),
     "amanha": ('__ir("hoje", "amanha");', ['.segmento[aria-pressed="true"]|Amanhã', ".sem-cab .rotulo|Amanhã"]),
     "semana": ('__ir("hoje", "semana");', ['.segmento[aria-pressed="true"]|Semana', ".sem-grade"]),
     # Hoje › Agenda (4.3), so para olhar: a semana com os dois lembretes das 15h lado a lado e a linha do agora; o mes

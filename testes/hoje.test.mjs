@@ -20,6 +20,8 @@ const gravados = (m, id) => m.r(`__gravou.filter(g => g[0] === "item" && g[1].id
 const timer = m => m.r("__cfg.filter(c => 'timer' in c).map(c => c.timer)").pop();
 /* o pedaco da tela entre duas marcas (o cartao Agora, uma secao) */
 const trecho = (h, de, ate) => { const a = h.indexOf(de); return a < 0 ? "" : h.slice(a, ate ? h.indexOf(ate, a + 1) : undefined); };
+/* o cartao Agora mora no segmento Agora: a tela dele, e de volta ao Hoje (o app abre no Hoje) */
+const telaAgora = m => { m.r('T.subs.hoje = "agora"'); const h = tela(m); m.r('T.subs.hoje = "hoje"'); return h; };
 const cartao = h => trecho(h, 'class="cartao agora-cartao"', "</section>");
 
 /* ---------- a regra do Hoje (paraHoje), do 3.0 ---------- */
@@ -135,7 +137,7 @@ test("torre e cartão Agora: a missão pode ser o passo da vez (com o ↳), nunc
   assert.equal(todas()[0], "p1", "o passo da vez, que herda o de hoje da mae");
   assert.deepEqual([...todas()].sort(), ["p1", "p3"], "a mae e o passo que nao e da vez ficam de fora; o de data propria entra; a solta sem data so nos proximos dias");
   assert.deepEqual(m.r('missaoAgora("", 0, "", "dias").fila.concat(missaoAgora("", 0, "", "dias").missao).map(i => i.id)').sort(), ["solta"]);
-  const c = cartao(tela(m));
+  const c = cartao(telaAgora(m));
   assert.match(c, /data-id="p1"[\s\S]*<span class="de-mae">↳ Pagar boleto<\/span>/);
   assert.match(c, /data-acao="agora-fazer" data-id="p1"/);
   m.r("abrirTorre()");
@@ -466,7 +468,7 @@ test("missaoAgora: com um lugar, fica de fora a tarefa de outro lugar; o tempo e
 
 test("cartão Agora: a missão, os dois seletores com rótulo, Fazer agora · Trocar · Adiar; sem tarefa, Pista livre", () => {
   const m = com([tarefa("a", { prazo: "2026-12-09" }), tarefa("b")]);
-  const c = cartao(tela(m));
+  const c = cartao(telaAgora(m));
   assert.match(c, /data-ajuda="agora-cartao"/);
   assert.match(c, /<label class="rotulo" for="agora-ctx">Onde estou<\/label>/);
   assert.match(c, /<label class="rotulo" for="agora-min">Quanto tempo<\/label>/);
@@ -477,12 +479,12 @@ test("cartão Agora: a missão, os dois seletores com rótulo, Fazer agora · Tr
   /* escolher o lugar e o tempo no cartao vale para a sessao */
   m.r('hjEscolheuNoCartao({ id: "agora-min", value: "15" }); hjEscolheuNoCartao({ id: "agora-ctx", value: "carro" })');
   assert.deepEqual(m.r("[T.torre.ctx, T.torre.min]"), ["carro", 15]);
-  assert.match(cartao(tela(m)), /<option value="carro" selected>/);
+  assert.match(cartao(telaAgora(m)), /<option value="carro" selected>/);
   m.r('hjEscolheuNoCartao({ id: "agora-min", value: "999" })');
   assert.equal(m.r("T.torre.min"), 0, "tempo fora da lista volta a Sem limite");
   const vazio = com([]);
-  assert.match(cartao(tela(vazio)), /Pista livre/);
-  assert.doesNotMatch(cartao(tela(vazio)), /agora-fazer/);
+  assert.match(cartao(telaAgora(vazio)), /Pista livre/);
+  assert.doesNotMatch(cartao(telaAgora(vazio)), /agora-fazer/);
 });
 
 test("Fazer agora: põe em hoje, liga o timer (minutos ou 25, até o tempo escolhido) e abre a folha Agora", () => {
@@ -507,7 +509,7 @@ test("Fazer agora: põe em hoje, liga o timer (minutos ou 25, até o tempo escol
 
 test("Trocar abre a torre com as 5 seguintes; escolher uma da fila a faz missão, no cartão também", () => {
   const m = com(["a", "b", "c", "d", "e", "f", "g"].map(id => tarefa(id)));
-  assert.match(cartao(tela(m)), /data-acao="agora-fazer" data-id="a"/);
+  assert.match(cartao(telaAgora(m)), /data-acao="agora-fazer" data-id="a"/);
   acao(m, "agora-trocar");
   let h = m.html();
   assert.match(h, /<h2>Torre de controle<\/h2>/);
@@ -518,11 +520,11 @@ test("Trocar abre a torre com as 5 seguintes; escolher uma da fila a faz missão
   acao(m, "torre-fila", { id: "d" });
   h = m.html();
   assert.match(trecho(h, "Sua missão agora"), /data-id="d"/);
-  assert.match(cartao(tela(m)), /data-acao="agora-fazer" data-id="d"/);
+  assert.match(cartao(telaAgora(m)), /data-acao="agora-fazer" data-id="d"/);
   /* mudar o lugar ou o tempo volta para a regra da torre */
   acao(m, "torre-local", { c: "carro" });
   assert.equal(m.r("T.torre.ctx"), "carro");
-  assert.match(cartao(tela(m)), /data-acao="agora-fazer" data-id="a"/);
+  assert.match(cartao(telaAgora(m)), /data-acao="agora-fazer" data-id="a"/);
   acao(m, "torre-min", { min: "30" });
   assert.equal(m.r("T.torre.min"), 30);
   assert.match(m.html(), /data-acao="torre-min" data-min="30" aria-pressed="true"/);
@@ -550,7 +552,7 @@ test("Quem faz aparece só quando há tarefa de IA, e filtra o Hoje e o cartão"
   assert.equal(m.r("T.quem"), "ia");
   const so = tela(m), listas = trecho(so, 'data-secao="');
   assert.ok(listas.includes('data-id="ia1"') && !listas.includes('data-id="eu1"'));
-  assert.match(cartao(so), /data-id="ia1"/);
+  assert.match(cartao(telaAgora(m)), /data-id="ia1"/);
   acao(m, "hj-quem", { q: "qualquer coisa" });
   assert.equal(m.r("T.quem"), "");
 });
@@ -777,9 +779,9 @@ test("Hoje: a vencida marcada para outro dia sai do Hoje e um aviso leva para a 
 
 test("cartão Agora: Próximo passa para a seguinte da fila; depois da última acabou, sem missão e sem gravar", () => {
   const m = com(["a", "b", "c"].map(id => tarefa(id)));
-  const missao = () => (/data-acao="agora-fazer" data-id="([^"]+)"/.exec(cartao(tela(m))) || [])[1];
+  const missao = () => (/data-acao="agora-fazer" data-id="([^"]+)"/.exec(cartao(telaAgora(m))) || [])[1];
   assert.equal(missao(), "a");
-  assert.match(cartao(tela(m)), /data-acao="agora-proximo"[^>]*>Próximo</);
+  assert.match(cartao(telaAgora(m)), /data-acao="agora-proximo"[^>]*>Próximo</);
   acao(m, "agora-proximo");
   assert.equal(missao(), "b");
   acao(m, "agora-proximo");
@@ -793,7 +795,7 @@ test("cartão Agora: Próximo passa para a seguinte da fila; depois da última a
   acao(dois, "agora-trocar");
   assert.match(dois.html(), /data-acao="agora-proximo"/);
   const so = com([tarefa("x")]);
-  assert.doesNotMatch(cartao(tela(so)), /agora-proximo/, "com uma tarefa so, sem Proximo");
+  assert.match(cartao(telaAgora(so)), /agora-proximo/, "com uma tarefa so, o Proximo aparece (leva ao fim da fila)");
 });
 
 /* ---------- 18/12/2026: Agora so com o de hoje; proximos dias; o fim da fila ---------- */
@@ -809,6 +811,18 @@ test("missaoAgora dias: amanhã antes de sem data, nada de hoje; diaDaMissao diz
   assert.deepEqual(fila(m, "dias"), ["amanha", "solta"]);
   assert.equal(m.r('diaDaMissao(PV.itens.get("amanha"), Date.now())'), AMANHA);
   assert.equal(m.r('diaDaMissao(PV.itens.get("solta"), Date.now())'), "");
+});
+
+test("diaDaMissao: so com prazo, o dia do prazo vale ate +7; +8 e sem data; recebe a lista pronta", () => {
+  const m = com([tarefa("sex", { hoje: null, prazo: "2026-12-11" }), tarefa("mais7", { hoje: null, prazo: "2026-12-17" }), tarefa("mais8", { hoje: null, prazo: "2026-12-18" }),
+    tarefa("hora", { hoje: null, prazo: "2026-12-13T09:00" })]);
+  const d = id => m.r(`diaDaMissao(PV.itens.get(${J(id)}), Date.now())`);
+  assert.equal(d("sex"), "2026-12-11");
+  assert.equal(d("mais7"), "2026-12-17");
+  assert.equal(d("mais8"), "");
+  assert.equal(d("hora"), "2026-12-13");
+  assert.deepEqual(fila(m, "dias"), ["sex", "hora", "mais7", "mais8"], "o prazo poe a tarefa no dia dele; alem dos 7, no fim");
+  assert.equal(m.r('(() => { const o = PV.itens, it = [...o.values()]; return diaDaMissao(o.get("sex"), Date.now(), it); })()'), "2026-12-11");
 });
 
 test("missaoAgora dias: os dias em ordem, a regra da torre dentro do dia; além de 7 dias fica de fora", () => {
@@ -852,4 +866,89 @@ test("modo dias: total e vistos contam a fila dos dias", () => {
   assert.deepEqual(tv(), [3, 1, false]);
   acao(m, "agora-proximo"); acao(m, "agora-proximo");
   assert.deepEqual(tv(), [3, 3, true]);
+});
+
+/* ---------- 18/12/2026: o segmento Agora, o contador e o fim da fila ---------- */
+const segs = h => [...h.matchAll(/data-acao="seg" data-seg="([a-z]+)" aria-pressed="(true|false)"/g)].map(x => x[1] + (x[2] === "true" ? "*" : ""));
+
+test("segmentos: Agora primeiro, app abre no Hoje; o cartão só mora no Agora", () => {
+  const m = com([tarefa("a")]);
+  const h = tela(m);
+  assert.deepEqual(segs(h), ["agora", "hoje*", "amanha", "semana", "agenda"]);
+  assert.doesNotMatch(h, /agora-cartao/);
+  acao(m, "seg", { seg: "agora" });
+  assert.match(m.r("telaHoje()"), /agora-cartao/);
+  assert.deepEqual(segs(m.r("telaHoje()")), ["agora*", "hoje", "amanha", "semana", "agenda"]);
+});
+
+test("cartão: contador e Próximo até o fim, depois a oferta", () => {
+  const m = com(["a", "b", "c"].map(id => tarefa(id)));
+  assert.match(cartao(telaAgora(m)), /1 de 3 de hoje/);
+  acao(m, "agora-proximo");
+  assert.match(cartao(telaAgora(m)), /2 de 3 de hoje/);
+  acao(m, "agora-proximo"); acao(m, "agora-proximo");
+  const c = cartao(telaAgora(m));
+  assert.match(c, /Você passou pelas 3 de hoje\./);
+  assert.match(c, /data-acao="agora-dias">Ver os próximos dias</);
+  assert.match(c, /data-acao="agora-recomecar">Recomeçar</);
+  acao(m, "agora-recomecar");
+  assert.match(cartao(telaAgora(m)), /1 de 3 de hoje/);
+  const so = com([tarefa("x")]);
+  acao(so, "agora-proximo");
+  assert.match(cartao(telaAgora(so)), /Você passou pela única de hoje\./);
+});
+
+test("oferta: próximos dias mostra o chip, o contador e Voltar para hoje; o fim deles", () => {
+  const m = com([tarefa("h"), tarefa("am", { hoje: AMANHA }), tarefa("sex", { hoje: "2026-12-11".replace("11", "12") })]);
+  acao(m, "agora-proximo");
+  acao(m, "agora-dias");
+  let c = cartao(telaAgora(m));
+  assert.match(c, /amanhã/);
+  assert.match(c, /1 de 2 dos próximos dias/);
+  assert.match(c, /data-acao="agora-recomecar">Voltar para hoje</);
+  acao(m, "agora-proximo");
+  c = cartao(telaAgora(m));
+  assert.match(c, /sáb, 12/);
+  assert.match(c, /2 de 2 dos próximos dias/);
+  acao(m, "agora-proximo");
+  c = cartao(telaAgora(m));
+  assert.match(c, /Você passou por tudo dos próximos dias\./);
+  assert.match(c, /data-acao="agora-recomecar">Recomeçar pelo de hoje</);
+  acao(m, "agora-recomecar");
+  assert.deepEqual(m.r("[T.torre.modo, T.torre.pulados.length]"), ["hoje", 0]);
+  assert.match(cartao(telaAgora(m)), /1 de 1 de hoje/);
+});
+
+test("chip: sem data e o dia da semana com o número", () => {
+  const m = com([tarefa("solta", { hoje: null })]);
+  acao(m, "agora-dias");
+  assert.match(cartao(telaAgora(m)), /sem data/);
+});
+
+test("nada para hoje: só uma sem data oferece os próximos dias; vazio nos dias volta para hoje", () => {
+  const m = com([tarefa("solta", { hoje: null })]);
+  const c = cartao(telaAgora(m));
+  assert.match(c, /Nada para hoje\./);
+  assert.match(c, /data-acao="agora-dias"/);
+  const v = com([]);
+  acao(v, "agora-dias");
+  const cv = cartao(telaAgora(v));
+  assert.match(cv, /Nada marcado para os próximos dias\./);
+  assert.match(cv, /data-acao="agora-recomecar">Voltar para hoje</);
+});
+
+test("filtro que esvazia o hoje ainda oferece os próximos dias", () => {
+  const m = com([tarefa("pc", { contexto: "pc" })]);
+  m.r('T.torre.ctx = "carro"');
+  const c = cartao(telaAgora(m));
+  assert.match(c, /Nada cabe nesse lugar e nesse tempo/);
+  assert.match(c, /data-acao="agora-dias"/);
+});
+
+test("a torre mostra o mesmo fim da fila", () => {
+  const m = com([tarefa("a")]);
+  acao(m, "agora-proximo");
+  acao(m, "agora-trocar");
+  assert.match(m.html(), /Você passou pela única de hoje\./);
+  assert.match(m.html(), /data-acao="agora-dias"/);
 });

@@ -112,11 +112,13 @@ async function tudo() {
   diz("salvo com o dia de hoje", pilhas().dia === diaISO() && !q("#veu"));
   // Hoje mostra a acao
   await clica('#abas [data-ir="hoje"]');
+  await clica('[data-acao="seg"][data-seg="agora"]');  // 4.8: o cartao Agora mora no segmento Agora
   diz("Hoje mostra a ação no cartão Agora", !!q(".agora-cartao") && q(".agora-cartao").innerText.includes("Comprar pilhas para o controle"));
   // Fazer agora
   await clica('.agora-cartao [data-acao="agora-fazer"]');
   diz("Fazer agora põe em hoje, liga o timer e abre a folha Agora", marcadaParaHoje(pilhas()) && !!PV.cfg.timer && PV.cfg.timer.item === pilhas().id && !!folhaAtual && !!folhaAtual.A && !!q("#cronometro"));
   await clica('#folha .fechar');
+  await clica('[data-acao="seg"][data-seg="hoje"]');
   // concluir na lista do Hoje: o confete sobe
   const caixa = q(`[data-secao] .ficha[data-id="${pilhas().id}"] [data-acao="concluir"]`);
   diz("a ação está na lista do Hoje", !!caixa && !q("#veu"));
@@ -305,10 +307,12 @@ async function tudo() {
   }
   // 15/12/2026: Proximo no cartao Agora passa para a seguinte da fila; a aba Vencidos das Acoes abre
   await clica('#abas [data-ir="hoje"]');
+  await clica('[data-acao="seg"][data-seg="agora"]');  // 4.8: o cartao Agora mora no segmento Agora
   const missaoDoCartao = () => (q('.agora-cartao [data-acao="agora-fazer"]') || { dataset: {} }).dataset.id;
   const antes = missaoDoCartao();
   await clica('.agora-cartao [data-acao="agora-proximo"]');
   diz("Próximo troca a missão do cartão Agora", !!antes && !!missaoDoCartao() && missaoDoCartao() !== antes, antes + " -> " + missaoDoCartao());
+  await clica('[data-acao="seg"][data-seg="hoje"]');
   await clica('#abas [data-ir="acoes"]'); await clica('[data-acao="acoes-sub"][data-v="vencidos"]');
   diz("a aba Vencidos abre", T.subs.acoes === "vencidos" && tem("vencidos"));
   // 4.3: Hoje › Agenda, so para olhar: abre na Semana; troca para Mes; desligar Prazos tira as marcas "vence" (o prazo do ex-4 e hoje)
