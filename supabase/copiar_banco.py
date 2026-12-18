@@ -14,8 +14,13 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from conferir import sql  # noqa: E402
+from conferir import alvo_do_carlos, sql as _sql  # noqa: E402
 from criar_projeto import RAIZ  # noqa: E402
+
+
+def sql(consulta: str):
+    """Sempre no banco do Carlos (esses scripts so mexem nele)."""
+    return _sql(alvo_do_carlos(), consulta)
 
 PASTA = RAIZ / ".backup"
 CHAVES = {"itens": "id", "planos": "id", "config": "dono", "tipos_aviso": "id", "respostas": "id", "historico": "id", "processos": "id"}

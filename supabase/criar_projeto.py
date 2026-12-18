@@ -22,16 +22,17 @@ NOME, REGIAO = "plano-de-voo", "sa-east-1"
 API = "https://api.supabase.com/v1"
 
 
-def token() -> str:
+def token_do_carlos() -> str:
     for linha in (Path.home() / "vestinsx-esteira" / ".env.local").read_text(encoding="utf-8").splitlines():
         if linha.startswith("SUPABASE_MGMT_TOKEN="):
             return linha.split("=", 1)[1].strip()
     raise SystemExit("token de administracao nao encontrado")
 
 
-def chamar(metodo: str, caminho: str, corpo=None):
+def chamar(metodo: str, caminho: str, corpo=None, token=None):
+    """`token=None` usa o do Carlos (~/vestinsx-esteira/.env.local); senao, o token dado (ex.: o de outra pessoa)."""
     req = urllib.request.Request(API + caminho, method=metodo, data=None if corpo is None else json.dumps(corpo).encode(),
-                                 headers={"Authorization": f"Bearer {token()}", "Content-Type": "application/json",
+                                 headers={"Authorization": f"Bearer {token_do_carlos() if token is None else token}", "Content-Type": "application/json",
                                           "User-Agent": "plano-de-voo-setup"})
     with urllib.request.urlopen(req, timeout=60) as r:
         texto = r.read().decode()
