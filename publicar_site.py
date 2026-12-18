@@ -10,9 +10,12 @@ from __future__ import annotations
 import shutil
 import subprocess
 import tempfile
+import sys
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent
+sys.path.insert(0, str(RAIZ / "supabase"))
+import atualizar_bancos  # noqa: E402
 ARQUIVOS = ["index.html", "supabase.js", "icone.png", "fontes"]
 REMOTO = "https://github.com/carlosprosurf100-dot/plano-de-voo.git"
 
@@ -22,6 +25,8 @@ def git(*args, cwd):
 
 
 def main() -> None:
+    if atualizar_bancos.main() != 0:
+        raise SystemExit("um banco nao esta em dia: nada foi publicado")
     faltando = [a for a in ARQUIVOS if not (RAIZ / "dist" / a).exists()]
     if faltando:
         raise SystemExit(f"rode python montar.py antes (faltam {faltando})")
