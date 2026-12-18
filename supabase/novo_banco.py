@@ -1,9 +1,11 @@
 """Monta o banco de UMA pessoa com o token de administracao dela e escreve o link e a mensagem de WhatsApp.
 
-    python supabase/novo_banco.py <pessoa> [--nome "Vera"]
+    python supabase/novo_banco.py <pessoa> [--nome "Ana"]
 
 Le  ~/.plano-de-voo-bancos/<pessoa>.env   (PESSOA, EMAIL_APP, SUPABASE_ACCESS_TOKEN)
 Grava no mesmo arquivo SUPABASE_REF, SUPABASE_URL, SUPABASE_ANON e cria <pessoa>-mensagem.txt.
+So no ultimo passo, depois de tudo conferido, grava PRONTO=1: e esse marcador que faz atualizar_bancos.py
+passar a contar o banco dessa pessoa (um banco pela metade nao trava as publicacoes do Carlos).
 Pode rodar de novo a qualquer momento: nada que ja existe e criado outra vez.
 A chave service_role vive so na memoria; o link so vai para o arquivo, nunca para a tela.
 """
@@ -23,12 +25,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import conferir as _conferir  # noqa: E402
 from conferir import Alvo  # noqa: E402
-from conexao import link_de_conexao  # noqa: E402
+from conexao import conexao_do_link, link_de_conexao  # noqa: E402
 from criar_projeto import API, NOME, REGIAO, chamar  # noqa: E402
 
 PASTA = Path.home() / ".plano-de-voo-bancos"
 ORG_PADRAO = "Plano de Voo"
 TENTATIVAS, ESPERA = 90, 10  # 15 minutos
+MORTOS = {"REMOVED", "INIT_FAILED", "PAUSE_FAILED", "RESTORE_FAILED", "GOING_DOWN"}  # nao adianta esperar
 
 
 def _arquivo(nome: str, sufixo: str) -> Path:
@@ -83,6 +86,35 @@ Se um dia aparecer "banco pausado", é porque ficou uma semana sem uso: me avise
 """
 
 
+def _detalhe(corpo: str) -> str:
+    """O `message`/`code` do JSON de erro do Supabase, ou o comeco do corpo; sempre ate 200 caracteres."""
+    try:
+        o = json.loads(corpo)
+    except ValueError:
+        o = None
+    if isinstance(o, dict):
+        partes = [str(o[k]) for k in ("message", "code") if o.get(k)]
+        if partes:
+            return " | ".join(partes)[:200]
+    return (corpo or "").strip()[:200]
+
+
+def falha_http(passo: str, e: urllib.error.HTTPError) -> SystemExit:
+    try:
+        corpo = e.read().decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        corpo = ""
+    return SystemExit(f"falhou em {passo}: HTTP {e.code}. {_detalhe(corpo)}".rstrip())
+
+
+def _no_passo(passo: str, funcao, *args):
+    """Roda uma chamada de administracao; se o Supabase recusar, para dizendo em que passo e por que."""
+    try:
+        return funcao(*args)
+    except urllib.error.HTTPError as e:
+        raise falha_http(passo, e) from None
+
+
 def _email_do_membro(m) -> str:
     if isinstance(m, str):
         return m
@@ -96,29 +128,32 @@ class ApiReal:
     def __init__(self, token: str):
         self.token = token
 
-    def _c(self, metodo, caminho, corpo=None):
-        return chamar(metodo, caminho, corpo, token=self.token)
+    def _c(self, passo, metodo, caminho, corpo=None):
+        return _no_passo(passo, chamar, metodo, caminho, corpo, self.token)
 
     def organizacoes(self):
-        return self._c("GET", "/organizations") or []
+        return self._c("listar organizacoes", "GET", "/organizations") or []
 
     def criar_organizacao(self, nome):
-        return self._c("POST", "/organizations", {"name": nome})
+        return self._c("criar organizacao", "POST", "/organizations", {"name": nome})
 
     def membros(self, slug):
-        return [e for e in (_email_do_membro(m) for m in (self._c("GET", f"/organizations/{slug}/members") or [])) if e]
+        return [e for e in (_email_do_membro(m) for m in (self._c("listar membros da organizacao", "GET", f"/organizations/{slug}/members") or [])) if e]
 
     def projetos(self):
-        return self._c("GET", "/projects") or []
+        return self._c("listar projetos", "GET", "/projects") or []
 
     def criar_projeto(self, org_id, nome, regiao, senha):
-        return self._c("POST", "/projects", {"organization_id": org_id, "name": nome, "region": regiao, "db_pass": senha})
+        return self._c("criar projeto", "POST", "/projects", {"organization_id": org_id, "name": nome, "region": regiao, "db_pass": senha})
 
     def estado(self, ref):
-        return self._c("GET", f"/projects/{ref}")["status"]
+        return self._c("ler estado do projeto", "GET", f"/projects/{ref}")["status"]
+
+    def restaurar(self, ref):
+        return self._c("religar projeto pausado", "POST", f"/projects/{ref}/restore", {})
 
     def chaves(self, ref):
-        return {k["name"]: k["api_key"] for k in self._c("GET", f"/projects/{ref}/api-keys") or [] if k.get("name") in ("anon", "service_role")}
+        return {k["name"]: k["api_key"] for k in self._c("ler chaves do projeto", "GET", f"/projects/{ref}/api-keys") or [] if k.get("name") in ("anon", "service_role")}
 
     def _admin(self, metodo, url, service, corpo=None):
         req = urllib.request.Request(url + "/auth/v1/admin/users" + ("?per_page=1000" if metodo == "GET" else ""), method=metodo,
@@ -129,7 +164,7 @@ class ApiReal:
             with urllib.request.urlopen(req, timeout=60) as r:
                 texto = r.read().decode()
         except urllib.error.HTTPError as e:
-            raise SystemExit(f"o Supabase recusou {metodo} em auth/admin/users (HTTP {e.code})") from None
+            raise falha_http("listar usuarios" if metodo == "GET" else "criar usuario", e) from None
         return json.loads(texto) if texto else None
 
     def usuarios(self, url, service):
@@ -148,6 +183,11 @@ class ApiReal:
 
     def conferir(self, alvo):
         return _conferir.conferir(alvo)
+
+
+def _inicial_maiuscula(s: str) -> str:
+    """So a primeira letra: .capitalize() poria o resto em minuscula ("Ana Maria" viraria "Ana maria")."""
+    return s[:1].upper() + s[1:]
 
 
 def _passo(nome: str, novo: bool) -> None:
@@ -174,17 +214,23 @@ def montar(pessoa: str, api=None, nome: str | None = None) -> str:
                          "Use o e-mail da conta Supabase ou convide este e-mail na equipe.")
     _passo("e-mail na equipe", True)
 
-    projeto = next((p for p in api.projetos() if p.get("name") == NOME and p.get("organization_id") == org["id"]), None)
+    projeto = next((p for p in api.projetos() if p.get("name") == NOME), None)  # so uma organizacao: o nome basta
     novo = projeto is None
     if novo:
         senha = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(32))  # nunca guardada nem impressa
         projeto = api.criar_projeto(org["id"], NOME, REGIAO, senha)
     ref = projeto["id"]
-    estado = None
+    estado, religado = None, False
     for _ in range(TENTATIVAS):
         estado = api.estado(ref)
         if estado == "ACTIVE_HEALTHY":
             break
+        if estado == "INACTIVE" and not religado:
+            print("projeto pausado: religando")
+            api.restaurar(ref)
+            religado = True
+        elif estado in MORTOS:
+            raise SystemExit(f"o projeto {ref} esta em estado {estado} e nao volta sozinho; veja no painel do Supabase")
         time.sleep(ESPERA)
     else:
         raise SystemExit(f"o projeto {ref} ainda nao ficou pronto depois de 15 minutos (estado {estado}); rode de novo mais tarde")
@@ -200,9 +246,9 @@ def montar(pessoa: str, api=None, nome: str | None = None) -> str:
     _passo("chaves", True)
 
     alvo = Alvo(ref, url, anon, token)
-    api.aplicar_esquema(alvo)
+    _no_passo("aplicar o esquema", api.aplicar_esquema, alvo)
     _passo("esquema", True)
-    api.configurar_login(alvo)
+    _no_passo("configurar o login", api.configurar_login, alvo)
     _passo("login", True)
     existe = email.lower() in {u.lower() for u in api.usuarios(url, service)}
     if not existe:
@@ -213,10 +259,15 @@ def montar(pessoa: str, api=None, nome: str | None = None) -> str:
         raise SystemExit(1)
     _passo("conferencia", True)
 
-    visivel = nome or env.get("PESSOA", pessoa).capitalize()
+    visivel = nome or _inicial_maiuscula(env.get("PESSOA") or pessoa)
     link = link_de_conexao(ref, anon, visivel)
+    certo = conexao_do_link(link)
+    if not certo or (certo["ref"], certo["chave"], certo["nome"]) != (ref, anon, visivel.strip()):
+        raise SystemExit(f"o link gerado nao passa na validacao do app (nome {visivel!r}): o nome precisa ter de 1 a 40 caracteres, "
+                         "sem quebra de linha; use --nome. Se o nome esta certo, a chave anon do projeto e que nao vale.")
     arquivo = _arquivo(pessoa, "-mensagem.txt")
     arquivo.write_text(mensagem(visivel, link), encoding="utf-8")
+    gravar_pessoa(pessoa, {"PRONTO": "1"})  # por ultimo: so agora o banco conta para atualizar_bancos.py
     print(f"pronto: {ref} | link e mensagem em {arquivo}")
     return link
 
@@ -224,6 +275,6 @@ def montar(pessoa: str, api=None, nome: str | None = None) -> str:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("pessoa")
-    ap.add_argument("--nome", help="nome que aparece no link (padrao: PESSOA com inicial maiuscula)")
+    ap.add_argument("--nome", help="nome que aparece no link (padrao: PESSOA, com a primeira letra maiuscula)")
     a = ap.parse_args()
     montar(a.pessoa, nome=a.nome)

@@ -22,15 +22,15 @@ def jwt(p):
 ANON = jwt({"iss": "supabase", "ref": REF, "role": "anon"})
 SITE = "https://carlosprosurf100-dot.github.io/plano-de-voo/"
 # o mesmo texto esta em conexao.test.mjs
-LINK_ESPERADO = SITE + "#conectar=eyJ1IjoiYWJjZGVmZ2hpamtsbW5vcHFyc3QiLCJrIjoiZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW1GaVkyUmxabWRvYVdwcmJHMXViM0J4Y25OMElpd2ljbTlzWlNJNkltRnViMjRpZlEuYXNzaW5hdHVyYSIsIm4iOiJWZXJhIFPDrWx2aWEifQ"
+LINK_ESPERADO = SITE + "#conectar=eyJ1IjoiYWJjZGVmZ2hpamtsbW5vcHFyc3QiLCJrIjoiZXlKaGJHY2lPaUpJVXpJMU5pSXNJblI1Y0NJNklrcFhWQ0o5LmV5SnBjM01pT2lKemRYQmhZbUZ6WlNJc0luSmxaaUk2SW1GaVkyUmxabWRvYVdwcmJHMXViM0J4Y25OMElpd2ljbTlzWlNJNkltRnViMjRpZlEuYXNzaW5hdHVyYSIsIm4iOiJBbmEgVGVzdGUifQ"
 
 
 class ConexaoTest(unittest.TestCase):
     def test_link_igual_ao_do_js(self):
-        self.assertEqual(conexao.link_de_conexao(REF, ANON, "Vera Sílvia"), LINK_ESPERADO)
+        self.assertEqual(conexao.link_de_conexao(REF, ANON, "Ana Teste"), LINK_ESPERADO)
 
     def test_ida_e_volta_e_texto_em_volta(self):
-        esperado = {"ref": REF, "url": f"https://{REF}.supabase.co", "chave": ANON, "nome": "Vera Sílvia"}
+        esperado = {"ref": REF, "url": f"https://{REF}.supabase.co", "chave": ANON, "nome": "Ana Teste"}
         self.assertEqual(conexao.conexao_do_link("  " + LINK_ESPERADO + " \nVeja o passo a passo"), esperado)
         self.assertEqual(conexao.conexao_do_link(LINK_ESPERADO.split("#conectar=")[1]), esperado)
 
@@ -45,7 +45,8 @@ class ConexaoTest(unittest.TestCase):
                       "#conectar=" + b64({"u": "ABC", "k": ANON, "n": "Ana"}),
                       "#conectar=" + b64({"u": REF, "k": ANON, "n": ""}),
                       "#conectar=" + b64({"u": REF, "k": ANON, "n": "x" * 41}),
-                      "#conectar=" + b64({"u": REF, "k": ANON, "n": "Ana\nMaria"})]:
+                      "#conectar=" + b64({"u": REF, "k": ANON, "n": "Ana\nMaria"}),
+                      "#conectar=" + b64({"u": REF, "k": ANON, "n": "😀" * 21})]:  # 42 unidades UTF-16, como no JS
             self.assertIsNone(conexao.conexao_do_link(texto), texto)
 
 

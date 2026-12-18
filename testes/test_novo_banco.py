@@ -1,6 +1,9 @@
 """novo_banco.py monta o banco de uma pessoa, sem rede (api simulada, pasta temporaria)."""
+import base64
 import io
+import json
 import sys
+import urllib.error
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -13,16 +16,27 @@ import novo_banco  # noqa: E402
 
 REF = "abcdefghijklmnopqrst"
 TOKEN = "sbp_token_falso_0123456789"
-ANON = "anon.chave.falsa"
+
+
+def _b64(o):
+    return base64.urlsafe_b64encode(json.dumps(o, separators=(",", ":")).encode()).decode().rstrip("=")
+
+
+ANON = f'{_b64({"alg": "HS256"})}.{_b64({"iss": "supabase", "ref": "abcdefghijklmnopqrst", "role": "anon"})}.assinatura'  # o link so vale com anon de verdade
 SERVICE = "service.chave.falsa"
 EMAIL = "pessoa@exemplo.com"
 ORG = {"id": "orgfalsa", "name": "Minha org"}
 PROJETO = {"id": REF, "name": "plano-de-voo", "organization_id": "orgfalsa", "status": "ACTIVE_HEALTHY"}
-ESCRITAS = ("criar_organizacao", "criar_projeto", "aplicar_esquema", "configurar_login", "criar_usuario", "conferir")
+ESCRITAS = ("criar_organizacao", "criar_projeto", "restaurar", "aplicar_esquema", "configurar_login", "criar_usuario", "conferir")
+
+
+def http(codigo, corpo):
+    return urllib.error.HTTPError("https://api.exemplo", codigo, "x", {}, io.BytesIO(corpo.encode()))
 
 
 class ApiFalsa:
-    def __init__(self, orgs=(), projetos=(), usuarios=(), membros=(EMAIL,), estados=("ACTIVE_HEALTHY",), chaves=None, conferiu=True):
+    def __init__(self, orgs=(), projetos=(), usuarios=(), membros=(EMAIL,), estados=("ACTIVE_HEALTHY",), chaves=None, conferiu=True, falha=None):
+        self.falha = falha or {}
         self.orgs, self.projs, self.users = list(orgs), list(projetos), list(usuarios)
         self.emails, self.estados, self.ok = list(membros), list(estados), conferiu
         self.keys = {"anon": ANON, "service_role": SERVICE} if chaves is None else chaves
@@ -72,11 +86,18 @@ class ApiFalsa:
         self._r("criar_usuario", url, email)
         self.users.append(email)
 
+    def restaurar(self, ref):
+        self._r("restaurar", ref)
+
     def aplicar_esquema(self, alvo):
         self._r("aplicar_esquema", alvo.ref)
+        if "aplicar_esquema" in self.falha:
+            raise self.falha["aplicar_esquema"]
 
     def configurar_login(self, alvo):
         self._r("configurar_login", alvo.ref)
+        if "configurar_login" in self.falha:
+            raise self.falha["configurar_login"]
 
     def conferir(self, alvo):
         self._r("conferir", alvo.ref)
@@ -94,13 +115,13 @@ class Base(unittest.TestCase):
         s = mock.patch.object(novo_banco.time, "sleep")
         s.start()
         self.addCleanup(s.stop)
-        (self.pasta / "vera.env").write_text(f"# nota\nPESSOA=vera\nEMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\n", encoding="utf-8")
+        (self.pasta / "ana.env").write_text(f"# nota\nPESSOA=ana\nEMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\n", encoding="utf-8")
 
     def rodar(self, api, **kw):
         saida = io.StringIO()
         with redirect_stdout(saida):
             try:
-                link = novo_banco.montar("vera", api=api, **kw)
+                link = novo_banco.montar("ana", api=api, **kw)
             finally:
                 self.saida = saida.getvalue()
         return link
@@ -117,21 +138,115 @@ class TestMontar(Base):
         self.assertEqual((e[1][1], nome, regiao), ("orgfalsa", "plano-de-voo", "sa-east-1"))
         self.assertEqual(len(senha), 32)
         self.assertEqual(e[4], ("criar_usuario", f"https://{REF}.supabase.co", EMAIL))
-        env = novo_banco.ler_pessoa("vera")
+        env = novo_banco.ler_pessoa("ana")
         self.assertEqual((env["SUPABASE_REF"], env["SUPABASE_URL"], env["SUPABASE_ANON"]), (REF, f"https://{REF}.supabase.co", ANON))
         self.assertEqual(env["SUPABASE_ACCESS_TOKEN"], TOKEN)
-        self.assertEqual(link, conexao.link_de_conexao(REF, ANON, "Vera"))
-        texto = (self.pasta / "vera-mensagem.txt").read_text(encoding="utf-8")
+        self.assertEqual(env["PRONTO"], "1")
+        self.assertEqual(link, conexao.link_de_conexao(REF, ANON, "Ana"))
+        texto = (self.pasta / "ana-mensagem.txt").read_text(encoding="utf-8")
         self.assertIn(link, texto)
-        self.assertIn("Oi, Vera!", texto)
+        self.assertIn("Oi, Ana!", texto)
         for segredo in (TOKEN, ANON, SERVICE, senha, link):
             self.assertNotIn(segredo, self.saida)
         self.assertIn(REF, self.saida)
 
+    def test_pronto_so_no_fim_e_continua_depois_de_rodar_de_novo(self):
+        with self.assertRaises(SystemExit):
+            self.rodar(ApiFalsa(conferiu=False))
+        env = novo_banco.ler_pessoa("ana")
+        self.assertIn("SUPABASE_REF", env)
+        self.assertNotIn("PRONTO", env)
+        self.rodar(ApiFalsa(orgs=[ORG], projetos=[PROJETO], usuarios=[EMAIL]))
+        self.assertEqual(novo_banco.ler_pessoa("ana")["PRONTO"], "1")
+        self.rodar(ApiFalsa(orgs=[ORG], projetos=[PROJETO], usuarios=[EMAIL]))
+        self.assertEqual(novo_banco.ler_pessoa("ana")["PRONTO"], "1")
+
+    def test_estado_parcial_nao_duplica_e_termina_pronto(self):
+        novo_banco.gravar_pessoa("ana", {"SUPABASE_REF": REF})
+        api = ApiFalsa(orgs=[ORG], projetos=[PROJETO], usuarios=[])
+        self.rodar(api)
+        nomes = [c[0] for c in api.escritas()]
+        self.assertNotIn("criar_organizacao", nomes)
+        self.assertNotIn("criar_projeto", nomes)
+        self.assertEqual(nomes.count("criar_usuario"), 1)
+        self.assertEqual(novo_banco.ler_pessoa("ana")["PRONTO"], "1")
+
+    def test_projeto_achado_pelo_nome_mesmo_com_outro_campo_de_org(self):
+        api = ApiFalsa(orgs=[ORG], projetos=[{"id": REF, "name": "plano-de-voo", "status": "ACTIVE_HEALTHY"}])
+        self.rodar(api)
+        self.assertNotIn("criar_projeto", [c[0] for c in api.escritas()])
+
     def test_nome_visivel_vem_do_argumento(self):
         api = ApiFalsa()
-        link = self.rodar(api, nome="Vera Lúcia")
-        self.assertEqual(link, conexao.link_de_conexao(REF, ANON, "Vera Lúcia"))
+        link = self.rodar(api, nome="Ana Lúcia")
+        self.assertEqual(link, conexao.link_de_conexao(REF, ANON, "Ana Lúcia"))
+
+    def test_nome_do_arquivo_so_ganha_a_inicial_maiuscula(self):
+        (self.pasta / "ana.env").write_text(f"PESSOA=ana MARIA da Silva\nEMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\n", encoding="utf-8")
+        link = self.rodar(ApiFalsa())
+        self.assertEqual(conexao.conexao_do_link(link)["nome"], "Ana MARIA da Silva")
+
+    def test_sem_pessoa_no_env_usa_o_nome_do_arquivo(self):
+        (self.pasta / "ana.env").write_text(f"EMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\n", encoding="utf-8")
+        link = self.rodar(ApiFalsa())
+        self.assertEqual(conexao.conexao_do_link(link)["nome"], "Ana")
+
+    def test_nome_invalido_para_antes_de_escrever_a_mensagem(self):
+        for ruim in ("x" * 41, "Ana\nMaria", "😀" * 21):
+            (self.pasta / "ana-mensagem.txt").unlink(missing_ok=True)
+            with self.assertRaises(SystemExit) as c:
+                self.rodar(ApiFalsa(orgs=[ORG], projetos=[PROJETO], usuarios=[EMAIL]), nome=ruim)
+            self.assertIn("--nome", str(c.exception))
+            self.assertFalse((self.pasta / "ana-mensagem.txt").exists())
+            self.assertNotIn("PRONTO", novo_banco.ler_pessoa("ana"))
+        self.rodar(ApiFalsa(orgs=[ORG], projetos=[PROJETO], usuarios=[EMAIL]), nome="😀" * 20)
+
+    def test_falha_no_login_diz_o_passo_e_o_motivo(self):
+        corpo = '{"message":"Your plan does not allow this","code":"entitlement_required"}'
+        api = ApiFalsa(falha={"configurar_login": http(400, corpo)})
+        with self.assertRaises(SystemExit) as c:
+            self.rodar(api)
+        msg = str(c.exception)
+        self.assertIn("configurar o login", msg)
+        self.assertIn("HTTP 400", msg)
+        self.assertIn("entitlement_required", msg)
+        self.assertNotIn(TOKEN, msg)
+        self.assertNotIn("criar_usuario", [c[0] for c in api.escritas()])
+        self.assertFalse((self.pasta / "ana-mensagem.txt").exists())
+
+    def test_falha_no_esquema_corta_o_corpo_longo(self):
+        api = ApiFalsa(falha={"aplicar_esquema": http(500, "x" * 900)})
+        with self.assertRaises(SystemExit) as c:
+            self.rodar(api)
+        self.assertIn("aplicar o esquema", str(c.exception))
+        self.assertLess(len(str(c.exception)), 300)
+
+    def test_falha_da_api_real_nomeia_o_passo(self):
+        def quebra(*a, **k):
+            raise http(401, '{"message":"Unauthorized"}')
+        with mock.patch.object(novo_banco, "chamar", quebra):
+            with self.assertRaises(SystemExit) as c:
+                novo_banco.ApiReal(TOKEN).projetos()
+        self.assertEqual(str(c.exception), "falhou em listar projetos: HTTP 401. Unauthorized")
+
+    def test_projeto_pausado_e_religado_uma_vez(self):
+        pausado = dict(PROJETO, status="INACTIVE")
+        api = ApiFalsa(orgs=[ORG], projetos=[pausado], usuarios=[EMAIL], estados=("INACTIVE", "RESTORING", "ACTIVE_HEALTHY"))
+        self.rodar(api)
+        self.assertEqual([c for c in api.chamadas if c[0] == "restaurar"], [("restaurar", REF)])
+        self.assertIn("projeto pausado: religando", self.saida)
+        self.assertEqual(novo_banco.ler_pessoa("ana")["PRONTO"], "1")
+
+    def test_projeto_pausando_so_espera(self):
+        api = ApiFalsa(orgs=[ORG], projetos=[PROJETO], usuarios=[EMAIL], estados=("PAUSING", "ACTIVE_HEALTHY"))
+        self.rodar(api)
+        self.assertNotIn("restaurar", [c[0] for c in api.chamadas])
+
+    def test_projeto_morto_para_logo_dizendo_o_estado(self):
+        api = ApiFalsa(orgs=[ORG], projetos=[PROJETO], estados=("INIT_FAILED",))
+        with self.assertRaises(SystemExit) as c:
+            self.rodar(api)
+        self.assertIn("INIT_FAILED", str(c.exception))
 
     def test_rodar_de_novo_nao_duplica_nada(self):
         api = ApiFalsa(orgs=[ORG], projetos=[PROJETO], usuarios=[EMAIL.upper()])
@@ -166,14 +281,14 @@ class TestMontar(Base):
             self.rodar(api)
         self.assertEqual(str(c.exception), "O projeto não tem a chave anon antiga; o app precisa dela.")
         self.assertNotIn("criar_usuario", [x[0] for x in api.escritas()])
-        self.assertNotIn("SUPABASE_REF", novo_banco.ler_pessoa("vera"))
+        self.assertNotIn("SUPABASE_REF", novo_banco.ler_pessoa("ana"))
 
     def test_conferir_falhou_sai_com_erro(self):
         api = ApiFalsa(conferiu=False)
         with self.assertRaises(SystemExit) as c:
             self.rodar(api)
         self.assertEqual(c.exception.code, 1)
-        self.assertFalse((self.pasta / "vera-mensagem.txt").exists())
+        self.assertFalse((self.pasta / "ana-mensagem.txt").exists())
 
     def test_projeto_nao_fica_pronto(self):
         api = ApiFalsa(estados=("COMING_UP",))
@@ -188,7 +303,7 @@ class TestMontar(Base):
         self.assertIn("conferir", [c[0] for c in api.escritas()])
 
     def test_falta_token_ou_email_para(self):
-        (self.pasta / "vera.env").write_text("PESSOA=vera\n", encoding="utf-8")
+        (self.pasta / "ana.env").write_text("PESSOA=ana\n", encoding="utf-8")
         with self.assertRaises(SystemExit) as c:
             self.rodar(ApiFalsa())
         self.assertIn("SUPABASE_ACCESS_TOKEN", str(c.exception))
@@ -201,17 +316,17 @@ class TestMontar(Base):
 
 class TestPessoa(Base):
     def test_gravar_pessoa_preserva_linhas(self):
-        novo_banco.gravar_pessoa("vera", {"SUPABASE_REF": REF, "EMAIL_APP": "nova@exemplo.com"})
-        texto = (self.pasta / "vera.env").read_text(encoding="utf-8")
+        novo_banco.gravar_pessoa("ana", {"SUPABASE_REF": REF, "EMAIL_APP": "nova@exemplo.com"})
+        texto = (self.pasta / "ana.env").read_text(encoding="utf-8")
         self.assertIn(f"SUPABASE_ACCESS_TOKEN={TOKEN}", texto)
         self.assertIn("# nota", texto)
         self.assertEqual(texto.count("EMAIL_APP="), 1)
-        env = novo_banco.ler_pessoa("vera")
-        self.assertEqual((env["EMAIL_APP"], env["SUPABASE_REF"], env["PESSOA"]), ("nova@exemplo.com", REF, "vera"))
+        env = novo_banco.ler_pessoa("ana")
+        self.assertEqual((env["EMAIL_APP"], env["SUPABASE_REF"], env["PESSOA"]), ("nova@exemplo.com", REF, "ana"))
 
     def test_mensagem_tem_o_link_e_o_nome(self):
-        m = novo_banco.mensagem("Vera", "https://exemplo/#conectar=xyz")
-        self.assertTrue(m.startswith("Oi, Vera! Seu Plano de Voo está pronto.\n\nNo computador:"))
+        m = novo_banco.mensagem("Ana", "https://exemplo/#conectar=xyz")
+        self.assertTrue(m.startswith("Oi, Ana! Seu Plano de Voo está pronto.\n\nNo computador:"))
         self.assertIn("\nhttps://exemplo/#conectar=xyz\n", m)
         self.assertIn("Cole este mesmo link e toque em \"Conectar\".", m)
         self.assertTrue(m.rstrip().endswith("me avise que eu religo."))

@@ -36,7 +36,7 @@ def _nome_vale(nome) -> bool:
     if not isinstance(nome, str):
         return False
     limpo = nome.strip()
-    return 1 <= len(limpo) <= 40 and not re.search(r"[\x00-\x1f\x7f-\x9f]", limpo)
+    return 1 <= len(limpo.encode("utf-16-le")) // 2 <= 40 and not re.search(r"[\x00-\x1f\x7f-\x9f]", limpo)
 
 
 def link_de_conexao(ref: str, anon: str, nome: str) -> str:

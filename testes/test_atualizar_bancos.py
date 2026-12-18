@@ -2,6 +2,7 @@
 import io
 import sys
 import tempfile
+import urllib.error
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -17,7 +18,7 @@ from conferir import Alvo  # noqa: E402
 
 REF_V = "abcdefghijklmnopqrst"
 REF_C = "tsrqponmlkjihgfedcba"
-TOKEN_V = "sbp_token_falso_vera"
+TOKEN_V = "sbp_token_falso_ana"
 ALVO_C = Alvo(REF_C, f"https://{REF_C}.supabase.co", "anon.carlos.falsa", None)
 
 
@@ -51,11 +52,15 @@ class Base(unittest.TestCase):
         c.start()
         self.addCleanup(c.stop)
 
-    def pessoa(self, nome, ref=REF_V, completo=True):
+    def pessoa(self, nome, ref=REF_V, completo=True, pronto=True, token=True):
         self.pasta.mkdir(parents=True, exist_ok=True)
-        linhas = [f"PESSOA={nome}", "EMAIL_APP=a@exemplo.com", f"SUPABASE_ACCESS_TOKEN={TOKEN_V}"]
+        linhas = [f"PESSOA={nome}", "EMAIL_APP=a@exemplo.com"]
+        if token:
+            linhas.append(f"SUPABASE_ACCESS_TOKEN={TOKEN_V}")
         if completo:
             linhas += [f"SUPABASE_REF={ref}", f"SUPABASE_URL=https://{ref}.supabase.co", "SUPABASE_ANON=anon.falsa"]
+        if pronto:
+            linhas.append("PRONTO=1")
         (self.pasta / f"{nome}.env").write_text("\n".join(linhas) + "\n", encoding="utf-8")
 
     def roda(self, api):
@@ -70,48 +75,74 @@ class TestAtualizarBancos(Base):
         self.assertEqual(atualizar_bancos.bancos(), [("carlos", ALVO_C)])
 
     def test_ignora_env_incompleto_e_mensagem(self):
-        self.pessoa("vera")
-        self.pessoa("ana", ref="aaaaaaaaaaaaaaaaaaaa")
+        self.pessoa("ana")
+        self.pessoa("bia", ref="aaaaaaaaaaaaaaaaaaaa")
         self.pessoa("zeca", completo=False)
-        (self.pasta / "vera-mensagem.txt").write_text("oi", encoding="utf-8")
+        self.pessoa("meio", ref="bbbbbbbbbbbbbbbbbbbb", pronto=False)  # tem REF mas o setup nao terminou
+        (self.pasta / "ana-mensagem.txt").write_text("oi", encoding="utf-8")
         nomes = [n for n, _ in atualizar_bancos.bancos()]
-        self.assertEqual(nomes, ["carlos", "ana", "vera"])
-        vera = dict(atualizar_bancos.bancos())["vera"]
-        self.assertEqual((vera.ref, vera.token), (REF_V, TOKEN_V))
+        self.assertEqual(nomes, ["carlos", "ana", "bia"])
+        ana = dict(atualizar_bancos.bancos())["ana"]
+        self.assertEqual((ana.ref, ana.token), (REF_V, TOKEN_V))
+
+    def test_banco_sem_token_diz_para_pedir_outro_e_nao_usa_o_do_carlos(self):
+        self.pessoa("ana", token=False)
+        api = ApiFalsa()
+        codigo, saida = self.roda(api)
+        self.assertEqual(codigo, 1)
+        self.assertIn("ana: sem token: peça um token novo", saida)
+        self.assertIn("ok carlos", saida)
+        self.assertNotIn(("esquema", REF_V), api.chamadas)
+
+    def test_token_recusado_diz_para_pedir_outro(self):
+        self.pessoa("ana")
+        for codigo_http in (401, 403):
+            api = ApiFalsa()
+            api.estado = lambda alvo, c=codigo_http: (_ for _ in ()).throw(urllib.error.HTTPError("u", c, "x", {}, None)) if alvo.ref == REF_V else "ACTIVE_HEALTHY"
+            codigo, saida = self.roda(api)
+            self.assertEqual(codigo, 1)
+            self.assertIn("ana: token recusado: peça um token novo", saida)
+            self.assertIn("ok carlos", saida)
+
+    def test_recusa_no_banco_do_carlos_continua_igual(self):
+        api = ApiFalsa()
+        api.estado = lambda alvo: (_ for _ in ()).throw(urllib.error.HTTPError("u", 401, "x", {}, None))
+        _, saida = self.roda(api)
+        self.assertIn("carlos: o Supabase recusou (HTTP 401)", saida)
 
     def test_todos_ok_retorna_zero(self):
-        self.pessoa("vera")
+        self.pessoa("ana")
         api = ApiFalsa()
         codigo, saida = self.roda(api)
         self.assertEqual(codigo, 0)
         self.assertIn("ok carlos", saida)
-        self.assertIn("ok vera", saida)
+        self.assertIn("ok ana", saida)
         self.assertNotIn(TOKEN_V, saida)
 
     def test_banco_pausado_para_a_publicacao_e_diz_qual(self):
-        self.pessoa("vera")
+        self.pessoa("ana")
         api = ApiFalsa(estados={REF_V: "INACTIVE"})
         codigo, saida = self.roda(api)
         self.assertEqual(codigo, 1)
         self.assertIn("ok carlos", saida)
-        self.assertIn("vera: banco INACTIVE (pausado ou parado). Religue em supabase.com > projeto plano-de-voo > Resume project.", saida)
+        self.assertIn("ana: banco INACTIVE (pausado ou parado). Religue em supabase.com > projeto plano-de-voo > Resume project.", saida)
         self.assertIn(("esquema", REF_C), api.chamadas)
         self.assertNotIn(("esquema", REF_V), api.chamadas)
 
     def test_conferir_falso_e_falha(self):
-        self.pessoa("vera")
+        self.pessoa("ana")
         codigo, saida = self.roda(ApiFalsa(conferem={REF_V: False}))
         self.assertEqual(codigo, 1)
-        self.assertIn("vera: conferir falhou", saida)
+        self.assertIn("ana: conferir falhou", saida)
 
     def test_erro_de_rede_nao_esconde_os_outros_nem_vaza_texto(self):
-        self.pessoa("vera")
+        self.pessoa("ana")
         codigo, saida = self.roda(ApiFalsa(quebra=(REF_C,)))
         self.assertEqual(codigo, 1)
         self.assertIn("carlos:", saida)
         self.assertIn("OSError", saida)
         self.assertNotIn("sbp_segredo", saida)
-        self.assertIn("ok vera", saida)
+        self.assertIn("ok ana", saida)
 
     def test_publicar_nao_sobe_com_banco_falhando(self):
         chamadas = []
