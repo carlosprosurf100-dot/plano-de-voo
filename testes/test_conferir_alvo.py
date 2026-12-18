@@ -69,6 +69,17 @@ class TestAlvo(unittest.TestCase):
         self.assertEqual(corpo["mailer_otp_length"], 6)
         self.assertEqual(corpo["site_url"], conexao.SITE)
 
+    def test_configurar_remetente_corpo(self):
+        vistas, saida = [], io.StringIO()
+        with mock.patch.object(conferir, "chamar", lambda m, c, corpo=None, token=None: vistas.append((m, c, corpo, token))), \
+                redirect_stdout(saida):
+            conferir.configurar_remetente(ALVO, "pessoa@exemplo.com", "abcdefghijklmnop")
+        self.assertEqual(vistas, [("PATCH", f"/projects/{REF}/config/auth", {
+            "smtp_admin_email": "pessoa@exemplo.com", "smtp_user": "pessoa@exemplo.com", "smtp_pass": "abcdefghijklmnop",
+            "smtp_host": "smtp.gmail.com", "smtp_port": "465", "smtp_sender_name": "Plano de Voo",
+        }, "TOKEN")])
+        self.assertEqual(saida.getvalue().strip(), "remetente configurado")
+
     def test_cli_do_carlos_igual(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / ".env.local").write_text(f"SUPABASE_REF={REF}\nSUPABASE_URL={URL}\nSUPABASE_ANON=ANON\nOUTRO=x\n", encoding="utf-8")

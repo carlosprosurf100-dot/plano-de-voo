@@ -82,6 +82,15 @@ def configurar_login(alvo: Alvo) -> None:
     print("login configurado")
 
 
+def configurar_remetente(alvo: Alvo, email: str, senha: str) -> None:
+    """O Gmail da pessoa como remetente do codigo (o remetente embutido do plano gratuito recusa modelo proprio)."""
+    chamar("PATCH", f"/projects/{alvo.ref}/config/auth", {
+        "smtp_admin_email": email, "smtp_user": email, "smtp_pass": senha,
+        "smtp_host": "smtp.gmail.com", "smtp_port": "465", "smtp_sender_name": "Plano de Voo",
+    }, token=alvo.token)
+    print("remetente configurado")
+
+
 def conferir(alvo: Alvo) -> bool:
     ok = True
 

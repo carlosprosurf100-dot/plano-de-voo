@@ -25,9 +25,10 @@ def _b64(o):
 ANON = f'{_b64({"alg": "HS256"})}.{_b64({"iss": "supabase", "ref": "abcdefghijklmnopqrst", "role": "anon"})}.assinatura'  # o link so vale com anon de verdade
 SERVICE = "service.chave.falsa"
 EMAIL = "pessoa@exemplo.com"
+SENHA_SMTP = "qwer tyui opas dfgh"  # como o Google mostra: com espacos
 ORG = {"id": "orgfalsa", "name": "Minha org"}
 PROJETO = {"id": REF, "name": "plano-de-voo", "organization_id": "orgfalsa", "status": "ACTIVE_HEALTHY"}
-ESCRITAS = ("criar_organizacao", "criar_projeto", "restaurar", "aplicar_esquema", "configurar_login", "criar_usuario", "conferir")
+ESCRITAS = ("criar_organizacao", "criar_projeto", "restaurar", "aplicar_esquema", "configurar_remetente", "configurar_login", "criar_usuario", "conferir")
 
 
 def http(codigo, corpo):
@@ -94,6 +95,11 @@ class ApiFalsa:
         if "aplicar_esquema" in self.falha:
             raise self.falha["aplicar_esquema"]
 
+    def configurar_remetente(self, alvo, email, senha):
+        self._r("configurar_remetente", email, senha)
+        if "configurar_remetente" in self.falha:
+            raise self.falha["configurar_remetente"]
+
     def configurar_login(self, alvo):
         self._r("configurar_login", alvo.ref)
         if "configurar_login" in self.falha:
@@ -115,7 +121,7 @@ class Base(unittest.TestCase):
         s = mock.patch.object(novo_banco.time, "sleep")
         s.start()
         self.addCleanup(s.stop)
-        (self.pasta / "ana.env").write_text(f"# nota\nPESSOA=ana\nEMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\n", encoding="utf-8")
+        (self.pasta / "ana.env").write_text(f"# nota\nPESSOA=ana\nEMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\nSMTP_SENHA={SENHA_SMTP}\n", encoding="utf-8")
 
     def rodar(self, api, **kw):
         saida = io.StringIO()
@@ -132,12 +138,12 @@ class TestMontar(Base):
         api = ApiFalsa()
         link = self.rodar(api)
         e = api.escritas()
-        self.assertEqual([c[0] for c in e], ["criar_organizacao", "criar_projeto", "aplicar_esquema", "configurar_login", "criar_usuario", "conferir"])
+        self.assertEqual([c[0] for c in e], ["criar_organizacao", "criar_projeto", "aplicar_esquema", "configurar_remetente", "configurar_login", "criar_usuario", "conferir"])
         self.assertEqual(e[0], ("criar_organizacao", "Plano de Voo"))
         nome, regiao, senha = e[1][2], e[1][3], e[1][4]
         self.assertEqual((e[1][1], nome, regiao), ("orgfalsa", "plano-de-voo", "sa-east-1"))
         self.assertEqual(len(senha), 32)
-        self.assertEqual(e[4], ("criar_usuario", f"https://{REF}.supabase.co", EMAIL))
+        self.assertEqual(e[5], ("criar_usuario", f"https://{REF}.supabase.co", EMAIL))
         env = novo_banco.ler_pessoa("ana")
         self.assertEqual((env["SUPABASE_REF"], env["SUPABASE_URL"], env["SUPABASE_ANON"]), (REF, f"https://{REF}.supabase.co", ANON))
         self.assertEqual(env["SUPABASE_ACCESS_TOKEN"], TOKEN)
@@ -182,12 +188,12 @@ class TestMontar(Base):
         self.assertEqual(link, conexao.link_de_conexao(REF, ANON, "Ana Lúcia"))
 
     def test_nome_do_arquivo_so_ganha_a_inicial_maiuscula(self):
-        (self.pasta / "ana.env").write_text(f"PESSOA=ana MARIA da Silva\nEMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\n", encoding="utf-8")
+        (self.pasta / "ana.env").write_text(f"PESSOA=ana MARIA da Silva\nEMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\nSMTP_SENHA={SENHA_SMTP}\n", encoding="utf-8")
         link = self.rodar(ApiFalsa())
         self.assertEqual(conexao.conexao_do_link(link)["nome"], "Ana MARIA da Silva")
 
     def test_sem_pessoa_no_env_usa_o_nome_do_arquivo(self):
-        (self.pasta / "ana.env").write_text(f"EMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\n", encoding="utf-8")
+        (self.pasta / "ana.env").write_text(f"EMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\nSMTP_SENHA={SENHA_SMTP}\n", encoding="utf-8")
         link = self.rodar(ApiFalsa())
         self.assertEqual(conexao.conexao_do_link(link)["nome"], "Ana")
 
@@ -251,21 +257,48 @@ class TestMontar(Base):
     def test_rodar_de_novo_nao_duplica_nada(self):
         api = ApiFalsa(orgs=[ORG], projetos=[PROJETO], usuarios=[EMAIL.upper()])
         self.rodar(api)
-        self.assertEqual([c[0] for c in api.escritas()], ["aplicar_esquema", "configurar_login", "conferir"])
+        self.assertEqual([c[0] for c in api.escritas()], ["aplicar_esquema", "configurar_remetente", "configurar_login", "conferir"])
         self.assertIn("ja existia", self.saida)
 
-    def test_email_fora_da_equipe_para_antes_de_criar_o_usuario(self):
+    def test_email_fora_da_equipe_nao_bloqueia(self):
         api = ApiFalsa(orgs=[ORG], membros=["outra@exemplo.com"])
-        with self.assertRaises(SystemExit) as c:
-            self.rodar(api)
-        self.assertEqual(str(c.exception), f"O e-mail {EMAIL} não é membro da organização do Supabase: o Supabase só manda o código para membros. "
-                                           "Use o e-mail da conta Supabase ou convide este e-mail na equipe.")
-        self.assertEqual(api.escritas(), [])
-
-    def test_email_membro_ignora_maiusculas(self):
-        api = ApiFalsa(orgs=[ORG], membros=[EMAIL.upper()])
         self.rodar(api)
         self.assertIn("criar_usuario", [c[0] for c in api.escritas()])
+        self.assertNotIn("membros", [c[0] for c in api.chamadas])
+        self.assertNotIn("e-mail na equipe", self.saida)
+
+    def test_remetente_antes_do_login(self):
+        api = ApiFalsa()
+        self.rodar(api)
+        nomes = [c[0] for c in api.chamadas]
+        self.assertEqual(nomes.index("configurar_remetente") + 1, nomes.index("configurar_login"))
+        self.assertEqual([c for c in api.chamadas if c[0] == "configurar_remetente"], [("configurar_remetente", EMAIL, "qwertyuiopasdfgh")])
+
+    def test_sem_senha_smtp_para_antes_de_tudo(self):
+        (self.pasta / "ana.env").write_text(f"PESSOA=ana\nEMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\n", encoding="utf-8")
+        api = ApiFalsa()
+        with self.assertRaises(SystemExit) as c:
+            self.rodar(api)
+        self.assertIn("SMTP_SENHA", str(c.exception))
+        self.assertIn("senha de app", str(c.exception))
+        self.assertEqual(api.chamadas, [])
+
+    def test_senha_smtp_nunca_aparece(self):
+        import contextlib
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.rodar(ApiFalsa())
+        for saida in (self.saida, err.getvalue()):
+            self.assertNotIn(SENHA_SMTP, saida)
+            self.assertNotIn(SENHA_SMTP.replace(" ", ""), saida)
+
+    def test_falha_no_remetente_nomeia_o_passo_sem_a_senha(self):
+        api = ApiFalsa(falha={"configurar_remetente": http(400, '{"message":"smtp invalido"}')})
+        with self.assertRaises(SystemExit) as c:
+            self.rodar(api)
+        self.assertIn("configurar o remetente", str(c.exception))
+        self.assertNotIn(SENHA_SMTP.replace(" ", ""), str(c.exception))
+        self.assertNotIn("configurar_login", [x[0] for x in api.chamadas])
 
     def test_duas_organizacoes_para(self):
         api = ApiFalsa(orgs=[ORG, {"id": "outra", "name": "Segunda org"}])

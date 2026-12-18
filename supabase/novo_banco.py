@@ -2,7 +2,9 @@
 
     python supabase/novo_banco.py <pessoa> [--nome "Ana"]
 
-Le  ~/.plano-de-voo-bancos/<pessoa>.env   (PESSOA, EMAIL_APP, SUPABASE_ACCESS_TOKEN)
+Le  ~/.plano-de-voo-bancos/<pessoa>.env   (PESSOA, EMAIL_APP, SUPABASE_ACCESS_TOKEN, SMTP_SENHA)
+SMTP_SENHA e a senha de app do Gmail de EMAIL_APP (a que o Google mostra, com ou sem espacos): o Gmail da pessoa
+passa a ser o remetente do codigo de login, passo "configurar o remetente" logo antes de "configurar o login".
 Grava no mesmo arquivo SUPABASE_REF, SUPABASE_URL, SUPABASE_ANON e cria <pessoa>-mensagem.txt.
 So no ultimo passo, depois de tudo conferido, grava PRONTO=1: e esse marcador que faz atualizar_bancos.py
 passar a contar o banco dessa pessoa (um banco pela metade nao trava as publicacoes do Carlos).
@@ -43,7 +45,7 @@ def _arquivo(nome: str, sufixo: str) -> Path:
 def ler_pessoa(nome: str) -> dict:
     p = _arquivo(nome, ".env")
     if not p.exists():
-        raise SystemExit(f"nao achei {p}: crie o arquivo com PESSOA=, EMAIL_APP= e SUPABASE_ACCESS_TOKEN=")
+        raise SystemExit(f"nao achei {p}: crie o arquivo com PESSOA=, EMAIL_APP=, SUPABASE_ACCESS_TOKEN= e SMTP_SENHA=")
     env = {}
     for linha in p.read_text(encoding="utf-8").splitlines():
         if "=" in linha and not linha.lstrip().startswith("#"):
@@ -115,13 +117,6 @@ def _no_passo(passo: str, funcao, *args):
         raise falha_http(passo, e) from None
 
 
-def _email_do_membro(m) -> str:
-    if isinstance(m, str):
-        return m
-    u = m.get("user") if isinstance(m.get("user"), dict) else {}
-    return m.get("email") or m.get("user_email") or u.get("email") or ""
-
-
 class ApiReal:
     """Fala com o Supabase com o token da pessoa. A service_role so passa por aqui, em memoria."""
 
@@ -136,9 +131,6 @@ class ApiReal:
 
     def criar_organizacao(self, nome):
         return self._c("criar organizacao", "POST", "/organizations", {"name": nome})
-
-    def membros(self, slug):
-        return [e for e in (_email_do_membro(m) for m in (self._c("listar membros da organizacao", "GET", f"/organizations/{slug}/members") or [])) if e]
 
     def projetos(self):
         return self._c("listar projetos", "GET", "/projects") or []
@@ -178,6 +170,9 @@ class ApiReal:
     def aplicar_esquema(self, alvo):
         _conferir.aplicar_esquema(alvo)
 
+    def configurar_remetente(self, alvo, email, senha):
+        _conferir.configurar_remetente(alvo, email, senha)
+
     def configurar_login(self, alvo):
         _conferir.configurar_login(alvo)
 
@@ -196,10 +191,12 @@ def _passo(nome: str, novo: bool) -> None:
 
 def montar(pessoa: str, api=None, nome: str | None = None) -> str:
     env = ler_pessoa(pessoa)
-    falta = [k for k in ("SUPABASE_ACCESS_TOKEN", "EMAIL_APP") if not env.get(k)]
+    falta = [k for k in ("SUPABASE_ACCESS_TOKEN", "EMAIL_APP", "SMTP_SENHA") if not env.get(k)]
     if falta:
-        raise SystemExit(f"falta preencher em {_arquivo(pessoa, '.env')}: {', '.join(falta)}")
+        dica = " (SMTP_SENHA é a senha de app do Gmail de EMAIL_APP)" if "SMTP_SENHA" in falta else ""
+        raise SystemExit(f"falta preencher em {_arquivo(pessoa, '.env')}: {', '.join(falta)}{dica}")
     token, email = env["SUPABASE_ACCESS_TOKEN"], env["EMAIL_APP"]
+    senha_smtp = "".join(env["SMTP_SENHA"].split())
     api = api or ApiReal(token)
 
     orgs = api.organizacoes()
@@ -208,11 +205,6 @@ def montar(pessoa: str, api=None, nome: str | None = None) -> str:
     novo = not orgs
     org = api.criar_organizacao(ORG_PADRAO) if novo else orgs[0]
     _passo("organizacao", novo)
-
-    if email.lower() not in {m.lower() for m in api.membros(org["id"])}:
-        raise SystemExit(f"O e-mail {email} não é membro da organização do Supabase: o Supabase só manda o código para membros. "
-                         "Use o e-mail da conta Supabase ou convide este e-mail na equipe.")
-    _passo("e-mail na equipe", True)
 
     projeto = next((p for p in api.projetos() if p.get("name") == NOME), None)  # so uma organizacao: o nome basta
     novo = projeto is None
@@ -248,6 +240,8 @@ def montar(pessoa: str, api=None, nome: str | None = None) -> str:
     alvo = Alvo(ref, url, anon, token)
     _no_passo("aplicar o esquema", api.aplicar_esquema, alvo)
     _passo("esquema", True)
+    _no_passo("configurar o remetente", api.configurar_remetente, alvo, email, senha_smtp)
+    _passo("remetente", True)
     _no_passo("configurar o login", api.configurar_login, alvo)
     _passo("login", True)
     existe = email.lower() in {u.lower() for u in api.usuarios(url, service)}
