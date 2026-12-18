@@ -11,7 +11,7 @@
    Android (popstate) fecha a folha de cima em vez de sair do app. fecharFolha fecha a de cima e, se foi ela
    que marcou o historico, volta uma entrada (history.back), cujo eco o popstate ignora. */
 
-/* subs: a sub de cada aba (o segmento Hoje/Amanha/Semana mora em subs.hoje) */
+/* subs: a sub de cada aba (o segmento Agora/Hoje/Amanha/Semana/Agenda mora em subs.hoje) */
 const T = { rota: "hoje", subs: { hoje: "hoje", acoes: "todas", planos: "voos", memoria: "anotacoes" }, ctx: "", quem: "", fHora: "", fData: "", fRota: "", fLista: "",
   busca: "", planoAberto: null, processoAberto: null, ordenar: null, hangarFechado: new Set(), anotFechado: new Set(), torre: { ctx: "", min: 0 } };
 const subAtual = () => T.subs[T.rota];

@@ -103,7 +103,7 @@ function __processos() {
 CENAS = {
     "hoje": ('T.subs.hoje = "hoje"; __fichas(); desenhar();', ['#abas [data-ir="hoje"][aria-current="page"]', ".ceu-do-dia", ".ceu-chip|4 dias seguidos", '.segmento[aria-pressed="true"]|Hoje']),
     # 4.8: o cartao Agora mora no segmento Agora (o primeiro); o fim da fila de hoje oferece os proximos dias; e o modo Proximos dias, com o chip do dia
-    "agora": ('T.torre.modo = "hoje"; T.torre.pulados = []; __ir("hoje", "agora");', ['.segmento[aria-pressed="true"]|Agora', ".agora-cartao", ".agora-contador|de hoje", '.agora-cartao [data-acao="agora-proximo"]']),
+    "hoje-agora": ('T.torre.modo = "hoje"; T.torre.pulados = []; __ir("hoje", "agora");', ['.segmento[aria-pressed="true"]|Agora', ".agora-cartao", ".agora-contador|de hoje", '.agora-cartao [data-acao="agora-proximo"]']),
     "agora-fim": ('T.torre.modo = "hoje"; var x = missaoAgora(T.torre.ctx, T.torre.min, T.quem); T.torre.pulados = [x.missao, ...x.fila].map(i => i.id); __ir("hoje", "agora");',
                   [".agora-cartao", '.agora-cartao [data-acao="agora-dias"]|Ver os próximos dias', '.agora-cartao [data-acao="agora-recomecar"]|Recomeçar']),
     "agora-dias": ('Banco.item(novoItem({ titulo: "Mandar o orçamento", lista: "proximas", hoje: diaISO(new Date(agora() + 864e5)), exemplo: true })); T.torre.modo = "dias"; T.torre.pulados = []; __ir("hoje", "agora");',

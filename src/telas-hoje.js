@@ -1,11 +1,13 @@
 "use strict";
-/* telas-hoje.js: a aba Hoje, com os segmentos Hoje · Amanha · Semana · Agenda (Amanha e Semana sao do telas-semana.js:
+/* telas-hoje.js: a aba Hoje, com os cinco segmentos Agora · Hoje · Amanha · Semana · Agenda (Agora e Hoje sao daqui; Amanha e Semana sao do telas-semana.js:
    semTelaAmanha e semTelaSemana; a Agenda, do telas-agenda.js: telaAgenda; antes de existirem, um vazio). O segmento mora
    em T.subs.hoje.
 
-   O Hoje, de cima para baixo: o ceu do dia (a cor muda com a hora; a data, o aviao que anda conforme ele conclui e os
-   contadores Entrada · Para hoje · Aguardando), o timer em andamento, o cartao Agora (a proxima missao pela regra da
-   torre, com Fazer agora · Trocar · Adiar), as faixas que so aparecem quando existem (fim de bloco, nao confirmadas, a
+   O segmento Agora: o timer em andamento, o Quem faz e o cartao Agora (a proxima missao pela regra da torre, so as de hoje,
+   com o contador, Fazer agora · Proximo · Trocar · Adiar e, no fim da fila, a saida para os proximos dias).
+
+   O segmento Hoje, de cima para baixo: o ceu do dia (a cor muda com a hora; a data, o aviao que anda conforme ele conclui e os
+   contadores Entrada · Para hoje · Aguardando), o timer em andamento, as faixas que so aparecem quando existem (fim de bloco, nao confirmadas, a
    vez da escala, congestionamento, ajustes do celular, revisao atrasada, entrada envelhecendo), a rotina do dia, Quem
    faz, Montar o dia e as listas: Vence hoje, a linha do tempo dos blocos, Qualquer hora (com a linha rapida) e Feitas,
    recolhida, com as milhas do dia. Dia sem grade: Vence hoje, Para hoje e Feitas.
@@ -134,6 +136,11 @@ function hjMissao() {
   const frente = todas.filter(i => !pulados.includes(i.id)), fim = pulados.map(id => todas.find(i => i.id === id)).filter(Boolean), ordem = [...frente, ...fim];
   return { missao: ordem[0] || null, fila: ordem.slice(1), total, vistos, acabou: false };
 }
+/* A fila inteira do modo atual (hoje ou proximos dias), sem o filtro Quem faz: e dela que a fileira Quem faz decide se aparece. */
+function hjFilaDoModo(ctx, min) {
+  const x = missaoAgora(ctx, min, "", T.torre.modo || "hoje");
+  return x.missao ? [x.missao, ...x.fila] : [];
+}
 /* Proximo: a missao de agora vai para o fim da fila (T.torre.pulados) e a seguinte aparece, no cartao e na torre. */
 function hjProximaMissao() {
   if (toqueRepetido()) return;
@@ -142,9 +149,9 @@ function hjProximaMissao() {
   T.torre.pulados = (T.torre.pulados || []).filter(id => id !== missao.id).concat(missao.id);
   hjMudouAMissao();
 }
+/* So se chama com um filtro ligado (lugar, tempo ou Quem faz): sem filtro o fim da fila diz "Nada para hoje.". */
 function hjSemMissao() {
-  if (ctxVivo(T.torre.ctx) || Number(T.torre.min) || T.quem) return `Nada cabe nesse lugar e nesse tempo. Tente ${T.quem ? "Tudo em Quem faz, " : ""}Qualquer lugar ou mais tempo.`;
-  return abertos("entrada").length ? "Nenhuma próxima ação esperando. Faça a triagem da caixa de entrada." : "Nenhuma próxima ação esperando por você.";
+  return `Nada cabe nesse lugar e nesse tempo. Tente ${T.quem ? "Tudo em Quem faz, " : ""}Qualquer lugar ou mais tempo.`;
 }
 
 /* ---------- Quem faz (o filtro e T.quem) ---------- */
@@ -165,7 +172,7 @@ function hjVazioDoQuem(todas, quem = T.quem) {
 function telaHoje() {
   hjLigarRelogio();
   const seg = HJ_SEGMENTOS.some(([v]) => v === T.subs.hoje) ? T.subs.hoje : "hoje", topo = hjSegmentos(seg);
-  if (seg === "agora") { hjMarcaVista = marcaDosHorarios(); return [topo, blocoTimer(), hjFileiraQuem(paraHoje()), hjCartaoAgora()].filter(Boolean).join("\n"); }
+  if (seg === "agora") { hjMarcaVista = marcaDosHorarios(); return [topo, blocoTimer(), hjFileiraQuem(hjFilaDoModo(T.torre.ctx, T.torre.min)), hjCartaoAgora()].filter(Boolean).join("\n"); }
   if (seg === "amanha") return topo + (typeof semTelaAmanha === "function" ? semTelaAmanha() : vazio("Amanhã", "A visão de amanhã ainda está sendo montada."));
   if (seg === "semana") return topo + (typeof semTelaSemana === "function" ? semTelaSemana() : vazio("Semana", "A visão da semana ainda está sendo montada."));
   if (seg === "agenda") return topo + (typeof telaAgenda === "function" ? telaAgenda() : vazio("Agenda", "A agenda ainda está sendo montada."));
@@ -191,7 +198,7 @@ function telaHoje() {
   ].filter(Boolean).join("\n");
 }
 function hjSegmentos(seg) {
-  return `<div class="segmentos-linha"><div class="segmentos" role="group" aria-label="Qual dia ver">${HJ_SEGMENTOS.map(([v, nome, ico]) =>
+  return `<div class="segmentos-linha"><div class="segmentos" role="group" aria-label="O que ver">${HJ_SEGMENTOS.map(([v, nome, ico]) =>
     `<button type="button" class="segmento" data-acao="seg" data-seg="${v}" aria-pressed="${seg === v}">${ICO[ico]}<span>${nome}</span></button>`).join("")}</div>${ajuda("segmentos")}</div>`;
 }
 
@@ -255,10 +262,10 @@ function hjCartaoAgora() {
     <div class="agora-botoes"><button type="button" class="bt forte" data-acao="agora-fazer" data-id="${id}">${ICO.relogio}Fazer agora</button><button type="button" class="bt" data-acao="agora-proximo">Próximo</button>${
       fila.length ? '<button type="button" class="bt" data-acao="agora-trocar">Trocar</button>' : ""}<button type="button" class="bt" data-acao="agora-adiar" data-id="${id}">Adiar</button>${volta}</div></section>`;
 }
-/* O chip do dia da missao nos proximos dias: "amanha", "sem data" ou "sex, 20". */
+/* O chip do dia da missao nos proximos dias: "amanha", "sex, 20", "prazo 28/12" (so o prazo, alem dos 7 dias) ou "sem data". */
 function hjChipDoDia(i, ms) {
   const d = diaDaMissao(i, ms);
-  if (!d) return "sem data";
+  if (!d) { const p = diaDoPrazo(i); return p ? `prazo ${p.slice(8, 10)}/${p.slice(5, 7)}` : "sem data"; }
   if (d === diaMais(ms, 1)) return "amanhã";
   return `${DIAS_DA_SEMANA[new Date(d + "T12:00").getDay()].slice(0, 3)}, ${Number(d.slice(8, 10))}`;
 }
@@ -323,16 +330,16 @@ function hjDesenharTorre(S) {
     `<button type="button" class="pilula" data-acao="torre-local" data-c="${esc(c)}" aria-pressed="${local === c}">${esc(n)}</button>`).join("")}</div>`;
   const tempos = `<div class="rotulo">Quanto tempo você tem?</div><div class="trilho" role="group" aria-label="Quanto tempo você tem">${HJ_TEMPOS.map(([m, n]) =>
     `<button type="button" class="pilula" data-acao="torre-min" data-min="${m}" aria-pressed="${min === m}">${n}</button>`).join("")}</div>`;
-  const semQuem = missaoAgora(T.torre.ctx, T.torre.min, ""), todas = semQuem.missao ? [semQuem.missao, ...semQuem.fila] : [];
-  const topo = cabecalhoFolha("Torre de controle", "torre") + onde + tempos + hjFileiraQuem(todas);
-  const x = hjMissao(), { missao, fila } = x;
+  const topo = cabecalhoFolha("Torre de controle", "torre") + onde + tempos + hjFileiraQuem(hjFilaDoModo(T.torre.ctx, T.torre.min));
+  const x = hjMissao(), { missao, fila } = x, dias = (T.torre.modo || "hoje") === "dias";
   if (!missao) return topo + hjFimDaFila(x, "Nenhuma missão");
   const vistas = fila.slice(0, S.n), id = esc(missao.id);
   const milhas = i => (MILHAS.includes(i.milhas) && i.milhas !== 500 ? `<span class="etq">${i.milhas} milhas</span>` : "");
   const linha = i => `<button type="button" class="fila-torre" data-acao="torre-fila" data-id="${esc(i.id)}"><span class="titulo">${esc(i.titulo) || "(sem título)"}</span><span class="meta">${etiquetas(i)}${milhas(i)}</span></button>`;
   const naFila = vistas.length ? `<div class="rotulo">Na fila</div><div class="fichas">${vistas.map(linha).join("")}</div>` +
     (fila.length > vistas.length ? '<button type="button" class="bt leve" data-acao="torre-mais">Ver mais</button>' : "") : "";
-  return topo + `<div class="rotulo">Sua missão agora</div>${fichaItem(missao, { modo: "simples", deslizar: false })}` +
+  const chip = dias ? ` <span class="etq">${esc(hjChipDoDia(missao, agora()))}</span>` : "", volta = dias ? '<button type="button" class="bt leve" data-acao="agora-recomecar">Voltar para hoje</button>' : "";
+  return topo + `<div class="rotulo">Sua missão agora${chip}</div>${fichaItem(missao, { modo: "simples", deslizar: false })}` + volta +
     rodape(`<button type="button" class="bt" data-acao="agora-adiar" data-id="${id}">Adiar</button><button type="button" class="bt" data-acao="agora-proximo">Próximo</button><button type="button" class="bt forte" data-acao="torre-ir" data-id="${id}">${ICO.relogio}Fazer agora</button>`) + naFila;
 }
 

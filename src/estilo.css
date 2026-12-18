@@ -525,16 +525,20 @@ p.de-mae { margin: 0; }
 .fim-dh { display: flex; flex-direction: column; gap: 8px; }
 
 /* ---------- aba Hoje (telas-hoje.js) ---------- */
-/* segmentos Hoje · Amanha · Semana · Agenda */
+/* segmentos Agora · Hoje · Amanha · Semana · Agenda (cinco numa fileira so) */
 .segmentos-linha { display: flex; align-items: center; gap: 8px; }
-.segmentos { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--borda-viva); border-radius: var(--raio);
+.segmentos { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--borda-viva); border-radius: var(--raio);
   background: var(--folha-2); }
 .segmento { min-width: 0; min-height: 44px; padding: 6px 4px; border: 0; border-radius: var(--raio-p); background: none; color: var(--tinta-2); display: flex; align-items: center; justify-content: center; gap: 6px;
   font: 600 .95rem/1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; }
 .segmento svg { width: 18px; height: 18px; flex: none; }
 .segmento > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .segmento[aria-pressed="true"] { background: var(--folha); color: var(--destaque); box-shadow: inset 0 0 0 1px var(--borda-viva), 0 0 16px -6px var(--brilho); }
-@media (max-width: 439px) { .segmento svg { display: none; } }  /* no celular (4 segmentos) o nome inteiro vale mais que o icone */
+@media (max-width: 439px) {  /* no celular (5 segmentos) o nome inteiro vale mais que o icone, e o rotulo encolhe para caber */
+  .segmento svg { display: none; }
+  .segmentos { gap: 2px; padding: 3px; }
+  .segmento { padding: 6px 1px; font-size: .78rem; letter-spacing: .01em; }
+}
 /* o ceu do dia: data e placar, a pista com o aviao, os tres contadores (fichas claras sobre qualquer ceu) */
 .ceu-do-dia { display: flex; flex-direction: column; gap: 10px; }
 .ceu-cab { display: flex; align-items: center; gap: 8px; }

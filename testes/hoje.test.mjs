@@ -790,7 +790,7 @@ test("cartão Agora: Próximo passa para a seguinte da fila; depois da última a
   assert.equal(m.r("hjMissao().acabou"), true, "passou por todas: acabou");
   assert.equal(missao(), undefined, "sem missao no cartao");
   assert.equal(gravados(m, "a").length + gravados(m, "b").length + gravados(m, "c").length, 0, "pular nao grava nada");
-/* a torre tambem tem o Proximo, e a fila mostra a que ele pulou no fim */
+  /* a torre tambem tem o Proximo, e a fila mostra a que ele pulou no fim */
   const dois = com([tarefa("a"), tarefa("b")]);
   acao(dois, "agora-trocar");
   assert.match(dois.html(), /data-acao="agora-proximo"/);
@@ -899,7 +899,7 @@ test("cartão: contador e Próximo até o fim, depois a oferta", () => {
 });
 
 test("oferta: próximos dias mostra o chip, o contador e Voltar para hoje; o fim deles", () => {
-  const m = com([tarefa("h"), tarefa("am", { hoje: AMANHA }), tarefa("sex", { hoje: "2026-12-11".replace("11", "12") })]);
+  const m = com([tarefa("h"), tarefa("am", { hoje: AMANHA }), tarefa("sab", { hoje: "2026-12-12" })]);
   acao(m, "agora-proximo");
   acao(m, "agora-dias");
   let c = cartao(telaAgora(m));
@@ -951,4 +951,50 @@ test("a torre mostra o mesmo fim da fila", () => {
   acao(m, "agora-trocar");
   assert.match(m.html(), /Você passou pela única de hoje\./);
   assert.match(m.html(), /data-acao="agora-dias"/);
+});
+
+/* ---------- 18/12/2026: ajustes da revisao final ---------- */
+test("chip: prazo além de 7 dias fica no fim, mas diz o prazo, não 'sem data'", () => {
+  const m = com([tarefa("longe", { hoje: null, prazo: "2026-12-28" })]);
+  acao(m, "agora-dias");
+  const c = cartao(telaAgora(m));
+  const contador = trecho(c, 'class="agora-contador', "</p>");
+  assert.match(contador, /prazo 28\/12/);
+  assert.doesNotMatch(contador, /sem data/);
+  assert.deepEqual(fila(m, "dias"), ["longe"]);
+});
+
+test("o relógio de 30 s também redesenha o segmento Agora", () => {
+  const m = com([tarefa("a", { quando: "2026-12-10T13:00" })]);
+  m.r('document.visibilityState = "visible"; T.subs.hoje = "agora"');
+  tela(m);
+  const d0 = m.r("__desenhou");
+  as(m, 12, 0, 20);
+  m.r("hjConferirHorarios()");
+  assert.equal(m.r("__desenhou"), d0, "nada mudou: nao redesenha");
+  as(m, 12, 46);
+  m.r("hjConferirHorarios()");
+  assert.equal(m.r("__desenhou"), d0 + 1, "o lembrete virou 'vence agora': redesenha no Agora");
+});
+
+test("Quem faz do segmento Agora segue a fila do modo: nos próximos dias, as de IA de amanhã", () => {
+  const m = com([tarefa("h"), tarefa("am", { hoje: AMANHA, ia: { estado: "com", agente: "Claude", pedido: "x" } })]);
+  m.r('T.subs.hoje = "agora"');
+  assert.doesNotMatch(tela(m), /class="hj-quem"/, "hoje nao tem tarefa de IA");
+  acao(m, "agora-dias");
+  assert.match(tela(m), /class="hj-quem"/, "os proximos dias tem");
+  m.r('T.subs.hoje = "hoje"');
+});
+
+test("torre nos próximos dias: chip do dia e Voltar para hoje, e o Quem faz olha a fila dos dias", () => {
+  const m = com([tarefa("am", { hoje: AMANHA, ia: { estado: "com", agente: "Claude", pedido: "x" } })]);
+  acao(m, "agora-dias");
+  acao(m, "agora-trocar");
+  const h = m.html();
+  assert.match(h, /amanhã/);
+  assert.match(h, /data-acao="agora-recomecar">Voltar para hoje</);
+  assert.match(h, /class="hj-quem"/);
+  const hoje = com([tarefa("a"), tarefa("b")]);
+  acao(hoje, "agora-trocar");
+  assert.doesNotMatch(hoje.html(), /Voltar para hoje/, "no modo de hoje a torre fica como era");
 });
