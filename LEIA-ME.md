@@ -34,7 +34,11 @@ Desde a 4.4 a cor da marca é violeta (no site, no app, nos ícones e no atalho 
      procurando erro, rolagem de lado, botão cortado, alvo menor que 44 px e contraste baixo;
    - `python testes/navegador/ver.py contraste`: os textos em âmbar e os do céu do Hoje, nos dois temas;
    - `python testes/navegador/ver.py fotos 390 hoje,ficha`: uma foto por cena e todas lado a lado.
-5. Site: `python publicar_site.py` (publica o que está em `dist/`).
+5. Site: `python publicar_site.py`. **Antes de publicar ele aplica `supabase/esquema.sql` em todos os bancos** (o do Carlos,
+   o de produção, e o de cada pessoa) e prova que estão fechados; se algum estiver atrasado ou fora do ar, ele para e
+   nada é publicado. Depois publica o que está em `dist/`. O esquema que vai para os bancos é o do seu
+   checkout, mesmo sem commit: só publique com o `esquema.sql` já testado (`testar_juncao.py`) e com a cópia de
+   segurança feita (veja "Mudar o banco").
 6. App:
    - aumente o `versionCode` em `app/android/app/build.gradle` (a 4.0 é o 23);
    - em `app`: `npx cap sync android`;
@@ -56,6 +60,9 @@ o banco as recusaria de vez.
 3. `python supabase/conferir.py --esquema` aplica tudo ou nada e prova que estranhos não chegam aos
    dados. `--aplicar` também regrava a configuração do login.
 4. `python supabase/copiar_banco.py --comparar ARQUIVO` mostra se algo da cópia mudou.
+5. Os bancos das outras pessoas (um por pessoa, no plano grátis do Supabase de cada uma) recebem o mesmo esquema com
+   `python supabase/atualizar_bancos.py`, que também roda sozinho no começo do `publicar_site.py` (e aplica no do
+   Carlos também). O `conferir.py` e o `copiar_banco.py` falam só com o banco do Carlos.
 
 As tabelas são `itens`, `planos`, `processos`, `config`, `tipos_aviso`, `respostas` e `historico`; o
 `copiar_banco.py` e o `conferir.py` conhecem todas.
@@ -69,7 +76,7 @@ por fim a partida (`acoes.js`).
 
 | Arquivo | O que tem |
 |---|---|
-| `src/config.js` | Endereço do banco e a chave **pública** (anon). Quem protege os dados é a RLS |
+| `src/config.js` | Endereço e chave **pública** (anon) do banco **padrão** (o do Carlos); a partida usa o banco de outra pessoa quando o aparelho tem uma conexão guardada (`src/conexao.js`). Quem protege os dados é a RLS |
 | `src/dados.js` | Modelo (item, plano), as três datas (`hoje`, `dia`, `quando`), o que é de hoje, guardar as concluídas, os exemplos da prévia |
 | `src/avisos.js` | Regras dos avisos: tipos, marcas, juntar versões, adiar, não confirmadas, o que pode parar |
 | `src/planos.js` | Regras dos planos, sem tela nem banco: progresso, vez da escala, círculos, decolar, item ↔ plano, passo ↔ tarefa, passos sem plano |
@@ -182,8 +189,9 @@ o que muda é a que banco o aparelho fala.
   2) `python montar.py`; 3) `python publicar_site.py`, que **começa rodando `atualizar_bancos.py` e não publica se algum
   banco falhar** (banco primeiro, site depois); 4) o APK (`versionCode` e `versionName` em `app/android/app/build.gradle`
   e o `npx cap sync android` antes, como em [Como mexer](#como-mexer)).
-- **Android:** o app tem `android:allowBackup="false"`, para o Android não levar o banco guardado e a sessão para
-  o backup do Google nem para outro aparelho.
+- **Android:** o app tem `android:allowBackup="false"`, o que desliga o backup na nuvem do Google (o banco guardado e a
+  sessão não vão para lá). Algumas marcas de celular ainda podem copiar os dados do app numa transferência de um
+  celular para outro; isso não está tratado aqui.
 - **Nunca versione nada de `~/.plano-de-voo-bancos/`** (tokens, chaves, links e mensagens). Este repositório é público:
   nenhum ref, chave, e-mail ou link de conexão real entra em código, teste, exemplo ou documento (os testes usam um ref de mentira).
 
