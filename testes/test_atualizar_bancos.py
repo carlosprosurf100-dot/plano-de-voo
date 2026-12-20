@@ -80,6 +80,7 @@ class TestAtualizarBancos(Base):
         self.pessoa("zeca", completo=False)
         self.pessoa("meio", ref="bbbbbbbbbbbbbbbbbbbb", pronto=False)  # tem REF mas o setup nao terminou
         (self.pasta / "ana-mensagem.txt").write_text("oi", encoding="utf-8")
+        (self.pasta / "remetente.txt").write_text("SMTP_USUARIO=r@exemplo.com\nSMTP_SENHA=abcdefghijklmnop\n", encoding="utf-8")  # o remetente comum nao e banco
         nomes = [n for n, _ in atualizar_bancos.bancos()]
         self.assertEqual(nomes, ["carlos", "ana", "bia"])
         ana = dict(atualizar_bancos.bancos())["ana"]

@@ -179,11 +179,13 @@ o que muda é a que banco o aparelho fala.
   Quem abre o link vê "Banco de <nome>" na tela de entrar. `src/conexao.js` e `supabase/conexao.py` geram o mesmo link.
 - **Montar o banco de uma pessoa:** ela cria a conta no Supabase e gera um token de acesso; ele e o e-mail que ela usará
   no app vão num arquivo `<pessoa>.env` em `~/.plano-de-voo-bancos/`
-  (`PESSOA=`, `EMAIL_APP=`, `SUPABASE_ACCESS_TOKEN=`, `SMTP_SENHA=`). Antes de rodar o `novo_banco.py`, a conta Google
-  de `EMAIL_APP` precisa ter a verificação em duas etapas ligada e uma senha de app chamada "Plano de Voo"; essa senha
-  (como o Google mostra, com ou sem espaços) vai em `SMTP_SENHA=`. Motivo: o plano gratuito só aceita o nosso e-mail
-  do código em português se o remetente for o da própria pessoa. Depois: `python supabase/novo_banco.py <pessoa> --nome "Nome"`.
-  Ele cria (ou reaproveita) a organização, o projeto e o usuário, aplica o esquema, configura o remetente (o Gmail dela) e o login,
+  (`PESSOA=`, `EMAIL_APP=`, `SUPABASE_ACCESS_TOKEN=`). O e-mail do código sai de um Gmail com senha de app
+  (verificação em duas etapas ligada e uma senha de app chamada "Plano de Voo", como o Google mostra, com ou sem espaços),
+  porque o plano gratuito só aceita o nosso e-mail em português com remetente próprio. Dois jeitos:
+  `SMTP_SENHA=` no `.env` da pessoa (o remetente é o Gmail dela, `EMAIL_APP`), ou um remetente comum para todas em
+  `~/.plano-de-voo-bancos/remetente.txt` (`SMTP_USUARIO=` com o Gmail que envia e `SMTP_SENHA=`). A senha da pessoa vence
+  a comum; o `.txt` nunca vira banco, porque `atualizar_bancos.py` só lê `*.env`. Depois: `python supabase/novo_banco.py <pessoa> --nome "Nome"`.
+  Ele cria (ou reaproveita) a organização, o projeto e o usuário, aplica o esquema, configura o remetente e o login,
   grava `SUPABASE_REF`, `SUPABASE_URL` e `SUPABASE_ANON` no mesmo `.env` e escreve `<pessoa>-mensagem.txt`
   (o texto de WhatsApp com o link). Pode rodar de novo: nada que já existe é criado outra vez. Não imprime token nem chave.
 - **Mensagem com o Ditado:** `python supabase/novo_banco.py <pessoa> --so-mensagem --ditado <link>` reescreve `<pessoa>-mensagem.txt` com os quatro passos do instalador do Ditado, usando só o que já está no arquivo da pessoa (sem chamar o Supabase e sem mexer em nenhuma chave). `--ditado` só vale com `--so-mensagem`. Se o banco foi montado com `--nome`, passe o mesmo `--nome` aqui: ele não fica guardado, e sem ele o nome do link volta a ser o `PESSOA` com a primeira letra maiúscula. O link do instalador e a imagem do SmartScreen só vão para a pessoa com o OK do Carlos.

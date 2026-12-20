@@ -300,6 +300,44 @@ class TestMontar(Base):
         self.assertNotIn(SENHA_SMTP.replace(" ", ""), str(c.exception))
         self.assertNotIn("configurar_login", [x[0] for x in api.chamadas])
 
+    def _sem_senha_propria(self):
+        (self.pasta / "ana.env").write_text(f"PESSOA=ana\nEMAIL_APP={EMAIL}\nSUPABASE_ACCESS_TOKEN={TOKEN}\n", encoding="utf-8")
+
+    def test_remetente_comum_quando_a_pessoa_nao_tem_senha(self):
+        self._sem_senha_propria()
+        (self.pasta / "remetente.txt").write_text("# o Gmail de quem compartilha\nSMTP_USUARIO=remetente@exemplo.com\nSMTP_SENHA=zxcv bnma sdfg hjkl\n", encoding="utf-8")
+        api = ApiFalsa()
+        self.rodar(api)
+        self.assertEqual([c for c in api.chamadas if c[0] == "configurar_remetente"], [("configurar_remetente", "remetente@exemplo.com", "zxcvbnmasdfghjkl")])
+        self.assertEqual([c[2] for c in api.chamadas if c[0] == "criar_usuario"], [EMAIL])  # quem entra continua sendo a pessoa
+        self.assertNotIn("zxcvbnmasdfghjkl", self.saida)
+        self.assertNotIn("zxcv bnma sdfg hjkl", self.saida)
+
+    def test_senha_da_pessoa_vence_o_remetente_comum(self):
+        (self.pasta / "remetente.txt").write_text("SMTP_USUARIO=remetente@exemplo.com\nSMTP_SENHA=zxcvbnmasdfghjkl\n", encoding="utf-8")
+        api = ApiFalsa()
+        self.rodar(api)
+        self.assertEqual([c for c in api.chamadas if c[0] == "configurar_remetente"], [("configurar_remetente", EMAIL, "qwertyuiopasdfgh")])
+
+    def test_remetente_comum_sem_usuario_para_antes_de_tudo(self):
+        self._sem_senha_propria()
+        (self.pasta / "remetente.txt").write_text("SMTP_SENHA=zxcvbnmasdfghjkl\n", encoding="utf-8")
+        api = ApiFalsa()
+        with self.assertRaises(SystemExit) as c:
+            self.rodar(api)
+        self.assertIn("SMTP_USUARIO", str(c.exception))
+        self.assertNotIn("zxcvbnmasdfghjkl", str(c.exception))
+        self.assertEqual(api.chamadas, [])
+
+    def test_sem_senha_nenhuma_explica_os_dois_jeitos(self):
+        self._sem_senha_propria()
+        api = ApiFalsa()
+        with self.assertRaises(SystemExit) as c:
+            self.rodar(api)
+        self.assertIn("SMTP_SENHA", str(c.exception))
+        self.assertIn("remetente.txt", str(c.exception))
+        self.assertEqual(api.chamadas, [])
+
     def test_duas_organizacoes_para(self):
         api = ApiFalsa(orgs=[ORG, {"id": "outra", "name": "Segunda org"}])
         with self.assertRaises(SystemExit) as c:

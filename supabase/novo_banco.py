@@ -3,9 +3,11 @@
     python supabase/novo_banco.py <pessoa> [--nome "Ana"]
     python supabase/novo_banco.py <pessoa> --so-mensagem --ditado <link>   (so reescreve a mensagem, sem rede)
 
-Le  ~/.plano-de-voo-bancos/<pessoa>.env   (PESSOA, EMAIL_APP, SUPABASE_ACCESS_TOKEN, SMTP_SENHA)
-SMTP_SENHA e a senha de app do Gmail de EMAIL_APP (a que o Google mostra, com ou sem espacos): o Gmail da pessoa
-passa a ser o remetente do codigo de login, passo "configurar o remetente" logo antes de "configurar o login".
+Le  ~/.plano-de-voo-bancos/<pessoa>.env   (PESSOA, EMAIL_APP, SUPABASE_ACCESS_TOKEN e, se a pessoa tiver, SMTP_SENHA)
+O remetente do codigo de login (passo "configurar o remetente", logo antes de "configurar o login") e:
+  - o Gmail da pessoa, se o arquivo dela tiver SMTP_SENHA (a senha de app do Gmail de EMAIL_APP, com ou sem espacos);
+  - senao, o remetente comum de ~/.plano-de-voo-bancos/remetente.txt (SMTP_USUARIO= e SMTP_SENHA=), o mesmo para
+    todas as pessoas. Termina em .txt de proposito: atualizar_bancos.py so le *.env, entao ele nunca vira banco.
 Grava no mesmo arquivo SUPABASE_REF, SUPABASE_URL, SUPABASE_ANON e cria <pessoa>-mensagem.txt.
 So no ultimo passo, depois de tudo conferido, grava PRONTO=1: e esse marcador que faz atualizar_bancos.py
 passar a contar o banco dessa pessoa (um banco pela metade nao trava as publicacoes do Carlos).
@@ -33,6 +35,7 @@ from criar_projeto import API, NOME, REGIAO, chamar  # noqa: E402
 
 PASTA = Path.home() / ".plano-de-voo-bancos"
 ORG_PADRAO = "Plano de Voo"
+ARQUIVO_REMETENTE = "remetente.txt"  # .txt, nao .env: atualizar_bancos.py so le *.env
 TENTATIVAS, ESPERA = 90, 10  # 15 minutos
 MORTOS = {"REMOVED", "INIT_FAILED", "PAUSE_FAILED", "RESTORE_FAILED", "GOING_DOWN"}  # nao adianta esperar
 
@@ -46,7 +49,7 @@ def _arquivo(nome: str, sufixo: str) -> Path:
 def ler_pessoa(nome: str) -> dict:
     p = _arquivo(nome, ".env")
     if not p.exists():
-        raise SystemExit(f"nao achei {p}: crie o arquivo com PESSOA=, EMAIL_APP=, SUPABASE_ACCESS_TOKEN= e SMTP_SENHA=")
+        raise SystemExit(f"nao achei {p}: crie o arquivo com PESSOA=, EMAIL_APP= e SUPABASE_ACCESS_TOKEN= (e SMTP_SENHA=, se a pessoa tiver senha de app)")
     env = {}
     for linha in p.read_text(encoding="utf-8").splitlines():
         if "=" in linha and not linha.lstrip().startswith("#"):
@@ -203,6 +206,26 @@ class ApiReal:
         return _conferir.conferir(alvo)
 
 
+def remetente(pessoa: str, env: dict) -> tuple[str, str]:
+    """(Gmail que envia o codigo, senha de app sem espacos): o da pessoa, se ela tiver senha; senao o comum."""
+    if env.get("SMTP_SENHA"):
+        return env["EMAIL_APP"], "".join(env["SMTP_SENHA"].split())
+    comum = PASTA / ARQUIVO_REMETENTE
+    if not comum.exists():
+        raise SystemExit(
+            f"falta o remetente do codigo: ponha SMTP_SENHA= em {_arquivo(pessoa, '.env')} (a senha de app do Gmail de EMAIL_APP) "
+            f"ou crie {comum} com SMTP_USUARIO= (o Gmail que envia) e SMTP_SENHA= (a senha de app desse Gmail)")
+    valores = {}
+    for linha in comum.read_text(encoding="utf-8").splitlines():
+        if "=" in linha and not linha.lstrip().startswith("#"):
+            k, v = linha.split("=", 1)
+            valores[k.strip()] = v.strip()
+    falta = [k for k in ("SMTP_USUARIO", "SMTP_SENHA") if not valores.get(k)]
+    if falta:
+        raise SystemExit(f"falta preencher em {comum}: {', '.join(falta)}")
+    return valores["SMTP_USUARIO"], "".join(valores["SMTP_SENHA"].split())
+
+
 def _inicial_maiuscula(s: str) -> str:
     """So a primeira letra: .capitalize() poria o resto em minuscula ("Ana Maria" viraria "Ana maria")."""
     return s[:1].upper() + s[1:]
@@ -214,12 +237,11 @@ def _passo(nome: str, novo: bool) -> None:
 
 def montar(pessoa: str, api=None, nome: str | None = None) -> str:
     env = ler_pessoa(pessoa)
-    falta = [k for k in ("SUPABASE_ACCESS_TOKEN", "EMAIL_APP", "SMTP_SENHA") if not env.get(k)]
+    falta = [k for k in ("SUPABASE_ACCESS_TOKEN", "EMAIL_APP") if not env.get(k)]
     if falta:
-        dica = " (SMTP_SENHA é a senha de app do Gmail de EMAIL_APP)" if "SMTP_SENHA" in falta else ""
-        raise SystemExit(f"falta preencher em {_arquivo(pessoa, '.env')}: {', '.join(falta)}{dica}")
+        raise SystemExit(f"falta preencher em {_arquivo(pessoa, '.env')}: {', '.join(falta)}")
     token, email = env["SUPABASE_ACCESS_TOKEN"], env["EMAIL_APP"]
-    senha_smtp = "".join(env["SMTP_SENHA"].split())
+    usuario_smtp, senha_smtp = remetente(pessoa, env)
     api = api or ApiReal(token)
 
     orgs = api.organizacoes()
@@ -263,7 +285,7 @@ def montar(pessoa: str, api=None, nome: str | None = None) -> str:
     alvo = Alvo(ref, url, anon, token)
     _no_passo("aplicar o esquema", api.aplicar_esquema, alvo)
     _passo("esquema", True)
-    _no_passo("configurar o remetente", api.configurar_remetente, alvo, email, senha_smtp)
+    _no_passo("configurar o remetente", api.configurar_remetente, alvo, usuario_smtp, senha_smtp)
     _passo("remetente", True)
     _no_passo("configurar o login", api.configurar_login, alvo)
     _passo("login", True)
