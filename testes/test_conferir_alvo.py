@@ -77,6 +77,7 @@ class TestAlvo(unittest.TestCase):
         self.assertEqual(vistas, [("PATCH", f"/projects/{REF}/config/auth", {
             "smtp_admin_email": "pessoa@exemplo.com", "smtp_user": "pessoa@exemplo.com", "smtp_pass": "abcdefghijklmnop",
             "smtp_host": "smtp.gmail.com", "smtp_port": "465", "smtp_sender_name": "Plano de Voo",
+            "rate_limit_email_sent": 30,
         }, "TOKEN")])
         self.assertEqual(saida.getvalue().strip(), "remetente configurado")
 

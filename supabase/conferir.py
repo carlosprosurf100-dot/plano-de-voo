@@ -83,10 +83,15 @@ def configurar_login(alvo: Alvo) -> None:
 
 
 def configurar_remetente(alvo: Alvo, email: str, senha: str) -> None:
-    """O Gmail da pessoa como remetente do codigo (o remetente embutido do plano gratuito recusa modelo proprio)."""
+    """Um Gmail como remetente do codigo (o remetente embutido do plano gratuito recusa modelo proprio).
+
+    rate_limit_email_sent: o Supabase deixa 2 e-mails por hora, e a pessoa pede 3 codigos no primeiro dia
+    (celular, computador e Ditado). Com remetente proprio o limite pode subir; 30 por hora fica muito abaixo
+    do que o Gmail aceita mandar por dia."""
     chamar("PATCH", f"/projects/{alvo.ref}/config/auth", {
         "smtp_admin_email": email, "smtp_user": email, "smtp_pass": senha,
         "smtp_host": "smtp.gmail.com", "smtp_port": "465", "smtp_sender_name": "Plano de Voo",
+        "rate_limit_email_sent": 30,
     }, token=alvo.token)
     print("remetente configurado")
 
