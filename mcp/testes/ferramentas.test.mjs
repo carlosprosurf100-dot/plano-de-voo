@@ -1224,6 +1224,79 @@ test("listar: cada lista, o lixo pelo arquivo, e corta em 60 linhas", async () =
   });
 });
 
+const idsDe = (r) => r.split("\n").filter((l) => l.startsWith("- ")).map((l) => / · id ([^\s·]+)/.exec(l)[1]);
+test("listar: de 60 em 60 por pagina, na ordem do app; a pagina depois do fim diz quantas ha", async () => {
+  const sb = bancoFalsoDoMcp(), hoje = daqui(0);
+  for (let k = 0; k < 125; k++) semear(sb, `p${k}`, { titulo: `Próxima ${k}`, criado: k + 1, urgente: k % 3 === 0, importante: k % 2 === 0, prazo: k % 7 === 0 ? hoje : null });
+  await comApp(sb, async (usar, app) => {
+    const ordem = app.r("ordenarPorPontos(abertos('proximas'), agora()).map(i => i.id)");
+    const [um, dois, tres] = [await usar("listar", { lista: "proximas" }), await usar("listar", { lista: "proximas", pagina: 2 }), await usar("listar", { lista: "proximas", pagina: 3 })];
+    assert.equal(um.split("\n")[0], "Próximas ações: 125 itens; página 1 de 3 (para a seguinte, pagina: 2).");
+    assert.equal(dois.split("\n")[0], "Próximas ações: 125 itens; página 2 de 3 (para a seguinte, pagina: 3).");
+    assert.equal(tres.split("\n")[0], "Próximas ações: 125 itens; página 3 de 3.");
+    assert.match(um, /… e mais 65$/);
+    assert.match(dois, /… e mais 5$/);
+    assert.doesNotMatch(tres, /… e mais/);
+    assert.deepEqual([...idsDe(um), ...idsDe(dois), ...idsDe(tres)], ordem, "as paginas seguem a ordem por pontos");
+    assert.deepEqual([idsDe(um).length, idsDe(dois).length, idsDe(tres).length], [60, 60, 5]);
+    assert.equal(await usar("listar", { lista: "proximas", pagina: 4 }), "Próximas ações: 125 itens, em 3 páginas; a página 4 não existe.");
+    assert.match(await usar("listar", { lista: "proximas", pagina: 0 }), /^Não deu: .*pagina/);
+    assert.equal(await usar("listar", { lista: "umdia", pagina: 2 }), "Um dia, talvez: nada aqui.");
+  });
+});
+
+test("listar: filtro por rota, pelo nome, sem acento; nome que nao existe diz os que existem", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "t1", { titulo: "Relatório", rota: "trabalho" });
+  semear(sb, "t2", { titulo: "Almoço de domingo", rota: "familia" });
+  semear(sb, "t3", { titulo: "Exame", plano: "p1" });  // a rota vem do plano
+  semear(sb, "t4", { titulo: "Sem rota" });
+  semearPlano(sb, "p1", { destino: "Check-up", rota: "saude" });
+  await comApp(sb, async (usar) => {
+    const familia = await usar("listar", { lista: "proximas", rota: "FAMILIA" });
+    assert.equal(familia.split("\n")[0], "Próximas ações, rota Família: 1 item.");
+    assert.deepEqual(idsDe(familia), ["t2"]);
+    assert.deepEqual(idsDe(await usar("listar", { lista: "proximas", rota: " saúde " })), ["t3"]);
+    assert.equal(await usar("listar", { lista: "proximas", rota: "pessoal" }), "Próximas ações, rota Pessoal: nada aqui.");
+    assert.equal(await usar("listar", { lista: "proximas", rota: "Escola" }), 'Não deu: não achei a rota "Escola"; as que existem: Trabalho, Família, Saúde, Pessoal');
+  });
+});
+
+test("listar: com_data true so as com data (estrela, dia, lembrete ou prazo); false so as sem nenhuma", async () => {
+  const sb = bancoFalsoDoMcp(), amanha = daqui(1);
+  semear(sb, "h", { hoje: daqui(0) });
+  semear(sb, "d", { dia: amanha });
+  semear(sb, "q", { quando: `${amanha}T09:00` });
+  semear(sb, "p", { prazo: amanha });
+  semear(sb, "n");
+  await comApp(sb, async (usar) => {
+    const com = await usar("listar", { lista: "proximas", com_data: true });
+    assert.equal(com.split("\n")[0], "Próximas ações, com data: 4 itens.");
+    assert.deepEqual(idsDe(com).sort(), ["d", "h", "p", "q"]);
+    const sem = await usar("listar", { lista: "proximas", com_data: false });
+    assert.equal(sem.split("\n")[0], "Próximas ações, sem data: 1 item.");
+    assert.deepEqual(idsDe(sem), ["n"]);
+    assert.deepEqual(idsDe(await usar("listar", { lista: "proximas", com_data: false, rota: "trabalho" })), []);
+  });
+});
+
+test("listar: em Aguardando, quem pelo pedaco do nome, sem acento; nas outras listas recusa", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "a1", { titulo: "Orçamento", lista: "aguardando", quem: "Contábil Ágil" });
+  semear(sb, "a2", { titulo: "Contrato", lista: "aguardando", quem: "Ana" });
+  semear(sb, "a3", { titulo: "Fotos", lista: "aguardando", quem: "Imobiliária Toscana" });
+  semear(sb, "a4", { titulo: "Sem nome", lista: "aguardando" });
+  await comApp(sb, async (usar) => {
+    const agil = await usar("listar", { lista: "aguardando", quem: "AGIL" });
+    assert.equal(agil.split("\n")[0], 'Aguardando, quem com "AGIL": 1 item.');
+    assert.deepEqual(idsDe(agil), ["a1"]);
+    assert.deepEqual(idsDe(await usar("listar", { lista: "aguardando", quem: "ana" })).sort(), ["a2", "a3"]);
+    assert.deepEqual(idsDe(await usar("listar", { lista: "aguardando", quem: "contábil", com_data: false })), ["a1"]);
+    assert.match(await usar("listar", { lista: "proximas", quem: "Ana" }), /^Não deu: o filtro quem vale só para a lista aguardando/);
+    assert.match(await usar("listar", { lista: "aguardando", quem: "  " }), /^Não deu: diga o nome/);
+  });
+});
+
 test("buscar acha sem acento, em planos e no lixo", async () => {
   const sb = bancoFalsoDoMcp();
   semear(sb, "t1", { titulo: "Reunião com Ana" });

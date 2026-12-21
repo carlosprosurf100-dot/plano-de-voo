@@ -141,14 +141,36 @@ const verTarefa = {
 
 const listar = {
   nome: "listar",
-  descricao: "Lista as tarefas abertas de uma lista: entrada (Caixa de entrada), proximas (Próximas ações), aguardando (Aguardando alguém), umdia (Um dia, talvez), referencia (Anotações) ou lixo. Mostra até 60; para achar uma em especial, use buscar.",
-  entrada: z.strictObject({ lista: z.enum(["entrada", "proximas", "aguardando", "umdia", "referencia", "lixo"]).describe("qual lista") }),
-  async ler(app, { lista }) {
+  descricao: "Lista as tarefas abertas de uma lista: entrada (Caixa de entrada), proximas (Próximas ações), aguardando (Aguardando alguém), umdia (Um dia, talvez), referencia (Anotações) ou lixo. Mostra 60 por página (pagina: 2, 3...). Filtros opcionais: rota, com_data e, em aguardando, quem. Para achar uma em especial, use buscar.",
+  entrada: z.strictObject({
+    lista: z.enum(["entrada", "proximas", "aguardando", "umdia", "referencia", "lixo"]).describe("qual lista"),
+    pagina: z.number().int().min(1).optional().describe("a página, de 60 em 60; a primeira é 1"),
+    rota: z.string().min(1).optional().describe("só as desta rota (a área: Trabalho, Família...; nas Anotações, a pasta), pelo nome; acento e maiúscula não importam"),
+    com_data: z.boolean().optional().describe("true: só as que têm data (estrela de hoje, dia, lembrete ou prazo); false: só as que não têm nenhuma"),
+    quem: z.string().min(1).optional().describe("só na lista aguardando: as que esperam por alguém cujo nome tem este pedaço; acento e maiúscula não importam"),
+  }),
+  async ler(app, { lista, pagina = 1, rota, com_data: comData, quem }) {
+    if (quem !== undefined && lista !== "aguardando") throw new Error("o filtro quem vale só para a lista aguardando; nas outras, use buscar");
+    if (quem !== undefined && !umaLinha(quem)) throw new Error("diga o nome (ou um pedaço dele) em quem");
+    let r = null;
+    if (rota !== undefined) {
+      r = chamar(app, "nome => { const id = rotaDoRumo(nome); return id ? rotaPorId(id) : null; }", rota);
+      if (!r) throw new Error(`não achei a rota ${entreAspas(rota, 60)}; as que existem: ${chamar(app, "() => rotas().map(x => x.nome)").join(", ")}`);
+    }
     if (lista === "lixo") await carregarArquivo(app);
-    const { total, itens } = chamar(app, `(lista, max) => { const l = lista === "lixo" ? PV.arquivo.filter(i => i.lista === "lixo") : lista === "proximas" ? ordenarPorPontos(abertos(lista), agora()) : abertos(lista);
-      return { total: l.length, itens: l.slice(0, max).map(${COM_NOMES}) }; }`, lista, MAX_LINHAS);
-    if (!total) return `${LISTAS[lista]}: nada aqui.`;
-    return [`${LISTAS[lista]}: ${plural(total, "item", "itens")}.`, ...itens.map((t) => linhaDaTarefa(t)), ...(total > itens.length ? [`… e mais ${total - itens.length}`] : [])].join("\n");
+    const { total, itens } = chamar(app, `(lista, f, de, max) => {
+      let l = lista === "lixo" ? PV.arquivo.filter(i => i.lista === "lixo") : lista === "proximas" ? ordenarPorPontos(abertos(lista), agora()) : abertos(lista);
+      if (f.rota) l = l.filter(i => rotaDoItem(i) === f.rota);
+      if (f.comData !== null) l = l.filter(i => !!(i.hoje || i.dia || i.quando || i.prazo) === f.comData);
+      if (f.quem) l = l.filter(i => semAcento(i.quem).includes(f.quem));
+      return { total: l.length, itens: l.slice(de, de + max).map(${COM_NOMES}) }; }`,
+    lista, { rota: r && r.id, comData: comData ?? null, quem: quem === undefined ? "" : chamar(app, "t => semAcento(t)", quem) }, (pagina - 1) * MAX_LINHAS, MAX_LINHAS);
+    const nome = LISTAS[lista] + (r ? `, rota ${r.nome}` : "") + (comData === undefined ? "" : comData ? ", com data" : ", sem data") + (quem !== undefined ? `, quem com ${entreAspas(quem, 60)}` : "");
+    if (!total) return `${nome}: nada aqui.`;
+    const paginas = Math.ceil(total / MAX_LINHAS), resto = total - (pagina - 1) * MAX_LINHAS - itens.length;
+    if (!itens.length) return `${nome}: ${plural(total, "item", "itens")}, em ${plural(paginas, "página", "páginas")}; a página ${pagina} não existe.`;
+    const qual = paginas > 1 ? `; página ${pagina} de ${paginas}${pagina < paginas ? ` (para a seguinte, pagina: ${pagina + 1})` : ""}` : "";
+    return [`${nome}: ${plural(total, "item", "itens")}${qual}.`, ...itens.map((t) => linhaDaTarefa(t)), ...(resto > 0 ? [`… e mais ${resto}`] : [])].join("\n");
   },
 };
 
