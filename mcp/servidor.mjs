@@ -16,8 +16,11 @@ const { pastaDoMcp } = await import("./sessao.mjs");
 const { montarServidor } = await import("./montar-servidor.mjs");
 
 let abrir, limpar = () => {};
-if (process.env.PV_MCP_FALSO === "1") {
+const deTeste = process.env.PV_MCP_FALSO === "1";
+if (deTeste) {
   // So o teste de fumaca: o banco de mentira e uma pasta temporaria. A pasta de verdade nem e lida nem criada.
+  // Ligado por engano, tudo "daria certo" num banco que some ao fechar: o stderr diz uma vez, e cada resposta tambem.
+  process.stderr.write("Plano de Voo MCP: PV_MCP_FALSO=1, banco de teste na memória: nada do que as ferramentas fizerem vai para o app.\n");
   const { bancoFalsoDoMcp } = await import("./testes/apoio-mcp.mjs");
   const sb = bancoFalsoDoMcp(), pasta = mkdtempSync(join(tmpdir(), "pv-mcp-falso-"));
   abrir = () => abrirApp({ pasta, criarCliente: () => sb });
@@ -26,7 +29,7 @@ if (process.env.PV_MCP_FALSO === "1") {
   abrir = () => abrirApp({ pasta: pastaDoMcp() });
 }
 
-const { servidor, encerrar } = montarServidor({ abrir });
+const { servidor, encerrar } = montarServidor({ abrir, deTeste });
 let saindo = false;
 // O Claude fechou o stdin, ou pediram para parar: ate 5 s para a fila subir, e sai com 0 depois de o stderr escoar.
 async function sair() {

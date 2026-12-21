@@ -300,7 +300,8 @@ registro). `PV_MCP_PASTA` troca a pasta. Apagar a pasta é sair da conta.
 **Testes:** `node --test "mcp/testes/*.test.mjs"`, da raiz do repositório. Usam um banco de mentira
 (`mcp/testes/apoio-mcp.mjs`) e nenhum toca o banco de verdade. O `servidor.test.mjs` roda o servidor como o Claude
 Code roda, com `PV_MCP_FALSO=1`: o banco de mentira e uma pasta temporária, sem ler nem criar a pasta da sessão. Essa
-variável só existe para o teste.
+variável só existe para o teste; ligada por engano, o servidor avisa no stderr ao começar e toda resposta começa com
+"[banco de teste — nada disto vai para o app]".
 
 **Teste ao vivo** (depois do `mcp\entrar.cmd`): `node mcp/teste-ao-vivo.mjs` usa as ferramentas no banco de verdade e
 no fim apaga o que criou (tudo começa com `[teste MCP]`; o registro fica); `node mcp/limpar-teste.mjs` apaga o que sobrou.

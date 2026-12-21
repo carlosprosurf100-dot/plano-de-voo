@@ -23,10 +23,13 @@ const temporarias = [];
 after(() => { for (const p of temporarias) rmSync(p, { recursive: true, force: true }); });
 const pastaTemp = () => { const p = mkdtempSync(join(tmpdir(), "pv-serv-")); temporarias.push(p); return p; };
 const texto = (r) => r.content.map((c) => c.text).join("\n");
+// Com PV_MCP_FALSO=1 toda resposta comeca por isto: ligado por engano, ninguem acha que gravou no app.
+const DE_TESTE = "[banco de teste — nada disto vai para o app]\n";
 
 /* ---------- o processo de verdade, como o Claude Code o roda ---------- */
 // LOCALAPPDATA aponta para uma pasta vazia: a pasta de verdade do MCP (plano-de-voo-mcp) apareceria nela.
 // cwd fora do repositorio: o servidor acha tudo a partir de si mesmo.
+// PV_MCP_FALSO=1: uma linha no stderr ao comecar, e cada resposta comeca dizendo que o banco e de teste.
 test("servidor responde a lista de ferramentas e a uma leitura", { timeout: 60000 }, async () => {
   const local = pastaTemp();
   const transporte = new StdioClientTransport({ command: process.execPath, args: [SERVIDOR], cwd: pastaTemp(), env: { PV_MCP_FALSO: "1", LOCALAPPDATA: local }, stderr: "pipe" });
@@ -52,22 +55,27 @@ test("servidor responde a lista de ferramentas e a uma leitura", { timeout: 6000
 
     const hoje = await cliente.callTool({ name: "ver_hoje", arguments: {} });
     assert.ok(!hoje.isError, texto(hoje));
-    assert.ok(texto(hoje).length > 0 && !texto(hoje).startsWith("Não deu"), texto(hoje));
+    assert.ok(texto(hoje).startsWith(DE_TESTE + "Hoje, "), texto(hoje));
 
     // o pedido errado chega a ferramenta, que responde em portugues dizendo o campo
     const errado = await cliente.callTool({ name: "ver_hoje", arguments: { campoQueNaoExiste: 1 } });
     assert.equal(errado.isError, true);
-    assert.equal(texto(errado), 'Não deu: não conheço o campo "campoQueNaoExiste".');
+    assert.equal(texto(errado), DE_TESTE + 'Não deu: não conheço o campo "campoQueNaoExiste".');
     const semTitulo = await cliente.callTool({ name: "criar_tarefa", arguments: {} });
     assert.equal(semTitulo.isError, true);
-    assert.equal(texto(semTitulo), 'Não deu: falta o campo "titulo".');
+    assert.equal(texto(semTitulo), DE_TESTE + 'Não deu: falta o campo "titulo".');
+    const criada = await cliente.callTool({ name: "criar_tarefa", arguments: { titulo: "Ligar para Ana" } });
+    assert.ok(!criada.isError, texto(criada));
+    assert.ok(texto(criada).startsWith(DE_TESTE + "Tarefa criada."), texto(criada));
 
     const inventada = await cliente.callTool({ name: "apagar_tudo", arguments: {} });
     assert.equal(inventada.isError, true);
-    assert.match(texto(inventada), /^Não deu: não existe a ferramenta "apagar_tudo"/);
+    assert.ok(texto(inventada).startsWith(DE_TESTE + 'Não deu: não existe a ferramenta "apagar_tudo"'), texto(inventada));
   } finally { await cliente.close(); }
   assert.deepEqual(readdirSync(local), [], "a pasta de verdade do MCP nem foi criada");
   assert.doesNotMatch(erro, /Error|erro interno/, erro);
+  assert.equal(erro.split("\n").filter((l) => /banco de teste/.test(l)).length, 1, erro);
+  assert.match(erro, /^Plano de Voo MCP: PV_MCP_FALSO=1, banco de teste na memória: nada do que as ferramentas fizerem vai para o app\.$/m);
 });
 
 // Pre-carregado no filho: assim que o transporte comeca a ler o stdin, um console.log, um console.info e o fuso em uso.
@@ -95,11 +103,13 @@ test("o stdout e so do protocolo, o fuso e o de Sao Paulo, e o fim do stdin fech
     filho.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
   });
 
-  await pedir(1, "initialize", { protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "teste", version: "0" } });
-  filho.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
-  const criada = await pedir(2, "tools/call", { name: "criar_tarefa", arguments: { titulo: "Ligar para Ana" } });
-  assert.match(criada.result.content[0].text, /^Tarefa criada\./);
-  assert.equal(readdirSync(temp).length, 1, "a pasta do banco de mentira fica no TEMP do filho");
+  try {  // uma conferencia que falha aqui nao deixa o filho vivo segurando o teste
+    await pedir(1, "initialize", { protocolVersion: LATEST_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "teste", version: "0" } });
+    filho.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+    const criada = await pedir(2, "tools/call", { name: "criar_tarefa", arguments: { titulo: "Ligar para Ana" } });
+    assert.ok(criada.result.content[0].text.startsWith(DE_TESTE + "Tarefa criada."), criada.result.content[0].text);
+    assert.equal(readdirSync(temp).length, 1, "a pasta do banco de mentira fica no TEMP do filho");
+  } catch (e) { filho.kill(); throw e; }
 
   filho.stdin.end();
   const codigo = await Promise.race([fim, new Promise((ok) => setTimeout(() => { filho.kill(); ok("preso"); }, 20000).unref())]);

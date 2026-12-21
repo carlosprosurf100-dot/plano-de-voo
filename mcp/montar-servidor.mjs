@@ -15,6 +15,8 @@ export const INSTRUCOES = [
 ].join(" ");
 
 const FALHA = "Não deu:";
+// Com o banco de mentira (PV_MCP_FALSO=1), a primeira linha de toda resposta: ligado por engano, ninguem acha que gravou.
+export const DE_TESTE = "[banco de teste — nada disto vai para o app]";
 const LISTA = FERRAMENTAS.map((f) => ({
   name: f.nome,
   description: f.descricao,
@@ -22,15 +24,15 @@ const LISTA = FERRAMENTAS.map((f) => ({
   annotations: { readOnlyHint: !f.grava },
 }));
 const PELO_NOME = new Map(FERRAMENTAS.map((f) => [f.nome, f]));
-const resposta = (texto) => ({ content: [{ type: "text", text: texto }], ...(texto.startsWith(FALHA) ? { isError: true } : {}) });
+const resposta = (texto, deTeste) => ({ content: [{ type: "text", text: deTeste ? `${DE_TESTE}\n${texto}` : texto }], ...(texto.startsWith(FALHA) ? { isError: true } : {}) });
 
 // O que a abertura diz em portugues serve a quem le (sessao.mjs, app-sem-tela.mjs); o resto e erro de dentro.
 const DITO = /precisa entrar de novo|banco não respondeu|outra janela/;
 const NAO_ABRIU = "não consegui abrir o Plano de Voo agora; tente de novo em instantes";
 const fila = (app) => app.r('JSON.parse(localStorage.getItem("pv:fila") || "[]").length');
 
-// abrir(): Promise do app (app-sem-tela.mjs). avisar(texto): o que vai para o stderr.
-export function montarServidor({ abrir, avisar = (t) => process.stderr.write(t + "\n") }) {
+// abrir(): Promise do app (app-sem-tela.mjs). avisar(texto): o que vai para o stderr. deTeste: o banco e o de mentira.
+export function montarServidor({ abrir, avisar = (t) => process.stderr.write(t + "\n"), deTeste = false }) {
   let abrindo = null, aberto = null;
   // Abre na primeira chamada; as que chegam juntas esperam a mesma abertura. Se ela falha, a proxima chamada tenta de novo.
   const oApp = () => (abrindo ??= abrir().then((app) => (aberto = app), (e) => { abrindo = null; throw e; }));
@@ -46,10 +48,10 @@ export function montarServidor({ abrir, avisar = (t) => process.stderr.write(t +
   servidor.setRequestHandler(ListToolsRequestSchema, () => ({ tools: LISTA }));
   servidor.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     const f = PELO_NOME.get(params.name);
-    if (!f) return resposta(`${FALHA} não existe a ferramenta "${String(params.name).slice(0, 80)}"; as do Plano de Voo estão na lista de ferramentas.`);
+    if (!f) return resposta(`${FALHA} não existe a ferramenta "${String(params.name).slice(0, 80)}"; as do Plano de Voo estão na lista de ferramentas.`, deTeste);
     let app;
-    try { app = await oApp(); } catch (e) { return resposta(`${FALHA} ${porQueNaoAbriu(e)}`); }
-    return resposta(await f.executar(app, params.arguments));  // executar confere o pedido e nunca estoura
+    try { app = await oApp(); } catch (e) { return resposta(`${FALHA} ${porQueNaoAbriu(e)}`, deTeste); }
+    return resposta(await f.executar(app, params.arguments), deTeste);  // executar confere o pedido e nunca estoura
   });
 
   // O fim: a fila tem ate `ms` para subir; depois o app fecha. Devolve quantas mudancas ficaram sem confirmacao.
