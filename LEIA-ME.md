@@ -254,6 +254,60 @@ o que muda é a que banco o aparelho fala.
 - **Toque duplo:** quando os botões mudam de lugar, chame `botoesMudaram()`; os botões que criam,
   apagam ou mudam de passo conferem `toqueRepetido()`.
 
+## MCP (a IA mexendo no Plano de Voo)
+
+O `mcp/` é um servidor MCP: deixa uma IA (o Claude Code, por exemplo) ler e mexer no Plano de Voo, no banco de
+verdade e com as mesmas regras da página. Por dentro ele roda o código de `src/` sem tela, com o `Banco` e a fila
+de gravação de verdade. Toda escrita leva a origem `ia-mcp`.
+
+- **Ler:** `ver_hoje`, `ver_agenda`, `ver_tarefa`, `listar`, `buscar`, `ver_planos`, `ver_plano`, `ver_com_ia`,
+  `o_que_a_ia_mudou`.
+- **Mexer:** `criar_tarefa`, `editar_tarefa`, `concluir`, `reabrir`, `adiar`, `mandar_para_o_lixo`, `tirar_do_lixo`,
+  `criar_passo`, `ordenar_passos`, `criar_plano`, `editar_plano`, `concluir_escala`, `por_tarefa_no_plano`,
+  `mudar_estado_ia`.
+- As respostas são texto curto em português, com o id de cada tarefa e cada data por extenso ("sexta, 26/12/2026
+  às 15:00"). As datas são do Brasil (fuso de São Paulo). "Feito" só depois de o banco confirmar.
+
+**Instalar e entrar (uma vez):**
+
+1. Dentro de `mcp/`: `npm install` (Node 24 ou mais novo).
+2. Rode `mcp\entrar.cmd` (dois cliques ou no terminal). Ele pede o e-mail e o código que chega por e-mail e guarda a
+   sessão. Só se roda de novo quando o MCP responder "o MCP precisa entrar de novo: rode mcp\entrar.cmd".
+3. Registre no Claude Code, com o caminho do seu repositório:
+   `claude mcp add --scope user plano-de-voo -- node "C:\caminho\do\plano-de-voo\mcp\servidor.mjs"`.
+   O servidor não depende da pasta de onde é rodado. No Claude Code, `/mcp` mostra se ele conectou.
+
+**Onde fica a sessão:** em `%LOCALAPPDATA%\plano-de-voo-mcp\`, fora do repositório: `sessao.json` (a sessão),
+`sessao.lock` (a trava de quando duas janelas renovam a sessão juntas) e `aparelho.txt` (o id deste MCP no
+registro). `PV_MCP_PASTA` troca a pasta. Apagar a pasta é sair da conta.
+
+**Limites:**
+
+- Nada é apagado de vez: "apagar" é mandar para o Lixo, e `tirar_do_lixo` traz de volta.
+- Por chamada: até 30 tarefas criadas e 10 mandadas para o Lixo. Por hora (contadas no registro, origem `ia-mcp`):
+  até 100 mudanças e 20 mandadas para o Lixo.
+- As fotos não são lidas nem mudadas.
+- Não há canal ao vivo: cada chamada lê o banco de novo antes de responder.
+- A fila de gravação mora só na memória. Se o Claude fechar com uma mudança ainda sem confirmação, o servidor espera
+  até 5 s; se sobrar alguma, ele diz quantas no stderr (o log do MCP no Claude Code), sem os títulos.
+
+**Ver o que a IA mudou:** peça `o_que_a_ia_mudou`, ou abra Memória › Registro: o que a IA mudou aparece como
+"IA · Claude" (origem `ia-mcp`); o que o app arrumou sozinho ao abrir, como "IA · arrumação do dia".
+
+**Testes:** `node --test "mcp/testes/*.test.mjs"`, da raiz do repositório. Usam um banco de mentira
+(`mcp/testes/apoio-mcp.mjs`) e nenhum toca o banco de verdade. O `servidor.test.mjs` roda o servidor como o Claude
+Code roda, com `PV_MCP_FALSO=1`: o banco de mentira e uma pasta temporária, sem ler nem criar a pasta da sessão. Essa
+variável só existe para o teste.
+
+| Arquivo | O que tem |
+|---|---|
+| `mcp/servidor.mjs` | O que o Claude Code roda: fuso de São Paulo, nada no stdout além do protocolo, o fim (até 5 s para a fila subir) |
+| `mcp/montar-servidor.mjs` | A lista de ferramentas, cada chamada (o app abre na primeira) e o fechar. Usa o `Server` do SDK, não o `McpServer`: quem confere o pedido é a ferramenta, em português |
+| `mcp/ferramentas.mjs`, `ferramentas-ler.mjs`, `ferramentas-mexer.mjs` | As ferramentas e a ordem de cada chamada (ler o banco, conferir, mexer, esperar a confirmação, responder) |
+| `mcp/app-sem-tela.mjs` | O código de `src/` (na ordem do `montar.py`) num vm, com o `Banco` de verdade |
+| `mcp/cliente.mjs`, `sessao.mjs`, `entrar.mjs`, `entrar.cmd` | A conexão com o banco, a sessão própria do MCP com a trava, e o entrar |
+| `mcp/datas.mjs`, `limites.mjs`, `texto.mjs` | As datas faladas, os limites e os textos das respostas |
+
 ## Regras que não podem quebrar
 
 - **Falta de informação nunca cala um aviso.** Só para com uma resposta, com dados recém-lidos do

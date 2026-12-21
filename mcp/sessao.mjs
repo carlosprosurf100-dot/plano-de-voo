@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 
 const OCUPADO = new Set(["EEXIST", "EPERM", "EACCES", "EBUSY"]);
 const PADRAO = { esperaMs: 20000, velhaMs: 15000, tentaMs: 50 };
-const ERRO_ENTRAR = "o MCP precisa entrar de novo: rode mcp/entrar.cmd";
+const ERRO_ENTRAR = "o MCP precisa entrar de novo: rode mcp\\entrar.cmd";
 const ERRO_BANCO = "o banco não respondeu agora; tente de novo em instantes";
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));

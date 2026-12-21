@@ -17,7 +17,7 @@ const temporarias = [];
 const pastaTemp = () => { const p = mkdtempSync(join(tmpdir(), "pv-app-")); temporarias.push(p); return p; };
 after(() => { for (const p of temporarias) rmSync(p, { recursive: true, force: true }); });
 
-const ERRO_ENTRAR = /o MCP precisa entrar de novo: rode mcp\/entrar\.cmd/;
+const ERRO_ENTRAR = /o MCP precisa entrar de novo: rode mcp\\entrar\.cmd/;
 const ERRO_BANCO = /o banco não respondeu agora; tente de novo em instantes/;
 const hoje = () => new Date().toLocaleDateString("sv");  // AAAA-MM-DD no fuso do teste
 const semear = (sb, id, mais = {}) => {

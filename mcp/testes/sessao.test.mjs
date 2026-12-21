@@ -23,7 +23,7 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const sessaoTxt = (expira, acesso = "acesso-velho", refresh = "refresh-velho") =>
   JSON.stringify({ access_token: acesso, refresh_token: refresh, expires_at: expira, user: { email: "ana@exemplo.com" } });
 const arquivoDa = (p) => join(p, "sessao.json");
-const ERRO_ENTRAR = /o MCP precisa entrar de novo: rode mcp\/entrar\.cmd/;
+const ERRO_ENTRAR = /o MCP precisa entrar de novo: rode mcp\\entrar\.cmd/;
 const ERRO_BANCO = /o banco não respondeu agora; tente de novo em instantes/;
 
 // Servidor local que faz o papel do banco.

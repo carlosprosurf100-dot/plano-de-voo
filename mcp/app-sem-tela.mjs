@@ -7,7 +7,7 @@ import { criarClienteDoMcp, lerNuvem } from "./cliente.mjs";
 import { aparelhoDoMcp } from "./sessao.mjs";
 
 const RAIZ = new URL("../src/", import.meta.url);
-const ERRO_ENTRAR = "o MCP precisa entrar de novo: rode mcp/entrar.cmd";
+const ERRO_ENTRAR = "o MCP precisa entrar de novo: rode mcp\\entrar.cmd";
 const ERRO_BANCO = "o banco não respondeu agora; tente de novo em instantes";
 const ERRO_DEMORA = "a mudança ainda não foi confirmada pelo banco; não repita: confira com ver_tarefa daqui a pouco. " +
   "Enquanto ela não estiver confirmada, a resposta começa com um aviso; sem o aviso, vale o que ela mostrar.";
