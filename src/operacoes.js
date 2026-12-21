@@ -49,9 +49,8 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
     }
   }
   if ("hoje" in c) {
-    if (c.hoje) {  // estrela: a de hoje manda, entao um dia marcado ate hoje nao diz mais nada
+    if (c.hoje) {  // estrela (alternarHoje ligando): so poe a de hoje, o dia e o bloco ficam como estao
       it.hoje = hojeISO;
-      if (it.dia && it.dia <= hojeISO) it.dia = null;
     } else {  // sem estrela (a regra do alternarHoje): o dia que ja chegou, o sapo e o bloco de hoje saem junto
       it.hoje = null; it.sapo = false;
       if (it.dia && it.dia <= hojeISO) it.dia = null;

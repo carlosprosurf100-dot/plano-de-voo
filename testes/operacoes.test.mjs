@@ -60,16 +60,21 @@ test("dia futuro tira a estrela", () => {
   assert.equal(it.bloco, null, "o bloco de hoje vai com a estrela");
 });
 
-test("hoje true usa a regra do alternarHoje", () => {
-  const m = mundo(tarefa("a", { dia: "2026-12-20" }), tarefa("b", { dia: AMANHA }));
+test("hoje true so poe a estrela: o dia e o bloco ficam como estao", () => {
+  const m = mundo(tarefa("a", { dia: "2026-12-20", bloco: { dia: HOJE, id: "b1" } }), tarefa("b", { dia: HOJE }), tarefa("c", { dia: AMANHA }));
   const a = m.r(`editarTarefa("a", { hoje: true })`);
   assert.equal(a.hoje, HOJE);
-  assert.equal(a.dia, null, "o dia que ja chegou sai");
-  assert.equal(m.r(`editarTarefa("b", { hoje: true }).dia`), AMANHA, "o dia que ainda nao chegou fica");
-  // sem estrela: o dia que chegou, o sapo e o bloco de hoje saem
-  const m2 = mundo(tarefa("c", { hoje: HOJE, sapo: true, dia: HOJE, bloco: { dia: HOJE, id: "b1" } }));
-  const c = m2.r(`editarTarefa("c", { hoje: false })`);
+  assert.equal(a.dia, "2026-12-20", "o dia que ja chegou fica");
+  assert.deepEqual(a.bloco, { dia: HOJE, id: "b1" }, "o bloco fica");
+  assert.equal(m.r(`editarTarefa("b", { hoje: true }).dia`), HOJE);
+  assert.equal(m.r(`editarTarefa("c", { hoje: true }).dia`), AMANHA);
+});
+
+test("hoje false usa a regra do alternarHoje: o dia que chegou, o sapo e o bloco de hoje saem", () => {
+  const m = mundo(tarefa("c", { hoje: HOJE, sapo: true, dia: HOJE, bloco: { dia: HOJE, id: "b1" } }), tarefa("d", { hoje: HOJE, dia: AMANHA }));
+  const c = m.r(`editarTarefa("c", { hoje: false })`);
   assert.deepEqual([c.hoje, c.sapo, c.dia, c.bloco], [null, false, null, null]);
+  assert.equal(m.r(`editarTarefa("d", { hoje: false }).dia`), AMANHA, "o dia que ainda nao chegou nunca se perde");
 });
 
 test("sapo novo tira o sapo da outra", () => {
