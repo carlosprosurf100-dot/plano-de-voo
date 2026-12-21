@@ -71,7 +71,7 @@ test("os roteiros poem o fuso antes de tudo e nao usam nada dos testes", () => {
     const fonte = readFileSync(new URL(`../${arq}`, import.meta.url), "utf8");
     assert.doesNotMatch(fonte, /testes\//, arq);
     assert.doesNotMatch(fonte, /process\.cwd|PV_MCP_FALSO/, arq);
-    assert.match(fonte, /^(?:\/\/.*\n)*process\.env\.TZ = "America\/Sao_Paulo";/, `${arq}: o fuso antes de tudo`);
+    assert.match(fonte, /^(?:\/\/.*\r?\n)*process\.env\.TZ = "America\/Sao_Paulo";/, `${arq}: o fuso antes de tudo`);
   }
 });
 
