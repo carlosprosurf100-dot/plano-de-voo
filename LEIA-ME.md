@@ -302,6 +302,9 @@ registro). `PV_MCP_PASTA` troca a pasta. Apagar a pasta é sair da conta.
 Code roda, com `PV_MCP_FALSO=1`: o banco de mentira e uma pasta temporária, sem ler nem criar a pasta da sessão. Essa
 variável só existe para o teste.
 
+**Teste ao vivo** (depois do `mcp\entrar.cmd`): `node mcp/teste-ao-vivo.mjs` usa as ferramentas no banco de verdade e
+no fim apaga o que criou (tudo começa com `[teste MCP]`; o registro fica); `node mcp/limpar-teste.mjs` apaga o que sobrou.
+
 | Arquivo | O que tem |
 |---|---|
 | `mcp/servidor.mjs` | O que o Claude Code roda: fuso de São Paulo, nada no stdout além do protocolo, o fim (o que ainda está subindo tem até 5 s) |
