@@ -413,20 +413,32 @@ async function subirMudo() {
   return { estado, url };
 }
 const sessaoDaAna = (pasta) => gravarSessao(pasta, { access_token: "acesso", refresh_token: "refresh", expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: "u1", email: "ana@exemplo.com" } });
+// Com o banco mudo, cada espera dura o esperaMs inteiro: contar as esperas e medir o tempo sem depender da carga da maquina.
+// Uma espera comeca quando um pedido sai sem nenhum outro no ar; os que saem juntos (as leituras do recarregar) esperam juntos.
+function contarEsperas() {
+  const original = globalThis.fetch;
+  let noAr = 0, esperas = 0;
+  globalThis.fetch = (...a) => {
+    if (noAr++ === 0) esperas++;
+    return original(...a).finally(() => { noAr--; });
+  };
+  return { esperas: () => esperas, soltar: () => { globalThis.fetch = original; } };
+}
+const SEM_FIM = 20000;  // so para nao prender a suite se o prazo dos pedidos sumir; o normal e menos de um segundo
 
-test("banco mudo: atualizar termina com a mensagem do banco e a gravacao fica na fila", async () => {
+test("banco mudo: atualizar termina com a mensagem do banco e a gravacao fica na fila", { timeout: SEM_FIM }, async () => {
   const srv = await subirMudo();
   const pasta = pastaTemp(); sessaoDaAna(pasta);
   const app = await abrirApp({ pasta, criarCliente: (p) => criarClienteDoMcp(p, { nuvem: { url: srv.url, chave: "chave-falsa" }, esperaMs: 300 }) });
+  const conta = contarEsperas();
   try {
     srv.estado.modo = "tudo";
     app.r('criarTarefa({ titulo: "Sem resposta" })');
-    const t0 = Date.now();
     await assert.rejects(() => app.atualizar(), ERRO_BANCO);
-    assert.ok(Date.now() - t0 < 5000);
+    assert.ok(conta.esperas() <= 2, `${conta.esperas()} esperas`);
     assert.equal(app.r("PV.pendentes"), 1, "um pedido abortado e erro de rede: a mudanca continua na fila");
     await assert.rejects(() => app.esperarGravar(100), /ainda não foi confirmada/);
-  } finally { app.fechar(); }
+  } finally { conta.soltar(); app.fechar(); }
 });
 
 test("banco mudo: o processo termina logo depois de fechar, com uma gravacao sem resposta", async () => {
@@ -501,19 +513,20 @@ test("exclusao recusada diz qual era o item", async () => {
   } finally { app.fechar(); }
 });
 
-test("banco mudo com sobra na fila: atualizar gasta no maximo dois tempos", async () => {
+test("banco mudo com sobra na fila: atualizar gasta no maximo dois tempos", { timeout: SEM_FIM }, async () => {
   const srv = await subirMudo();
   const pasta = pastaTemp(); sessaoDaAna(pasta);
   const app = await abrirApp({ pasta, criarCliente: (p) => criarClienteDoMcp(p, { nuvem: { url: srv.url, chave: "chave-falsa" }, esperaMs: 600 }) });
+  let conta = null;
   try {
     srv.estado.modo = "tudo";
     app.r('criarTarefa({ titulo: "Sobra" })');
     await assert.rejects(() => app.esperarGravar(1000), /ainda não foi confirmada/);  // o envio abortou: fica na fila
     assert.equal(app.r("PV.pendentes"), 1);
-    const t0 = Date.now();
+    conta = contarEsperas();
     await assert.rejects(() => app.atualizar(), ERRO_BANCO);
-    assert.ok(Date.now() - t0 < 1600, `levou ${Date.now() - t0} ms`);
-  } finally { app.fechar(); }
+    assert.ok(conta.esperas() <= 2, `${conta.esperas()} esperas`);  // o envio da sobra, depois a leitura
+  } finally { if (conta) conta.soltar(); app.fechar(); }
 });
 
 test("com sobra na fila, duas leituras boas no mesmo milissegundo nao viram banco sem resposta", async () => {
