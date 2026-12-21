@@ -27,12 +27,22 @@ function carregarBiblioteca() {
 
 // Com accessToken a biblioteca nao roda codigo de login (sem partida, sem trava, sem apagar arquivo);
 // a sessao e nossa. O Banco do app so chama auth.getSession e auth.signOut.
-export function criarClienteDoMcp(pasta, { nuvem = lerNuvem() } = {}) {
+// Cada pedido do banco tem tempo para responder (esperaMs): um banco que aceita a conexao e cala nao pode
+// prender o MCP. `encerrar()` aborta o que estiver aberto (o fechar do app).
+export function criarClienteDoMcp(pasta, { nuvem = lerNuvem(), esperaMs = 10000 } = {}) {
   const { createClient } = carregarBiblioteca();
+  const controle = new AbortController();
+  const comPrazo = (entrada, opcoes = {}) => {
+    const sinais = [AbortSignal.timeout(esperaMs), controle.signal];
+    const dele = opcoes.signal || (entrada && typeof entrada === "object" ? entrada.signal : null);
+    if (dele) sinais.push(dele);
+    return fetch(entrada, { ...opcoes, signal: AbortSignal.any(sinais) });
+  };
   const cliente = createClient(nuvem.url, nuvem.chave, {
     accessToken: async () => (await garantirSessaoFresca(pasta, nuvem)).access_token,
-    global: { headers: { "User-Agent": "PlanoDeVoo-MCP/1.0", "x-pv-origem": "ia-mcp" } },
+    global: { headers: { "User-Agent": "PlanoDeVoo-MCP/1.0", "x-pv-origem": "ia-mcp" }, fetch: comPrazo },
   });
+  cliente.encerrar = () => controle.abort();
   cliente.auth = {
     async getSession() {
       try {

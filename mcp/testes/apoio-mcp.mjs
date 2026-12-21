@@ -20,11 +20,13 @@ export function bancoFalsoDoMcp() {
       agente: cab["user-agent"] ?? null, aparelho: cab["x-pv-aparelho"] ?? null, lugar: cab["x-pv-lugar"] ?? null, via: null, em: new Date().toISOString() });
   };
   function registrar(tabela, id, antes, depois, cab) {
-    if (tabela === "config") {
+    if (tabela === "config") {  // uma linha por chave; chave ausente e null valem o mesmo (esquema.sql)
       const a = antes ? antes.dados : {}, d = depois ? depois.dados : {};
       for (const k of new Set([...Object.keys(a), ...Object.keys(d)])) {
-        if (k === "timer" || mesmo(a[k], d[k])) continue;
-        anotar(tabela, k, a[k] === undefined ? "criou" : d[k] === undefined ? "apagou" : "mudou", null, { [k]: [a[k] ?? null, d[k] ?? null] }, cab);
+        const x = a[k] ?? null, y = d[k] ?? null;
+        if (k === "timer" || mesmo(x, y)) continue;
+        const nome = k.startsWith("rota.") ? (y && y.nome) ?? (x && x.nome) ?? null : null;
+        anotar(tabela, k, x === null ? "criou" : y === null ? "apagou" : "mudou", nome, { [k]: [x, y] }, cab);
       }
       return;
     }
@@ -39,11 +41,14 @@ export function bancoFalsoDoMcp() {
     anotar(tabela, id, acao, (d[NOME[tabela]] ?? a[NOME[tabela]]), campos, cab);
   }
 
-  const recusa = () => ({ data: null, error: { message: estado.recusar.message || "recusado", status: estado.recusar.status || 400 } });
-  function gravacao(tabela, id, executar) {  // executar(comSelect): a gravacao do banco de mentira
+  // estado.recusar: { status, message } ou uma funcao (tabela, linha) -> esse objeto ou null
+  const motivoDe = (tabela, linha) => (typeof estado.recusar === "function" ? estado.recusar(tabela, linha) : estado.recusar);
+  const recusa = (m) => ({ data: null, error: { message: m.message || "recusado", status: m.status || 400 } });
+  function gravacao(tabela, id, linha, executar) {  // executar(comSelect): a gravacao do banco de mentira
     const cab = {};
     const rodar = (comSelect) => {
-      if (estado.recusar) { estado.chamadas.push(["recusada", tabela, id]); return Promise.resolve(recusa()); }
+      const m = motivoDe(tabela, linha);
+      if (m) { estado.chamadas.push(["recusada", tabela, id]); return Promise.resolve(recusa(m)); }
       const antes = tabelas[tabela].get(id);
       const p = executar(comSelect);
       const depois = tabelas[tabela].get(id);  // a escrita do falso e na hora; so a resposta espera
@@ -56,6 +61,12 @@ export function bancoFalsoDoMcp() {
       then: (ok, erro) => rodar(false).then(ok, erro),
     };
   }
+
+  // o banco junta a configuracao chave por chave (juntar_cfg): quem manda so as chaves que mudou nao apaga as outras
+  const linhaFinal = (nome, linha) => {
+    const antes = nome === "config" ? tabelas.config.get(linha.dono) : null;
+    return antes ? { ...linha, dados: { ...antes.dados, ...linha.dados } } : linha;
+  };
 
   // a consulta do historico: select / eq / gte / order / limit
   function consultaHistorico() {
@@ -91,13 +102,15 @@ export function bancoFalsoDoMcp() {
       if (nome === "historico") return consultaHistorico();
       const q = sb.from(nome);
       const upsert = q.upsert, apagar = q.delete;
-      q.upsert = (linha, opcoes) => gravacao(nome, linha.id || linha.dono, (comSelect) => { const b = upsert(linha, opcoes); return comSelect ? b.select() : new Promise((ok, erro) => b.then(ok, erro)); });
+      q.upsert = (linha, opcoes) => gravacao(nome, linha.id || linha.dono, linha, (comSelect) => { const b = upsert(linhaFinal(nome, linha), opcoes); return comSelect ? b.select() : new Promise((ok, erro) => b.then(ok, erro)); });
       q.delete = () => {
         const cab = {};
         return {
           setHeader(n, v) { cab[n.toLowerCase()] = v; return this; },
           async eq(campo, valor) {
-            if (estado.recusar) return recusa();
+            const m = motivoDe(nome, { id: valor });
+            if (m) return recusa(m);
+            if (estado.foraDoAr) return { error: { message: "sem rede" } };
             const antes = tabelas[nome].get(valor);
             const p = apagar().eq(campo, valor);
             if (antes) registrar(nome, valor, antes, undefined, cab);

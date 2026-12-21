@@ -2,11 +2,14 @@ process.env.TZ = "America/Sao_Paulo";
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import http from "node:http";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { abrirApp, ordemDoMontar } from "../app-sem-tela.mjs";
+import { criarClienteDoMcp } from "../cliente.mjs";
+import { gravarSessao } from "../sessao.mjs";
 import { bancoFalsoDoMcp } from "./apoio-mcp.mjs";
 import { ORDEM } from "../../testes/apoio-telas.mjs";
 
@@ -81,17 +84,6 @@ test("recusa permanente vira erro, dito uma vez, e a proxima gravacao boa resolv
     app.r('criarTarefa({ titulo: "Vai" })');
     await app.esperarGravar();  // a recusa de antes nao e dita de novo
     assert.deepEqual([...sb.tabelas.itens.values()].map((l) => l.dados.titulo), ["Vai"]);
-  } finally { app.fechar(); }
-});
-
-test("uma recusa antiga que sobrou nao derruba uma gravacao boa", async () => {
-  const { app, sb } = await abrir();
-  try {
-    app.r('PV.erro = "Uma mudança não foi salva e foi descartada (velha). As outras seguiram."');
-    app.r('criarTarefa({ titulo: "Boa" })');
-    await app.atualizar();  // cada pedido comeca lendo o banco, que zera o aviso velho
-    await app.esperarGravar();
-    assert.equal(sb.tabelas.itens.size, 1);
   } finally { app.fechar(); }
 });
 
@@ -252,3 +244,211 @@ for (const fechando of [true, false]) {
     assert.equal(fim, 0, erro);
   });
 }
+
+// ---------- a promessa de "salvo" (rodada de correcao 1) ----------
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+async function comStderr(fn) {
+  const velho = process.stderr.write; let txt = "";
+  process.stderr.write = (c) => { txt += c; return true; };
+  try { await fn(); } finally { process.stderr.write = velho; }
+  return txt;
+}
+const titulos = (sb) => [...sb.tabelas.itens.values()].map((l) => l.dados.titulo).sort();
+const recusaTitulo = (re) => (tabela, linha) => (tabela === "itens" && re.test(linha.dados.titulo || "") ? { status: 400, message: "valor invalido" } : null);
+const serieDiaria = (inicio, titulo) => ({ regra: { tipo: "dia" }, modelo: { titulo, lista: "proximas" }, datas: { lembrete: null, prazo: null, dia: null }, inicio, ate: null, geradaAte: inicio });
+const diasAtras = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toLocaleDateString("sv"); };
+
+test("recusada antes da espera: esperarGravar diz qual foi, e a boa que veio depois esta no banco", async () => {
+  const { app, sb } = await abrir();
+  try {
+    sb.estado.recusar = recusaTitulo(/^Ruim/);
+    app.r('criarTarefa({ titulo: "Ruim 1" })');
+    await espera(20);
+    app.r('criarTarefa({ titulo: "Boa 1" })');
+    await assert.rejects(() => app.esperarGravar(), /Ruim 1/);
+    assert.deepEqual(titulos(sb), ["Boa 1"]);
+    await app.esperarGravar();  // dita uma vez so
+  } finally { app.fechar(); }
+});
+
+test("uma so gravacao recusada e um await antes da espera: ainda estoura", async () => {
+  const { app, sb } = await abrir();
+  try {
+    sb.estado.recusar = recusaTitulo(/^Ruim/);
+    app.r('criarTarefa({ titulo: "Ruim 2" })');
+    await espera(20);
+    await assert.rejects(() => app.esperarGravar(), /Ruim 2/);
+    assert.equal(sb.tabelas.itens.size, 0);
+  } finally { app.fechar(); }
+});
+
+test("recusada e depois Banco.atualizar() antes da espera: ainda estoura", async () => {
+  const { app, sb } = await abrir();
+  try {
+    sb.estado.recusar = recusaTitulo(/^Ruim/);
+    app.r('criarTarefa({ titulo: "Ruim 3" })');
+    await app.r("Banco.atualizar()");  // a leitura zera o aviso da pagina
+    await assert.rejects(() => app.esperarGravar(), /Ruim 3/);
+  } finally { app.fechar(); }
+});
+
+test("recusada, boa, recusada: um erro so, com as duas, depois de a boa ser salva", async () => {
+  const { app, sb } = await abrir();
+  try {
+    sb.estado.recusar = recusaTitulo(/^Ruim/);
+    app.r('criarTarefa({ titulo: "Ruim A" })');
+    app.r('criarTarefa({ titulo: "Boa B" })');
+    app.r('criarTarefa({ titulo: "Ruim C" })');
+    await assert.rejects(() => app.esperarGravar(), (e) => /Ruim A/.test(e.message) && /Ruim C/.test(e.message) && /valor invalido/.test(e.message));
+    assert.deepEqual(titulos(sb), ["Boa B"]);
+    assert.equal(app.r("PV.pendentes"), 0);
+  } finally { app.fechar(); }
+});
+
+test("arrumacao recusada nao derruba a gravacao boa do pedido, tres vezes seguidas, e vai para o stderr", async () => {
+  const sb = bancoFalsoDoMcp();
+  const inicio = diasAtras(3);
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { "serie.s1": serieDiaria(inicio, "Pagar boleto") } });
+  sb.estado.recusar = (tabela, linha) => (tabela === "itens" && linha.dados.serie ? { status: 400, message: "serie recusada" } : null);
+  const { app } = await abrir(sb);
+  try {
+    const erro = await comStderr(async () => {
+      for (const n of [1, 2, 3]) {
+        await app.atualizar();
+        app.r(`criarTarefa({ titulo: "Boa ${n}" })`);
+        await app.esperarGravar();
+      }
+    });
+    assert.deepEqual(titulos(sb), ["Boa 1", "Boa 2", "Boa 3"]);
+    assert.match(erro, /serie recusada/);
+    assert.deepEqual(app.recusasTardias(), []);
+  } finally { app.fechar(); }
+});
+
+test("origens: a arrumacao e ia-mcp-arrumacao e o que o pedido faz depois e ia-mcp", async () => {
+  const sb = bancoFalsoDoMcp();
+  const inicio = diasAtras(2);
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { "serie.s1": serieDiaria(inicio, "Serie um"), "serie.s2": serieDiaria(inicio, "Serie dois") } });
+  const { app } = await abrir(sb);
+  try {
+    await app.atualizar();
+    const id = "r-s1-" + hoje().replaceAll("-", "");
+    assert.ok(sb.tabelas.itens.has(id));
+    app.r(`editarTarefa(${JSON.stringify(id)}, { titulo: "Serie um editada" })`);
+    app.r('Banco.cfg({ "teste.chave": 1 })');
+    await app.esperarGravar();
+    const de = (alvo, acao) => sb.historico.filter((h) => h.alvo === alvo && h.acao === acao).map((h) => h.origem);
+    assert.deepEqual(de(id, "criou"), ["ia-mcp-arrumacao"]);
+    assert.deepEqual(de("gerada.s1", "criou").concat(de("gerada.s1", "mudou")).filter((o) => o !== "ia-mcp-arrumacao"), []);
+    assert.ok(de("gerada.s1", "criou").length + de("gerada.s1", "mudou").length >= 1);
+    assert.deepEqual(de(id, "mudou"), ["ia-mcp"]);
+    assert.deepEqual(de("teste.chave", "criou"), ["ia-mcp"]);
+  } finally { app.fechar(); }
+});
+
+test("edicao do pedido que ficou na fila depois de um tempo esgotado continua ia-mcp", async () => {
+  const { app, sb } = await abrir();
+  try {
+    sb.estado.foraDoAr = true;
+    app.r('criarTarefa({ titulo: "Presa" })');
+    await assert.rejects(() => app.esperarGravar(100), /ainda não foi confirmada/);
+    sb.estado.foraDoAr = false;
+    await app.atualizar();
+    await app.esperarGravar();
+    const h = sb.historico.filter((x) => x.titulo === "Presa");
+    assert.deepEqual(h.map((x) => x.origem), ["ia-mcp"]);
+  } finally { app.fechar(); }
+});
+
+test("recusa tardia: aparece uma vez em recusasTardias e a proxima gravacao boa resolve", async () => {
+  const { app, sb } = await abrir();
+  try {
+    sb.estado.foraDoAr = true;
+    app.r('criarTarefa({ titulo: "Ruim tarde" })');
+    await assert.rejects(() => app.esperarGravar(100), /ainda não foi confirmada/);
+    sb.estado.foraDoAr = false;
+    sb.estado.recusar = recusaTitulo(/^Ruim/);
+    await app.atualizar();  // manda o que ficou na fila; o banco recusa agora
+    sb.estado.recusar = null;
+    const tardias = app.recusasTardias();
+    assert.equal(tardias.length, 1);
+    assert.match(tardias[0], /Ruim tarde/);
+    assert.deepEqual(app.recusasTardias(), []);
+    app.r('criarTarefa({ titulo: "Boa depois" })');
+    await app.esperarGravar();
+    assert.deepEqual(titulos(sb), ["Boa depois"]);
+  } finally { app.fechar(); }
+});
+
+test("o banco falso junta a configuracao chave por chave e nao inventa 'apagou'", async () => {
+  const sb = bancoFalsoDoMcp();
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { "serie.s1": serieDiaria(diasAtras(2), "Serie um"), "rota.saude": { nome: "Saude" } } });
+  const { app } = await abrir(sb);
+  try {
+    await app.atualizar();
+    const dados = sb.tabelas.config.get("u1").dados;
+    assert.ok(dados["serie.s1"] && dados["rota.saude"], "as chaves que ninguem mexeu continuam no banco");
+    assert.ok(dados["gerada.s1"]);
+    assert.deepEqual(sb.historico.filter((h) => h.acao === "apagou"), []);
+    app.r('Banco.cfg({ "rota.saude": null })');
+    await app.esperarGravar();
+    const l = sb.historico.find((h) => h.alvo === "rota.saude");
+    assert.equal(l.acao, "apagou");
+    assert.equal(l.titulo, "Saude");
+  } finally { app.fechar(); }
+});
+
+// ---------- um banco que aceita a conexao e nao responde, com a biblioteca de verdade ----------
+async function subirMudo() {
+  const estado = { modo: "ok" };  // "ok" | "tudo" (cala tudo) | "escritas"
+  const servidor = http.createServer((req, res) => {
+    req.resume();
+    if (estado.modo === "tudo" || (estado.modo === "escritas" && req.method !== "GET")) return;
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end("[]");
+  });
+  await new Promise((ok) => servidor.listen(0, "127.0.0.1", ok));
+  const url = `http://127.0.0.1:${servidor.address().port}`;
+  after(() => { servidor.closeAllConnections(); servidor.close(); });
+  return { estado, url };
+}
+const sessaoDaAna = (pasta) => gravarSessao(pasta, { access_token: "acesso", refresh_token: "refresh", expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: "u1", email: "ana@exemplo.com" } });
+
+test("banco mudo: atualizar termina com a mensagem do banco e a gravacao fica na fila", async () => {
+  const srv = await subirMudo();
+  const pasta = pastaTemp(); sessaoDaAna(pasta);
+  const app = await abrirApp({ pasta, criarCliente: (p) => criarClienteDoMcp(p, { nuvem: { url: srv.url, chave: "chave-falsa" }, esperaMs: 300 }) });
+  try {
+    srv.estado.modo = "tudo";
+    app.r('criarTarefa({ titulo: "Sem resposta" })');
+    const t0 = Date.now();
+    await assert.rejects(() => app.atualizar(), ERRO_BANCO);
+    assert.ok(Date.now() - t0 < 5000);
+    assert.equal(app.r("PV.pendentes"), 1, "um pedido abortado e erro de rede: a mudanca continua na fila");
+    await assert.rejects(() => app.esperarGravar(100), /ainda não foi confirmada/);
+  } finally { app.fechar(); }
+});
+
+test("banco mudo: o processo termina logo depois de fechar, com uma gravacao sem resposta", async () => {
+  const srv = await subirMudo();
+  const pasta = pastaTemp(); sessaoDaAna(pasta);
+  const filho = spawn(process.execPath, ["--input-type=module", "-e", `
+    process.env.TZ = "America/Sao_Paulo";
+    const { abrirApp } = await import(${JSON.stringify(new URL("../app-sem-tela.mjs", import.meta.url).href)});
+    const { criarClienteDoMcp } = await import(${JSON.stringify(new URL("../cliente.mjs", import.meta.url).href)});
+    const app = await abrirApp({ pasta: ${JSON.stringify(pasta)}, criarCliente: (p) => criarClienteDoMcp(p, { nuvem: { url: ${JSON.stringify(srv.url)}, chave: "chave-falsa" }, esperaMs: 60000 }) });
+    process.stdout.write("aberto\\n");
+    await new Promise((ok) => setTimeout(ok, 300));   // o servidor passa a calar as escritas
+    app.r('criarTarefa({ titulo: "Sem resposta" })');
+    await new Promise((ok) => setTimeout(ok, 150));
+    app.fechar();
+  `], { stdio: ["ignore", "pipe", "pipe"] });
+  filho.stdout.on("data", (d) => { if (String(d).includes("aberto")) srv.estado.modo = "escritas"; });
+  let erro = "";
+  filho.stderr.on("data", (d) => (erro += d));
+  const fim = await Promise.race([
+    new Promise((ok) => filho.on("close", (c) => ok(c))),
+    new Promise((ok) => setTimeout(() => { filho.kill(); ok("preso"); }, 6000)),
+  ]);
+  assert.equal(fim, 0, erro);
+});
