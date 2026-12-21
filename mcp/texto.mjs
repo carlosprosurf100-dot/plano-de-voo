@@ -1,7 +1,7 @@
 // So texto: recebe o que ja foi lido e devolve linhas curtas em portugues. Nao conhece o app nem o banco.
 import { resolverData } from "./datas.mjs";
 
-export const MAX_LINHAS = 60, MAX_NOTA = 2000;
+export const MAX_LINHAS = 60, MAX_TEXTO = 2000, MAX_NOTA = 20000;
 export const LISTAS = { entrada: "Caixa de entrada", proximas: "Próximas ações", aguardando: "Aguardando", umdia: "Um dia, talvez", referencia: "Anotações",
   passo: "passo de um plano", origem: "guardada num plano", feito: "Concluídos", lixo: "Lixo" };
 const IA = { mandar: "Para mandar", com: "Com o agente", revisar: "Para revisar" };
@@ -9,12 +9,14 @@ const PLANO = { em_voo: "em voo", pousou: "pousou", rascunho: "rascunho" };
 const CAMPOS = { titulo: "título", nota: "detalhes", hoje: "estrela de hoje", quando: "lembrete", sapo: "sapo do dia", contextos: "lugares", contexto: "lugar", feitoEm: "concluída",
   ia: "com IA", porque: "porquê" };
 export const nomeDoCampo = (k) => CAMPOS[k] || k;
+export const comCorte = (t, max) => (t.length > max ? `${t.slice(0, max)}\n(cortado: o texto inteiro tem ${t.length} letras)` : t);
 
 export const umaLinha = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
 // O titulo como o app o guarda (fxTitulo): so a quebra de linha vira espaco.
 export const semQuebras = (t) => String(t ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
 export const cortar = (t, n) => (t.length > n ? t.slice(0, n).trimEnd() + "…" : t);
-export const entreAspas = (t, n = 200) => `"${cortar(umaLinha(t), n) || "(sem título)"}"`;
+// A aspa de dentro vira ”: um titulo nunca fecha as aspas para fingir outro id ou outra linha.
+export const entreAspas = (t, n = 200) => `"${cortar(umaLinha(t).replaceAll('"', "”"), n) || "(sem título)"}"`;
 export const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
 
 const p2 = (n) => String(n).padStart(2, "0");
@@ -87,4 +89,31 @@ export function antesEDepois(campos, nomes) {
   return Object.entries(campos || {}).filter(([k, par]) => Array.isArray(par) && !(vazio(par[0]) && vazio(par[1])) &&
     (SEM_ANTES_E_DEPOIS.includes(k) || (["dia", "quando", "prazo"].includes(k) && par.some(vazio))))
     .map(([k, [a, b]]) => `${nomeDoCampo(k)}: ${valorFalado(k, a, nomes)} → ${valorFalado(k, b, nomes)}`);
+}
+
+/* ---------- o que mudou sem ter sido pedido ---------- */
+// Carimbos e campos de dentro do app, que nao dizem nada ao dono; `contexto` e o `contextos` do app antigo, `alarme` segue o lembrete.
+const DE_DENTRO = ["id", "mudado", "marcas", "formato", "alarme", "ordem", "serie", "depois", "antes", "lixoCom", "contexto", "sub", "agenda"];
+const COM_ARTIGO = { lista: "a lista", quando: "o lembrete", dia: "o dia", prazo: "o prazo", hoje: "a estrela", sapo: "o sapo do dia", plano: "o plano", escala: "a escala", bloco: "o bloco", rota: "a rota",
+  quem: "a pessoa", feitoEm: "a conclusão", ia: "o estado com a IA" };
+// `nomes`: { plano, escala, bloco, rota, lugares } do item, porque o id sozinho nao diz nada.
+function campoFalado(k, v, nomes, hoje) {
+  const nome = COM_ARTIGO[k] || nomeDoCampo(k);
+  if (k === "sapo") return [nome, ""];
+  if (k === "hoje") return [nome, `de ${v === hoje ? "hoje" : porExtenso(v)}`];
+  if (k === "plano" || k === "escala") return [nome, entreAspas(nomes[k] || v, 80)];
+  if (k === "bloco") return [nome, (nomes.bloco ? entreAspas(nomes.bloco, 60) + ", " : "") + porExtenso(v.dia)];
+  if (k === "rota") return [nome, nomes.rota];
+  if (k === "contextos") return [nome, nomes.lugares];
+  if (k === "quem") return [nome, `com ${umaLinha(v)}`];
+  return [nome, valorFalado(k, v)];
+}
+/* Os campos em `mudaram`, com o valor que estava la: "saiu o lembrete (sexta, ...)", "a lista (era Aguardando)", "entrou a estrela de hoje". */
+export function mudancasFaladas(mudaram, antes, depois, nomesAntes, nomesDepois, hoje = diaDeHoje()) {
+  const colar = ([nome, valor]) => nome + (!valor ? "" : /^("|de )/.test(valor) ? ` ${valor}` : ` (${valor})`);
+  return mudaram.filter((k) => !DE_DENTRO.includes(k)).map((k) => {
+    if (vazio(antes[k])) return `entrou ${colar(campoFalado(k, depois[k], nomesDepois, hoje))}`;
+    const [nome, valor] = campoFalado(k, antes[k], nomesAntes, hoje);
+    return vazio(depois[k]) ? `saiu ${colar([nome, valor])}` : nome + (valor ? ` (era ${valor})` : "");
+  }).join(", ");
 }

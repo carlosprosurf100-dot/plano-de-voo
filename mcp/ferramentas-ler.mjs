@@ -1,24 +1,32 @@
 // As ferramentas que so leem. Quem as chama (ferramentas.mjs) ja releu o banco e transforma o erro em resposta.
 import { z } from "zod";
 import { resolverData } from "./datas.mjs";
-import { antesEDepois, cortar, diaDeHoje, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, LISTAS, MAX_LINHAS, MAX_NOTA, plural, porExtenso, umaLinha } from "./texto.mjs";
+import { antesEDepois, comCorte, cortar, diaDeHoje, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, LISTAS, MAX_LINHAS, MAX_NOTA, MAX_TEXTO, plural, porExtenso, umaLinha } from "./texto.mjs";
 
 /* ---------- falar com o app ---------- */
 // `codigo` e sempre um texto fixo destes arquivos. O que vem de fora entra so como dado: JSON dentro de JSON.
 export const chamar = (app, codigo, ...valores) => app.r(`(${codigo})(...JSON.parse(${JSON.stringify(JSON.stringify(valores))}))`);
 
 // O item com os nomes que o id sozinho nao diz (plano, escala, mae, lugares, repeticao). Roda dentro do app.
+// `repete` como a etiqueta do app (etiquetaDaSerie): a serie que acabou nesta ocorrencia, ou antes, nao se repete mais.
 export const COM_NOMES = `(i => {
   const mae = maeDe(i), dono = i.plano ? i : mae, p = (dono && PV.planos.get(dono.plano)) || null, e = p ? p.escalas.find(x => x.id === dono.escala) : null;
-  const passos = filhosDe(i.id), serie = serieDoItem(i);
-  return { i, lugares: nomesDosLugares(i), repete: serie ? textoDaRegra(serie.regra) : "",
+  const passos = filhosDe(i.id), serie = serieDoItem(i), segue = serie && (!ehDataISO(serie.ate) || proximasDatas(serie.regra, i.serie.data, serie.ate, 1).length > 0);
+  return { i, lugares: nomesDosLugares(i), repete: segue ? textoDaRegra(serie.regra) : "",
     plano: p ? { id: p.id, destino: p.destino } : null, escala: e ? { id: e.id, nome: e.nome } : null,
     mae: mae ? { id: mae.id, titulo: mae.titulo, prazo: mae.prazo || null } : null,
     passos: { feitos: passos.filter(f => f.feitoEm).length, total: passos.length } };
 })`;
 
+// Le as concluidas e o lixo. O que ainda esta na fila vale por cima, como no resto do app (aplicarFila, em nuvem.js):
+// sem isso, a tarefa que esta indo para o lixo nao estaria em lugar nenhum.
 export async function carregarArquivo(app) {
-  const leu = await app.r('(async () => { PV.arquivo = []; PV.erro = ""; await Banco.buscarArquivo(); return !PV.erro; })()');
+  const leu = await app.r(`(async () => { PV.arquivo = []; PV.erro = ""; await Banco.buscarArquivo(); if (PV.erro) return false;
+    for (const op of JSON.parse(localStorage.getItem("pv:fila") || "[]")) if (op.tabela === "itens") {
+      PV.arquivo = PV.arquivo.filter(i => i.id !== op.id);
+      if (!op.apagar && !ficaNaMemoria(op.dados)) PV.arquivo.unshift(copia(op.dados));
+    }
+    return true; })()`);
   if (!leu) throw new Error("não consegui abrir as concluídas e o lixo agora; tente de novo em instantes");
 }
 const comNomes = (app, ids) => chamar(app, `ids => ids.map(id => { const i = acharItem(id); return i ? ${COM_NOMES}(i) : null; })`, ids);
@@ -44,8 +52,12 @@ export function acharEscala(plano, id) {
 }
 
 /* ---------- datas ---------- */
-export const DATAS = 'Datas: "hoje", "amanhã", "sexta", "26/12", "26/12/2026" ou "2026-12-26"';
-export const data = (texto) => resolverData(texto, Date.now());
+export const DATAS = 'Datas: "hoje", "amanhã", "sexta" (a próxima, nunca hoje), "26/12" (o próximo; se já passou, ponha o ano), "26/12/2026" ou "2026-12-26"';
+export function data(texto) {
+  try { return resolverData(texto, Date.now()); } catch {
+    throw new Error(`não entendi a data ${entreAspas(texto, 40)}; use hoje, amanhã, sexta, 26/12, 26/12/2026 ou 2026-12-26, com a hora no fim se precisar: "sexta 15h"`);
+  }
+}
 export function diaSemHora(texto, nome) {
   const d = data(texto);
   if (d.hora) throw new Error(`"${nome}" é só o dia, sem hora: ${entreAspas(texto, 40)}`);
@@ -99,10 +111,13 @@ const verTarefa = {
   entrada: z.strictObject({ id: id("da tarefa, da anotação ou do passo") }),
   async ler(app, args) {
     const t = await acharTarefa(app, args.id), i = t.i;
+    if (i.lista === "feito") await carregarArquivo(app);  // os passos dela foram para la junto
     const extra = chamar(app, `id => { const i = acharItem(id), b = i.bloco && (blocosDoDia(i.bloco.dia) || []).find(x => x.id === i.bloco.id), pr = i.processo && PV.processos.get(i.processo);
       return { pasta: rotaDoItem(i) ? nomeDaPasta(rotaDoItem(i), i.sub) : "", milhas: i.milhas || null, bloco: i.bloco ? { dia: i.bloco.dia, nome: b ? b.nome : "" } : null, processo: pr ? pr.titulo : "",
-        passos: filhosDe(id).map(${COM_NOMES}), antigos: subtarefasDe(i).map(s => ({ texto: s.texto, feito: !!s.feito })), diasComIa: iaDe(i) ? iaDiasCom(i) : "" }; }`, args.id);
-    const linhas = [linhaDaTarefa(t)];
+        aviso: i.quando ? (typeof i.alarme === "object" && i.alarme ? "Só nesta tarefa" : (planoDoItem(i, PV.tipos) || TIPOS_PADRAO.um).nome) + " (" + resumoDoPlano(planoDoItem(i, PV.tipos) || TIPOS_PADRAO.um) + ")" : "",
+        passos: filhosDe(id, new Map([...PV.arquivo, ...PV.itens.values()].map(x => [x.id, x])).values()).map(${COM_NOMES}), antigos: subtarefasDe(i).map(s => ({ texto: s.texto, feito: !!s.feito })), diasComIa: iaDe(i) ? iaDiasCom(i) : "" }; }`, args.id);
+    const linhas = [linhaDaTarefa({ ...t, passos: { feitos: extra.passos.filter((p) => p.i.feitoEm).length, total: extra.passos.length } })];
+    if (extra.aviso) linhas.push(`Tipo de aviso: ${extra.aviso}`);
     if (extra.pasta) linhas.push(`Rota: ${extra.pasta}`);
     if (extra.milhas) linhas.push(`Milhas: ${extra.milhas}`);
     if (extra.bloco) linhas.push(`Bloco: ${extra.bloco.nome ? entreAspas(extra.bloco.nome, 60) + ", " : ""}${porExtenso(extra.bloco.dia)}`);
@@ -112,7 +127,7 @@ const verTarefa = {
     if (i.ia) {
       if (i.ia.estado === "com") linhas.push(`Com o agente: ${extra.diasComIa}`);
       if (i.ia.link) linhas.push(`Conversa: ${umaLinha(i.ia.link)}`);
-      if (i.ia.pedido) linhas.push(`Pedido ao agente: ${cortar(i.ia.pedido, MAX_NOTA)}`);
+      if (i.ia.pedido) linhas.push(`Pedido ao agente: ${cortar(i.ia.pedido, MAX_TEXTO)}`);
       for (const a of i.ia.ajustes || []) linhas.push(`Ajuste pedido em ${porExtenso(a.em)}: ${cortar(umaLinha(a.texto), 300)}`);
     }
     const nFotos = (i.fotos || []).length, nAnexos = (i.anexos || []).length;
@@ -120,7 +135,7 @@ const verTarefa = {
     const passos = [...extra.passos.map((p) => linhaDaTarefa(p)), ...extra.antigos.map((s) => `- ${entreAspas(s.texto)}${s.feito ? " · feito" : ""}`)];
     const nota = String(i.nota || "");
     return [...linhas, passos.length ? "Passos, na ordem:\n" + juntar(passos) : "",
-      nota ? "Detalhes:\n" + (nota.length > MAX_NOTA ? `${nota.slice(0, MAX_NOTA)}\n(cortado: a nota inteira tem ${nota.length} letras)` : nota) : ""].filter(Boolean).join("\n");
+      nota ? "Detalhes:\n" + comCorte(nota, MAX_NOTA) : ""].filter(Boolean).join("\n");
   },
 };
 
@@ -205,6 +220,7 @@ const verComIa = {
 const MAX_MUDANCAS = 200, DIA = 24 * 3600e3;
 const oQueAIaMudou = {
   nome: "o_que_a_ia_mudou",
+  doBanco: true,  // le o registro do banco: uma mudanca ainda na fila nao aparece aqui
   descricao: `Mostra o que a IA mudou por este MCP, da mais nova para a mais velha: quando, o quê, antes → depois e o id. Sem datas, as últimas 24 horas. Use para prestar contas ao dono ou para desfazer algo à mão. ${DATAS}; com hora: "hoje 9h".`,
   entrada: z.strictObject({ de: z.string().optional().describe("começo do período"), ate: z.string().optional().describe("fim do período; sem hora, vale o dia inteiro") }),
   async ler(app, args) {

@@ -9,7 +9,8 @@ import { aparelhoDoMcp } from "./sessao.mjs";
 const RAIZ = new URL("../src/", import.meta.url);
 const ERRO_ENTRAR = "o MCP precisa entrar de novo: rode mcp/entrar.cmd";
 const ERRO_BANCO = "o banco não respondeu agora; tente de novo em instantes";
-const ERRO_DEMORA = "a mudança ainda não foi confirmada pelo banco; não repita: confira com ver_tarefa daqui a pouco";
+const ERRO_DEMORA = "a mudança ainda não foi confirmada pelo banco; não repita: confira com ver_tarefa daqui a pouco. " +
+  "Enquanto ela não estiver confirmada, a resposta começa com um aviso; sem o aviso, vale o que ela mostrar.";
 const RECUSA = "Uma mudança não foi salva";
 const ORIGEM = "ia-mcp", ORIGEM_ARRUMACAO = "ia-mcp-arrumacao";
 
@@ -58,7 +59,7 @@ function semCanal(cliente, aoEnviar) {
 }
 
 const unicas = (lista) => [...new Set(lista)];
-const descricao = (e) => (e.titulo ? `"${e.titulo}"` : "uma mudança") + (e.motivo ? ` (${e.motivo})` : "");
+const descricao = (e) => (e.titulo ? `"${String(e.titulo).replaceAll('"', "”")}"` : "uma mudança") + (e.motivo ? ` (${e.motivo})` : "");
 
 export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
   const cliente = criarCliente(pasta);
@@ -148,10 +149,10 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
     cliente,
     async atualizar() {
       await exigirSessao(cliente);
-      const leuAntes = r("PV.leuEm");
+      const lidas = pv.itens;  // cada leitura boa poe um Map novo; a hora dela (leuEm) pode repetir no mesmo milissegundo
       if (fila().length) {  // o que ficou da vez passada sobe agora; o voltouRede ja le o banco depois (e nao se le de novo)
         await r("Banco.voltouRede()");
-        if (r("PV.leuEm") === leuAntes) throw new Error(ERRO_BANCO);  // a leitura nao funcionou
+        if (pv.itens === lidas) throw new Error(ERRO_BANCO);  // a leitura nao funcionou
       } else if (!(await r("Banco.atualizar()"))) throw new Error(ERRO_BANCO);
       for (const e of tirar(() => true)) {
         if (e.origem === ORIGEM) tardias.push(e); else aErr("Plano de Voo MCP: a arrumação teve uma mudança recusada:", descricao(e));
@@ -169,11 +170,13 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
     },
     // O que o banco recusou depois que o pedido ja tinha respondido; cada uma sai uma vez.
     recusasTardias() { return unicas(tardias.splice(0).map(descricao)); },
+    // So espera: true se a fila esvaziou. Uma recusa vista aqui e do pedido de antes: o proximo atualizar a poe nas tardias.
+    esperarFila,
     async esperarGravar(ms = 15000) {
       const subiu = await esperarFila(ms);
       const dele = tirar((e) => e.origem === ORIGEM);
       const ditas = unicas(dele.map(descricao)), lista = ditas.join("; ");
-      if (!subiu) throw new Error(ERRO_DEMORA + (lista ? ` Já recusado: ${lista}.` : ""));
+      if (!subiu) throw Object.assign(new Error(ERRO_DEMORA + (lista ? ` Já recusado: ${lista}.` : "")), { demora: true });
       if (dele.length) throw new Error((ditas.length === 1 ? "Uma mudança não foi salva: " : `${ditas.length} mudanças não foram salvas: `) + lista + ".");
     },
     fechar() {

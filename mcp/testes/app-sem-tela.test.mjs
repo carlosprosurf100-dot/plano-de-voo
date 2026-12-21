@@ -515,3 +515,18 @@ test("banco mudo com sobra na fila: atualizar gasta no maximo dois tempos", asyn
     assert.ok(Date.now() - t0 < 1600, `levou ${Date.now() - t0} ms`);
   } finally { app.fechar(); }
 });
+
+test("com sobra na fila, duas leituras boas no mesmo milissegundo nao viram banco sem resposta", async () => {
+  const { app, sb } = await abrir();
+  const relogio = Date.now;
+  try {
+    sb.estado.recusar = { status: 503, message: "servico fora do ar" };
+    app.r('criarTarefa({ titulo: "Presa" })');
+    await assert.rejects(() => app.esperarGravar(20), /ainda não foi confirmada/);
+    const agora = relogio();
+    Date.now = () => agora;
+    await app.atualizar();
+    await app.atualizar();
+    assert.equal(app.r("PV.pendentes"), 1);
+  } finally { Date.now = relogio; app.fechar(); }
+});

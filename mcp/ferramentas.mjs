@@ -1,12 +1,13 @@
 // A lista de ferramentas do MCP e a ordem em que cada chamada acontece.
-// Ler:   atualizar -> recusas tardias -> ler.
-// Mexer: atualizar -> recusas tardias -> limites e conferencias -> operacao -> esperarGravar -> ler de volta -> responder.
+// Ler:   atualizar -> recusas tardias -> aviso do que o banco ainda nao confirmou -> ler.
+// Mexer: atualizar -> fila vazia, ou nada feito -> recusas tardias -> limites e conferencias -> operacao -> esperarGravar -> ler de volta -> responder.
+// A fila mora so na memoria: enquanto uma mudanca esta nela, o app ja a mostra, mas o banco nao a tem.
 // `executar` nunca estoura: todo erro vira um texto que comeca com "Não deu: ".
 import { z } from "zod";
 import { conferirLimiteDaChamada, conferirLimiteDaHora, contarUltimaHora } from "./limites.mjs";
 import { chamar, COM_NOMES, DE_LER } from "./ferramentas-ler.mjs";
 import { DE_MEXER } from "./ferramentas-mexer.mjs";
-import { cortar, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, nomeDoCampo, vazio } from "./texto.mjs";
+import { comCorte, cortar, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, MAX_TEXTO, mudancasFaladas, nomeDoCampo, vazio } from "./texto.mjs";
 
 z.config(z.locales.pt());
 
@@ -17,9 +18,7 @@ const semCodigo = (t) => String(t).replace(/\beyJ[\w-]*\.[\w.-]+/g, "(código)")
 const limpar = (t) => cortar(semCodigo(t).split("\n")[0].replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, "(endereço)").replace(/\b[A-Za-z]:[\\/][^"'\n]*/g, "(arquivo)"), 1500);
 function explicar(e) {
   const m = limpar((e && e.message) || e);
-  if (!(e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError || e instanceof SyntaxError || DO_MOTOR.test(m))) return m
-    .replace(/^nao entendi a data: (.*)$/, 'não entendi a data "$1"; use hoje, amanhã, sexta, 26/12, 26/12/2026 ou 2026-12-26, com a hora no fim se precisar: "sexta 15h"')
-    .replace(/^nao achei/, "não achei");
+  if (!(e instanceof TypeError || e instanceof RangeError || e instanceof ReferenceError || e instanceof SyntaxError || DO_MOTOR.test(m))) return m.replace(/^nao achei/, "não achei");
   process.stderr.write(`Plano de Voo MCP: erro interno: ${semCodigo((e && e.stack) || m)}\n`);
   return "um erro interno do MCP; confira com ver_tarefa ou ver_plano antes de tentar de novo";
 }
@@ -34,6 +33,25 @@ function explicarPedido({ issues }) {
 
 const tardias = (app) => app.recusasTardias().map((r) => `Atenção: uma mudança de um pedido anterior não foi salva: ${limpar(r)}`);
 
+/* ---------- a fila: o que o banco ainda nao confirmou ---------- */
+const daFila = (app) => app.r('JSON.parse(localStorage.getItem("pv:fila") || "[]")');
+const daTabela = (o) => o.tabela === "itens" || o.tabela === "planos";
+const nomeDe = (o) => entreAspas(o.dados?.titulo || o.dados?.destino, 80);
+const esperaNormal = (n) => 15000 + 500 * n;
+const MAX_NOMES = 5;
+// { nomes: '"Pagar" (id t1), "Praia" (id p1) e mais 3', varias: true }
+function naFila(fila) {
+  const l = [...new Set(fila.map((o) => (daTabela(o) ? `${nomeDe(o)} (id ${o.id})` : o.tabela === "config" ? "uma repetição" : "a resposta de um lembrete")))];
+  return { nomes: l.slice(0, MAX_NOMES).join(", ") + (l.length > MAX_NOMES ? ` e mais ${l.length - MAX_NOMES}` : ""), varias: l.length > 1 };
+}
+const recusarPorFila = (fila) => { throw new Error(`o banco ainda não confirmou o que um pedido anterior mudou: ${naFila(fila).nomes}. Nada novo foi feito; tente de novo em instantes`); };
+// O que quem le precisa saber antes da resposta; `como`: o que a resposta mostra dessas mudancas.
+function avisoDaFila(fila, como) {
+  const { nomes, varias } = naFila(fila);
+  return `Atenção: ${varias ? "mudanças ainda não confirmadas" : "mudança ainda não confirmada"} pelo banco: ${nomes}. ${como}`;
+}
+const JA_APARECE = "A resposta abaixo já mostra isso como se estivesse salvo; não conte como feito.", NAO_APARECE = "A lista abaixo ainda não mostra isso; não conte como feito.";
+
 /* ---------- mexer ---------- */
 async function contagemDaHora(app) {
   let r;
@@ -44,7 +62,6 @@ async function contagemDaHora(app) {
   return contarUltimaHora(r.data);
 }
 
-const daFila = (app) => app.r('JSON.parse(localStorage.getItem("pv:fila") || "[]")');
 function retrato(app) {
   const f = app.r("({ itens: [...PV.arquivo, ...PV.itens.values()], planos: [...PV.planos.values()] })"), porId = (l) => new Map(l.map((x) => [x.id, x]));
   return { itens: porId(f.itens), planos: porId(f.planos) };
@@ -80,7 +97,19 @@ function linhasDe(app, ops, dadosDe, principais) {
   const pedidas = principais.map((id) => com.find((o) => o.id === id)).filter(Boolean), outras = com.filter((o) => !pedidas.includes(o));
   return [...pedidas.map(linha), ...(outras.length && pedidas.length ? ["Mudou junto:"] : []), ...outras.map(linha)];
 }
-const nomeDe = (o) => entreAspas(o.dados.titulo || o.dados.destino, 80);
+// "Também mudou": o que este pedido mudou nas tarefas principais sem que `pedidos` (os campos do app) o dissesse.
+// `ficou`: a linha como o banco a guardou; o campo que outro aparelho ganhou nao entra (o outro aviso ja o diz).
+const NOMES = `i => { const p = i.plano && PV.planos.get(i.plano), e = p && p.escalas.find(x => x.id === i.escala), b = i.bloco && (blocosDoDia(i.bloco.dia) || []).find(x => x.id === i.bloco.id);
+  return { plano: p ? p.destino : "", escala: e ? e.nome : "", bloco: b ? b.nome : "", rota: i.rota ? nomeDaPasta(i.rota, i.sub) : "", lugares: nomesDosLugares(i) }; }`;
+function tambemMudou(app, antes, ops, { principais, pedidos = [], ficou = (o) => o.dados, titulo = "Também mudou" }) {
+  const frases = [], daqui = ops.filter((o) => o.tabela === "itens" && principais.includes(o.id) && antes.itens.has(o.id));
+  for (const o of daqui) {
+    const velho = antes.itens.get(o.id), mudaram = [...new Set([...Object.keys(velho), ...Object.keys(o.dados)])].filter((k) => !pedidos.includes(k) && !igual(velho[k], o.dados[k]) && igual(ficou(o)?.[k], o.dados[k]));
+    const [nomesAntes, nomesDepois] = chamar(app, `l => l.map(${NOMES})`, [velho, o.dados]), frase = mudancasFaladas(mudaram, velho, o.dados, nomesAntes, nomesDepois);
+    if (frase) frases.push(`${titulo}${daqui.length > 1 ? ` em ${nomeDe(o)}` : ""}: ${frase}.`);
+  }
+  return frases;
+}
 
 async function mexer(app, f, args) {
   conferirLimiteDaChamada(f.quantas(args));
@@ -93,33 +122,38 @@ async function mexer(app, f, args) {
   }
   conferirLimiteDaHora(await contagemDaHora(app), p.custo);
 
-  const antes = retrato(app), jaNaFila = new Set(daFila(app).map((o) => o.uid));
+  const antes = retrato(app);
   let principais = [], falha = null;
   try { principais = p.operar(); } catch (e) { falha = e; }
-  // a fila so anda depois de um await: agora ela tem cada linha que este pedido mexeu, na versao final
-  const novas = daFila(app).filter((o) => !jaNaFila.has(o.uid)), tocadas = novas.filter((o) => o.tabela === "itens" || o.tabela === "planos");
+  // a fila estava vazia (rodar) e so anda depois de um await: agora ela tem cada linha que este pedido mexeu, na versao final
+  const novas = daFila(app), tocadas = novas.filter(daTabela);
   if (falha && !novas.length) throw falha;
-  const ids = `ids: ${tocadas.map((o) => o.id).join(", ")}`;
-  try { await app.esperarGravar(15000 + 500 * novas.length); } catch (e) {
-    if (/^a mudança ainda não foi confirmada/.test(e.message)) return [`Não deu: ${explicar(e)}`, ...(falha ? [`E o pedido parou no meio: ${explicar(falha)}`] : []), ids].join("\n");
+  const ids = `ids: ${tocadas.map((o) => o.id).join(", ")}`, tambem = (ops, mais) => tambemMudou(app, antes, ops, { principais, pedidos: p.pedidos, ...mais });
+  // o texto que a troca da nota apagou vai no fim, fora do corte das linhas
+  const comNota = (texto) => (p.notaVelha ? `${texto}\nO texto que estava nos detalhes:\n${comCorte(p.notaVelha, MAX_TEXTO)}` : texto);
+  try { await app.esperarGravar(esperaNormal(novas.length)); } catch (e) {
+    if (e.demora) return comNota([`Não deu: ${explicar(e)}`, ...(falha ? [`E o pedido parou no meio: ${explicar(falha)}`] : []),
+      ...tambem(tocadas, { titulo: "Se for confirmada, muda também" }), ids].join("\n"));
     falha = falha || e;
   }
 
-  const banco = await lerDeVolta(app, tocadas), ficou = (o) => banco[o.tabela].get(o.id);
+  // depois de uma recusa a memoria do app ainda tem o que o banco nao quis (um plano, uma repeticao): le tudo de novo antes de contar
+  const releu = !falha || (await app.r("Banco.atualizar()")), banco = releu ? await lerDeVolta(app, tocadas) : null, ficou = (o) => banco[o.tabela].get(o.id);
   if (!banco) {
-    if (falha) return `Não deu: ${explicar(falha)}\nNão consegui ler de novo para dizer o que foi salvo; confira antes de repetir.\n${ids}`;
-    return juntar(["Salvei, mas não consegui ler de novo para conferir. O que foi pedido:", ...avisos, ...linhasDe(app, tocadas, (o) => o.dados, principais)]);
+    if (falha) return comNota(`Não deu: ${explicar(falha)}\nNão consegui ler de novo para dizer o que foi salvo; confira antes de repetir.\n${ids}`);
+    return comNota(juntar(["Salvei, mas não consegui ler de novo para conferir. O que foi pedido:", ...tambem(tocadas), ...avisos, ...linhasDe(app, tocadas, (o) => o.dados, principais)]));
   }
   const mudou = (o) => (ficou(o) ? diferencas(antes[o.tabela].get(o.id), o.dados, ficou(o)) : ["tudo"]);
   if (falha) {
     const salvas = tocadas.filter((o) => ficou(o) && !mudou(o).length);
-    return juntar([`Não deu: ${explicar(falha)}`, ...(salvas.length ? ["O que foi salvo:", ...linhasDe(app, salvas, ficou, principais)] : ["Nada deste pedido foi salvo."])]);
+    if (!salvas.length) return `Não deu: ${explicar(falha)}\nNada deste pedido foi salvo.`;
+    return comNota(juntar([`Não deu: ${explicar(falha)}`, "O que foi salvo:", ...tambem(salvas, { ficou }), ...linhasDe(app, salvas, ficou, principais)]));
   }
   const outraVersao = tocadas.filter((o) => mudou(o).length);
   for (const o of outraVersao) avisos.unshift(ficou(o)
     ? `Atenção: o banco ficou com outra versão de ${nomeDe(o)}, porque outro aparelho mudou ao mesmo tempo. Não valeu o que pedi em: ${mudou(o).map(nomeDoCampo).join(", ")}. Abaixo está o que ficou.`
     : `Atenção: ${nomeDe(o)} (id ${o.id}) não aparece no banco depois de gravar; outro aparelho pode ter apagado.`);
-  return juntar([outraVersao.some((o) => principais.includes(o.id)) ? "Gravei, mas nem tudo ficou como pedido." : p.feito, ...avisos, ...linhasDe(app, tocadas, ficou, principais)]);
+  return comNota(juntar([outraVersao.some((o) => principais.includes(o.id)) ? "Gravei, mas nem tudo ficou como pedido." : p.feito, ...tambem(tocadas, { ficou }), ...avisos, ...linhasDe(app, tocadas, ficou, principais)]));
 }
 
 /* ---------- a chamada ---------- */
@@ -133,19 +167,25 @@ function umaPorVez(app, fn) {
 
 function ferramenta(f, grava) {
   async function rodar(app, pedido) {
-    let atrasadas = [];
+    let atrasadas = [], fila = [];
     try {
       const args = f.entrada.safeParse(pedido ?? {});
       if (!args.success) return `Não deu: ${explicarPedido(args.error)}.`;
       await app.atualizar();
+      const presas = daFila(app).length;
+      if (grava && presas) { await app.esperarFila(esperaNormal(presas)); await app.atualizar(); }  // uma espera so; o atualizar le o que subiu e recolhe as recusas
       atrasadas = tardias(app);
+      const presa = daFila(app);
+      if (grava && presa.length) recusarPorFila(presa);  // antes do preparar: "já estava" e a conta da hora so valem com tudo confirmado
+      fila = presa;
       app.r("PV.arquivo = []; 0");  // o arquivo da chamada passada ja pode estar velho: quem precisa le de novo
       const texto = grava ? await mexer(app, f, args.data) : await f.ler(app, args.data);
-      if (!grava || !atrasadas.length) return [texto, ...atrasadas].join("\n");
+      if (!grava) return [...(fila.length ? [avisoDaFila(fila, f.doBanco ? NAO_APARECE : JA_APARECE)] : []), texto, ...atrasadas].join("\n");
+      if (!atrasadas.length) return texto;
       const [primeira, ...resto] = texto.split("\n");
       return [primeira, ...atrasadas, ...resto].join("\n");  // a resposta de quem mexe termina nos ids e nas datas
     } catch (e) {
-      return [`Não deu: ${explicar(e)}`, ...atrasadas].join("\n");
+      return [`Não deu: ${explicar(e)}`, ...(fila.length ? [avisoDaFila(fila, "Não conte como feito.")] : []), ...atrasadas].join("\n");
     }
   }
   return { nome: f.nome, descricao: f.descricao, entrada: f.entrada, grava, executar: (app, args) => umaPorVez(app, () => rodar(app, args)) };

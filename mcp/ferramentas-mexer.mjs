@@ -1,12 +1,14 @@
 // As ferramentas que mudam algo. Cada uma tem:
 //   quantas(args): o que conta no limite por pedido, sem olhar o banco;
-//   preparar(app, args): confere tudo sem gravar nada e devolve { feito, custo, avisos?, operar }, ou { nada, ids?, planos? }
-//     quando ja esta como foi pedido.
+//   preparar(app, args): confere tudo sem gravar nada e devolve { feito, custo, avisos?, pedidos?, notaVelha?, operar }, ou
+//     { nada, ids?, planos? } quando ja esta como foi pedido. `pedidos`: os campos do app que o pedido quis mudar; o que
+//     mudar alem deles vira "Também mudou". `notaVelha`: o texto que a troca da nota apaga, para a resposta devolver.
 // `operar` roda de uma vez so (sem await) e devolve os ids principais. Quem conta, grava, espera e responde e o mexer(), em ferramentas.mjs.
 import { z } from "zod";
 import { quandoDe } from "./datas.mjs";
 import { acharEscala, acharPlano, acharTarefa, acharTarefas, carregarArquivo, chamar, data, DATAS, diaSemHora } from "./ferramentas-ler.mjs";
-import { diaDeHoje, entreAspas, LISTAS, plural, semQuebras, umaLinha } from "./texto.mjs";
+import { LIMITES } from "./limites.mjs";
+import { diaDeHoje, entreAspas, LISTAS, MAX_NOTA, plural, porExtenso, semQuebras, umaLinha } from "./texto.mjs";
 
 const COMUNS = ["entrada", "proximas", "aguardando", "umdia"];
 const erro = (m) => { throw new Error(m); };
@@ -18,15 +20,15 @@ const repetir = z.discriminatedUnion("tipo", [
   z.strictObject({ tipo: z.literal("dia") }),
   z.strictObject({ tipo: z.literal("semana"), dias: z.array(z.number().int().min(0).max(6)).min(1).describe("0 = domingo, 1 = segunda ... 6 = sábado") }),
   z.strictObject({ tipo: z.literal("mes"), diaDoMes: z.number().int().min(1).max(31).describe("dia do mês, 1 a 31") }),
-]).describe("faz a tarefa se repetir: todo dia, em dias da semana ou todo mês num dia. Só em Próximas ações ou Aguardando. Parar ou trocar uma repetição é só no app");
+]).describe("faz a tarefa se repetir: todo dia, em dias da semana ou todo mês num dia. Só em Próximas ações ou Aguardando");
 const CAMPOS = {
   nota: z.string().describe("os detalhes, texto livre"),
   hoje: z.boolean().describe("true põe a estrela de hoje; false tira"),
   dia: z.string().describe("o dia de fazer, sem hora e sem alarme"),
   lembrete: z.string().describe('dia e hora em que o celular avisa, ex.: "sexta 15h"'),
   prazo: z.string().describe("até quando precisa estar pronta; com ou sem hora"),
-  urgente: z.boolean(),
-  importante: z.boolean(),
+  urgente: z.boolean().describe("true marca como urgente; false tira"),
+  importante: z.boolean().describe("true marca como importante; false tira"),
   sapo: z.boolean().describe("true = o sapo do dia (a tarefa mais difícil de hoje); só existe um"),
   minutos: z.number().int().min(1).max(600).describe("tempo estimado, em minutos"),
   lugares: z.array(z.string()).describe('onde dá para fazer, pelo nome ou id: "No PC", "Na rua"...'),
@@ -38,7 +40,7 @@ const titulo = z.string().describe("o que fazer, numa linha");
 const mapear = (campos, fn) => Object.fromEntries(Object.entries(campos).map(([k, s]) => [k, fn(s, k).optional()]));
 const opcionais = (campos) => mapear(campos, (s) => s);
 const NAO_LIMPA = ["hoje", "urgente", "importante", "sapo"];  // nestes, false ja diz "tirar"
-const limpaveis = (campos) => mapear(campos, (s, k) => (NAO_LIMPA.includes(k) ? s : s.nullable()));
+const limpaveis = (campos) => mapear(campos, (s, k) => (NAO_LIMPA.includes(k) ? s : s.nullable().describe(s.description)));
 
 const semAcento = (t) => umaLinha(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 function idsDosLugares(app, pedidos) {
@@ -76,6 +78,7 @@ const planoParado = (p) => `o plano ${entreAspas(p.destino, 80)} ${p.estado === 
 // `t`: a tarefa como esta agora; null quando esta sendo criada. Recusa o que o app aceitaria calado e jogaria fora.
 function conferirCombinacao(app, c, regra, t) {
   const antes = t ? t.i : null, final = c.lista || (antes ? antes.lista : "proximas");
+  if (final === "referencia" && antes && antes.lista !== final && t.mae) erro(`${entreAspas(antes.titulo)} é um passo de ${entreAspas(t.mae.titulo)} (id ${t.mae.id}), e um passo não vai para Anotações: ele sairia da tarefa-mãe`);
   if (final === "referencia" && (temData(c) || c.plano || c.escala || regra)) erro("Anotações não guarda data, estrela, plano nem repetição; escolha outra lista ou tire esses campos");
   if (["passo", "origem"].includes(final) && temData(c)) erro(`a tarefa está ${final === "passo" ? "como passo de um plano" : "guardada num plano"}, que não tem data; mande também lista: "proximas"`);
   if (antes && ["referencia", "origem"].includes(antes.lista) && (c.plano || c.escala)) erro(`a tarefa está em ${LISTAS[antes.lista]}, que não aceita plano; mude a lista antes, num pedido só para isso`);
@@ -89,10 +92,22 @@ function conferirCombinacao(app, c, regra, t) {
     }
   }
   if (regra && !["proximas", "aguardando"].includes(final)) erro("só uma tarefa em Próximas ações ou Aguardando pode ter repetição");
-  if (regra && t && t.repete) erro(`a tarefa já se repete (${t.repete}); trocar ou parar a repetição é no app`);
 }
 const outrosSapos = (app, exceto = "") => chamar(app, "exceto => [...PV.itens.values()].filter(o => o.id !== exceto && o.sapo && !o.feitoEm).length", exceto);
 const DA_REPETICAO = 5;  // a serie, o avanco dela, a tarefa de novo e ate duas ocorrencias
+
+// Parar (regra null) ou trocar a repeticao vale desta em diante: as abertas depois dela vao para o lixo, e contam nos limites.
+// { igual }: por que ja esta como pedido. Senao, o que a mudanca custa e o aviso para a resposta.
+function prepararRepeticao(app, t, regra) {
+  const { tem, mesma, seguintes } = chamar(app, `(id, regra) => { const i = acharItem(id), s = serieDoItem(i);
+    return { tem: !!s, mesma: !!s && mesmaRegra(s.regra, regra), seguintes: s ? ocorrenciasAbertas(i.serie.id).filter(o => o.id !== id && o.serie.data > i.serie.data).length : 0 }; }`, t.i.id, regra);
+  if (!regra && !t.repete) return { igual: "não se repete" };
+  if (regra && t.repete && mesma) return { igual: `já se repete assim (${t.repete.replace("↻ ", "")})` };
+  if (!tem) return { mudancas: DA_REPETICAO, lixo: 0, avisos: [] };
+  if (seguintes > LIMITES.lixoPorPedido) erro(`acima do limite por pedido: isso mandaria para o lixo as ${seguintes} repetições abertas depois desta, e o máximo por pedido é ${LIMITES.lixoPorPedido}. Nada foi feito; mande antes algumas com mandar_para_o_lixo`);
+  const foram = seguintes ? `; ${seguintes} ${seguintes === 1 ? "seguinte foi" : "seguintes foram"} para o lixo` : "";
+  return { existe: true, mudancas: seguintes + 1 + (regra ? DA_REPETICAO : 1), lixo: seguintes, avisos: [`a repetição ${regra ? "mudou" : "parou"} desta em diante${foram}.`] };
+}
 
 /* ---------- tarefas ---------- */
 const criarTarefa = {
@@ -111,22 +126,45 @@ const criarTarefa = {
   },
 };
 
+// Os campos do app que mudam com cada campo do pedido.
+const DO_APP = { lugares: ["contextos", "contexto"], repetir: ["serie"] };
+const EDITAVEIS = { ...CAMPOS, nota: z.string().describe("os detalhes; substitui TUDO o que está lá. Para só pôr mais texto, use acrescentar_na_nota") };
 const editarTarefa = {
   nome: "editar_tarefa",
-  descricao: `Muda só os campos pedidos de uma tarefa ou anotação; os outros ficam como estão. null limpa o campo (ex.: lembrete: null). Troca de lista também é aqui; concluir, adiar e lixo têm ferramentas próprias. ${DATAS}; com hora: "sexta 15h".`,
-  entrada: z.strictObject({ id: id("da tarefa"), ...opcionais({ titulo, lista }), ...limpaveis({ ...CAMPOS, ...NO_PLANO }), ...opcionais({ repetir }) }),
+  descricao: `Muda só os campos pedidos de uma tarefa ou anotação; null limpa o campo. A resposta diz o que saiu junto (ir para Anotações tira datas e plano). Concluir, adiar e lixo têm ferramentas próprias. ${DATAS}; com hora: "sexta 15h".`,
+  entrada: z.strictObject({ id: id("da tarefa"), ...opcionais({ titulo, lista }), ...limpaveis({ ...EDITAVEIS, ...NO_PLANO }),
+    acrescentar_na_nota: z.string().optional().describe("texto a pôr no fim dos detalhes, numa linha nova; o que já está lá fica"),
+    repetir: repetir.nullable().optional().describe(`${repetir.description}. Vale desta em diante: null para a repetição, outra regra troca; as abertas depois desta vão para o lixo`) }),
   quantas: () => ({}),
-  async preparar(app, { id: alvo, repetir: regra, ...args }) {
-    if (!regra && !Object.values(args).some((v) => v !== undefined)) erro("diga pelo menos um campo para mudar");
-    const t = await acharTarefa(app, alvo), c = camposDoApp(app, args);
-    if (t.i.lista === "lixo") erro(`${entreAspas(t.i.titulo)} está no lixo; use tirar_do_lixo antes`);
-    if (t.i.feitoEm && (c.lista || c.hoje || c.dia || c.quando || c.sapo || regra)) erro(`${entreAspas(t.i.titulo)} está concluída; use reabrir antes de mudar a lista ou as datas`);
+  async preparar(app, { id: alvo, repetir: regra, acrescentar_na_nota: mais, ...args }) {
+    const mudaCampos = mais !== undefined || Object.values(args).some((v) => v !== undefined);
+    if (regra === undefined && !mudaCampos) erro("diga pelo menos um campo para mudar");
+    if (mais !== undefined && args.nota !== undefined) erro("use nota (troca tudo) ou acrescentar_na_nota (põe no fim), não os dois");
+    if (mais !== undefined && !mais.trim()) erro("diga o texto a acrescentar (acrescentar_na_nota)");
+    const t = await acharTarefa(app, alvo), c = camposDoApp(app, args), nome = entreAspas(t.i.titulo), nota = String(t.i.nota || "");
+    if (t.i.lista === "lixo") erro(`${nome} está no lixo; use tirar_do_lixo antes`);
+    if (t.i.feitoEm && (c.lista || c.hoje || c.dia || c.quando || c.sapo || regra)) erro(`${nome} está concluída; use reabrir antes de mudar a lista ou as datas`);
+    if ("nota" in c && nota.length > MAX_NOTA) erro(`os detalhes de ${nome} têm ${nota.length} letras, mais do que ver_tarefa mostra, e trocar apagaria o que não se vê; use acrescentar_na_nota, ou mude no app`);
     conferirCombinacao(app, c, regra, t);
+    const rep = regra === undefined ? null : prepararRepeticao(app, t, regra), mudaRepeticao = !!rep && !rep.igual;
+    if (rep && rep.igual && !mudaCampos) return { nada: `${nome} ${rep.igual}.`, ids: [alvo] };
+    // a anotacao que ja foi passo volta a contar para a mae: o acerto dela sai agora, nesta resposta, e nao calado na arrumacao
+    const voltaAMae = !!t.mae && t.i.lista === "referencia" && !!c.lista && c.lista !== "referencia";
     return {
       feito: "Tarefa mudada.",
-      avisos: t.repete ? ["Só esta mudou: as próximas da repetição continuam como eram (mudar todas é no app)."] : [],
-      custo: custo(1 + (c.sapo ? outrosSapos(app, alvo) : 0) + (regra ? DA_REPETICAO : 0)),
-      operar: () => chamar(app, "(id, c, regra) => { if (Object.keys(c).length) editarTarefa(id, c); if (regra) repetirTarefa(id, regra); return [id]; }", alvo, c, regra),
+      avisos: [...(mudaRepeticao ? rep.avisos : rep ? [`a tarefa ${rep.igual}: nisso nada mudou.`] : []),
+        ...(t.repete && mudaCampos && regra !== null ? ["Nos outros campos, só esta mudou: as próximas da repetição vêm como eram (mudar todas é no app)."] : [])],
+      custo: custo((mudaCampos ? 1 : 0) + (c.sapo ? outrosSapos(app, alvo) : 0) + (mudaRepeticao ? rep.mudancas : 0) + (voltaAMae ? 1 : 0), mudaRepeticao ? rep.lixo : 0),
+      pedidos: [...Object.keys(c).flatMap((k) => DO_APP[k] || [k]), ...(mais !== undefined ? ["nota"] : []), ...(mudaRepeticao ? DO_APP.repetir : [])],
+      notaVelha: "nota" in c && nota.trim() && !String(c.nota || "").includes(nota.trim()) ? nota : "",
+      // parar vem antes dos campos: em Anotações a tarefa ja nao conta como repeticao
+      operar: () => chamar(app, `(id, c, x) => {
+        if (x.parar) mudarRepeticao(id, null);
+        if (x.mais !== null) { const nota = String(acharItem(id).nota || ""); c.nota = nota ? nota + "\\n" + x.mais : x.mais; }
+        if (Object.keys(c).length) editarTarefa(id, c);
+        if (x.voltaAMae) acertarMae(acharItem(id).pai);
+        if (x.regra) (x.troca ? mudarRepeticao : repetirTarefa)(id, x.regra);
+        return [id]; }`, alvo, c, { mais: mais ?? null, voltaAMae, parar: mudaRepeticao && regra === null, regra: mudaRepeticao ? regra : null, troca: mudaRepeticao && !!rep.existe }),
     };
   },
 };
@@ -145,7 +183,7 @@ const concluir = {
     if (i.feitoEm) return { nada: `${entreAspas(i.titulo)} já estava concluída.`, ids: [alvo] };
     if (![...COMUNS, "passo"].includes(i.lista)) erro(`${entreAspas(i.titulo)} está em ${LISTAS[i.lista]}, que não se conclui`);
     const n = junto(app, alvo);
-    return { feito: "Tarefa concluída.", custo: custo(1 + n.abertos + n.mae), operar: () => chamar(app, "id => { concluirTarefa(id, true); return [id]; }", alvo) };
+    return { feito: "Tarefa concluída.", pedidos: ["feitoEm"], custo: custo(1 + n.abertos + n.mae), operar: () => chamar(app, "id => { concluirTarefa(id, true); return [id]; }", alvo) };
   },
 };
 
@@ -166,29 +204,33 @@ const reabrir = {
     const guardada = i.lista === "feito";
     if (guardada) await carregarArquivo(app);  // os passos dela podem estar so la
     const n = junto(app, alvo);
-    return { feito: "Tarefa reaberta.", custo: custo(1 + (guardada ? doArquivo(app, alvo) : n.todos + n.mae)),
+    return { feito: "Tarefa reaberta.", pedidos: ["feitoEm", "lista"], custo: custo(1 + (guardada ? doArquivo(app, alvo) : n.todos + n.mae)),
       operar: () => chamar(app, "(id, guardada) => { if (guardada) tirarDoLixo(id); else concluirTarefa(id, false); return [id]; }", alvo, guardada) };
   },
 };
 
 const adiar = {
   nome: "adiar",
-  descricao: "Adia uma tarefa aberta: amanha (o lembrete vai para a mesma hora de amanhã; sem lembrete, o dia vira amanhã), 10min ou 1h (cria ou move o lembrete, a contar de agora). Para qualquer outra data, use editar_tarefa.",
-  entrada: z.strictObject({ id: id("da tarefa"), para: z.enum(["amanha", "10min", "1h"]).describe("para quando") }),
+  descricao: "Adia uma tarefa aberta: amanha (o lembrete vai para a mesma hora de amanhã; sem lembrete, o dia vira amanhã), 10min ou 1h (cria ou move o lembrete, a contar de agora). Recusa se a tarefa já está marcada para essa data ou depois. Para qualquer outra data, use editar_tarefa.",
+  entrada: z.strictObject({ id: id("da tarefa"), para: z.enum(["amanha", "10min", "1h"]).describe("para quando, a contar de agora") }),
   quantas: () => ({}),
   async preparar(app, { id: alvo, para }) {
     const { i } = await acharTarefa(app, alvo);
     if (i.lista === "lixo") erro(`${entreAspas(i.titulo)} está no lixo; use tirar_do_lixo antes`);
     if (i.feitoEm) erro(`${entreAspas(i.titulo)} já está concluída`);
     if (!COMUNS.includes(i.lista)) erro(`${entreAspas(i.titulo)} está em ${LISTAS[i.lista]}, que não tem data para adiar`);
-    const opcao = { amanha: "amanha", "10min": 10, "1h": 60 }[para];
-    return { feito: "Tarefa adiada.", custo: custo(1), operar: () => chamar(app, "(id, opcao) => { adiarTarefa(id, opcao); return [id]; }", alvo, opcao) };
+    const opcao = { amanha: "amanha", "10min": 10, "1h": 60 }[para], ms = Date.now();
+    // adiar conta a partir de agora: a data que ja esta mais para a frente voltaria para tras. O dia de hoje nao trava os minutos.
+    const quando = chamar(app, "(q, opcao, ms) => adiarPara(q, opcao, ms)", i.quando, opcao, ms), nova = !i.quando && opcao === "amanha" ? quando.slice(0, 10) : quando;
+    const atual = i.quando || i.dia, cedo = i.quando ? i.quando >= nova : i.dia > diaDeHoje(ms) && i.dia >= nova.slice(0, 10);
+    if (cedo) erro(`${entreAspas(i.titulo)} já está marcada para ${porExtenso(atual)}, e adiar (${para}) a poria em ${porExtenso(nova)}, que não é depois; para escolher a data, use editar_tarefa`);
+    return { feito: "Tarefa adiada.", pedidos: ["quando", "dia"], custo: custo(1), operar: () => chamar(app, "(id, opcao, ms) => { adiarTarefa(id, opcao, ms); return [id]; }", alvo, opcao, ms) };
   },
 };
 
 const mandarParaOLixo = {
   nome: "mandar_para_o_lixo",
-  descricao: "É o \"apagar\" do app: manda tarefas ou anotações para o lixo, de onde voltam com tirar_do_lixo. Nada é apagado de vez. Uma tarefa leva os passos abertos junto. No máximo 10 por pedido. De uma que se repete, vai só esta; a repetição continua.",
+  descricao: "É o \"apagar\" do app: manda tarefas ou anotações para o lixo, de onde voltam com tirar_do_lixo. Nada é apagado de vez. Uma tarefa leva os passos abertos junto. No máximo 10 por pedido. De uma que se repete, vai só esta; para parar a repetição, use editar_tarefa com repetir: null.",
   entrada: z.strictObject({ ids: z.array(z.string().min(1)).min(1).describe("ids das tarefas") }),
   quantas: ({ ids }) => ({ lixo: new Set(ids).size }),
   async preparar(app, args) {
@@ -204,6 +246,7 @@ const mandarParaOLixo = {
     return {
       feito: alvos.length === 1 ? "Tarefa foi para o lixo." : `${alvos.length} tarefas foram para o lixo.`,
       avisos: [jaEstavam ? `${plural(jaEstavam, "já estava", "já estavam")} no lixo.` : "", vao.some((t) => t.repete) ? "A repetição continua: só esta vez foi para o lixo." : ""].filter(Boolean),
+      pedidos: ["lista"],
       custo: custo(linhas, lixo),
       // o passo que ja foi com a mae saiu da memoria do app (acharItem nao o acha) e nao vai de novo
       operar: () => chamar(app, `(ordem, alvos) => { for (const id of ordem) { const i = acharItem(id); if (i && i.lista !== "lixo") mandarParaOLixo(id); } return alvos; }`, ordem, alvos),
@@ -213,13 +256,13 @@ const mandarParaOLixo = {
 
 const tirarDoLixo = {
   nome: "tirar_do_lixo",
-  descricao: "Traz de volta uma tarefa que está no lixo: ela vai para Próximas ações, aberta, com os passos que foram junto. Use listar com lista \"lixo\", ou buscar, para achar o id. Serve para desfazer mandar_para_o_lixo.",
+  descricao: "Traz de volta o que está no lixo, aberto e com os passos que foram junto. Volta sempre como tarefa em Próximas ações, mesmo o que era Anotação ou Um dia, talvez; para pôr na lista de antes, use editar_tarefa depois. Use listar com lista \"lixo\", ou buscar, para achar o id.",
   entrada: z.strictObject({ id: id("da tarefa no lixo") }),
   quantas: () => ({}),
   async preparar(app, { id: alvo }) {
     const { i } = await acharTarefa(app, alvo);
     if (i.lista !== "lixo") erro(`${entreAspas(i.titulo)} não está no lixo; está em ${LISTAS[i.lista]}`);
-    return { feito: "Tarefa de volta em Próximas ações.", custo: custo(1 + doArquivo(app, alvo)), operar: () => chamar(app, "id => { tirarDoLixo(id); return [id]; }", alvo) };
+    return { feito: "Tarefa de volta em Próximas ações.", pedidos: ["lista", "feitoEm"], custo: custo(1 + doArquivo(app, alvo)), operar: () => chamar(app, "id => { tirarDoLixo(id); return [id]; }", alvo) };
   },
 };
 
@@ -305,7 +348,7 @@ const criarPlano = {
 const editarPlano = {
   nome: "editar_plano",
   descricao: `Muda o destino, o porquê ou a estimativa de um plano, renomeia escalas (renomear: id da escala → nome novo) e acrescenta escalas no fim, já com tarefas se quiser. Só muda o que for pedido; null limpa o porquê ou a data. ${DATAS}.`,
-  entrada: z.strictObject({ id: id("do plano"), destino: z.string().optional(), porque: z.string().nullable().optional(),
+  entrada: z.strictObject({ id: id("do plano"), destino: z.string().optional().describe("o novo destino (aonde chegar)"), porque: z.string().nullable().optional().describe("por que vale a pena; troca o texto todo"),
     data: z.string().nullable().optional().describe("estimativa de chegada, só o dia"), novas_escalas: escalas.optional().describe("escalas a acrescentar no fim"),
     renomear: z.record(z.string(), z.string()).optional().describe("id da escala → nome novo") }),
   quantas: (args) => ({ criadas: tarefasDe(args.novas_escalas).length }),
@@ -367,7 +410,7 @@ const porTarefaNoPlano = {
     if (!plano && escala) erro("para escolher a escala, diga também o plano");
     if (!plano && !t.i.plano) return { nada: `${entreAspas(t.i.titulo)} não estava em nenhum plano.`, ids: [alvo] };
     conferirCombinacao(app, { plano, escala }, null, t);
-    return { feito: plano ? "Tarefa posta no plano." : "Tarefa fora do plano.", custo: custo(1), operar: () => chamar(app, "(id, p, e) => { porNoPlano(id, p, e); return [id]; }", alvo, plano, escala) };
+    return { feito: plano ? "Tarefa posta no plano." : "Tarefa fora do plano.", pedidos: ["plano", "escala"], custo: custo(1), operar: () => chamar(app, "(id, p, e) => { porNoPlano(id, p, e); return [id]; }", alvo, plano, escala) };
   },
 };
 
@@ -380,7 +423,7 @@ const FEITO_IA = { marcar: "Tarefa marcada para IA.", mandei: "Tarefa com o agen
 const mudarEstadoIa = {
   nome: "mudar_estado_ia",
   descricao: "Move uma tarefa na aba Com IA. Ordem: marcar (Para mandar), mandei (Com o agente; precisa do agente), pronto (Para revisar) e aprovar (conclui a tarefa) ou ajustes (volta ao agente; precisa do texto). tirar: deixa de ser tarefa de IA. Aprovar é decisão do dono: só quando ele pedir.",
-  entrada: z.strictObject({ id: id("da tarefa"), acao: z.enum(Object.keys(ACOES_IA)), agente: z.string().optional().describe("nome do agente (marcar, mandei)"),
+  entrada: z.strictObject({ id: id("da tarefa"), acao: z.enum(Object.keys(ACOES_IA)).describe("o próximo estado: marcar, mandei, pronto, aprovar, ajustes ou tirar"), agente: z.string().optional().describe("nome do agente (marcar, mandei)"),
     link: z.string().optional().describe("link da conversa (marcar, mandei)"), pedido: z.string().optional().describe("o pedido ao agente (marcar); sem ele, vale o título e os detalhes"),
     texto: z.string().optional().describe("o que ajustar (ajustes)") }),
   quantas: () => ({}),
@@ -398,7 +441,7 @@ const mudarEstadoIa = {
     if (acao === "mandei" && !umaLinha(dados.agente ?? ia.agente)) erro("diga para qual agente foi (campo agente)");
     if (acao === "ajustes" && !umaLinha(dados.texto)) erro("diga o que ajustar (campo texto)");
     const n = junto(app, alvo);
-    return { feito: FEITO_IA[acao], custo: custo(acao === "aprovar" ? 1 + n.abertos + n.mae : 1),
+    return { feito: FEITO_IA[acao], pedidos: acao === "aprovar" ? ["ia", "feitoEm"] : ["ia"], custo: custo(acao === "aprovar" ? 1 + n.abertos + n.mae : 1),
       operar: () => chamar(app, "(id, acao, dados) => { mudarIa(id, acao, dados); return [id]; }", alvo, acao, dados) };
   },
 };

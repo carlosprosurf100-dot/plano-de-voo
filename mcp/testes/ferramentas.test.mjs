@@ -110,7 +110,7 @@ test("repetir so aceita as regras do app, e so em Proximas ou Aguardando", async
   const sb = bancoFalsoDoMcp();
   semear(sb, "t1");
   await comApp(sb, (usar) => semGravar(sb, async () => {
-    for (const repetir of [{ tipo: "semana", dias: [] }, { tipo: "semana", dias: [7] }, { tipo: "mes", diaDoMes: 32 }, { tipo: "ano" }, { tipo: "dia", extra: 1 }, null])
+    for (const repetir of [{ tipo: "semana", dias: [] }, { tipo: "semana", dias: [7] }, { tipo: "mes", diaDoMes: 32 }, { tipo: "ano" }, { tipo: "dia", extra: 1 }])
       assert.match(await usar("editar_tarefa", { id: "t1", repetir }), /^Não deu: /, JSON.stringify(repetir));
     assert.match(await usar("criar_tarefa", { titulo: "X", lista: "umdia", repetir: { tipo: "dia" } }), /^Não deu: .*repeti/i);
   }));
@@ -272,14 +272,15 @@ test("adiar: amanha, 10min e 1h; so tarefa aberta de lista comum", async () => {
   const sb = bancoFalsoDoMcp();
   semear(sb, "t1", { hoje: daqui(0) });
   semear(sb, "t2", { feitoEm: Date.now() });
+  semear(sb, "t3");
   await comApp(sb, async (usar) => {
     const r = await usar("adiar", { id: "t1", para: "amanha" });
     assert.equal(item(sb, "t1").dia, daqui(1));
     assert.equal(item(sb, "t1").hoje, null);
     assert.ok(r.includes(extenso("amanhã")), r);
     const antes = Date.now();
-    await usar("adiar", { id: "t1", para: "1h" });
-    const falta = new Date(item(sb, "t1").quando).getTime() - antes;
+    await usar("adiar", { id: "t3", para: "1h" });
+    const falta = new Date(item(sb, "t3").quando).getTime() - antes;
     assert.ok(falta > 58 * 60000 && falta <= 61 * 60000, String(falta));
     assert.match(await usar("adiar", { id: "t2", para: "10min" }), /^Não deu: .*concluída/);
     assert.match(await usar("adiar", { id: "t1", para: "semana que vem" }), /^Não deu: .*"para"/);
@@ -697,6 +698,439 @@ test("reabrir a guardada em Concluidos traz os passos dela, e a que esta num pla
   });
 });
 
+/* ---------- a fila presa: o banco le, mas nao grava ---------- */
+const PRESO = { status: 503, message: "servico fora do ar" };
+// As esperas de verdade levam 15 s; nos testes, `ms`.
+const esperaCurta = (app, ms = 20) => { for (const nome of ["esperarGravar", "esperarFila"]) { const f = app[nome]; app[nome] = () => f(ms); } };
+const primeiraLinha = (r) => r.split("\n")[0];
+
+test("fila presa: quem le avisa primeiro que o banco nao confirmou, e nao corta o aviso", async () => {
+  const sb = bancoFalsoDoMcp();
+  for (let k = 0; k < 65; k++) semear(sb, `e${k}`, { titulo: `Antiga ${k}` });
+  await comApp(sb, async (usar, app) => {
+    esperaCurta(app);
+    sb.estado.recusar = PRESO;
+    const r = await usar("criar_tarefa", { titulo: "Demorada" }), id = /ids: (\S+)/.exec(r)[1];
+    assert.match(r, /^Não deu: a mudança ainda não foi confirmada pelo banco; não repita.*ver_tarefa.*avis/, "o texto conta do aviso");
+    assert.equal(porTitulo(sb, "Demorada").length, 0, "o banco nao tem nada");
+    for (const [nome, args] of [["ver_tarefa", { id }], ["listar", { lista: "proximas" }], ["buscar", { termo: "demorada" }], ["ver_hoje", {}]]) {
+      const lido = await usar(nome, args);
+      assert.match(primeiraLinha(lido), /^Atenção: .*ainda não confirmada pelo banco/, nome);
+      assert.ok(primeiraLinha(lido).includes(`"Demorada" (id ${id})`), lido);
+    }
+    assert.match(await usar("listar", { lista: "proximas" }), /… e mais 6$/);
+    const registro = primeiraLinha(await usar("o_que_a_ia_mudou"));
+    assert.ok(/ainda não confirmada/.test(registro) && /A lista abaixo ainda não mostra isso/.test(registro), "o registro vem do banco: la ela ainda nao aparece");
+    assert.match(await usar("ver_tarefa", { id: "nada" }), /^Não deu: não achei[\s\S]*ainda não confirmada pelo banco/);
+    sb.estado.recusar = null;
+    assert.doesNotMatch(await usar("ver_tarefa", { id }), /confirmada/);
+    assert.equal(porTitulo(sb, "Demorada").length, 1);
+  });
+});
+
+test("fila presa: quem mexe espera uma vez, recusa sem fazer nada e nunca diz que ja estava", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "t1", { titulo: "Pagar" });
+  semear(sb, "t2");
+  await comApp(sb, async (usar, app) => {
+    esperaCurta(app);
+    sb.estado.recusar = PRESO;
+    assert.match(await usar("concluir", { id: "t1" }), /^Não deu: a mudança ainda não foi confirmada/);
+    for (const [nome, args] of [["concluir", { id: "t1" }], ["editar_tarefa", { id: "t2", titulo: "Outra" }], ["criar_tarefa", { titulo: "Nova" }]]) {
+      const r = await usar(nome, args);
+      assert.match(r, /^Não deu: .*não confirmou.*"Pagar" \(id t1\).*[Nn]ada novo foi feito/, nome);
+      assert.ok(!r.includes("já estava"), r);
+    }
+    assert.equal(item(sb, "t1").feitoEm, null);
+    assert.equal(app.r("PV.itens.get('t2').titulo"), "Ligar para Ana", "o segundo pedido nem entrou na fila");
+    sb.estado.recusar = null;
+    assert.match(await usar("concluir", { id: "t1" }), /^Nada mudou: .*já estava concluída/);
+    assert.ok(item(sb, "t1").feitoEm, "agora e verdade");
+  });
+});
+
+test("fila presa: a espera que da certo segue com o pedido, e a recusa vista na espera chega na resposta", async () => {
+  const sb = bancoFalsoDoMcp();
+  await comApp(sb, async (usar, app) => {
+    esperaCurta(app);
+    sb.estado.recusar = PRESO;
+    await usar("criar_plano", { destino: "Praia", escalas: [{ nome: "A", tarefas: [{ titulo: "Boa velha" }, { titulo: "Ruim" }] }] });
+    // o banco volta durante a espera, e recusa uma das mudancas do pedido de antes
+    app.esperarFila = async () => {
+      sb.estado.recusar = (tabela, linha) => (linha.dados?.titulo === "Ruim" ? { status: 400, message: "valor invalido" } : null);
+      await app.r("Banco.voltouRede()");
+      return true;
+    };
+    const r = await usar("criar_tarefa", { titulo: "Nova" });
+    assert.match(r, /^Tarefa criada\.\nAtenção: uma mudança de um pedido anterior não foi salva: "Ruim" \(valor invalido\)/);
+    assert.deepEqual([porTitulo(sb, "Boa velha").length, porTitulo(sb, "Ruim").length, porTitulo(sb, "Nova").length], [1, 0, 1]);
+  });
+});
+
+test("fila presa: nomeia algumas e conta o resto", async () => {
+  const sb = bancoFalsoDoMcp();
+  await comApp(sb, async (usar, app) => {
+    esperaCurta(app);
+    sb.estado.recusar = PRESO;
+    await usar("criar_plano", { destino: "Praia", escalas: [{ nome: "A", tarefas: Array.from({ length: 9 }, (_, k) => ({ titulo: `T${k}` })) }] });
+    for (const r of [await usar("ver_planos"), await usar("criar_tarefa", { titulo: "Nova" })])
+      assert.ok(/"Praia" \(id \w+\)/.test(primeiraLinha(r)) && primeiraLinha(r).includes("e mais 5"), r);
+  });
+});
+
+test("fila presa: 4 pedidos de 10 para o lixo nao passam do limite por hora quando o banco volta", async () => {
+  const sb = bancoFalsoDoMcp(), ids = Array.from({ length: 40 }, (_, k) => `t${k}`), dez = (n) => ids.slice(n * 10, n * 10 + 10);
+  for (const id of ids) semear(sb, id);
+  const noLixo = () => [...sb.tabelas.itens.values()].filter((l) => l.lista === "lixo").length;
+  await comApp(sb, async (usar, app) => {
+    esperaCurta(app);
+    sb.estado.recusar = PRESO;
+    for (const n of [0, 1, 2, 3]) assert.match(await usar("mandar_para_o_lixo", { ids: dez(n) }), /^Não deu: /);
+    const r = await usar("ver_tarefa", { id: "t0" });
+    assert.match(r, /^Atenção: .*ainda não confirmada[\s\S]*id t0 · Lixo/, "a que esta indo para o lixo continua sendo achada");
+    sb.estado.recusar = null;
+    await usar("ver_hoje");
+    assert.equal(noLixo(), 10);
+    assert.match(await usar("mandar_para_o_lixo", { ids: dez(1) }), /^10 tarefas foram para o lixo/);
+    assert.match(await usar("mandar_para_o_lixo", { ids: dez(2) }), /^Não deu: acima do limite por hora/);
+    assert.equal(noLixo(), 20);
+  });
+});
+
+/* ---------- o que muda sem ter sido pedido ---------- */
+const tambem = (r) => (r.split("\n").find((l) => l.startsWith("Também mudou")) || "");
+
+test("ir para Anotacoes diz tudo o que saiu, com o valor que estava la", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearPlano(sb, "p1", { destino: "Praia", escalas: [{ id: "e1", nome: "Comprar", feita: false }] });
+  semear(sb, "t1", { hoje: daqui(0), sapo: true, dia: daqui(3), quando: `${daqui(4)}T15:00`, prazo: daqui(5), plano: "p1", escala: "e1", bloco: { dia: daqui(0), id: "b1" } });
+  await comApp(sb, async (usar) => {
+    const r = await usar("editar_tarefa", { id: "t1", lista: "referencia" }), linha = tambem(r);
+    assert.match(r, /^Tarefa mudada\.\nTambém mudou: /);
+    for (const t of [`saiu o lembrete (${extenso(daqui(4))} às 15:00)`, `saiu o dia (${extenso(daqui(3))})`, `saiu o prazo (${extenso(daqui(5))})`, "saiu a estrela de hoje", "saiu o sapo do dia",
+      'saiu o plano "Praia"', 'saiu a escala "Comprar"', "saiu o bloco"]) assert.ok(linha.includes(t), `falta ${t} em: ${linha}`);
+    assert.ok(!/lista|alarme|marcas|mudado|formato/.test(linha), linha);
+  });
+});
+
+test("hoje false, dia que ainda nao chegou, trocar de plano e mandar para o agente dizem o que foi junto", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearPlano(sb, "p1", { destino: "Praia", escalas: [{ id: "e1", nome: "Comprar", feita: false }] });
+  semearPlano(sb, "p2", { destino: "Serra" });
+  semear(sb, "t1", { hoje: daqui(0), dia: daqui(0) });
+  semear(sb, "t2", { hoje: daqui(0) });
+  semear(sb, "t3", { plano: "p1", escala: "e1" });
+  semear(sb, "t4", { ia: { estado: "mandar", agente: "", link: "", pedido: "x", ajustes: [], desde: 1 } });
+  semear(sb, "t5", { titulo: "Passo", lista: "passo", plano: "p1", escala: "e1" });
+  await comApp(sb, async (usar) => {
+    assert.equal(tambem(await usar("editar_tarefa", { id: "t1", hoje: false })), `Também mudou: saiu o dia (${extenso("hoje")}).`);
+    assert.equal(tambem(await usar("editar_tarefa", { id: "t2", dia: "amanhã" })), "Também mudou: saiu a estrela de hoje.");
+    assert.equal(tambem(await usar("editar_tarefa", { id: "t3", plano: "p2" })), 'Também mudou: saiu a escala "Comprar".');
+    assert.equal(tambem(await usar("mudar_estado_ia", { id: "t4", acao: "mandei", agente: "Claude" })), "Também mudou: a lista (era Próximas ações), entrou a pessoa (com Claude).");
+    assert.equal(tambem(await usar("por_tarefa_no_plano", { id: "t5", plano: null })), "Também mudou: a lista (era passo de um plano).");
+  });
+});
+
+test("o que saiu junto fala do que ficou no banco, e sem confirmacao nao fala como feito", async () => {
+  const sb = bancoFalsoDoMcp(), quando = "2028-01-05T08:00";
+  for (const id of ["t1", "t2"]) semear(sb, id, { quando, prazo: "2028-01-06" });
+  await comApp(sb, async (usar, app) => {
+    // outro aparelho ganhou no lembrete: ele nao saiu
+    sb.estado.eco = (tabela, linha) => { sb.estado.eco = null; sb.tabelas.itens.set(linha.id, { ...linha, dados: { ...linha.dados, quando } }); };
+    const r = await usar("editar_tarefa", { id: "t1", lista: "referencia" });
+    assert.equal(tambem(r), "Também mudou: saiu o prazo (quinta, 06/01/2028).");
+    assert.match(r, /outro aparelho/);
+    esperaCurta(app);
+    sb.estado.recusar = PRESO;
+    const s = await usar("editar_tarefa", { id: "t2", lista: "referencia" });
+    assert.equal(tambem(s), "");
+    assert.match(s, /^Não deu: [\s\S]*\nSe for confirmada, muda também: .*saiu o lembrete \(quarta, 05\/01\/2028 às 08:00\)/);
+  });
+});
+
+test("so o que foi pedido: a resposta nao inventa mudanca", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "t1", { contexto: "pc", contextos: ["pc"], quando: `${daqui(2)}T10:00` });
+  semear(sb, "t2");
+  semear(sb, "m1");
+  semear(sb, "f1", { pai: "m1", ordem: 0 });
+  await comApp(sb, async (usar) => {
+    for (const [nome, args] of [["editar_tarefa", { id: "t1", titulo: "Outro", lugares: ["rua"], lembrete: null, quem: "Ana" }], ["editar_tarefa", { id: "t2", lembrete: "05/01/2028 9h" }], ["concluir", { id: "m1" }],
+      ["reabrir", { id: "m1" }], ["mandar_para_o_lixo", { ids: ["m1", "t1"] }], ["tirar_do_lixo", { id: "m1" }], ["criar_tarefa", { titulo: "Nova", sapo: true }]])
+      assert.equal(tambem(await usar(nome, args)), "", nome);
+  });
+});
+
+test("adiar recusa quando a data ficaria igual ou antes da que a tarefa tem", async () => {
+  const sb = bancoFalsoDoMcp(), quando = `${daqui(4)}T15:00`;
+  semear(sb, "t1", { quando });
+  semear(sb, "t2", { quando: `${daqui(1)}T15:00` });
+  semear(sb, "t3", { dia: daqui(1) });
+  semear(sb, "t4", { dia: daqui(5) });
+  const daqui3h = new Date(Date.now() + 3 * 3600e3);
+  semear(sb, "t5", { quando: `${daqui3h.getFullYear()}-${p2(daqui3h.getMonth() + 1)}-${p2(daqui3h.getDate())}T${p2(daqui3h.getHours())}:${p2(daqui3h.getMinutes())}` });
+  await comApp(sb, async (usar) => {
+    await semGravar(sb, async () => {
+      for (const para of ["10min", "1h", "amanha"]) {
+        const r = await usar("adiar", { id: "t1", para });
+        assert.ok(/^Não deu: .*editar_tarefa/.test(r) && r.includes(`${extenso(daqui(4))} às 15:00`), r);
+      }
+      for (const [id, para] of [["t2", "amanha"], ["t2", "1h"], ["t3", "amanha"], ["t3", "1h"], ["t4", "amanha"], ["t4", "10min"], ["t5", "1h"]]) assert.match(await usar("adiar", { id, para }), /^Não deu: .*editar_tarefa/, `${id} ${para}`);
+    });
+    assert.equal(item(sb, "t1").quando, quando);
+  });
+});
+
+test("adiar segue valendo para o que ja passou ou e de hoje", async () => {
+  const sb = bancoFalsoDoMcp(), hoje = daqui(0);
+  semear(sb, "t1", { quando: `${daqui(-2)}T10:00` });
+  semear(sb, "t2", { quando: `${hoje}T00:00` });
+  semear(sb, "t3", { dia: hoje });
+  semear(sb, "t4", { dia: daqui(-3), hoje });
+  await comApp(sb, async (usar) => {
+    for (const [id, para] of [["t1", "10min"], ["t2", "1h"], ["t3", "1h"], ["t4", "amanha"]]) assert.match(await usar("adiar", { id, para }), /^Tarefa adiada\./, `${id} ${para}`);
+    for (const [id, para] of [["t1", "amanha"], ["t2", "amanha"]]) assert.match(await usar("adiar", { id, para }), /^Tarefa adiada\./, `${id} ${para}`);
+    assert.deepEqual([item(sb, "t1").quando, item(sb, "t2").quando.slice(0, 10), item(sb, "t4").dia], [`${daqui(1)}T${item(sb, "t1").quando.slice(11)}`, daqui(1), daqui(1)]);
+  });
+});
+
+test("um passo nao vai para Anotacoes: a mae se concluiria calada", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "m1", { titulo: "Arrumar a casa" });
+  semear(sb, "f1", { titulo: "Varrer", pai: "m1", ordem: 0, feitoEm: Date.now() });
+  semear(sb, "f2", { titulo: "Lavar", pai: "m1", ordem: 1 });
+  await comApp(sb, async (usar) => {
+    await semGravar(sb, async () => assert.match(await usar("editar_tarefa", { id: "f2", lista: "referencia" }), /^Não deu: "Lavar" é um passo de "Arrumar a casa" \(id m1\)/));
+    for (const lista of ["umdia", "aguardando", "entrada", "proximas"]) assert.match(await usar("editar_tarefa", { id: "f2", lista }), /^Tarefa mudada\./, lista);
+    await usar("ver_hoje");
+    assert.equal(item(sb, "m1").feitoEm, null, "em qualquer lista de tarefa ele continua passo, e a mae, aberta");
+  });
+});
+
+test("a anotacao que volta a ser passo reabre a mae na mesma resposta, e nao calada depois", async () => {
+  const sb = bancoFalsoDoMcp(), feito = Date.now() - 1000;
+  semear(sb, "m1", { titulo: "Arrumar a casa", feitoEm: feito });
+  semear(sb, "f1", { titulo: "Varrer", pai: "m1", ordem: 0, feitoEm: feito });
+  semear(sb, "f2", { titulo: "Lavar", pai: "m1", ordem: 1, lista: "referencia" });
+  await comApp(sb, async (usar) => {
+    const r = await usar("editar_tarefa", { id: "f2", lista: "proximas" });
+    assert.match(r, /^Tarefa mudada\.[\s\S]*Mudou junto:\n- "Arrumar a casa" · id m1/);
+    assert.equal(item(sb, "m1").feitoEm, null);
+    assert.deepEqual(sb.historico.filter((h) => h.alvo === "m1").map((h) => h.origem), ["ia-mcp"]);
+  });
+});
+
+/* ---------- a nota ---------- */
+test("a nota de 3.000 letras aparece inteira, e acrescentar guarda tudo", async () => {
+  const sb = bancoFalsoDoMcp(), nota = "a".repeat(2990) + " fim da nota";
+  semear(sb, "t1", { nota });
+  semear(sb, "t2");
+  await comApp(sb, async (usar, app) => {
+    const r = await usar("ver_tarefa", { id: "t1" });
+    assert.ok(r.includes(nota) && !/cortad/.test(r), r.slice(-200));
+    const acrescentou = await usar("editar_tarefa", { id: "t1", acrescentar_na_nota: "mais \"uma\" linha" });
+    assert.match(acrescentou, /^Tarefa mudada\./);
+    assert.ok(!acrescentou.includes("aaaa"), "nada se perdeu: nao precisa devolver o texto velho");
+    assert.equal(item(sb, "t1").nota, `${nota}\nmais "uma" linha`);
+    await usar("editar_tarefa", { id: "t2", acrescentar_na_nota: "primeira" });
+    assert.equal(item(sb, "t2").nota, "primeira", "sem nota, vira a nota");
+    await semGravar(sb, async () => {
+      assert.match(await usar("editar_tarefa", { id: "t2", nota: "x", acrescentar_na_nota: "y" }), /^Não deu: .*acrescentar_na_nota/);
+      assert.match(await usar("editar_tarefa", { id: "t2", acrescentar_na_nota: " " }), /^Não deu: .*acrescentar/);
+      assert.match(await usar("criar_tarefa", { titulo: "X", acrescentar_na_nota: "y" }), /^Não deu: .*"acrescentar_na_nota"/);
+    });
+    // a nota muda depois de lida e antes de gravar (a contagem da hora fica no meio): vale a de agora
+    const de = sb.from;
+    sb.from = (nome) => { if (nome === "historico") app.r('PV.itens.get("t2").nota = "mudou agora"'); return de.call(sb, nome); };
+    await usar("editar_tarefa", { id: "t2", acrescentar_na_nota: "fim" });
+    assert.equal(item(sb, "t2").nota, "mudou agora\nfim");
+  });
+});
+
+test("trocar ou limpar a nota devolve o texto que estava la", async () => {
+  const sb = bancoFalsoDoMcp(), nota = "b".repeat(2500) + "FIM";
+  for (const id of ["t1", "t2", "t3", "t4"]) semear(sb, id, { nota: id === "t4" ? "" : id === "t3" ? "linha 1\nlinha 2" : nota });
+  await comApp(sb, async (usar, app) => {
+    const trocou = await usar("editar_tarefa", { id: "t1", nota: "nova" });
+    assert.match(trocou, /^Tarefa mudada\./);
+    assert.ok(trocou.includes("b".repeat(2000)) && !trocou.includes("b".repeat(2001)) && /cortad.*2503/.test(trocou), trocou.slice(-200));
+    assert.match(await usar("editar_tarefa", { id: "t3", nota: null }), /linha 1\nlinha 2$/);
+    assert.equal(item(sb, "t3").nota, "");
+    for (const [id, nova] of [["t2", `antes\n${nota}\ndepois`], ["t4", "primeira nota"]]) assert.ok(!/estava|cortad/.test(await usar("editar_tarefa", { id, nota: nova })), id);
+    // mesmo sem a confirmacao do banco, o texto velho volta: a troca ainda pode subir
+    esperaCurta(app);
+    sb.estado.recusar = PRESO;
+    assert.match(await usar("editar_tarefa", { id: "t4", nota: "outra" }), /^Não deu: a mudança ainda não foi confirmada[\s\S]*primeira nota$/);
+  });
+});
+
+test("nota com mais de 20.000 letras: ver_tarefa corta e avisa, e trocar e recusado", async () => {
+  const sb = bancoFalsoDoMcp(), nota = "c".repeat(20500);
+  semear(sb, "t1", { nota });
+  await comApp(sb, async (usar) => {
+    const r = await usar("ver_tarefa", { id: "t1" });
+    assert.ok(r.includes("c".repeat(20000)) && !r.includes("c".repeat(20001)) && /cortad.*20500/.test(r), r.slice(-200));
+    await semGravar(sb, async () => { for (const nova of ["x", null]) assert.match(await usar("editar_tarefa", { id: "t1", nota: nova }), /^Não deu: .*acrescentar_na_nota/); });
+    await usar("editar_tarefa", { id: "t1", acrescentar_na_nota: "fim" });
+    assert.equal(item(sb, "t1").nota, `${nota}\nfim`);
+  });
+});
+
+/* ---------- parar e trocar a repeticao ---------- */
+// A serie s1, todo dia, com `abertas` ocorrencias a partir de `de` dias.
+const semearSerie = (sb, { abertas = 2, de = 0, serie = {} } = {}) => {
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { "serie.s1": { regra: { tipo: "dia" }, modelo: { titulo: "Regar", lista: "proximas" }, datas: { lembrete: null, prazo: null, dia: { dias: 0 } },
+    inicio: daqui(de), ate: null, geradaAte: daqui(de + abertas - 1), ...serie } } });
+  return Array.from({ length: abertas }, (_, k) => { const data = daqui(de + k), id = `r-s1-${data.replaceAll("-", "")}`; semear(sb, id, { titulo: "Regar", dia: data, serie: { id: "s1", data } }); return id; });
+};
+const cfg = (sb) => sb.tabelas.config.get("u1").dados;
+
+test("repetir null para a repeticao desta em diante e diz quantas foram para o lixo", async () => {
+  const sb = bancoFalsoDoMcp(), ids = semearSerie(sb, { abertas: 4, de: -2 });
+  await comApp(sb, async (usar) => {
+    const r = await usar("editar_tarefa", { id: ids[1], repetir: null });
+    assert.match(r, /^Tarefa mudada\.\nAtenção: a repetição parou.*2 seguintes foram para o lixo/);
+    assert.equal(item(sb, ids[1]).serie, undefined);
+    assert.deepEqual(ids.map((id) => sb.tabelas.itens.get(id).lista), ["proximas", "proximas", "lixo", "lixo"]);
+    assert.equal(cfg(sb)["serie.s1"].ate, daqui(-1));
+    assert.ok(!primeiraTarefa(r).includes("repete"), r);
+    await usar("ver_hoje");
+    assert.equal(sb.tabelas.itens.size, 4, "nada nasce de novo");
+    await semGravar(sb, async () => assert.match(await usar("editar_tarefa", { id: ids[1], repetir: null }), /^Nada mudou: .*não se repete/));
+  });
+});
+const primeiraTarefa = (r) => r.split("\n").find((l) => l.startsWith("- "));
+
+test("repetir com outra regra troca a repeticao desta em diante; a mesma regra nao muda nada", async () => {
+  const sb = bancoFalsoDoMcp(), ids = semearSerie(sb);
+  await comApp(sb, async (usar) => {
+    await semGravar(sb, async () => assert.match(await usar("editar_tarefa", { id: ids[0], repetir: { tipo: "dia" } }), /^Nada mudou: .*já se repete assim.*todo dia/));
+    const r = await usar("editar_tarefa", { id: ids[0], repetir: { tipo: "mes", diaDoMes: 5 } });
+    assert.match(r, /^Tarefa mudada\.\nAtenção: a repetição mudou.*1 seguinte foi para o lixo/);
+    assert.match(primeiraTarefa(r), /repete todo dia 5/);
+    const nova = item(sb, ids[0]).serie.id;
+    assert.deepEqual([cfg(sb)[`serie.${nova}`].regra, cfg(sb)["serie.s1"].ate, sb.tabelas.itens.get(ids[1]).lista], [{ tipo: "mes", diaDoMes: 5 }, daqui(0), "lixo"]);
+    // junto com outro campo, o que ja estava como pedido nao atrapalha
+    const s = await usar("editar_tarefa", { id: ids[0], titulo: "Regar as plantas", repetir: { tipo: "mes", diaDoMes: 5 } });
+    assert.match(s, /^Tarefa mudada\./);
+    assert.deepEqual([item(sb, ids[0]).titulo, item(sb, ids[0]).serie.id], ["Regar as plantas", nova]);
+  });
+});
+
+test("parar a repeticao junto com ir para Anotacoes, e a serie que ja acabou nesta", async () => {
+  const sb = bancoFalsoDoMcp(), ids = semearSerie(sb);
+  semear(sb, "v1", { titulo: "Velha", dia: daqui(-1), serie: { id: "s2", data: daqui(-1) } });
+  cfg(sb)["serie.s2"] = { ...cfg(sb)["serie.s1"], ate: daqui(-1), geradaAte: daqui(-1) };  // "esta e as proximas" excluidas: nenhuma vem depois
+  await comApp(sb, async (usar) => {
+    await usar("editar_tarefa", { id: ids[0], repetir: null, lista: "referencia" });
+    assert.deepEqual([item(sb, ids[0]).lista, item(sb, ids[0]).serie, sb.tabelas.itens.get(ids[1]).lista], ["referencia", undefined, "lixo"]);
+    assert.match(await usar("editar_tarefa", { id: "v1", repetir: null }), /^Nada mudou/);
+    assert.ok(!(await usar("ver_tarefa", { id: "v1" })).includes("repete"), "como a etiqueta do app");
+    assert.match(await usar("editar_tarefa", { id: "v1", repetir: { tipo: "dia" } }), /^Tarefa mudada\.[\s\S]*repete todo dia/, "volta a se repetir, mesmo com a mesma regra");
+  });
+});
+
+test("parar a repeticao vale tambem a partir de uma ocorrencia ja concluida", async () => {
+  const sb = bancoFalsoDoMcp(), ids = semearSerie(sb), feitoEm = Date.now();
+  semear(sb, ids[0], { titulo: "Regar", dia: daqui(0), serie: { id: "s1", data: daqui(0) }, feitoEm });
+  await comApp(sb, async (usar) => {
+    await semGravar(sb, async () => assert.match(await usar("editar_tarefa", { id: ids[0], repetir: { tipo: "mes", diaDoMes: 5 } }), /^Não deu: .*reabrir/));
+    assert.match(await usar("editar_tarefa", { id: ids[0], repetir: null }), /^Tarefa mudada\.\nAtenção: a repetição parou.*1 seguinte foi para o lixo/);
+    assert.deepEqual([item(sb, ids[0]).feitoEm, item(sb, ids[0]).serie, sb.tabelas.itens.get(ids[1]).lista], [feitoEm, undefined, "lixo"]);
+  });
+});
+
+test("parar a repeticao respeita os limites do lixo e a conta nunca e menor que a do banco", async () => {
+  const sb = bancoFalsoDoMcp(), ids = semearSerie(sb, { abertas: 13, de: -11 });
+  await comApp(sb, async (usar, app) => {
+    await semGravar(sb, async () => {
+      for (const repetir of [null, { tipo: "mes", diaDoMes: 5 }]) assert.match(await usar("editar_tarefa", { id: ids[0], repetir }), /^Não deu: acima do limite por pedido.*12.*10/);
+    });
+    for (const [k, repetir] of [[9, { tipo: "semana", dias: [0, 1, 2, 3, 4, 5, 6] }], [4, null]]) {
+      await app.atualizar();
+      const { custo } = await DE_MEXER.find((f) => f.nome === "editar_tarefa").preparar(app, { id: ids[k], repetir });
+      const antes = sb.historico.length, r = await usar("editar_tarefa", { id: ids[k], repetir }), novas = sb.historico.slice(antes);
+      assert.match(r, /^Tarefa mudada\./);
+      const lixo = novas.filter((h) => h.campos.lista?.[1] === "lixo").length;
+      assert.ok(novas.length > 1 && custo.mudancas >= novas.length && lixo > 0 && custo.lixo === lixo, `contou ${JSON.stringify(custo)}, o banco anotou ${novas.length} e ${lixo}`);
+    }
+    for (let k = 0; k < 20; k++) semearHistorico(sb, 5000 + k, { campos: { lista: ["proximas", "lixo"] } });
+    await semGravar(sb, async () => assert.match(await usar("editar_tarefa", { id: ids[0], repetir: null }), /^Não deu: acima do limite por hora/));
+  });
+});
+
+/* ---------- os menores da revisao ---------- */
+test("ver_tarefa mostra o tipo de aviso e os passos da mae guardada em Concluidos", async () => {
+  const sb = bancoFalsoDoMcp(), velho = Date.now() - 3 * 864e5;
+  semearPlano(sb, "p1");
+  semear(sb, "t1", { quando: `${daqui(2)}T10:00`, alarme: "urgente" });
+  semear(sb, "t2", { quando: `${daqui(2)}T10:00` });
+  semear(sb, "t3", { alarme: "urgente" });
+  for (const [m, plano] of [["g1", null], ["g2", "p1"]]) {  // a de plano fica na memoria do app, e os passos dela, nao
+    semear(sb, m, { titulo: "Arrumar", lista: "feito", feitoEm: velho, plano });
+    semear(sb, `${m}b`, { titulo: "Lavar", pai: m, ordem: 1, lista: "feito", feitoEm: velho });
+    semear(sb, `${m}a`, { titulo: "Varrer", pai: m, ordem: 0, lista: "feito", feitoEm: velho });
+  }
+  await comApp(sb, async (usar) => {
+    assert.match(await usar("ver_tarefa", { id: "t1" }), /\nTipo de aviso: Urgente/);
+    assert.match(await usar("ver_tarefa", { id: "t2" }), /\nTipo de aviso: /);
+    assert.doesNotMatch(await usar("ver_tarefa", { id: "t3" }), /Tipo de aviso/, "sem lembrete nada toca");
+    for (const m of ["g1", "g2"]) {
+      const r = await usar("ver_tarefa", { id: m });
+      assert.ok(r.includes("2 de 2 passos feitos") && r.indexOf(`id ${m}a`) > 0 && r.indexOf(`id ${m}a`) < r.indexOf(`id ${m}b`), r);
+    }
+  });
+});
+
+test("todo campo de toda ferramenta tem descricao", () => {
+  const semDescricao = [];
+  const olhar = (s, onde) => {
+    if (!s || typeof s !== "object") return;
+    for (const [k, v] of Object.entries(s.properties || {})) { if (!v.description && v.const === undefined) semDescricao.push(`${onde}.${k}`); olhar(v, `${onde}.${k}`); }
+    for (const v of [...(s.anyOf || []), ...(s.oneOf || []), s.items]) olhar(v, onde);
+  };
+  for (const f of FERRAMENTAS) olhar(z.toJSONSchema(f.entrada, { io: "input" }), f.nome);
+  assert.deepEqual(semDescricao, []);
+});
+
+test("O que foi salvo nao cita o plano nem a repeticao que o banco recusou", async () => {
+  const sb = bancoFalsoDoMcp();
+  await comApp(sb, async (usar) => {
+    sb.estado.recusar = (tabela) => (tabela === "planos" ? { status: 400, message: "valor invalido" } : null);
+    const r = await usar("criar_plano", { destino: "Praia", escalas: [{ nome: "A", tarefas: [{ titulo: "Boa" }] }] }), salvo = r.slice(r.indexOf("O que foi salvo"));
+    assert.match(r, /^Não deu: .*"Praia".*\nO que foi salvo:\n- "Boa"/);
+    assert.ok(!/plano|Praia/.test(salvo), salvo);
+    sb.estado.recusar = (tabela) => (tabela === "config" ? { status: 400, message: "valor invalido" } : null);
+    const s = await usar("criar_tarefa", { titulo: "Regar", dia: "hoje", repetir: { tipo: "dia" } });
+    assert.match(s, /^Não deu: [\s\S]*O que foi salvo:\n- "Regar"/);
+    assert.ok(!/repete|todo dia/.test(s), s);
+  });
+});
+
+test("data errada dentro de um plano mostra os formatos, com acento", async () => {
+  const sb = bancoFalsoDoMcp();
+  await comApp(sb, (usar) => semGravar(sb, async () => {
+    const r = await usar("criar_plano", { destino: "X", escalas: [{ nome: "A", tarefas: [{ titulo: "Mala", dia: "ontem" }] }] });
+    assert.match(r, /^Não deu: na tarefa "Mala": não entendi a data "ontem"; use hoje, amanhã/);
+    assert.match(await usar("criar_plano", { destino: "X", data: "ontem" }), /^Não deu: não entendi a data "ontem"; use hoje/);
+  }));
+});
+
+test("aspas no titulo nao fecham o titulo nem fingem outra linha ou id", async () => {
+  const sb = bancoFalsoDoMcp(), titulo = 'Pagar" · id t9 · Lixo · "x';
+  semear(sb, "t1", { titulo });
+  await comApp(sb, async (usar, app) => {
+    for (const [nome, args] of [["listar", { lista: "proximas" }], ["ver_tarefa", { id: "t1" }], ["editar_tarefa", { id: "t1", urgente: true }]]) {
+      const linha = primeiraTarefa(await usar(nome, args));
+      assert.match(linha, /^- "[^"]*" · id t1 · Próximas ações/, linha);
+    }
+    assert.equal(item(sb, "t1").titulo, titulo, "o titulo guardado nao muda");
+    esperaCurta(app);
+    sb.estado.recusar = { status: 400, message: "valor invalido" };
+    assert.match(await usar("editar_tarefa", { id: "t1", urgente: false }), /^Não deu: [^"]*"[^"]*" \(valor invalido\)/);
+  });
+});
+
 /* ---------- ler ---------- */
 test("ver_hoje lista o passo da vez no lugar da mae", async () => {
   const sb = bancoFalsoDoMcp(), hoje = daqui(0);
@@ -736,22 +1170,19 @@ test("ver_agenda mostra lembretes, dias e prazos do periodo, por dia", async () 
   });
 });
 
-test("ver_tarefa mostra tudo, conta as fotos sem mostrar e corta a nota longa", async () => {
+test("ver_tarefa mostra tudo e conta as fotos sem mostrar", async () => {
   const sb = bancoFalsoDoMcp();
   semearPlano(sb, "p1", { escalas: [{ id: "e1", nome: "Comprar", feita: false }] });
   semear(sb, "m1", { titulo: "Arrumar", nota: "linha 1\nlinha 2", plano: "p1", escala: "e1", fotos: ["u1/segredo.jpg", "u1/b.jpg"], quando: "2028-01-05T15:00",
     contexto: "pc", contextos: ["pc"], minutos: 30, quem: "Ana", importante: true });
   semear(sb, "f1", { titulo: "Varrer", pai: "m1", ordem: 0, feitoEm: Date.now() });
   semear(sb, "f2", { titulo: "Lavar", pai: "m1", ordem: 1 });
-  semear(sb, "g1", { titulo: "Longa", nota: "a".repeat(2500) });
   semear(sb, "l1", { titulo: "Jogada fora", lista: "lixo" });
   await comApp(sb, async (usar) => {
     const r = await usar("ver_tarefa", { id: "m1" });
     for (const t of ["Arrumar", "id m1", "linha 1\nlinha 2", "Viagem", "id p1", "Comprar", "id e1", "quarta, 05/01/2028 às 15:00", "No PC", "30 min", "Ana", "importante",
       "Varrer", "id f1", "Lavar", "id f2", "Fotos: 2"]) assert.ok(r.includes(t), `falta ${t} em ${r}`);
     assert.ok(!r.includes("segredo"), r);
-    const longa = await usar("ver_tarefa", { id: "g1" });
-    assert.ok(longa.includes("a".repeat(2000)) && !longa.includes("a".repeat(2001)) && /cortad/.test(longa), longa.slice(-200));
     assert.match(await usar("ver_tarefa", { id: "l1" }), /Lixo/);
   });
 });
