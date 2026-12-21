@@ -18,7 +18,7 @@ const SEM_SESSAO = pastaTemp();
 process.env.PV_MCP_PASTA = SEM_SESSAO;
 process.env.LOCALAPPDATA = SEM_SESSAO;
 const { rodar } = await import("../teste-ao-vivo.mjs");
-const { limpar, semSegredos } = await import("../limpar-teste.mjs");
+const { conferir, limpar, limparEConferir, semSegredos } = await import("../limpar-teste.mjs");
 
 const PASSOS = ["limpar sobras", "1 criar_tarefa", "2 editar_tarefa", "3 concluir e reabrir", "4 adiar", "5 mandar_para_o_lixo e tirar_do_lixo",
   "6 criar_plano e concluir_escala", "7 o_que_a_ia_mudou", "limpar no fim", "conferir"];
@@ -133,6 +133,60 @@ test("limpar so apaga o que comeca com [teste MCP]", async () => {
   const apagadas = sb.historico.filter((h) => h.acao === "apagou");
   assert.deepEqual(apagadas.map((h) => h.alvo).sort(), ["s-p1", "s1", "s2", "s3", "s4"]);
   assert.ok(apagadas.every((h) => h.origem === "ia-mcp" && h.aparelho), "pelo Banco do app, que leva a origem e o aparelho");
+});
+
+// O banco le, mas as gravacoes nao voltam: as exclusoes ficam na fila. A fila posta por cima da leitura esconderia as
+// linhas que ainda estao la; conferir espera a fila e, se ela nao esvaziar, falha.
+test("conferir nao diz 0 linhas enquanto as exclusoes estao na fila", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearDoDono(sb);
+  semear(sb, "s1", { titulo: "[teste MCP] aberta" });
+  semear(sb, "s2", { titulo: "[teste MCP] no lixo", lista: "lixo" });
+  semearPlano(sb, "s-p1", { destino: "[teste MCP] plano" });
+  const deTeste = () => [...sb.tabelas.itens.keys(), ...sb.tabelas.planos.keys()].filter((id) => id.startsWith("s"));
+  await comApp(sb, async (app) => {
+    sb.estado.gravacoes.fechar();
+    try {
+      await assert.rejects(limpar(app, { espera: 200 }), /ainda não foi confirmada/);
+      assert.ok(deTeste().length, "ainda ha linha de teste no banco");
+      await assert.rejects(conferir(app, { espera: 200 }), /a fila do app ainda não subiu/);
+    } finally { sb.estado.gravacoes.abrir(); }
+    assert.equal(await conferir(app), "0 linhas de teste no banco", "com a fila confirmada, confere");
+  });
+  assert.deepEqual(deTeste(), []);
+});
+
+// O que o limpar-teste.mjs roda: com as gravacoes presas, as duas linhas falham e a saida do processo nao e 0.
+test("limpar-teste: gravacoes presas dao FALHOU conferir e saida diferente de 0", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearDoDono(sb);
+  semear(sb, "s1", { titulo: "[teste MCP] aberta" });
+  semear(sb, "s2", { titulo: "[teste MCP] concluída", lista: "feito", feitoEm: Date.now() - 864e5 });
+  await comApp(sb, async (app, pasta) => {
+    sb.estado.gravacoes.fechar();
+    const linhas = [];
+    let codigo;
+    try { codigo = await limparEConferir(app, { escrever: (l) => linhas.push(l), espera: 200 }); } finally { sb.estado.gravacoes.abrir(); }
+    assert.notEqual(codigo, 0);
+    assert.deepEqual(linhas.map(passoDe), ["limpar", "conferir"], linhas.join("\n"));
+    assert.match(linhas[0], /^FALHOU limpar: /);
+    assert.match(linhas[1], /^FALHOU conferir: a fila do app ainda não subiu/);
+    semNadaDoDono(linhas.join("\n"), pasta);
+    await app.esperarFila(5000);
+  });
+});
+
+// Uma linha desta rodada que a leitura do app nao alcanca (o arquivo so traz as 500 mais recentes) e procurada pelo id.
+test("conferir procura pelo id as linhas desta rodada que a leitura do app nao alcanca", async () => {
+  const sb = bancoFalsoDoMcp();
+  for (let k = 0; k < 500; k++) semear(sb, `velha-${k}`, { titulo: "Caixa velha", lista: "lixo" });
+  semear(sb, "s9", { titulo: "[teste MCP] longe", lista: "lixo" });
+  await comApp(sb, async (app) => {
+    assert.equal(await conferir(app), "0 linhas de teste no banco", "a leitura do app nao a ve");
+    await assert.rejects(conferir(app, { ids: ["s9", "e-qualquer"] }), /sobrou 1 linha de teste no banco/);
+    sb.tabelas.itens.delete("s9");
+    assert.equal(await conferir(app, { ids: ["s9"] }), "0 linhas de teste no banco");
+  });
 });
 
 test("limpar avisa quando o banco recusa uma exclusao", async () => {

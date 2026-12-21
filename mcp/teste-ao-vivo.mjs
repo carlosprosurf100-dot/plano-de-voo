@@ -90,20 +90,21 @@ async function roteiro(app, passo, meus) {
 }
 
 // Limpa as sobras de uma rodada que parou no meio, roda o roteiro e, sempre, limpa e confere que nao sobrou nada.
+// O conferir procura tambem pelo id o que esta rodada criou e mandou apagar.
 // Depois de um passo que falha, os seguintes nao rodam. Devolve true so se todas as linhas foram OK.
 export async function rodar(app, { escrever = escreverLinha } = {}) {
-  const meus = new Set(), rel = relator(escrever, meus);
+  const meus = new Set(), apagadas = new Set(), rel = relator(escrever, meus);
   let parou = false;
   const passo = async (nome, fn) => {
     if (parou) return rel.falhou(nome, "não rodou, porque um passo anterior falhou");
     parou = !(await rel.tentar(nome, fn));
   };
   try {
-    await passo("limpar sobras", async () => falarLimpeza(await limpar(app)));
+    await passo("limpar sobras", async () => falarLimpeza(await limpar(app, { apagadas })));
     await roteiro(app, passo, meus);
   } finally {
-    await rel.tentar("limpar no fim", async () => falarLimpeza(await limpar(app)));
-    await rel.tentar("conferir", () => conferir(app));
+    await rel.tentar("limpar no fim", async () => falarLimpeza(await limpar(app, { apagadas })));
+    await rel.tentar("conferir", () => conferir(app, { ids: [...meus, ...apagadas] }));
   }
   return rel.ok;
 }

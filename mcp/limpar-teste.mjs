@@ -59,22 +59,56 @@ export async function acharDeTeste(app) {
       planos: [...PV.planos.values()].filter(p => deTeste(p.destino)).map(p => p.id) }; }`, MARCA);
 }
 
+// Quanto esperar o banco confirmar, em ms (os testes encurtam).
+const ESPERA = 15000;
+
 // Apaga as linhas de teste pelo Banco e so volta quando o banco confirmou (ou estoura dizendo o que ele recusou).
-export async function limpar(app) {
+// `apagadas`: um Set que recebe o id de cada linha mandada apagar, para o conferir procurar por ela depois.
+export async function limpar(app, { apagadas = null, espera = ESPERA } = {}) {
   const { itens, planos } = await acharDeTeste(app);
+  if (apagadas) for (const id of [...itens, ...planos]) apagadas.add(id);
   if (itens.length + planos.length) {
     chamar(app, "(itens, planos) => { for (const id of itens) Banco.apagarItem(id); for (const id of planos) Banco.apagarPlano(id); }", itens, planos);
-    await app.esperarGravar(15000 + 500 * (itens.length + planos.length));
+    await app.esperarGravar(espera + 500 * (itens.length + planos.length));
   }
   return { tarefas: itens.length, planos: planos.length };
 }
 export const falarLimpeza = (n) => `apagou ${plural(n.tarefas, "tarefa", "tarefas")} e ${plural(n.planos, "plano", "planos")} de teste`;
 
-// Le o banco de novo: sobrar qualquer linha de teste e falha.
-export async function conferir(app) {
-  const { itens, planos } = await acharDeTeste(app), n = itens.length + planos.length;
-  if (n) throw new Error(`sobraram ${plural(n, "linha de teste", "linhas de teste")} no banco`);
+// As linhas de `ids` que ainda estao no banco, em itens ou em planos, lidas direto pelo id: a leitura do app para nas
+// 1000 abertas e nas 500 concluidas e no lixo mais recentes, e uma linha alem disso nao apareceria.
+async function aindaNoBanco(app, ids) {
+  const achadas = [];
+  for (const tabela of ["itens", "planos"]) {
+    for (let k = 0; k < ids.length; k += 100) {
+      let r;
+      try { r = await app.cliente.from(tabela).select("id").in("id", ids.slice(k, k + 100)); } catch { r = null; }
+      if (!r || r.error || !Array.isArray(r.data)) throw new Error("não consegui ler o banco pelo id; não dá para dizer que não sobrou nada");
+      achadas.push(...r.data.map((l) => l.id));
+    }
+  }
+  return achadas;
+}
+
+// Espera a fila do app subir e le o banco de novo: sobrar qualquer linha de teste e falha. Com a fila cheia, a leitura
+// viria com a fila por cima (uma exclusao que ainda nao subiu some da leitura) e diria 0 com as linhas ainda la.
+// `ids`: as linhas desta rodada (as criadas e as mandadas apagar), conferidas tambem pelo id.
+export async function conferir(app, { ids = [], espera = ESPERA } = {}) {
+  const subiu = await app.esperarFila(espera), naFila = app.r("JSON.parse(localStorage.getItem('pv:fila') || '[]').length"), pendentes = app.r("PV.pendentes");
+  if (!subiu || naFila || pendentes > 0)
+    throw new Error(`a fila do app ainda não subiu (${plural(Math.max(naFila, pendentes), "mudança", "mudanças")} sem a confirmação do banco); as linhas de teste podem continuar lá`);
+  const { itens, planos } = await acharDeTeste(app);
+  const sobras = new Set([...itens, ...planos, ...(await aindaNoBanco(app, [...new Set(ids)]))]), n = sobras.size;
+  if (n) throw new Error(`${n === 1 ? "sobrou" : "sobraram"} ${plural(n, "linha de teste", "linhas de teste")} no banco`);
   return "0 linhas de teste no banco";
+}
+
+// O que o limpar-teste.mjs roda: limpar e conferir, uma linha cada. Devolve o codigo de saida: 0 so se as duas deram OK.
+export async function limparEConferir(app, { escrever = escreverLinha, espera = ESPERA } = {}) {
+  const rel = relator(escrever), apagadas = new Set();
+  await rel.tentar("limpar", async () => falarLimpeza(await limpar(app, { apagadas, espera })));
+  await rel.tentar("conferir", () => conferir(app, { ids: [...apagadas], espera }));
+  return rel.ok ? 0 : 1;
 }
 
 // O stdout e so das linhas OK/FALHOU. O resto (o app, a biblioteca do banco) vai para o stderr, que tambem passa pelo
@@ -91,13 +125,10 @@ export const sair = (codigo) => process.stdout.write("", () => process.stderr.wr
 if (import.meta.main) {
   protegerSaidas();
   const rel = relator(escreverLinha);
-  let app = null;
+  let app = null, codigo = 1;
   await rel.tentar("abrir o app", async () => { app = await abrirApp({ pasta: pastaDoMcp() }); });
   if (app) {
-    try {
-      await rel.tentar("limpar", async () => falarLimpeza(await limpar(app)));
-      await rel.tentar("conferir", () => conferir(app));
-    } finally { app.fechar(); }
+    try { codigo = await limparEConferir(app); } finally { app.fechar(); }
   }
-  sair(rel.ok ? 0 : 1);
+  sair(rel.ok ? codigo : 1);
 }
