@@ -188,3 +188,132 @@ function repetirTarefa(id, regra) {
   gerar();
   return acharItem(id) || it;
 }
+
+/* ---------- passos ---------- */
+/* Um passo novo no fim da fila da mae. Um passo aberto reabre a mae concluida, na hora (acertarMae). */
+function criarPasso(maeId, titulo) {
+  const mae = opAcharViva(maeId), t = String(titulo == null ? "" : titulo).trim();
+  if (!t) throw new Error("o passo precisa de um titulo");
+  const p = novoPasso(mae, t);
+  Banco.criarItem(p);
+  acertarMae(mae.id);
+  return acharItem(p.id) || p;
+}
+
+/* A ordem dos passos da mae, do primeiro ao ultimo: ordem 0, 1, 2... e so grava os que mudaram (o mesmo resultado
+   do arrastar na ficha). A lista tem de ser exatamente os passos da mae, nem um a mais nem um a menos. */
+function ordenarPassos(maeId, idsNaOrdem) {
+  opAcharViva(maeId);
+  const atuais = filhosDe(maeId), ids = Array.isArray(idsNaOrdem) ? idsNaOrdem : [];
+  if (ids.length !== atuais.length || new Set(ids).size !== ids.length || !ids.every(i => atuais.some(f => f.id === i)))
+    throw new Error("a lista precisa ter exatamente os ids dos passos da tarefa " + maeId);
+  ids.forEach((id, n) => { const f = atuais.find(x => x.id === id); if (f.ordem !== n) Banco.item(Object.assign(copia(f), { ordem: n })); });
+  return ids.map(id => acharItem(id));
+}
+
+/* ---------- planos ---------- */
+function opAcharPlano(id) {
+  const p = PV.planos.get(id);
+  if (!p) throw new Error("nao achei o plano " + id);
+  return p;
+}
+/* Muda um plano a partir de uma copia dele e grava. A tela (mudarPlano) cuida do assistente aberto e de desenhar. */
+function mudarPlanoDados(planoId, fn) {
+  const p = copia(opAcharPlano(planoId));
+  fn(p);
+  Banco.plano(p);
+  return PV.planos.get(planoId) || p;
+}
+
+/* O plano de ponta a ponta, como o df-criar: em voo e final desde o primeiro gravar (o banco nao deixa um rascunho
+   cobrir um plano lancado). Antes de gravar qualquer coisa confere todas as tarefas: uma invalida nao deixa nem o plano. */
+function criarPlanoCompleto({ destino, porque = "", data = null, escalas = [] } = {}) {
+  const d = String(destino == null ? "" : destino).trim();
+  if (!d) throw new Error("o plano precisa de destino");
+  const dia = opDia(data, "data");
+  const feitas = (escalas || []).map(e => {
+    const nome = String((e && e.nome) == null ? "" : e.nome).trim();
+    if (!nome) throw new Error("a escala precisa de um nome");
+    const esc = { id: novoId(), nome, feita: false };
+    if (e.data) esc.data = opDia(e.data, "data da escala");
+    const tarefas = (e.tarefas || []).map(c => {
+      if (!fxTitulo({ titulo: (c || {}).titulo })) throw new Error("a tarefa precisa de um titulo");
+      const { plano: _p, escala: _e, ...resto } = c;
+      aplicarCampos(novoItem({ lista: "proximas" }), Object.assign({}, resto, { lista: "proximas" }));  // so para conferir
+      return resto;
+    });
+    return { esc, tarefas };
+  });
+  const plano = novoPlano({ final: true, estado: "em_voo", destino: d, porque: String(porque || "").trim(), data: dia, escalas: feitas.map(f => f.esc) });
+  Banco.plano(plano);
+  const tarefas = [];
+  for (const f of feitas) for (const c of f.tarefas) tarefas.push(criarTarefa(Object.assign({}, c, { lista: "proximas", plano: plano.id, escala: f.esc.id })));
+  return { plano: PV.planos.get(plano.id) || plano, tarefas };
+}
+
+/* Muda o destino, o porque, a data, acrescenta escalas (nome vazio e ignorado) e renomeia as que ja existem. */
+function editarPlano(planoId, { destino, porque, data, novasEscalas, renomear } = {}) {
+  opAcharPlano(planoId);
+  if (destino !== undefined && !String(destino == null ? "" : destino).trim()) throw new Error("o plano precisa de destino");
+  const dia = data !== undefined ? opDia(data, "data") : undefined;
+  return mudarPlanoDados(planoId, p => {
+    for (const [id, nome] of Object.entries(renomear || {})) {
+      const e = p.escalas.find(x => x.id === id);
+      if (!e) throw new Error("nao achei a escala " + id);
+      if (String(nome == null ? "" : nome).trim()) e.nome = String(nome).trim();
+    }
+    if (destino !== undefined) p.destino = String(destino).trim();
+    if (porque !== undefined) p.porque = String(porque == null ? "" : porque).trim();
+    if (dia !== undefined) p.data = dia;
+    for (const nome of novasEscalas || []) if (String(nome == null ? "" : nome).trim()) p.escalas.push({ id: novoId(), nome: String(nome).trim(), feita: false });
+  });
+}
+
+/* Reabrir uma escala: os passos abertos dela deixam de ficar "para depois" e voltam a chamar. */
+function soltarDepoisDaEscala(planoId, escalaId) {
+  for (const i of passosAbertos(planoId, escalaId)) if (i.depois) { const x = copia(i); delete x.depois; Banco.item(x); }
+}
+/* Marca a escala como feita ou reaberta (o nucleo do concluirEscala, sem confirmar nem celebrar). */
+function marcarEscala(planoId, escalaId, feita) {
+  const p = opAcharPlano(planoId);
+  if (!p.escalas.some(e => e.id === escalaId)) throw new Error("nao achei a escala " + escalaId);
+  const novo = mudarPlanoDados(planoId, x => { x.escalas.find(e => e.id === escalaId).feita = !!feita; });
+  if (!feita) soltarDepoisDaEscala(planoId, escalaId);
+  return novo;
+}
+
+/* Poe a tarefa num plano (e numa escala dele; uma escala que nao e do plano vira "sem escala"). Origem e Anotacao
+   nao aceitam (o erro vem do aplicarCampos). planoId nulo tira a tarefa do plano. */
+function porNoPlano(id, planoId, escalaId = null) {
+  if (planoId) opAcharPlano(planoId);
+  return editarTarefa(id, { plano: planoId || null, escala: planoId ? escalaId : null });
+}
+
+/* ---------- Com IA ---------- */
+/* Muda o estado "Com IA" de uma tarefa. Cada acao tem a regra do agente-ia.js; a que a regra recusa e erro. */
+function mudarIa(id, acao, dados = {}) {
+  const it = opAcharViva(id), d = dados || {}, ms = agora();
+  const recusa = () => { throw new Error("mudanca de estado invalida: " + acao); };
+  if (["mandei", "pronto", "aprovar", "ajustes"].includes(acao) && !iaAberta(it)) recusa();  // concluida, no lixo ou num plano: fora da aba
+  if (acao === "marcar") {
+    if (iaDe(it) || it.feitoEm || !(it.lista === "proximas" || it.lista === "aguardando")) recusa();
+    iaMarcar(it, d, ms);
+  } else if (acao === "mandei") {
+    if (!iaMandei(it, d.agente, d.link, ms)) recusa();
+  } else if (acao === "pronto") {
+    if (!iaPronto(it, ms)) recusa();
+  } else if (acao === "aprovar") {
+    if (!iaAprovar(it, ms)) recusa();
+    /* concluir (os passos abertos e a mae) grava a tarefa uma vez so, ja com a marca da aprovacao; o feitoEm sai de novo
+       para o concluirTarefa nao achar que a tarefa ja estava feita */
+    it.feitoEm = null;
+    return concluirTarefa(id, true, ms).item;
+  } else if (acao === "ajustes") {
+    if (!iaPedirAjustes(it, d.texto, ms)) recusa();
+  } else if (acao === "tirar") {
+    if (!iaDe(it)) recusa();
+    iaTirar(it);
+  } else recusa();
+  Banco.item(it);
+  return acharItem(id) || it;
+}

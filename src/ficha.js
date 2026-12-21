@@ -289,8 +289,7 @@ function fxRedesenharPassos(id) {
 function fxAdicionarPasso(id) {
   const texto = String(valor("#e-sub-novo") || "").trim(), mae = id ? acharItem(id) : null;
   if (!texto || !mae) return;
-  Banco.criarItem(novoPasso(mae, texto));
-  acertarMae(mae.id);
+  criarPasso(mae.id, texto);
   const c = document.querySelector("#folha #e-sub-novo");
   if (c) { c.value = ""; if (typeof c.focus === "function") c.focus({ preventScroll: true }); }
   if (folhaAtual && folhaAtual.E) folhaAtual.E.passoNovo = "";
@@ -300,8 +299,11 @@ function fxAdicionarPasso(id) {
 }
 /* Grava a ordem nova dos passos (so os que mudaram) e refaz a lista. */
 function fxGravarOrdem(maeId, mudados) {
-  for (const f of mudados) Banco.item(f);
-  if (mudados.length) botoesMudaram();  // as setas mudam de lugar: o eco do toque nao vale
+  if (mudados.length) {  // o arrastar e as setas entregam so os que mudaram; a ordem inteira e a de todos, pelo numero novo
+    const novo = new Map(mudados.map(f => [f.id, f]));
+    ordenarPassos(maeId, filhosDe(maeId).map(f => novo.get(f.id) || f).sort((a, b) => a.ordem - b.ordem).map(f => f.id));
+    botoesMudaram();  // as setas mudam de lugar: o eco do toque nao vale
+  }
   fxRedesenharPassos(maeId);
 }
 /* Soltou um passo arrastado (arrastar.js): antesDeId = o passo logo abaixo de onde caiu, ou null para o fim. */

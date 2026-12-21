@@ -40,9 +40,7 @@ function mudarPlano(id, fn) {
   }
   const atual = PV.planos.get(id);
   if (!atual) { brinde("Este plano não existe mais."); return false; }
-  const p = copia(atual);
-  fn(p);
-  Banco.plano(p);
+  mudarPlanoDados(id, fn);
   desenhar();
   if (W && !W.saiu) { lerCamposDoAssistente(W); redesenharFolha("#nenhum"); }  // o assistente mostra os planos que chegam
   return true;
@@ -369,7 +367,7 @@ function concluirEscala(planoId, escalaId) {
   botoesMudaram();
   if (e.feita) {  // reabrir: os passos dela voltam a chamar
     marcar(false);
-    for (const i of passosAbertos(planoId, escalaId)) if (i.depois) { const x = copia(i); delete x.depois; Banco.item(x); }
+    soltarDepoisDaEscala(planoId, escalaId);
     return desenhar();
   }
   return seNadaFaltar(faltaNaEscala(p, escalaId), "Concluir a escala mesmo assim?", "Concluir", () => {

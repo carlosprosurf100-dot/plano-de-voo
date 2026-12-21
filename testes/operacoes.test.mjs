@@ -269,3 +269,125 @@ test("quando e prazo: a data tem de existir no calendario e a hora no relogio", 
   assert.equal(m.r(`editarTarefa("a", { quando: "2028-02-29T23:59" }).quando`), "2028-02-29T23:59", "29/02 de ano bissexto existe");
   assert.equal(m.r(`editarTarefa("a", { prazo: "2026-12-31" }).prazo`), "2026-12-31");
 });
+
+/* ---------- passos ---------- */
+test("criarPasso reabre a mae concluida", () => {
+  const m = mundo(tarefa("m", { feitoEm: 5 }), tarefa("p1", { pai: "m", ordem: 0, feitoEm: 5 }));
+  const p = m.r('criarPasso("m", "  Ligar para Ana ")');
+  assert.deepEqual([p.titulo, p.pai, p.ordem], ["Ligar para Ana", "m", 1]);
+  assert.equal(m.it("m").feitoEm, null, "um passo aberto reabre a mae");
+  assert.throws(() => m.r('criarPasso("m", "  ")'), /precisa de um titulo/);
+  assert.throws(() => m.r('criarPasso("nada", "x")'), /nao achei a tarefa nada/);
+});
+
+test("ordenarPassos grava a ordem pedida", () => {
+  const m = comPassos();
+  m.r('criarPasso("m", "p3")');
+  const ids = m.r('filhosDe("m").map(f => f.id)');
+  const nova = [ids[2], ids[0], ids[1]];
+  const r = m.r(`ordenarPassos("m", ${J(nova)})`);
+  assert.deepEqual(r.map(i => i.id), nova);
+  assert.deepEqual(m.r('filhosDe("m").map(f => f.id)'), nova);
+  assert.deepEqual(m.r('filhosDe("m").map(f => f.ordem)'), [0, 1, 2]);
+});
+
+test("ordenarPassos recusa lista incompleta", () => {
+  const m = comPassos();
+  const antes = gravados(m).length;
+  assert.throws(() => m.r('ordenarPassos("m", ["p1"])'), /ids dos passos/);
+  assert.throws(() => m.r('ordenarPassos("m", ["p1", "p1"])'), /ids dos passos/);
+  assert.throws(() => m.r('ordenarPassos("m", ["p1", "p2", "x"])'), /ids dos passos/);
+  assert.equal(gravados(m).length, antes, "nada gravado");
+});
+
+/* ---------- planos ---------- */
+test("criarPlanoCompleto cria plano em voo com escalas e tarefas ligadas", () => {
+  const m = mundo();
+  const r = m.r(`criarPlanoCompleto({ destino: " Viagem ", porque: "descansar", data: "2027-01-10", escalas: [
+    { nome: "Reservar", tarefas: [{ titulo: "Passagem", minutos: 20 }, { titulo: "Hotel" }] },
+    { nome: "Malas", data: "2027-01-05" }] })`);
+  assert.deepEqual([r.plano.estado, r.plano.final, r.plano.destino, r.plano.porque, r.plano.data], ["em_voo", true, "Viagem", "descansar", "2027-01-10"]);
+  assert.equal(r.plano.escalas.length, 2);
+  assert.equal(r.plano.escalas[1].data, "2027-01-05");
+  assert.equal(r.tarefas.length, 2);
+  for (const t of r.tarefas) assert.deepEqual([t.lista, t.plano, t.escala], ["proximas", r.plano.id, r.plano.escalas[0].id]);
+  const g = gravados(m);
+  assert.equal(g.filter(x => x[0] === "plano").length, 1, "o plano e gravado uma vez, ja em voo");
+  assert.ok(g.findIndex(x => x[0] === "plano") < g.findIndex(x => x[0] === "item"), "o plano antes das tarefas");
+});
+
+test("criarPlanoCompleto sem destino recusa, e tarefa invalida nao grava nada", () => {
+  const m = mundo();
+  assert.throws(() => m.r("criarPlanoCompleto({ destino: '  ' })"), /o plano precisa de destino/);
+  assert.throws(() => m.r(`criarPlanoCompleto({ destino: "X", escalas: [{ nome: "A", tarefas: [{ titulo: "ok" }, { titulo: "ruim", voar: 1 }] }] })`), /campo desconhecido: voar/);
+  assert.throws(() => m.r(`criarPlanoCompleto({ destino: "X", escalas: [{ nome: "A", tarefas: [{ titulo: " " }] }] })`), /precisa de um titulo/);
+  assert.equal(gravados(m).length, 0, "nem plano nem tarefa");
+});
+
+test("editarPlano acrescenta e renomeia escala", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [{ id: "p", destino: "P", estado: "em_voo", escalas: [{ id: "e1", nome: "E1", feita: false }] }] });
+  const p = m.r(`editarPlano("p", { destino: "Novo", porque: "pq", data: "2027-02-01", novasEscalas: ["E2", " "], renomear: { e1: "Primeira" } })`);
+  assert.deepEqual([p.destino, p.porque, p.data], ["Novo", "pq", "2027-02-01"]);
+  assert.deepEqual(p.escalas.map(e => e.nome), ["Primeira", "E2"]);
+  assert.equal(p.escalas[1].feita, false);
+  assert.throws(() => m.r('editarPlano("p", { destino: " " })'), /o plano precisa de destino/);
+  assert.throws(() => m.r('editarPlano("nada", {})'), /nao achei o plano nada/);
+  assert.throws(() => m.r('editarPlano("p", { renomear: { zz: "x" } })'), /nao achei a escala zz/);
+});
+
+test("marcarEscala reabrir limpa o depois dos passos abertos", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [{ id: "p", destino: "P", estado: "em_voo", escalas: [{ id: "e1", nome: "E1", feita: true }] }],
+    itens: [tarefa("a", { lista: "passo", plano: "p", escala: "e1", depois: true }), tarefa("b", { lista: "passo", plano: "p", escala: "e1", depois: true, feitoEm: 3 })] });
+  const p = m.r('marcarEscala("p", "e1", false)');
+  assert.equal(p.escalas[0].feita, false);
+  assert.equal(m.it("a").depois, undefined, "o passo aberto volta a chamar");
+  assert.equal(m.it("b").depois, true, "o feito fica como estava");
+  assert.equal(m.r('marcarEscala("p", "e1", true).escalas[0].feita'), true);
+  assert.throws(() => m.r('marcarEscala("p", "zz", true)'), /nao achei a escala zz/);
+});
+
+test("porNoPlano valida a escala", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [{ id: "p", destino: "P", escalas: [{ id: "e1", nome: "E1", feita: false }] }, { id: "q", destino: "Q", escalas: [{ id: "e9", nome: "E9", feita: false }] }],
+    itens: [tarefa("a"), tarefa("o", { lista: "origem" })] });
+  const a = m.r('porNoPlano("a", "p", "e1")');
+  assert.deepEqual([a.plano, a.escala], ["p", "e1"]);
+  assert.equal(m.r('porNoPlano("a", "p", "e9")').escala, null, "escala de outro plano vira null");
+  assert.equal(m.r('porNoPlano("a", "q")').plano, "q");
+  assert.throws(() => m.r('porNoPlano("a", "nada")'), /nao achei o plano nada/);
+  assert.throws(() => m.r('porNoPlano("o", "p")'), /nao aceita plano/);
+});
+
+/* ---------- Com IA ---------- */
+test("mudarIa percorre marcar, mandei, pronto e ajustes", () => {
+  const m = mundo(tarefa("a", { titulo: "Escrever", nota: "detalhe" }));
+  const a = m.r('mudarIa("a", "marcar", { pedido: "faca isso" })');
+  assert.deepEqual([a.ia.estado, a.ia.pedido, a.lista], ["mandar", "faca isso", "proximas"]);
+  assert.throws(() => m.r('mudarIa("a", "marcar")'), /mudanca de estado invalida: marcar/);
+  assert.throws(() => m.r('mudarIa("a", "pronto")'), /mudanca de estado invalida: pronto/);
+  const b = m.r('mudarIa("a", "mandei", { agente: "Claude", link: "https://exemplo.com/c" })');
+  assert.deepEqual([b.ia.estado, b.lista, b.quem], ["com", "aguardando", "Claude"]);
+  assert.equal(m.r('mudarIa("a", "pronto").ia.estado'), "revisar");
+  const c = m.r('mudarIa("a", "ajustes", { texto: "mais curto" })');
+  assert.deepEqual([c.ia.estado, c.ia.ajustes.length], ["com", 1]);
+  assert.throws(() => m.r('mudarIa("a", "ajustes", { texto: " " })'), /mudanca de estado invalida: ajustes/);
+  const d = m.r('mudarIa("a", "tirar")');
+  assert.deepEqual([d.ia, d.lista, d.quem], [null, "proximas", ""]);
+  assert.throws(() => m.r('mudarIa("a", "tirar")'), /mudanca de estado invalida: tirar/);
+  assert.throws(() => m.r('mudarIa("a", "voar")'), /mudanca de estado invalida: voar/);
+});
+
+test("mudarIa aprovar conclui a tarefa e os passos", () => {
+  const m = mundo(tarefa("m", { ia: { estado: "revisar", agente: "Claude", ajustes: [], desde: 1 } }), tarefa("p1", { pai: "m", ordem: 0 }), tarefa("p2", { pai: "m", ordem: 1 }));
+  const it = m.r('mudarIa("m", "aprovar")');
+  assert.ok(it.feitoEm, "concluida");
+  assert.equal(it.ia.aprovadoEm, it.feitoEm);
+  assert.ok(m.it("p1").feitoEm && m.it("p2").feitoEm, "os passos abertos foram junto");
+  assert.equal(gravados(m).filter(g => g[0] === "item" && g[1].id === "m").length, 1, "a mae e gravada uma vez so");
+});
+
+test("mudarIa mandei sem agente recusa", () => {
+  const m = mundo(tarefa("a", { ia: { estado: "mandar", agente: "", link: "", pedido: "x", ajustes: [], desde: 1 } }));
+  assert.throws(() => m.r('mudarIa("a", "mandei", { agente: " " })'), /mudanca de estado invalida: mandei/);
+  assert.equal(m.it("a").ia.estado, "mandar");
+  assert.equal(gravados(m).length, 0);
+});

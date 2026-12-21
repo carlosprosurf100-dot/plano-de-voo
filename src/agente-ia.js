@@ -172,12 +172,12 @@ const ACOES_IA = {
     const it = iaVivo({ id: f.id }, "mandar"); if (!it) return fecharFolha();
     const agente = temCampo("#ia-agente") ? valor("#ia-agente") : it.ia.agente;
     if (!String(agente).trim()) return brinde("Diga qual agente recebeu o pedido.");
-    iaMandei(it, agente, valor("#ia-link"), agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Agora ele está com o agente.");
+    mudarIa(it.id, "mandei", { agente, link: valor("#ia-link") }); botoesMudaram(); fecharFolha(); brinde("Agora ele está com o agente.");
   },
   "ia-pronto"(d) {
     if (toqueRepetido()) return;
     const it = iaVivo(d, "com"); if (!it) return;
-    iaPronto(it, agora()); Banco.item(it); botoesMudaram(); desenhar(); brinde("Para revisar.");
+    mudarIa(it.id, "pronto"); botoesMudaram(); desenhar(); brinde("Para revisar.");
   },
   /* Aprovar conclui como o Concluir (passos.js): a mae conclui antes os passos abertos, com a mesma hora, e o ultimo passo
      aberto conclui a mae (mae feita <=> todos os passos feitos). O Desfazer reabre os passos antes dela, e a mae do passo
@@ -185,12 +185,11 @@ const ACOES_IA = {
   "ia-aprovar"(d) {
     if (toqueRepetido()) return;
     const it = iaVivo(d, "revisar"); if (!it) return;
-    const ms = agora(), mae = maeDe(it), maeId = mae ? mae.id : null;
-    /* concluir (os passos abertos e a mae) e do operacoes.js, que grava a tarefa uma vez so, ja com a marca da aprovacao:
-       iaAprovar poe a marca e o feitoEm no item vivo, e o feitoEm sai de novo para o concluirTarefa nao achar que ja estava feita */
-    iaAprovar(it, ms);
-    it.feitoEm = null;
-    const { passos } = concluirTarefa(it.id, true, ms);
+    const mae = maeDe(it), maeId = mae ? mae.id : null;
+    /* aprovar e concluir (os passos abertos e a mae) sao do operacoes.js (mudarIa), que grava a tarefa uma vez so, ja com a
+       marca da aprovacao; os passos que foram junto saem do que a tarefa concluiu (o Desfazer precisa deles) */
+    const passos = passosAbertosDe(it.id).map(p => p.id);
+    mudarIa(it.id, "aprovar");
     botoesMudaram(); desenhar();
     brinde("Aprovado. Tarefa concluída.", () => {
       for (const p of passos) { const y = acharItem(p); if (y && y.feitoEm) { y.feitoEm = null; Banco.item(y); } }
@@ -204,7 +203,7 @@ const ACOES_IA = {
     const texto = valor("#ia-texto").trim();
     if (!texto) return brinde("Escreva o que mudar.");
     const it = iaVivo({ id: f.id }, "revisar", "com"); if (!it) return fecharFolha();
-    iaPedirAjustes(it, texto, agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Ajuste pedido. Use Copiar ajustes para mandar ao agente.");
+    mudarIa(it.id, "ajustes", { texto }); botoesMudaram(); fecharFolha(); brinde("Ajuste pedido. Use Copiar ajustes para mandar ao agente.");
   },
   /* na Ficha: primeiro salva o que ele escreveu, como as outras acoes da Ficha. salvarItem ja fecha a ficha: fechar de
      novo fecharia a folha de baixo (o dia da Semana, a torre). Aqui so a tela e a folha de baixo sao refeitas. */
@@ -213,14 +212,14 @@ const ACOES_IA = {
     botoesMudaram();
     if (!(await salvarItem(d.id))) return;
     const it = acharItem(d.id); if (!it || iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
-    iaMarcar(it, {}, agora()); Banco.item(it); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Marcada para um agente de IA.");
+    mudarIa(it.id, "marcar"); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Marcada para um agente de IA.");
   },
   async "ia-tirar"(d) {
     if (toqueRepetido()) return;
     botoesMudaram();
     if (!(await salvarItem(d.id))) return;
     const it = acharItem(d.id); if (!it || !iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
-    iaTirar(it); Banco.item(it); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Voltou a ser uma próxima ação.");
+    mudarIa(it.id, "tirar"); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Voltou a ser uma próxima ação.");
   },
 };
 function iaRefazerDepoisDaFicha() {
