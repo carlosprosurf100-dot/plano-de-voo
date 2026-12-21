@@ -1,0 +1,6 @@
+{
+  "name": "plano-de-voo-mcp",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" }
+}
