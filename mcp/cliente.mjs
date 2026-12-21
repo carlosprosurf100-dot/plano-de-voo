@@ -1,10 +1,9 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
-import { armazemDaSessao, comTrava } from "./sessao.mjs";
+import { garantirSessaoFresca } from "./sessao.mjs";
 
-export function lerNuvem() {
-  const caminho = new URL("../src/config.js", import.meta.url);
-  const m = /url:\s*"(https?:\/\/[^"]+)"\s*,\s*chave:\s*"([^"]+)"/.exec(readFileSync(caminho, "utf8"));
+export function lerNuvem(texto = readFileSync(new URL("../src/config.js", import.meta.url), "utf8")) {
+  const m = /url:\s*"(https?:\/\/[^"]+)"\s*,\s*chave:\s*"([^"]+)"/.exec(texto);
   if (!m) throw new Error("não achei a URL e a chave do banco em src/config.js");
   return { url: m[1], chave: m[2] };
 }
@@ -26,17 +25,24 @@ function carregarBiblioteca() {
   }
 }
 
+// Com accessToken a biblioteca nao roda codigo de login (sem partida, sem trava, sem apagar arquivo);
+// a sessao e nossa. O Banco do app so chama auth.getSession e auth.signOut.
 export function criarClienteDoMcp(pasta, { nuvem = lerNuvem() } = {}) {
   const { createClient } = carregarBiblioteca();
-  return createClient(nuvem.url, nuvem.chave, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-      storageKey: "pv-sessao",
-      storage: armazemDaSessao(pasta),
-      lock: (_nome, _tempo, fn) => comTrava(pasta, fn),
-    },
+  const cliente = createClient(nuvem.url, nuvem.chave, {
+    accessToken: async () => (await garantirSessaoFresca(pasta, nuvem)).access_token,
     global: { headers: { "User-Agent": "PlanoDeVoo-MCP/1.0", "x-pv-origem": "ia-mcp" } },
   });
+  cliente.auth = {
+    async getSession() {
+      try {
+        return { data: { session: await garantirSessaoFresca(pasta, nuvem) }, error: null };
+      } catch (e) {
+        if (/precisa entrar de novo/.test(e.message)) return { data: { session: null }, error: null };
+        throw e;
+      }
+    },
+    async signOut() { return { error: null }; },
+  };
+  return cliente;
 }
