@@ -288,8 +288,11 @@ registro). `PV_MCP_PASTA` troca a pasta. Apagar a pasta é sair da conta.
   até 100 mudanças e 20 mandadas para o Lixo.
 - As fotos não são lidas nem mudadas.
 - Não há canal ao vivo: cada chamada lê o banco de novo antes de responder.
-- A fila de gravação mora só na memória. Se o Claude fechar com uma mudança ainda sem confirmação, o servidor espera
-  até 5 s; se sobrar alguma, ele diz quantas no stderr (o log do MCP no Claude Code), sem os títulos.
+- A fila de gravação mora só na memória. Quando o Claude fecha, uma mudança que ainda está subindo tem até 5 s; se
+  sobrar alguma e o servidor ainda estiver rodando, ele diz quantas no stderr (o log do MCP no Claude Code), sem os
+  títulos. Se o Claude encerrar o servidor antes disso (no Windows pode ser em uns 2 s), nada é dito.
+- Uma mudança que a IA já avisou como "ainda não confirmada" pode se perder se o Claude fechar logo em seguida: o
+  envio dela já falhou e só seria tentado de novo depois de 20 s. Confira no app.
 
 **Ver o que a IA mudou:** peça `o_que_a_ia_mudou`, ou abra Memória › Registro: o que a IA mudou aparece como
 "IA · Claude" (origem `ia-mcp`); o que o app arrumou sozinho ao abrir, como "IA · arrumação do dia".
@@ -301,7 +304,7 @@ variável só existe para o teste.
 
 | Arquivo | O que tem |
 |---|---|
-| `mcp/servidor.mjs` | O que o Claude Code roda: fuso de São Paulo, nada no stdout além do protocolo, o fim (até 5 s para a fila subir) |
+| `mcp/servidor.mjs` | O que o Claude Code roda: fuso de São Paulo, nada no stdout além do protocolo, o fim (o que ainda está subindo tem até 5 s) |
 | `mcp/montar-servidor.mjs` | A lista de ferramentas, cada chamada (o app abre na primeira) e o fechar. Usa o `Server` do SDK, não o `McpServer`: quem confere o pedido é a ferramenta, em português |
 | `mcp/ferramentas.mjs`, `ferramentas-ler.mjs`, `ferramentas-mexer.mjs` | As ferramentas e a ordem de cada chamada (ler o banco, conferir, mexer, esperar a confirmação, responder) |
 | `mcp/app-sem-tela.mjs` | O código de `src/` (na ordem do `montar.py`) num vm, com o `Banco` de verdade |
