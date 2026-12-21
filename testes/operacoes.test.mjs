@@ -237,3 +237,35 @@ test("id desconhecido", () => {
   for (const chamada of ['editarTarefa("x", {})', 'concluirTarefa("x", true)', 'adiarTarefa("x", "amanha")', 'mandarParaOLixo("x")',
     'tirarDoLixo("x")', 'repetirTarefa("x", { tipo: "dia" })']) assert.throws(() => m.r(chamada), /nao achei a tarefa x/, chamada);
 });
+
+test("editar so a nota nao apaga o depois de quem nao tem plano nem escala", () => {
+  const m = mundo({ id: "a", titulo: "a", lista: "proximas", depois: "e2" });
+  m.r('{ const x = PV.itens.get("a"); delete x.plano; delete x.escala; }');  // como um item velho do banco: sem as chaves
+  const it = m.r(`editarTarefa("a", { nota: "oi" })`);
+  assert.equal(it.depois, "e2");
+  assert.equal(it.nota, "oi");
+});
+
+test("plano e escala em origem e referencia: erro claro, nada gravado", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [{ id: "p", destino: "P", escalas: [{ id: "e1", nome: "E1", feita: false }] }],
+    itens: [tarefa("o", { lista: "origem" }), tarefa("r", { lista: "referencia" })] });
+  const antes = gravados(m).length;
+  for (const id of ["o", "r"]) {
+    assert.throws(() => m.r(`editarTarefa(${J(id)}, { plano: "p" })`), /nao aceita plano nem escala/, id);
+    assert.throws(() => m.r(`editarTarefa(${J(id)}, { escala: "e1" })`), /nao aceita plano nem escala/, id);
+  }
+  assert.equal(gravados(m).length, antes);
+  assert.equal(m.r(`editarTarefa("o", { nota: "ok" }).nota`), "ok", "o resto da edicao segue valendo");
+});
+
+test("quando e prazo: a data tem de existir no calendario e a hora no relogio", () => {
+  const m = mundo(tarefa("a"));
+  for (const q of ["2026-13-99T25:99", "2026-02-30T10:00", "2026-12-21T24:00", "2026-12-21T10:60"]) {
+    assert.throws(() => m.r(`editarTarefa("a", { quando: ${J(q)} })`), /quando invalido/, q);
+    assert.throws(() => m.r(`editarTarefa("a", { prazo: ${J(q)} })`), /prazo invalido/, q);
+  }
+  assert.throws(() => m.r(`editarTarefa("a", { dia: "2026-02-30" })`), /dia invalido/);
+  assert.throws(() => m.r(`editarTarefa("a", { prazo: "2026-02-30" })`), /prazo invalido/);
+  assert.equal(m.r(`editarTarefa("a", { quando: "2028-02-29T23:59" }).quando`), "2028-02-29T23:59", "29/02 de ano bissexto existe");
+  assert.equal(m.r(`editarTarefa("a", { prazo: "2026-12-31" }).prazo`), "2026-12-31");
+});

@@ -14,8 +14,16 @@ function opAcharViva(id) {
   if (!it) throw new Error("nao achei a tarefa " + id);
   return it;
 }
+/* AAAA-MM-DD que existe no calendario (30/02 nao existe) */
+const opDataReal = v => {
+  if (!ehDataISO(v)) return false;
+  const [a, m, d] = v.split("-").map(Number), x = new Date(Date.UTC(a, m - 1, d));
+  return x.getUTCFullYear() === a && x.getUTCMonth() === m - 1 && x.getUTCDate() === d;
+};
+/* AAAA-MM-DDTHH:MM com a data no calendario e a hora entre 00:00 e 23:59 */
+const opDataHora = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && opDataReal(v.slice(0, 10)) && Number(v.slice(11, 13)) < 24 && Number(v.slice(14, 16)) < 60;
 const opDia = (v, nome) => {
-  if (v !== null && v !== "" && !ehDataISO(v)) throw new Error(`${nome} invalido (use AAAA-MM-DD): ${v}`);
+  if (v !== null && v !== "" && !opDataReal(v)) throw new Error(`${nome} invalido (use AAAA-MM-DD): ${v}`);
   return v || null;
 };
 
@@ -24,6 +32,9 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
   const c = campos || {};
   for (const k of Object.keys(c)) if (!OP_CAMPOS.includes(k)) throw new Error("campo desconhecido: " + k);
   const antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
+  /* como o salvarItem: na origem de um plano e na anotacao o plano e a escala nao se mexem. Aqui e erro, nao silencio */
+  if (("plano" in c || "escala" in c) && (antes.lista === "origem" || antes.lista === "referencia"))
+    throw new Error(`a tarefa em ${antes.lista === "origem" ? "Origem" : "Referencia"} nao aceita plano nem escala`);
   if ("titulo" in c) { const t = fxTitulo({ titulo: c.titulo }); if (t) it.titulo = t; }  // titulo vazio nao apaga o que ja existe
   if ("nota" in c) it.nota = String(c.nota == null ? "" : c.nota).trim();
   if ("quem" in c) it.quem = String(c.quem == null ? "" : c.quem).trim();
@@ -58,7 +69,7 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
     }
   }
   if ("quando" in c) {
-    if (c.quando && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(c.quando)) throw new Error("quando invalido (use AAAA-MM-DDTHH:MM): " + c.quando);
+    if (c.quando && !opDataHora(c.quando)) throw new Error("quando invalido (use AAAA-MM-DDTHH:MM): " + c.quando);
     it.quando = c.quando || null;
     if (it.quando) {
       it.bloco = null;  // o horario manda; guardado junto, o bloco velho voltaria quando o horario saisse
@@ -67,7 +78,7 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
   }
   if ("prazo" in c) {
     const p = fxPrazo({ prazo: c.prazo });
-    if (p && !/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(p)) throw new Error("prazo invalido (use AAAA-MM-DD ou AAAA-MM-DDTHH:MM): " + p);
+    if (p && !(opDataReal(p) || opDataHora(p))) throw new Error("prazo invalido (use AAAA-MM-DD ou AAAA-MM-DDTHH:MM): " + p);
     it.prazo = p || null;
   }
   if ("sapo" in c) {
@@ -78,7 +89,7 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
   if (antes.lista === "origem" && it.lista !== "origem") delete it.antes;
   if (it.lista === "passo" && !it.plano) it.lista = "proximas";  // passo sem plano nao existe: vira proxima acao
   if (it.lista === "passo") voltarAPasso(it);
-  if (it.lista !== antes.lista || it.plano !== antes.plano || it.escala !== antes.escala) delete it.depois;
+  if (it.lista !== antes.lista || (it.plano || null) !== antes.plano || (it.escala || null) !== antes.escala) delete it.depois;
   if (it.lista === "referencia") paraAnotacao(it);
   return it;
 }
