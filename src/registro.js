@@ -17,6 +17,8 @@ function rotuloDaOrigem({ origem, agente, via } = {}) {
   else if (origem === "site") r = celular ? "Celular · site" : "PC · site";
   else if (origem === "celular-captura") r = "Celular · Caixa de entrada (ícone ou Compartilhar)";
   else if (origem === "celular-aviso") r = "Celular · botão do aviso";
+  else if (origem === "ia-mcp") r = "IA · Claude";
+  else if (origem === "ia-mcp-arrumacao") r = "IA · arrumação do dia";  // o que o app arruma sozinho quando a IA o abre
   else if (origem) r = "Outro programa";
   else if (ag.includes("Python-urllib")) r = "PC · Ditado";
   else if (ag.includes("Dalvik")) r = "Celular · app 1.6 (fora da tela)";

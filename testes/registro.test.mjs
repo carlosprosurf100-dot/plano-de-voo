@@ -26,6 +26,8 @@ test("rotulos de origem", () => {
   assert.equal(r({ origem: null, agente: DESK }), "PC · site (versão antiga, sem recarregar)");
   assert.equal(r({ origem: null, agente: null }), "Manutenção (direto no banco)");
   assert.equal(r({ origem: "zzz", agente: null }), "Outro programa");
+  assert.equal(r({ origem: "ia-mcp", agente: "node" }), "IA · Claude");
+  assert.equal(r({ origem: "ia-mcp-arrumacao", agente: "node" }), "IA · arrumação do dia");
   assert.equal(r({ origem: "app", via: "aviso:feito" }), "Celular · app · pelo aviso (Feito)");
   assert.equal(r({ origem: "site", agente: DESK, via: "aviso:adiado" }), "PC · site · pelo aviso (Adiar)");
 });
@@ -42,6 +44,14 @@ test("tipo do rotulo e numeracao dos aparelhos", () => {
   assert.deepEqual(n2, { bbbb: "PC 1", aaaa: "PC 2" });
   assert.equal(t.r(`rotuloDaLinha(${JSON.stringify(linhas[0])}, new Map([["bbbb", "PC 2"]]))`), "PC 2 · site");
   assert.equal(t.r(`rotuloDaLinha(${JSON.stringify(linhas[2])}, new Map())`), "Celular · app");
+});
+
+test("a IA nao conta como PC nem como Celular, nem com o agente de um deles", () => {
+  const t = novo();
+  assert.equal(t.r(`tipoDoRotulo("IA · Claude")`), "");
+  const linhas = [{ id: 1, origem: "ia-mcp", agente: DESK, aparelho: "ia1" }, { id: 2, origem: "ia-mcp-arrumacao", agente: MOBILE, aparelho: "ia2" }, { id: 3, origem: "site", agente: DESK, aparelho: "aaaa" }];
+  assert.deepEqual(t.r(`Object.fromEntries(numerarAparelhos(${JSON.stringify(linhas)}, new Map()))`), {}, "um PC so: ninguem ganha numero");
+  assert.equal(t.r(`rotuloDaLinha(${JSON.stringify(linhas[0])}, new Map())`), "IA · Claude");
 });
 
 test("frases de itens: criar, apagar e mudar de lista", () => {
