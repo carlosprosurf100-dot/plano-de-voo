@@ -258,7 +258,8 @@ o que muda é a que banco o aparelho fala.
 
 O `mcp/` é um servidor MCP: deixa uma IA (o Claude Code, por exemplo) ler e mexer no Plano de Voo, no banco de
 verdade e com as mesmas regras da página. Por dentro ele roda o código de `src/` sem tela, com o `Banco` e a fila
-de gravação de verdade. Toda escrita leva a origem `ia-mcp`.
+de gravação de verdade. Toda escrita de uma ferramenta leva a origem `ia-mcp`; a arrumação que o app faz sozinho no
+começo de cada chamada (guardar as concluídas, gerar as repetições, acertar os passos) leva `ia-mcp-arrumacao`.
 
 - **Ler:** `ver_hoje`, `ver_agenda`, `ver_tarefa`, `listar`, `buscar`, `ver_planos`, `ver_plano`, `ver_com_ia`,
   `o_que_a_ia_mudou`.
@@ -295,7 +296,8 @@ registro). `PV_MCP_PASTA` troca a pasta. Apagar a pasta é sair da conta.
   envio dela já falhou e só seria tentado de novo depois de 20 s. Confira no app.
 
 **Ver o que a IA mudou:** peça `o_que_a_ia_mudou`, ou abra Memória › Registro: o que a IA mudou aparece como
-"IA · Claude" (origem `ia-mcp`); o que o app arrumou sozinho ao abrir, como "IA · arrumação do dia".
+"IA · Claude" (origem `ia-mcp`); o que o app arrumou sozinho no começo de uma chamada, como "IA · arrumação do dia"
+(origem `ia-mcp-arrumacao`, que o `o_que_a_ia_mudou` não mostra).
 
 **Testes:** `node --test "mcp/testes/*.test.mjs"`, da raiz do repositório. Usam um banco de mentira
 (`mcp/testes/apoio-mcp.mjs`) e nenhum toca o banco de verdade. O `servidor.test.mjs` roda o servidor como o Claude
