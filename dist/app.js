@@ -5067,7 +5067,7 @@ function fxTela(it) {
   const bloco = it.bloco && it.bloco.dia >= hoje && it.bloco.id ? it.bloco : null;  // de hoje em diante; nenhum = Qualquer hora
   return {
     titulo: String(it.titulo || ""), nota: String(it.nota || ""), lista: it.lista,
-    hoje: !!(it.hoje && it.hoje <= hoje), sapo: !!it.sapo, dia: it.dia || "", quando: fxQuandoNoCampo(it.quando), alarme: fxAlarmeInicial(it),
+    hoje: !!(it.hoje && it.hoje <= hoje), hojeDe: it.hoje && it.hoje < hoje ? it.hoje : "", sapo: !!it.sapo, dia: it.dia || "", quando: fxQuandoNoCampo(it.quando), alarme: fxAlarmeInicial(it),
     prazo: prazo.slice(0, 10), prazoHora: prazo.slice(11, 16), minutos: it.minutos ? String(it.minutos) : "", quem: String(it.quem || ""),
     plano: it.plano || null, escala: p ? escalaValida(p, it.escala) : null,
     rota: it.rota || "", sub: it.sub || "", milhas: fxMilhas(it.milhas),
@@ -5212,7 +5212,10 @@ function fxCampoRepetir(E) {
     ${R.tipo === "mes" ? campo("No dia do mês", `<input type="number" id="e-rep-dia" min="1" max="31" inputmode="numeric" value="${esc(R.diaDoMes || "")}">`) : ""}</div>`;
 }
 /* Os trechos do Quando que dependem do dia e do lembrete: cada um num envoltorio (.trecho) que fxRefazerQuando refaz. */
-const fxTrechoHoje = E => `<div class="trilho" role="group" aria-label="Hoje"><button type="button" class="pilula" data-acao="ficha-hoje" aria-pressed="${E.hoje}">${ICO.estrela}Fazer hoje</button>${ajuda("hoje")}</div>`;
+/* A estrela de outro dia continua valendo (marcadaParaHojeEm); a ficha diz de quando ela e (4.8.2, 18/12/2026). */
+const fxEstrelaDe = d => (dataCurta(d) === "ontem" ? "marcada ontem" : `marcada em ${dataCurta(d)}`);
+const fxTrechoHoje = E => `<div class="trilho" role="group" aria-label="Hoje"><button type="button" class="pilula" data-acao="ficha-hoje" aria-pressed="${E.hoje}">${ICO.estrela}Fazer hoje</button>${ajuda("hoje")}</div>` +
+  (E.hoje && E.hojeDe ? `<p class="sub" id="e-hoje-de">${esc(fxEstrelaDe(E.hojeDe))}</p>` : "");
 function fxTrechoLembrete(it, E) {
   const grade = E.quando ? avisoDaGrade(E.quando, E.ctxs || []) : "";
   return (grade ? `<p class="sub" id="e-grade">${esc(grade)}</p>` : "") + (E.quando ? fxCampoAlarme(it, E) : "");
@@ -12250,7 +12253,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.8.1";
+const VERSAO = "4.8.2";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
