@@ -414,6 +414,15 @@ test("mudarIa percorre marcar, mandei, pronto e ajustes", () => {
   assert.throws(() => m.r('mudarIa("a", "voar")'), /mudanca de estado invalida: voar/);
 });
 
+/* marcar so recusa a tarefa que ja esta com IA: a ficha marca uma concluida ou fora de Proximas como sempre marcou (a
+   ferramenta do MCP e que recusa esses casos, do lado dela) */
+test("mudarIa marcar vale para concluida e para qualquer lista; so recusa a que ja esta com IA", () => {
+  const m = mundo(tarefa("a", { feitoEm: AGORA - 1000 }), tarefa("b", { lista: "umdia" }));
+  assert.equal(m.r('mudarIa("a", "marcar").ia.estado'), "mandar");
+  assert.deepEqual([m.r('mudarIa("b", "marcar").ia.estado'), m.it("b").lista], ["mandar", "proximas"]);
+  assert.throws(() => m.r('mudarIa("b", "marcar")'), /mudanca de estado invalida: marcar/);
+});
+
 test("mudarIa aprovar conclui a tarefa e os passos", () => {
   const m = mundo(tarefa("m", { ia: { estado: "revisar", agente: "Claude", ajustes: [], desde: 1 } }), tarefa("p1", { pai: "m", ordem: 0 }), tarefa("p2", { pai: "m", ordem: 1 }));
   const it = m.r('mudarIa("m", "aprovar")');

@@ -612,6 +612,22 @@ test("ficha: Marcar para um agente e Nao e mais com IA fecham so a ficha; a folh
   assert.deepEqual(m.r("__brindes").slice(-1), ["Voltou a ser uma próxima ação."]);
 });
 
+/* Na ficha, Marcar para um agente marca como sempre marcou: com a Lista trocada para Um dia antes do toque, e numa tarefa
+   concluida hoje que ainda aparece em Proximas. Quem recusa esses casos e a ferramenta do MCP, nao a tela. */
+test("ficha: Marcar para um agente marca mesmo com a lista trocada ou a tarefa concluida", async () => {
+  const m = com([{ id: "a", titulo: "Resumir a ata" }, { id: "b", titulo: "Ligar para a Ana", feitoEm: AGORA - 3600e3 }]);
+  m.r('abrirEdicao("a")');
+  m.preencher({ "e-lista": "umdia" });
+  m.semTrava(); await m.r('ACOES_IA["ia-marcar"]({ id: "a" })');
+  assert.deepEqual([m.it("a").lista, m.it("a").ia && m.it("a").ia.estado], ["proximas", "mandar"], "marcar a traz para Proximas, como antes");
+  assert.deepEqual(m.r("__brindes").slice(-1), ["Marcada para um agente de IA."]);
+  m.r('abrirEdicao("b")');
+  m.preencher({});
+  m.semTrava(); await m.r('ACOES_IA["ia-marcar"]({ id: "b" })');
+  assert.deepEqual([!!m.it("b").feitoEm, m.it("b").ia && m.it("b").ia.estado], [true, "mandar"]);
+  assert.deepEqual(m.r("__brindes").slice(-1), ["Marcada para um agente de IA."]);
+});
+
 /* ---------- Matriz (fila.test.mjs do 3.0, a parte da tela) ---------- */
 test("matriz agrupa pelos quadrantes derivados e ordena pelos pontos; cada quadrante recebe o arrastar e tem o seu ?", () => {
   const m = com([

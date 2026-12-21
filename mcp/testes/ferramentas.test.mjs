@@ -493,6 +493,19 @@ test("mudar_estado_ia segue a ordem do app e explica quando nao da", async () =>
   });
 });
 
+/* a ficha do app marca uma concluida ou uma de Um dia (o mudarIa deixa); a ferramenta e que recusa, do lado dela */
+test("mudar_estado_ia nao marca tarefa concluida nem fora de Proximas e Aguardando", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "t1", { feitoEm: Date.now() - 3600e3 });
+  semear(sb, "t2", { lista: "umdia" });
+  await comApp(sb, (usar) => semGravar(sb, async () => {
+    assert.match(await usar("mudar_estado_ia", { id: "t1", acao: "marcar" }), /^Não deu: .*está concluída; use reabrir antes/);
+    assert.match(await usar("mudar_estado_ia", { id: "t2", acao: "marcar" }), /^Não deu: .*está em Um dia, talvez; com IA, só o que está em Próximas ações ou Aguardando/);
+  }));
+  assert.equal(item(sb, "t1").ia ?? null, null);
+  assert.equal(item(sb, "t2").ia ?? null, null);
+});
+
 /* ---------- ids, limites e falhas ---------- */
 test("id desconhecido responde sem quebrar", async () => {
   const sb = bancoFalsoDoMcp();

@@ -309,7 +309,9 @@ function mudarIa(id, acao, dados = {}) {
   const recusa = () => { throw new Error("mudanca de estado invalida: " + acao); };
   if (["mandei", "pronto", "aprovar", "ajustes"].includes(acao) && !iaAberta(it)) recusa();  // concluida, no lixo ou num plano: fora da aba
   if (acao === "marcar") {
-    if (iaDe(it) || it.feitoEm || !(it.lista === "proximas" || it.lista === "aguardando")) recusa();
+    /* so a que ja esta com IA: a ficha marca uma concluida ou fora de Proximas como sempre marcou. A ferramenta do MCP
+       (mudar_estado_ia) recusa esses casos do lado dela. */
+    if (iaDe(it)) recusa();
     iaMarcar(it, d, ms);
   } else if (acao === "mandei") {
     if (!iaMandei(it, d.agente, d.link, ms)) recusa();
