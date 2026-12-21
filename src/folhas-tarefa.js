@@ -430,9 +430,14 @@ registrarAcoes({
     if (toqueRepetido()) return;
     const it = acharItem(d.id);
     if (!it) return fecharFolha();
-    const dia = diaMais(agora(), 1);
-    const campos = it.quando ? { quando: adiarPara(it.quando, "amanha", agora()), hoje: null, bloco: null } : { dia, hoje: null, bloco: null };
-    ftDoMenu(d.id, campos, `Adiada para ${ftNomeDoDestino(campos)}.`);
+    /* a parte dos dados mora em operacoes.js (adiarTarefa); aqui ficam o aparelho, a folha e o Desfazer */
+    const antes = {};
+    for (const k of ["quando", "hoje", "dia", "bloco"]) antes[k] = it[k] === undefined ? null : copia(it[k]);
+    if (it.quando && typeof pararNoAparelho === "function") pararNoAparelho(chaveDoLembrete({ id: it.id, quando: it.quando }));
+    const novo = adiarTarefa(d.id, "amanha");
+    if (ftMenuAberto(d.id)) fecharFolha();
+    desenhar();
+    brinde(`Adiada para ${ftNomeDoDestino(novo)}.`, () => { const x = acharItem(d.id); if (x) { Banco.item(Object.assign(x, antes)); } });
   },
   "rapido-agendar"(d) { const f = ftMenuAberto(d.id); if (!f) return; f.R.vista = "agendar"; botoesMudaram(); redesenharFolha(); },
   "rapido-voltar"() { const f = folhaAtual && folhaAtual.R ? folhaAtual : null; if (!f) return; f.guardar(); f.R.vista = "menu"; botoesMudaram(); redesenharFolha("#nenhum"); },

@@ -632,12 +632,10 @@ async function tocouEmConcluir(d, bt) {
   const mae = maeDe(it);
   const maeId = mae ? mae.id : null;
   if (it.feitoEm) {
-    reabrirComPassos(it);
-    acertarMae(maeId);
+    concluirTarefa(id, false);  // a parte dos dados mora em operacoes.js
   } else {
     const eraDeHoje = [it, ...passosAbertosDe(it.id)].some(ehDeHoje), ms = agora();
-    const passos = concluirComPassos(it, ms);
-    acertarMae(maeId, ms);
+    const { passos } = concluirTarefa(id, true, ms);
     const milhas = passos.length ? passos.reduce((s, p) => s + milhasVoadas(acharItem(p)), 0) : milhasVoadas(it);  // a mae voa a soma dos passos que este toque concluiu
     fxDepoisDeConcluir(it, Object.assign({ milhas, eraDeHoje, desfazer: () => {
       /* os passos antes dela, como no reabrirComPassos: no meio do caminho, outro aparelho ve um passo reaberto (mais novo
@@ -693,17 +691,10 @@ function alternarSapo(id) {
 function fxMandarParaOLixo(id, bt) {
   const it = acharItem(id);
   if (!it) return;
-  const antes = it.lista, mae = maeDe(it), ms = agora();
-  const fechaAMae = !!mae && !mae.feitoEm && !it.feitoEm && ATIVAS.includes(mae.lista) &&
-    passosAbertosDe(mae.id).every(p => p.id === it.id) && filhosDe(mae.id).some(f => f.id !== it.id);
-  const eraDeHoje = fechaAMae && [it, mae].some(ehDeHoje);
-  /* a mae concluida agora e gravada antes de o passo ir para o lixo: outro aparelho que leia o banco no meio do caminho
-     nunca a ve aberta sem passo aberto (o acerto dele a concluiria antes, com a data do passo de antes) */
-  const m = fechaAMae ? acharItem(mae.id) || mae : null;
-  if (m) { m.feitoEm = ms; Banco.item(m); }
-  it.lista = "lixo";
-  Banco.item(it);
-  const levados = passosParaOLixo(it);
+  /* a parte dos dados mora em operacoes.js: a mae concluida agora e gravada antes de o passo ir para o lixo (outro
+     aparelho nunca a ve aberta sem passo aberto); aqui ficam o brinde, a celebracao e o Desfazer */
+  const { antes, levados, maeConcluida: m, eraDeHoje } = mandarParaOLixoComRastro(id);
+  const mae = m;
   const voltar = () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); devolverPassos(levados); };
   if (m) {
     return fxDepoisDeConcluir(m, Object.assign({ eraDeHoje, desfazer: () => {
@@ -964,11 +955,7 @@ registrarAcoes({
     botoesMudaram();
     fxSairDoMenu(d.id);
     fxFecharFicha(d.id);
-    Object.assign(it, { lista: "proximas", feitoEm: null }, it.lixoCom ? { lixoCom: null } : {});
-    Banco.item(it);
-    PV.arquivo = PV.arquivo.filter(i => i.id !== it.id);
-    const doLixo = restaurarPassosDaMae(it.id);
-    restaurarMaeDoPasso(it);
+    const { doLixo } = tirarDoLixoComPassos(d.id);  // a parte dos dados mora em operacoes.js
     desenhar();
     brinde(doLixo ? `Voltou para as próximas ações, com ${plural(doLixo, "passo", "passos")}.` : "Voltou para as próximas ações.");
   },

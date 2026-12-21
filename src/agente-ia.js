@@ -186,9 +186,11 @@ const ACOES_IA = {
     if (toqueRepetido()) return;
     const it = iaVivo(d, "revisar"); if (!it) return;
     const ms = agora(), mae = maeDe(it), maeId = mae ? mae.id : null;
+    /* concluir (os passos abertos e a mae) e do operacoes.js, que grava a tarefa uma vez so, ja com a marca da aprovacao:
+       iaAprovar poe a marca e o feitoEm no item vivo, e o feitoEm sai de novo para o concluirTarefa nao achar que ja estava feita */
     iaAprovar(it, ms);
-    const passos = concluirComPassos(it, ms);
-    acertarMae(maeId, ms);
+    it.feitoEm = null;
+    const { passos } = concluirTarefa(it.id, true, ms);
     botoesMudaram(); desenhar();
     brinde("Aprovado. Tarefa concluída.", () => {
       for (const p of passos) { const y = acharItem(p); if (y && y.feitoEm) { y.feitoEm = null; Banco.item(y); } }
