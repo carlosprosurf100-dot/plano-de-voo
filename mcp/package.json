@@ -2,5 +2,10 @@
   "name": "plano-de-voo-mcp",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" }
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
 }

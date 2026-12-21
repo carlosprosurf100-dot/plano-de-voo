@@ -1,0 +1,90 @@
+// So texto: recebe o que ja foi lido e devolve linhas curtas em portugues. Nao conhece o app nem o banco.
+import { resolverData } from "./datas.mjs";
+
+export const MAX_LINHAS = 60, MAX_NOTA = 2000;
+export const LISTAS = { entrada: "Caixa de entrada", proximas: "Próximas ações", aguardando: "Aguardando", umdia: "Um dia, talvez", referencia: "Anotações",
+  passo: "passo de um plano", origem: "guardada num plano", feito: "Concluídos", lixo: "Lixo" };
+const IA = { mandar: "Para mandar", com: "Com o agente", revisar: "Para revisar" };
+const PLANO = { em_voo: "em voo", pousou: "pousou", rascunho: "rascunho" };
+const CAMPOS = { titulo: "título", nota: "detalhes", hoje: "estrela de hoje", quando: "lembrete", sapo: "sapo do dia", contextos: "lugares", contexto: "lugar", feitoEm: "concluída",
+  ia: "com IA", porque: "porquê" };
+export const nomeDoCampo = (k) => CAMPOS[k] || k;
+
+export const umaLinha = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
+// O titulo como o app o guarda (fxTitulo): so a quebra de linha vira espaco.
+export const semQuebras = (t) => String(t ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
+export const cortar = (t, n) => (t.length > n ? t.slice(0, n).trimEnd() + "…" : t);
+export const entreAspas = (t, n = 200) => `"${cortar(umaLinha(t), n) || "(sem título)"}"`;
+export const plural = (n, um, muitos) => `${n} ${n === 1 ? um : muitos}`;
+
+const p2 = (n) => String(n).padStart(2, "0");
+// "2026-12-26T15:00" -> "sábado, 26/12/2026 às 15:00"; aceita tambem os milissegundos do app.
+export function porExtenso(v) {
+  const d = typeof v === "number" ? new Date(v) : null;
+  const iso = d ? `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}` : String(v).slice(0, 16);
+  try { return resolverData(iso, 0).porExtenso; } catch { return String(v); }
+}
+export const diaDeHoje = (ms = Date.now()) => { const d = new Date(ms); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; };
+
+// No maximo MAX_LINHAS linhas de item ("- ..."), fora os titulos; o que sobrou vira "… e mais N".
+export function juntar(linhas) {
+  const ehItem = (l) => /^\s*- /.test(l), itens = linhas.filter(ehItem).length;
+  if (itens <= MAX_LINHAS) return linhas.join("\n");
+  let n = 0;
+  const corte = linhas.findIndex((l) => ehItem(l) && ++n === MAX_LINHAS) + 1;
+  return [...linhas.slice(0, corte), `… e mais ${itens - MAX_LINHAS}`].join("\n");
+}
+
+const estadoIa = (ia) => (ia ? IA[ia.estado] + (ia.agente ? ` (${umaLinha(ia.agente)})` : "") : "");
+
+/* Uma tarefa numa linha. `t` vem do app (COM_NOMES, ferramentas-ler.mjs): o item e os nomes que o id sozinho nao diz. */
+export function linhaDaTarefa(t, hoje = diaDeHoje()) {
+  const i = t.i, partes = [entreAspas(i.titulo), `id ${i.id}`, LISTAS[i.lista] || i.lista];
+  const vencido = i.prazo && !i.feitoEm && String(i.prazo).slice(0, 10) < hoje ? " (vencido)" : "";
+  if (i.feitoEm) partes.push(`concluída ${porExtenso(Number(i.feitoEm))}`);
+  if (i.quando) partes.push(`lembrete ${porExtenso(i.quando)}`);
+  if (i.dia) partes.push(`dia ${porExtenso(i.dia)}`);
+  if (i.prazo) partes.push(`prazo ${porExtenso(i.prazo)}${vencido}`);
+  if (i.hoje) partes.push(i.hoje === hoje ? "estrela de hoje" : `estrela de ${porExtenso(i.hoje)}`);
+  if (i.sapo) partes.push("sapo do dia");
+  if (i.urgente) partes.push("urgente");
+  if (i.importante) partes.push("importante");
+  if (i.minutos) partes.push(`${i.minutos} min`);
+  if (t.lugares) partes.push(t.lugares);
+  if (i.quem) partes.push(`com ${umaLinha(i.quem)}`);
+  if (t.repete) partes.push(`repete ${t.repete.replace("↻ ", "")}`);
+  if (t.plano) partes.push(`plano ${entreAspas(t.plano.destino, 80)} (id ${t.plano.id})` + (t.escala ? `, escala ${entreAspas(t.escala.nome, 80)} (id ${t.escala.id})` : ""));
+  if (t.mae) partes.push(`passo de ${entreAspas(t.mae.titulo, 80)} (id ${t.mae.id}${t.mae.prazo ? `, prazo ${porExtenso(t.mae.prazo)}` : ""})`);
+  if (t.passos.total) partes.push(`${t.passos.feitos} de ${plural(t.passos.total, "passo feito", "passos feitos")}`);
+  if (i.ia) partes.push(`IA: ${estadoIa(i.ia)}`);
+  return "- " + partes.join(" · ");
+}
+
+const escalaFalada = (e) => `${entreAspas(e.nome, 80)} (id ${e.id}${e.feita ? ", feita" : ""}${e.data ? `, até ${porExtenso(e.data)}` : ""})`;
+export const linhaDoPlano = (p, situacao = PLANO[p.estado] || p.estado) => "- Plano " + [entreAspas(p.destino), `id ${p.id}`, situacao, p.data ? `estimativa ${porExtenso(p.data)}` : "",
+  (p.escalas || []).length ? `escalas: ${p.escalas.map(escalaFalada).join("; ")}` : "sem escalas"].filter(Boolean).join(" · ");
+
+/* ---------- antes e depois ---------- */
+export const vazio = (v) => v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length);
+const SIM_OU_NAO = ["urgente", "importante", "sapo"], DATAS = ["hoje", "dia", "quando", "prazo", "data", "feitoEm"];
+/* `nomes`: { planos: {id: destino}, escalas: {id: nome} } */
+export function valorFalado(k, v, nomes = {}) {
+  if (SIM_OU_NAO.includes(k)) return v ? "sim" : "não";
+  if (vazio(v)) return "nada";
+  if (DATAS.includes(k)) return porExtenso(v);
+  if (k === "lista") return LISTAS[v] || String(v);
+  if (k === "estado") return PLANO[v] || String(v);
+  if (k === "plano") return entreAspas(nomes.planos?.[v] || v, 80);
+  if (k === "escala") return entreAspas(nomes.escalas?.[v] || v, 80);
+  if (k === "ia") return estadoIa(v);
+  if (k === "escalas") return cortar(v.map((e) => umaLinha(e.nome) + (e.feita ? " (feita)" : "")).join(", "), 200);
+  if (typeof v === "object") return cortar(JSON.stringify(v), 80);
+  return typeof v === "number" ? String(v) : entreAspas(v, 80);
+}
+// As frases do registro (frasesDaLinha) ja dizem o antes e o depois do titulo e de outros; estes campos, nao.
+const SEM_ANTES_E_DEPOIS = ["nota", "lista", "feitoEm", "hoje", "plano", "escala", "urgente", "importante", "sapo", "ia", "porque", "escalas", "estado"];
+export function antesEDepois(campos, nomes) {
+  return Object.entries(campos || {}).filter(([k, par]) => Array.isArray(par) && !(vazio(par[0]) && vazio(par[1])) &&
+    (SEM_ANTES_E_DEPOIS.includes(k) || (["dia", "quando", "prazo"].includes(k) && par.some(vazio))))
+    .map(([k, [a, b]]) => `${nomeDoCampo(k)}: ${valorFalado(k, a, nomes)} → ${valorFalado(k, b, nomes)}`);
+}

@@ -1,0 +1,406 @@
+// As ferramentas que mudam algo. Cada uma tem:
+//   quantas(args): o que conta no limite por pedido, sem olhar o banco;
+//   preparar(app, args): confere tudo sem gravar nada e devolve { feito, custo, avisos?, operar }, ou { nada, ids?, planos? }
+//     quando ja esta como foi pedido.
+// `operar` roda de uma vez so (sem await) e devolve os ids principais. Quem conta, grava, espera e responde e o mexer(), em ferramentas.mjs.
+import { z } from "zod";
+import { quandoDe } from "./datas.mjs";
+import { acharEscala, acharPlano, acharTarefa, acharTarefas, carregarArquivo, chamar, data, DATAS, diaSemHora } from "./ferramentas-ler.mjs";
+import { diaDeHoje, entreAspas, LISTAS, plural, semQuebras, umaLinha } from "./texto.mjs";
+
+const COMUNS = ["entrada", "proximas", "aguardando", "umdia"];
+const erro = (m) => { throw new Error(m); };
+const id = (de) => z.string().min(1).describe(`id ${de}`);
+const custo = (mudancas, lixo = 0) => ({ mudancas, lixo });
+
+/* ---------- os campos de uma tarefa ---------- */
+const repetir = z.discriminatedUnion("tipo", [
+  z.strictObject({ tipo: z.literal("dia") }),
+  z.strictObject({ tipo: z.literal("semana"), dias: z.array(z.number().int().min(0).max(6)).min(1).describe("0 = domingo, 1 = segunda ... 6 = sábado") }),
+  z.strictObject({ tipo: z.literal("mes"), diaDoMes: z.number().int().min(1).max(31).describe("dia do mês, 1 a 31") }),
+]).describe("faz a tarefa se repetir: todo dia, em dias da semana ou todo mês num dia. Só em Próximas ações ou Aguardando. Parar ou trocar uma repetição é só no app");
+const CAMPOS = {
+  nota: z.string().describe("os detalhes, texto livre"),
+  hoje: z.boolean().describe("true põe a estrela de hoje; false tira"),
+  dia: z.string().describe("o dia de fazer, sem hora e sem alarme"),
+  lembrete: z.string().describe('dia e hora em que o celular avisa, ex.: "sexta 15h"'),
+  prazo: z.string().describe("até quando precisa estar pronta; com ou sem hora"),
+  urgente: z.boolean(),
+  importante: z.boolean(),
+  sapo: z.boolean().describe("true = o sapo do dia (a tarefa mais difícil de hoje); só existe um"),
+  minutos: z.number().int().min(1).max(600).describe("tempo estimado, em minutos"),
+  lugares: z.array(z.string()).describe('onde dá para fazer, pelo nome ou id: "No PC", "Na rua"...'),
+  quem: z.string().describe("de quem se espera, ou com quem"),
+};
+const NO_PLANO = { plano: z.string().describe("id do plano (ver_planos mostra)"), escala: z.string().describe("id da escala do plano") };
+const lista = z.enum([...COMUNS, "referencia"]).describe("entrada (Caixa de entrada), proximas (Próximas ações), aguardando, umdia (Um dia, talvez) ou referencia (Anotações)");
+const titulo = z.string().describe("o que fazer, numa linha");
+const mapear = (campos, fn) => Object.fromEntries(Object.entries(campos).map(([k, s]) => [k, fn(s, k).optional()]));
+const opcionais = (campos) => mapear(campos, (s) => s);
+const NAO_LIMPA = ["hoje", "urgente", "importante", "sapo"];  // nestes, false ja diz "tirar"
+const limpaveis = (campos) => mapear(campos, (s, k) => (NAO_LIMPA.includes(k) ? s : s.nullable()));
+
+const semAcento = (t) => umaLinha(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function idsDosLugares(app, pedidos) {
+  const ha = chamar(app, "() => locais()");
+  return pedidos.map((p) => {
+    const l = ha.find(([i, nome]) => i === p || semAcento(nome) === semAcento(p));
+    return l ? l[0] : erro(`não conheço o lugar ${entreAspas(p, 60)}; os que existem: ${ha.map((x) => x[1]).join(", ")}`);
+  });
+}
+// Do pedido para os campos do app (criarTarefa, editarTarefa). So entra o que foi pedido; null limpa.
+function camposDoApp(app, args) {
+  const c = {}, hoje = diaDeHoje(), limpaOu = (v, fn) => (v === null ? null : fn(data(v)));
+  for (const k of ["titulo", "nota", "lista", "hoje", "urgente", "importante", "sapo", "minutos", "quem", "plano", "escala"]) if (args[k] !== undefined) c[k] = args[k];
+  if (args.titulo !== undefined && !umaLinha(args.titulo)) erro("o título não pode ficar vazio");
+  if (args.dia !== undefined) c.dia = limpaOu(args.dia, (d) => {
+    if (d.hora) erro(`${entreAspas(args.dia, 40)} tem hora, e "dia" não toca: para um horário, use lembrete`);
+    if (d.dia < hoje) erro(`Esse dia já passou: ${d.porExtenso}`);
+    return d.dia;
+  });
+  if (args.lembrete !== undefined) c.quando = limpaOu(args.lembrete, (d) => {
+    if (!d.hora) erro(`o lembrete precisa da hora: ${d.porExtenso}, a que horas?`);
+    if (new Date(`${quandoDe(d)}:00`).getTime() <= Date.now()) erro(`Esse horário já passou: ${d.porExtenso}`);
+    return quandoDe(d);
+  });
+  if (args.prazo !== undefined) c.prazo = limpaOu(args.prazo, (d) => (d.hora ? quandoDe(d) : d.dia));
+  if (args.lugares !== undefined) c.lugares = idsDosLugares(app, args.lugares || []);
+  if (c.sapo && c.hoje === false) erro("o sapo do dia é sempre de hoje; não combina com hoje: false");
+  if (c.dia > hoje && c.hoje) erro("hoje: true não combina com um dia que ainda não chegou; escolha um dos dois");
+  if (c.dia > hoje && c.sapo) erro("o sapo do dia é de hoje; não combina com um dia que ainda não chegou");
+  if (c.dia === hoje && c.hoje === false) erro("o dia é hoje, mas hoje: false tira a tarefa de hoje; escolha um dos dois");
+  return c;
+}
+const temData = (c) => !!(c.hoje || c.dia || c.quando || c.prazo || c.sapo);
+const planoParado = (p) => `o plano ${entreAspas(p.destino, 80)} ${p.estado === "pousou" ? "já pousou" : "ainda é um rascunho"}`;
+// `t`: a tarefa como esta agora; null quando esta sendo criada. Recusa o que o app aceitaria calado e jogaria fora.
+function conferirCombinacao(app, c, regra, t) {
+  const antes = t ? t.i : null, final = c.lista || (antes ? antes.lista : "proximas");
+  if (final === "referencia" && (temData(c) || c.plano || c.escala || regra)) erro("Anotações não guarda data, estrela, plano nem repetição; escolha outra lista ou tire esses campos");
+  if (["passo", "origem"].includes(final) && temData(c)) erro(`a tarefa está ${final === "passo" ? "como passo de um plano" : "guardada num plano"}, que não tem data; mande também lista: "proximas"`);
+  if (antes && ["referencia", "origem"].includes(antes.lista) && (c.plano || c.escala)) erro(`a tarefa está em ${LISTAS[antes.lista]}, que não aceita plano; mude a lista antes, num pedido só para isso`);
+  if (c.plano !== undefined || c.escala !== undefined) {
+    const planoId = c.plano !== undefined ? c.plano : antes && antes.plano;
+    if (!planoId && c.escala) erro("para escolher a escala, diga também o plano");
+    if (planoId) {
+      const p = acharPlano(app, planoId);
+      if (p.estado !== "em_voo" && !(antes && antes.plano === planoId)) erro(`${planoParado(p)}; só dá para pôr tarefa num plano em voo`);
+      if (c.escala) acharEscala(p, c.escala);
+    }
+  }
+  if (regra && !["proximas", "aguardando"].includes(final)) erro("só uma tarefa em Próximas ações ou Aguardando pode ter repetição");
+  if (regra && t && t.repete) erro(`a tarefa já se repete (${t.repete}); trocar ou parar a repetição é no app`);
+}
+const outrosSapos = (app, exceto = "") => chamar(app, "exceto => [...PV.itens.values()].filter(o => o.id !== exceto && o.sapo && !o.feitoEm).length", exceto);
+const DA_REPETICAO = 5;  // a serie, o avanco dela, a tarefa de novo e ate duas ocorrencias
+
+/* ---------- tarefas ---------- */
+const criarTarefa = {
+  nome: "criar_tarefa",
+  descricao: `Cria uma tarefa. Sem lista, vai para Próximas ações; use entrada quando o dono só quer anotar para decidir depois. Para um horário que avisa, use lembrete; para o dia sem hora, dia. ${DATAS}; com hora: "sexta 15h". Para passo de uma tarefa, use criar_passo.`,
+  entrada: z.strictObject({ titulo, ...opcionais({ lista, ...CAMPOS, ...NO_PLANO, repetir }) }),
+  quantas: () => ({ criadas: 1 }),
+  preparar(app, args) {
+    const c = camposDoApp(app, args);
+    conferirCombinacao(app, c, args.repetir, null);
+    return {
+      feito: "Tarefa criada.",
+      custo: custo(1 + (c.sapo ? outrosSapos(app) : 0) + (args.repetir ? DA_REPETICAO : 0)),
+      operar: () => chamar(app, "(c, regra) => { const it = criarTarefa(c); if (regra) repetirTarefa(it.id, regra); return [it.id]; }", c, args.repetir),
+    };
+  },
+};
+
+const editarTarefa = {
+  nome: "editar_tarefa",
+  descricao: `Muda só os campos pedidos de uma tarefa ou anotação; os outros ficam como estão. null limpa o campo (ex.: lembrete: null). Troca de lista também é aqui; concluir, adiar e lixo têm ferramentas próprias. ${DATAS}; com hora: "sexta 15h".`,
+  entrada: z.strictObject({ id: id("da tarefa"), ...opcionais({ titulo, lista }), ...limpaveis({ ...CAMPOS, ...NO_PLANO }), ...opcionais({ repetir }) }),
+  quantas: () => ({}),
+  async preparar(app, { id: alvo, repetir: regra, ...args }) {
+    if (!regra && !Object.values(args).some((v) => v !== undefined)) erro("diga pelo menos um campo para mudar");
+    const t = await acharTarefa(app, alvo), c = camposDoApp(app, args);
+    if (t.i.lista === "lixo") erro(`${entreAspas(t.i.titulo)} está no lixo; use tirar_do_lixo antes`);
+    if (t.i.feitoEm && (c.lista || c.hoje || c.dia || c.quando || c.sapo || regra)) erro(`${entreAspas(t.i.titulo)} está concluída; use reabrir antes de mudar a lista ou as datas`);
+    conferirCombinacao(app, c, regra, t);
+    return {
+      feito: "Tarefa mudada.",
+      avisos: t.repete ? ["Só esta mudou: as próximas da repetição continuam como eram (mudar todas é no app)."] : [],
+      custo: custo(1 + (c.sapo ? outrosSapos(app, alvo) : 0) + (regra ? DA_REPETICAO : 0)),
+      operar: () => chamar(app, "(id, c, regra) => { if (Object.keys(c).length) editarTarefa(id, c); if (regra) repetirTarefa(id, regra); return [id]; }", alvo, c, regra),
+    };
+  },
+};
+
+// O que uma mudanca leva junto: os passos abertos, todos os passos e a mae.
+const junto = (app, alvo) => chamar(app, "id => ({ abertos: passosAbertosDe(id).length, todos: filhosDe(id).length, mae: maeDe(acharItem(id)) ? 1 : 0 })", alvo);
+
+const concluir = {
+  nome: "concluir",
+  descricao: "Marca uma tarefa ou um passo como feito. Concluir uma tarefa com passos conclui também os passos abertos; concluir o último passo conclui a tarefa. Se ela se repete, a próxima continua existindo. Para escala de plano, use concluir_escala.",
+  entrada: z.strictObject({ id: id("da tarefa ou do passo") }),
+  quantas: () => ({}),
+  async preparar(app, { id: alvo }) {
+    const { i } = await acharTarefa(app, alvo);
+    if (i.lista === "lixo") erro(`${entreAspas(i.titulo)} está no lixo; use tirar_do_lixo antes`);
+    if (i.feitoEm) return { nada: `${entreAspas(i.titulo)} já estava concluída.`, ids: [alvo] };
+    if (![...COMUNS, "passo"].includes(i.lista)) erro(`${entreAspas(i.titulo)} está em ${LISTAS[i.lista]}, que não se conclui`);
+    const n = junto(app, alvo);
+    return { feito: "Tarefa concluída.", custo: custo(1 + n.abertos + n.mae), operar: () => chamar(app, "id => { concluirTarefa(id, true); return [id]; }", alvo) };
+  },
+};
+
+// O que volta com uma tarefa guardada: os passos dela, a mae e os outros passos da mae.
+const doArquivo = (app, alvo) => chamar(app, `id => { const i = acharItem(id), dela = m => new Set([...PV.arquivo, ...PV.itens.values()].filter(x => x.id !== id && (x.pai === m || x.lixoCom === m)).map(x => x.id)).size;
+  return dela(id) + (maeDe(i) ? 1 + dela(i.pai) : 0); }`, alvo);
+
+const reabrir = {
+  nome: "reabrir",
+  descricao: "Desfaz o concluir: a tarefa volta a ficar aberta. Se ela já tinha ido para Concluídos, volta para Próximas ações. Reabrir uma tarefa com passos reabre os últimos passos concluídos. Para o que está no lixo, use tirar_do_lixo.",
+  entrada: z.strictObject({ id: id("da tarefa ou do passo") }),
+  quantas: () => ({}),
+  async preparar(app, { id: alvo }) {
+    const { i } = await acharTarefa(app, alvo);
+    if (i.lista === "lixo") erro(`${entreAspas(i.titulo)} está no lixo; use tirar_do_lixo`);
+    if (!i.feitoEm) erro(`${entreAspas(i.titulo)} não está concluída`);
+    // a guardada em Concluidos volta pelo caminho do Restaurar do app: so reaberta, ela ficaria escondida la
+    const guardada = i.lista === "feito";
+    if (guardada) await carregarArquivo(app);  // os passos dela podem estar so la
+    const n = junto(app, alvo);
+    return { feito: "Tarefa reaberta.", custo: custo(1 + (guardada ? doArquivo(app, alvo) : n.todos + n.mae)),
+      operar: () => chamar(app, "(id, guardada) => { if (guardada) tirarDoLixo(id); else concluirTarefa(id, false); return [id]; }", alvo, guardada) };
+  },
+};
+
+const adiar = {
+  nome: "adiar",
+  descricao: "Adia uma tarefa aberta: amanha (o lembrete vai para a mesma hora de amanhã; sem lembrete, o dia vira amanhã), 10min ou 1h (cria ou move o lembrete, a contar de agora). Para qualquer outra data, use editar_tarefa.",
+  entrada: z.strictObject({ id: id("da tarefa"), para: z.enum(["amanha", "10min", "1h"]).describe("para quando") }),
+  quantas: () => ({}),
+  async preparar(app, { id: alvo, para }) {
+    const { i } = await acharTarefa(app, alvo);
+    if (i.lista === "lixo") erro(`${entreAspas(i.titulo)} está no lixo; use tirar_do_lixo antes`);
+    if (i.feitoEm) erro(`${entreAspas(i.titulo)} já está concluída`);
+    if (!COMUNS.includes(i.lista)) erro(`${entreAspas(i.titulo)} está em ${LISTAS[i.lista]}, que não tem data para adiar`);
+    const opcao = { amanha: "amanha", "10min": 10, "1h": 60 }[para];
+    return { feito: "Tarefa adiada.", custo: custo(1), operar: () => chamar(app, "(id, opcao) => { adiarTarefa(id, opcao); return [id]; }", alvo, opcao) };
+  },
+};
+
+const mandarParaOLixo = {
+  nome: "mandar_para_o_lixo",
+  descricao: "É o \"apagar\" do app: manda tarefas ou anotações para o lixo, de onde voltam com tirar_do_lixo. Nada é apagado de vez. Uma tarefa leva os passos abertos junto. No máximo 10 por pedido. De uma que se repete, vai só esta; a repetição continua.",
+  entrada: z.strictObject({ ids: z.array(z.string().min(1)).min(1).describe("ids das tarefas") }),
+  quantas: ({ ids }) => ({ lixo: new Set(ids).size }),
+  async preparar(app, args) {
+    const ids = [...new Set(args.ids)], tarefas = await acharTarefas(app, ids);
+    const vao = tarefas.filter((t) => t.i.lista !== "lixo"), alvos = vao.map((t) => t.i.id);
+    if (!vao.length) return { nada: `${ids.length > 1 ? "todas já estavam" : `${entreAspas(tarefas[0].i.titulo)} já estava`} no lixo.`, ids };
+    // a mae vai antes dos passos dela: ao contrario, o ultimo passo a sair concluiria a mae
+    const { ordem, linhas, lixo } = chamar(app, `ids => { const levados = new Set(ids), maes = new Set();
+      for (const id of ids) { for (const p of passosAbertosDe(id)) levados.add(p.id); const m = maeDe(acharItem(id)); if (m) maes.add(m.id); }
+      const temMaeAqui = id => ids.includes(acharItem(id).pai);
+      return { ordem: [...ids].sort((a, b) => temMaeAqui(a) - temMaeAqui(b)), lixo: levados.size, linhas: levados.size + [...maes].filter(m => !levados.has(m)).length }; }`, alvos);
+    const jaEstavam = ids.length - vao.length;
+    return {
+      feito: alvos.length === 1 ? "Tarefa foi para o lixo." : `${alvos.length} tarefas foram para o lixo.`,
+      avisos: [jaEstavam ? `${plural(jaEstavam, "já estava", "já estavam")} no lixo.` : "", vao.some((t) => t.repete) ? "A repetição continua: só esta vez foi para o lixo." : ""].filter(Boolean),
+      custo: custo(linhas, lixo),
+      // o passo que ja foi com a mae saiu da memoria do app (acharItem nao o acha) e nao vai de novo
+      operar: () => chamar(app, `(ordem, alvos) => { for (const id of ordem) { const i = acharItem(id); if (i && i.lista !== "lixo") mandarParaOLixo(id); } return alvos; }`, ordem, alvos),
+    };
+  },
+};
+
+const tirarDoLixo = {
+  nome: "tirar_do_lixo",
+  descricao: "Traz de volta uma tarefa que está no lixo: ela vai para Próximas ações, aberta, com os passos que foram junto. Use listar com lista \"lixo\", ou buscar, para achar o id. Serve para desfazer mandar_para_o_lixo.",
+  entrada: z.strictObject({ id: id("da tarefa no lixo") }),
+  quantas: () => ({}),
+  async preparar(app, { id: alvo }) {
+    const { i } = await acharTarefa(app, alvo);
+    if (i.lista !== "lixo") erro(`${entreAspas(i.titulo)} não está no lixo; está em ${LISTAS[i.lista]}`);
+    return { feito: "Tarefa de volta em Próximas ações.", custo: custo(1 + doArquivo(app, alvo)), operar: () => chamar(app, "id => { tirarDoLixo(id); return [id]; }", alvo) };
+  },
+};
+
+/* ---------- passos ---------- */
+async function conferirMae(app, alvo) {
+  const t = await acharTarefa(app, alvo), { i } = t;
+  if (i.lista === "lixo") erro(`${entreAspas(i.titulo)} está no lixo; use tirar_do_lixo antes`);
+  if (i.feitoEm) erro(`${entreAspas(i.titulo)} está concluída; use reabrir antes`);
+  if (t.mae) erro(`${entreAspas(i.titulo)} já é um passo de ${entreAspas(t.mae.titulo)}, e um passo não tem passos; use a tarefa-mãe (id ${t.mae.id})`);
+  if (!COMUNS.includes(i.lista)) erro(`${entreAspas(i.titulo)} está em ${LISTAS[i.lista]}, que não tem passos`);
+}
+const criarPasso = {
+  nome: "criar_passo",
+  descricao: "Cria um passo no fim da lista de passos de uma tarefa aberta (a mãe). No Hoje, o passo da vez aparece no lugar da mãe. Para dar data ou detalhes ao passo, use editar_tarefa com o id dele; para mudar a ordem, ordenar_passos.",
+  entrada: z.strictObject({ mae: id("da tarefa que vai ganhar o passo"), titulo }),
+  quantas: () => ({ criadas: 1 }),
+  async preparar(app, args) {
+    if (!umaLinha(args.titulo)) erro("o título do passo não pode ficar vazio");
+    await conferirMae(app, args.mae);
+    return { feito: "Passo criado.", custo: custo(1), operar: () => chamar(app, "(mae, titulo) => [criarPasso(mae, titulo).id]", args.mae, semQuebras(args.titulo)) };
+  },
+};
+
+const ordenarPassos = {
+  nome: "ordenar_passos",
+  descricao: "Põe os passos de uma tarefa na ordem dada. Mande os ids de TODOS os passos dela, feitos e abertos, do primeiro ao último (ver_tarefa mostra). O primeiro aberto vira o passo da vez.",
+  entrada: z.strictObject({ mae: id("da tarefa que tem os passos"), ids: z.array(z.string().min(1)).min(1).describe("ids de todos os passos, na nova ordem") }),
+  quantas: () => ({}),
+  async preparar(app, { mae, ids }) {
+    await conferirMae(app, mae);
+    const passos = chamar(app, "mae => filhosDe(mae).map(f => ({ id: f.id, titulo: f.titulo, ordem: f.ordem }))", mae);
+    if (ids.length !== passos.length || new Set(ids).size !== ids.length || !passos.every((p) => ids.includes(p.id)))
+      erro(passos.length ? `a lista precisa ter cada passo da tarefa uma vez; são eles: ${passos.map((p) => `${entreAspas(p.titulo, 60)} (id ${p.id})`).join(", ")}` : "essa tarefa não tem passos");
+    const mudam = ids.filter((x, n) => passos.find((p) => p.id === x).ordem !== n).length;
+    if (!mudam) return { nada: "os passos já estavam nessa ordem.", ids };
+    return { feito: "Passos na nova ordem.", custo: custo(mudam), operar: () => chamar(app, "(mae, ids) => { ordenarPassos(mae, ids); return ids; }", mae, ids) };
+  },
+};
+
+/* ---------- planos ---------- */
+const escalas = z.array(z.strictObject({
+  nome: z.string().describe("nome da escala"),
+  data: z.string().optional().describe("até quando, só o dia"),
+  tarefas: z.array(z.strictObject({ titulo, ...opcionais({ ...CAMPOS, repetir }) })).optional().describe("tarefas da escala; vão para Próximas ações"),
+}));
+const tarefasDe = (l) => (l || []).flatMap((e) => e.tarefas || []);
+// As escalas prontas para o app, com cada tarefa conferida: uma data ou um campo errado recusa o pedido inteiro.
+function prepararEscalas(app, pedidas) {
+  if (tarefasDe(pedidas).filter((t) => t.sapo).length > 1) erro("só uma tarefa pode ser o sapo do dia");
+  return (pedidas || []).map((e) => ({
+    nome: semQuebras(e.nome) || erro("a escala precisa de um nome"),
+    data: e.data === undefined ? null : diaSemHora(e.data, "data"),
+    tarefas: (e.tarefas || []).map(({ repetir: regra, ...t }) => {
+      try { return { campos: camposDoApp(app, t), regra: regra || null }; } catch (x) { throw new Error(`na tarefa ${entreAspas(t.titulo, 80)}: ${x.message}`); }
+    }),
+  }));
+}
+function custoDasTarefas(app, pedidas) {
+  const l = tarefasDe(pedidas);
+  return l.length + l.filter((t) => t.repetir).length * DA_REPETICAO + (l.some((t) => t.sapo) ? outrosSapos(app) : 0);
+}
+
+const criarPlano = {
+  nome: "criar_plano",
+  descricao: `Cria um plano de voo já em voo: o destino (aonde o dono quer chegar), as escalas (etapas, na ordem) e as tarefas de cada escala. No máximo 30 tarefas por pedido. Mostre o plano ao dono antes de criar. ${DATAS}; lembrete com hora: "sexta 15h".`,
+  entrada: z.strictObject({ destino: z.string().describe("aonde chegar"), porque: z.string().optional().describe("por que vale a pena"),
+    data: z.string().optional().describe("estimativa de chegada, só o dia"), escalas: escalas.optional().describe("as etapas, na ordem") }),
+  quantas: (args) => ({ criadas: tarefasDe(args.escalas).length }),
+  preparar(app, args) {
+    const plano = { destino: semQuebras(args.destino) || erro("o plano precisa de um destino"), porque: args.porque, data: args.data === undefined ? null : diaSemHora(args.data, "data") };
+    const prontas = prepararEscalas(app, args.escalas);
+    return {
+      feito: "Plano criado, em voo.",
+      custo: custo(1 + custoDasTarefas(app, args.escalas)),
+      operar: () => chamar(app, `(plano, escalas) => {
+        const r = criarPlanoCompleto(Object.assign(plano, { escalas: escalas.map(e => ({ nome: e.nome, data: e.data, tarefas: e.tarefas.map(t => t.campos) })) }));
+        escalas.flatMap(e => e.tarefas).forEach((t, k) => { if (t.regra) repetirTarefa(r.tarefas[k].id, t.regra); });
+        return [r.plano.id, ...r.tarefas.map(t => t.id)]; }`, plano, prontas),
+    };
+  },
+};
+
+const editarPlano = {
+  nome: "editar_plano",
+  descricao: `Muda o destino, o porquê ou a estimativa de um plano, renomeia escalas (renomear: id da escala → nome novo) e acrescenta escalas no fim, já com tarefas se quiser. Só muda o que for pedido; null limpa o porquê ou a data. ${DATAS}.`,
+  entrada: z.strictObject({ id: id("do plano"), destino: z.string().optional(), porque: z.string().nullable().optional(),
+    data: z.string().nullable().optional().describe("estimativa de chegada, só o dia"), novas_escalas: escalas.optional().describe("escalas a acrescentar no fim"),
+    renomear: z.record(z.string(), z.string()).optional().describe("id da escala → nome novo") }),
+  quantas: (args) => ({ criadas: tarefasDe(args.novas_escalas).length }),
+  preparar(app, args) {
+    const p = acharPlano(app, args.id), nomes = Object.entries(args.renomear || {}), muda = {};
+    if (args.destino !== undefined) muda.destino = semQuebras(args.destino) || erro("o destino não pode ficar vazio");
+    if (args.porque !== undefined) muda.porque = args.porque;
+    if (args.data !== undefined) muda.data = args.data === null ? null : diaSemHora(args.data, "data");
+    for (const [escala, nome] of nomes) { acharEscala(p, escala); if (!umaLinha(nome)) erro("o nome da escala não pode ficar vazio"); }
+    if (nomes.length) muda.renomear = Object.fromEntries(nomes.map(([escala, nome]) => [escala, semQuebras(nome)]));
+    const novas = prepararEscalas(app, args.novas_escalas), mudaDados = Object.keys(muda).length > 0;
+    if (!mudaDados && !novas.length) erro("diga pelo menos um campo para mudar");
+    if (tarefasDe(novas).length && p.estado !== "em_voo") erro(`${planoParado(p)}; só dá para pôr tarefa num plano em voo`);
+    return {
+      feito: "Plano mudado.",
+      custo: custo((mudaDados ? 1 : 0) + (novas.length ? 1 : 0) + custoDasTarefas(app, args.novas_escalas)),
+      operar: () => chamar(app, `(id, muda, novas) => {
+        const ids = [id];
+        if (Object.keys(muda).length) editarPlano(id, muda);
+        if (novas.length) mudarPlanoDados(id, p => { for (const e of novas) { e.id = novoId(); p.escalas.push(Object.assign({ id: e.id, nome: e.nome, feita: false }, e.data ? { data: e.data } : {})); } });
+        for (const e of novas) for (const t of e.tarefas) {
+          const it = criarTarefa(Object.assign({}, t.campos, { lista: "proximas", plano: id, escala: e.id }));
+          if (t.regra) repetirTarefa(it.id, t.regra);
+          ids.push(it.id);
+        }
+        return ids; }`, args.id, muda, novas),
+    };
+  },
+};
+
+const concluirEscala = {
+  nome: "concluir_escala",
+  descricao: "Marca uma escala (etapa) de um plano como feita, ou a reabre com feita: false. As tarefas da escala não são concluídas junto: a resposta avisa se alguma ficou aberta. Pousar o plano (terminar) é só no app. Os ids estão em ver_plano.",
+  entrada: z.strictObject({ plano: id("do plano"), escala: id("da escala"), feita: z.boolean().default(true).describe("true conclui; false reabre") }),
+  quantas: () => ({}),
+  preparar(app, { plano, escala, feita }) {
+    const p = acharPlano(app, plano), e = acharEscala(p, escala);
+    if (p.estado !== "em_voo") erro(`${planoParado(p)}; só dá para mudar a escala de um plano em voo`);
+    if (!!e.feita === feita) return { nada: `a escala ${entreAspas(e.nome, 80)} já estava ${feita ? "concluída" : "aberta"}.`, planos: [plano] };
+    const x = chamar(app, `(p, e) => { const plano = PV.planos.get(p);
+      return { falta: textoDoQueFalta(faltaNaEscala(plano, e)), ultima: plano.escalas.every(y => y.feita || y.id === e), depois: passosAbertos(p, e).filter(i => i.depois).length }; }`, plano, escala);
+    return {
+      feito: feita ? "Escala concluída." : "Escala reaberta.",
+      avisos: feita ? [x.falta, x.ultima ? "Era a última escala; pousar o plano é no app." : ""].filter(Boolean) : [],
+      custo: custo(1 + (feita ? 0 : x.depois)),
+      operar: () => chamar(app, "(p, e, feita) => { marcarEscala(p, e, feita); return [p]; }", plano, escala, feita),
+    };
+  },
+};
+
+const porTarefaNoPlano = {
+  nome: "por_tarefa_no_plano",
+  descricao: "Põe uma tarefa que já existe num plano, na escala dada; sem escala, ela fica solta no plano. Também troca de plano ou de escala; plano: null tira a tarefa do plano. Os ids estão em ver_planos e ver_plano. Não vale para Anotações.",
+  entrada: z.strictObject({ id: id("da tarefa"), plano: z.string().min(1).nullable().describe("id do plano; null tira do plano"), escala: z.string().min(1).optional().describe("id da escala") }),
+  quantas: () => ({}),
+  async preparar(app, { id: alvo, plano, escala }) {
+    const t = await acharTarefa(app, alvo);
+    if (t.i.lista === "lixo") erro(`${entreAspas(t.i.titulo)} está no lixo; use tirar_do_lixo antes`);
+    if (!plano && escala) erro("para escolher a escala, diga também o plano");
+    if (!plano && !t.i.plano) return { nada: `${entreAspas(t.i.titulo)} não estava em nenhum plano.`, ids: [alvo] };
+    conferirCombinacao(app, { plano, escala }, null, t);
+    return { feito: plano ? "Tarefa posta no plano." : "Tarefa fora do plano.", custo: custo(1), operar: () => chamar(app, "(id, p, e) => { porNoPlano(id, p, e); return [id]; }", alvo, plano, escala) };
+  },
+};
+
+/* ---------- com IA ---------- */
+const ACOES_IA = { marcar: ["agente", "link", "pedido"], mandei: ["agente", "link"], pronto: [], aprovar: [], ajustes: ["texto"], tirar: [] };
+const FILA_IA = { mandar: "Para mandar", com: "Com o agente", revisar: "Para revisar" };
+const DE_ONDE = { mandei: ["mandar"], pronto: ["com"], aprovar: ["revisar"], ajustes: ["revisar", "com"] };
+const FEITO_IA = { marcar: "Tarefa marcada para IA.", mandei: "Tarefa com o agente.", pronto: "Tarefa para revisar.", aprovar: "Trabalho aprovado e tarefa concluída.",
+  ajustes: "Ajustes pedidos; a tarefa voltou para o agente.", tirar: "A tarefa não está mais com IA." };
+const mudarEstadoIa = {
+  nome: "mudar_estado_ia",
+  descricao: "Move uma tarefa na aba Com IA. Ordem: marcar (Para mandar), mandei (Com o agente; precisa do agente), pronto (Para revisar) e aprovar (conclui a tarefa) ou ajustes (volta ao agente; precisa do texto). tirar: deixa de ser tarefa de IA. Aprovar é decisão do dono: só quando ele pedir.",
+  entrada: z.strictObject({ id: id("da tarefa"), acao: z.enum(Object.keys(ACOES_IA)), agente: z.string().optional().describe("nome do agente (marcar, mandei)"),
+    link: z.string().optional().describe("link da conversa (marcar, mandei)"), pedido: z.string().optional().describe("o pedido ao agente (marcar); sem ele, vale o título e os detalhes"),
+    texto: z.string().optional().describe("o que ajustar (ajustes)") }),
+  quantas: () => ({}),
+  async preparar(app, { id: alvo, acao, ...dados }) {
+    const sobra = Object.keys(dados).find((k) => dados[k] !== undefined && !ACOES_IA[acao].includes(k));
+    if (sobra) erro(`o campo "${sobra}" não vale para a ação ${acao}; vale para ${Object.keys(ACOES_IA).filter((a) => ACOES_IA[a].includes(sobra)).join(" e ")}`);
+    const { i } = await acharTarefa(app, alvo), nome = entreAspas(i.titulo), ia = i.ia || null;
+    if (i.lista === "lixo") erro(`${nome} está no lixo; use tirar_do_lixo antes`);
+    if (acao === "marcar" ? ia : !ia) erro(ia ? `${nome} já está com IA, em ${FILA_IA[ia.estado]}` : `${nome} não está com IA; use a ação marcar antes`);
+    if (acao !== "tirar") {
+      if (i.feitoEm) erro(`${nome} está concluída; use reabrir antes`);
+      if (!["proximas", "aguardando"].includes(i.lista)) erro(`${nome} está em ${LISTAS[i.lista]}; com IA, só o que está em Próximas ações ou Aguardando`);
+    }
+    if (DE_ONDE[acao] && !DE_ONDE[acao].includes(ia.estado)) erro(`${nome} está em ${FILA_IA[ia.estado]}; a ação ${acao} só vale em ${DE_ONDE[acao].map((e) => FILA_IA[e]).join(" ou ")}`);
+    if (acao === "mandei" && !umaLinha(dados.agente ?? ia.agente)) erro("diga para qual agente foi (campo agente)");
+    if (acao === "ajustes" && !umaLinha(dados.texto)) erro("diga o que ajustar (campo texto)");
+    const n = junto(app, alvo);
+    return { feito: FEITO_IA[acao], custo: custo(acao === "aprovar" ? 1 + n.abertos + n.mae : 1),
+      operar: () => chamar(app, "(id, acao, dados) => { mudarIa(id, acao, dados); return [id]; }", alvo, acao, dados) };
+  },
+};
+
+export const DE_MEXER = [criarTarefa, editarTarefa, concluir, reabrir, adiar, mandarParaOLixo, tirarDoLixo, criarPasso, ordenarPassos, criarPlano, editarPlano, concluirEscala, porTarefaNoPlano, mudarEstadoIa];

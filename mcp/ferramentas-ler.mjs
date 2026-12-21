@@ -1,0 +1,231 @@
+// As ferramentas que so leem. Quem as chama (ferramentas.mjs) ja releu o banco e transforma o erro em resposta.
+import { z } from "zod";
+import { resolverData } from "./datas.mjs";
+import { antesEDepois, cortar, diaDeHoje, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, LISTAS, MAX_LINHAS, MAX_NOTA, plural, porExtenso, umaLinha } from "./texto.mjs";
+
+/* ---------- falar com o app ---------- */
+// `codigo` e sempre um texto fixo destes arquivos. O que vem de fora entra so como dado: JSON dentro de JSON.
+export const chamar = (app, codigo, ...valores) => app.r(`(${codigo})(...JSON.parse(${JSON.stringify(JSON.stringify(valores))}))`);
+
+// O item com os nomes que o id sozinho nao diz (plano, escala, mae, lugares, repeticao). Roda dentro do app.
+export const COM_NOMES = `(i => {
+  const mae = maeDe(i), dono = i.plano ? i : mae, p = (dono && PV.planos.get(dono.plano)) || null, e = p ? p.escalas.find(x => x.id === dono.escala) : null;
+  const passos = filhosDe(i.id), serie = serieDoItem(i);
+  return { i, lugares: nomesDosLugares(i), repete: serie ? textoDaRegra(serie.regra) : "",
+    plano: p ? { id: p.id, destino: p.destino } : null, escala: e ? { id: e.id, nome: e.nome } : null,
+    mae: mae ? { id: mae.id, titulo: mae.titulo, prazo: mae.prazo || null } : null,
+    passos: { feitos: passos.filter(f => f.feitoEm).length, total: passos.length } };
+})`;
+
+export async function carregarArquivo(app) {
+  const leu = await app.r('(async () => { PV.arquivo = []; PV.erro = ""; await Banco.buscarArquivo(); return !PV.erro; })()');
+  if (!leu) throw new Error("não consegui abrir as concluídas e o lixo agora; tente de novo em instantes");
+}
+const comNomes = (app, ids) => chamar(app, `ids => ids.map(id => { const i = acharItem(id); return i ? ${COM_NOMES}(i) : null; })`, ids);
+// As tarefas na ordem pedida; a que nao esta na memoria do app e procurada nas concluidas e no lixo.
+export async function acharTarefas(app, ids) {
+  let achadas = comNomes(app, ids);
+  if (achadas.includes(null)) { await carregarArquivo(app); achadas = comNomes(app, ids); }
+  const faltam = ids.filter((_, k) => !achadas[k]);
+  if (faltam.length) throw new Error(`não achei ${faltam.length > 1 ? "as tarefas" : "a tarefa"} ${faltam.map((id) => entreAspas(id, 60)).join(", ")}; veja o id com buscar ou listar`);
+  return achadas;
+}
+export const acharTarefa = async (app, id) => (await acharTarefas(app, [id]))[0];
+export function acharPlano(app, id) {
+  const p = chamar(app, "id => PV.planos.get(id) || null", id);
+  if (!p) throw new Error(`não achei o plano ${entreAspas(id, 60)}; veja o id com ver_planos`);
+  return p;
+}
+export function acharEscala(plano, id) {
+  const e = plano.escalas.find((x) => x.id === id);
+  if (!e) throw new Error(`não achei a escala ${entreAspas(id, 60)} no plano ${entreAspas(plano.destino, 80)}; ${plano.escalas.length
+    ? `as que existem: ${plano.escalas.map((x) => `${entreAspas(x.nome, 60)} (id ${x.id})`).join(", ")}` : "ele não tem escalas"}`);
+  return e;
+}
+
+/* ---------- datas ---------- */
+export const DATAS = 'Datas: "hoje", "amanhã", "sexta", "26/12", "26/12/2026" ou "2026-12-26"';
+export const data = (texto) => resolverData(texto, Date.now());
+export function diaSemHora(texto, nome) {
+  const d = data(texto);
+  if (d.hora) throw new Error(`"${nome}" é só o dia, sem hora: ${entreAspas(texto, 40)}`);
+  return d.dia;
+}
+
+/* ---------- as ferramentas ---------- */
+const id = (de) => z.string().min(1).describe(`id ${de}`);
+const comTitulo = (titulo, linhas) => (linhas.length ? [titulo, ...linhas] : []);
+
+const verHoje = {
+  nome: "ver_hoje",
+  descricao: "Mostra o Hoje do dono, na mesma ordem do app: o que venceu ou vence hoje, o que está marcado para hoje e o que já foi feito. Uma tarefa com passos abertos aparece pelo passo da vez. Use para \"o que tenho hoje?\" e antes de planejar o dia.",
+  entrada: z.strictObject({}),
+  ler(app) {
+    const l = chamar(app, `() => { const l = paraHoje(), vence = hjVenceHoje(l.filter(i => !i.feitoEm)).map(i => i.id);
+      return l.map(i => Object.assign(${COM_NOMES}(i), { grupo: i.feitoEm ? "feitas" : vence.includes(i.id) ? "vence" : "hoje" })); }`);
+    const de = (g) => l.filter((t) => t.grupo === g).map((t) => linhaDaTarefa(t));
+    const hoje = porExtenso(diaDeHoje()), feitas = de("feitas");
+    if (!l.length) return `Hoje, ${hoje}: nada marcado.`;
+    return juntar([`Hoje, ${hoje}: ${plural(l.length - feitas.length, "tarefa aberta", "tarefas abertas")} e ${plural(feitas.length, "feita", "feitas")}.`,
+      ...comTitulo("Vence hoje ou já venceu:", de("vence")), ...comTitulo("Para hoje:", de("hoje")), ...comTitulo("Já feitas hoje:", feitas)]);
+  },
+};
+
+const verAgenda = {
+  nome: "ver_agenda",
+  descricao: `Mostra, dia por dia, os lembretes, prazos, blocos e tarefas marcadas de um período. Use para "o que tenho amanhã?" ou "como está a semana?"; para um dia só, repita a data em "de" e "ate". ${DATAS}.`,
+  entrada: z.strictObject({ de: z.string().describe("primeiro dia"), ate: z.string().describe("último dia, inclusive") }),
+  ler(app, args) {
+    const de = diaSemHora(args.de, "de"), ate = diaSemHora(args.ate, "ate");
+    if (ate < de) throw new Error(`o período está ao contrário: de ${porExtenso(de)} até ${porExtenso(ate)}`);
+    const eventos = chamar(app, "(de, ate) => eventosDaAgenda(PV.itens.values(), de, ate, { lembretes: true, dia: true, prazos: true, blocos: true })", de, ate);
+    const periodo = de === ate ? porExtenso(de) : `De ${porExtenso(de)} até ${porExtenso(ate)}`;
+    if (!eventos.length) return `${periodo}: nada marcado.`;
+    const TIPO = { lembrete: "lembrete", prazo: "prazo", bloco: "bloco", dia: "no dia, sem hora" };
+    const linhas = [`${periodo}: ${plural(eventos.length, "compromisso", "compromissos")}.`];
+    let dia = "";
+    for (const e of eventos) {
+      if (e.dia !== dia) linhas.push(`${porExtenso((dia = e.dia))}:`);
+      linhas.push("- " + [e.ini ? `${e.ini} às ${e.fim}` : "", TIPO[e.tipo] + (e.bloco ? ` ${entreAspas(e.bloco, 60)}` : ""), entreAspas(e.titulo), `id ${e.id}`,
+        e.mae !== undefined ? `passo de ${entreAspas(e.mae, 80)}` : "", e.feito ? "concluída" : ""].filter(Boolean).join(" · "));
+    }
+    return juntar(linhas);
+  },
+};
+
+const verTarefa = {
+  nome: "ver_tarefa",
+  descricao: "Mostra uma tarefa inteira: os campos, os detalhes (nota), os passos, o plano, o estado com a IA e quantas fotos tem (as fotos não são lidas nem mudadas). Acha também as concluídas e as do lixo. Use antes de editar e para conferir uma mudança.",
+  entrada: z.strictObject({ id: id("da tarefa, da anotação ou do passo") }),
+  async ler(app, args) {
+    const t = await acharTarefa(app, args.id), i = t.i;
+    const extra = chamar(app, `id => { const i = acharItem(id), b = i.bloco && (blocosDoDia(i.bloco.dia) || []).find(x => x.id === i.bloco.id), pr = i.processo && PV.processos.get(i.processo);
+      return { pasta: rotaDoItem(i) ? nomeDaPasta(rotaDoItem(i), i.sub) : "", milhas: i.milhas || null, bloco: i.bloco ? { dia: i.bloco.dia, nome: b ? b.nome : "" } : null, processo: pr ? pr.titulo : "",
+        passos: filhosDe(id).map(${COM_NOMES}), antigos: subtarefasDe(i).map(s => ({ texto: s.texto, feito: !!s.feito })), diasComIa: iaDe(i) ? iaDiasCom(i) : "" }; }`, args.id);
+    const linhas = [linhaDaTarefa(t)];
+    if (extra.pasta) linhas.push(`Rota: ${extra.pasta}`);
+    if (extra.milhas) linhas.push(`Milhas: ${extra.milhas}`);
+    if (extra.bloco) linhas.push(`Bloco: ${extra.bloco.nome ? entreAspas(extra.bloco.nome, 60) + ", " : ""}${porExtenso(extra.bloco.dia)}`);
+    if (extra.processo) linhas.push(`Processo: ${entreAspas(extra.processo)}`);
+    if (i.criado > 1) linhas.push(`Criada: ${porExtenso(i.criado)}`);
+    if (i.mudado > 1) linhas.push(`Mudada: ${porExtenso(i.mudado)}`);
+    if (i.ia) {
+      if (i.ia.estado === "com") linhas.push(`Com o agente: ${extra.diasComIa}`);
+      if (i.ia.link) linhas.push(`Conversa: ${umaLinha(i.ia.link)}`);
+      if (i.ia.pedido) linhas.push(`Pedido ao agente: ${cortar(i.ia.pedido, MAX_NOTA)}`);
+      for (const a of i.ia.ajustes || []) linhas.push(`Ajuste pedido em ${porExtenso(a.em)}: ${cortar(umaLinha(a.texto), 300)}`);
+    }
+    const nFotos = (i.fotos || []).length, nAnexos = (i.anexos || []).length;
+    if (nFotos || nAnexos) linhas.push([nFotos ? `Fotos: ${nFotos}` : "", nAnexos ? `Anexos: ${nAnexos}` : ""].filter(Boolean).join(" · ") + " (só no app)");
+    const passos = [...extra.passos.map((p) => linhaDaTarefa(p)), ...extra.antigos.map((s) => `- ${entreAspas(s.texto)}${s.feito ? " · feito" : ""}`)];
+    const nota = String(i.nota || "");
+    return [...linhas, passos.length ? "Passos, na ordem:\n" + juntar(passos) : "",
+      nota ? "Detalhes:\n" + (nota.length > MAX_NOTA ? `${nota.slice(0, MAX_NOTA)}\n(cortado: a nota inteira tem ${nota.length} letras)` : nota) : ""].filter(Boolean).join("\n");
+  },
+};
+
+const listar = {
+  nome: "listar",
+  descricao: "Lista as tarefas abertas de uma lista: entrada (Caixa de entrada), proximas (Próximas ações), aguardando (Aguardando alguém), umdia (Um dia, talvez), referencia (Anotações) ou lixo. Mostra até 60; para achar uma em especial, use buscar.",
+  entrada: z.strictObject({ lista: z.enum(["entrada", "proximas", "aguardando", "umdia", "referencia", "lixo"]).describe("qual lista") }),
+  async ler(app, { lista }) {
+    if (lista === "lixo") await carregarArquivo(app);
+    const { total, itens } = chamar(app, `(lista, max) => { const l = lista === "lixo" ? PV.arquivo.filter(i => i.lista === "lixo") : lista === "proximas" ? ordenarPorPontos(abertos(lista), agora()) : abertos(lista);
+      return { total: l.length, itens: l.slice(0, max).map(${COM_NOMES}) }; }`, lista, MAX_LINHAS);
+    if (!total) return `${LISTAS[lista]}: nada aqui.`;
+    return [`${LISTAS[lista]}: ${plural(total, "item", "itens")}.`, ...itens.map((t) => linhaDaTarefa(t)), ...(total > itens.length ? [`… e mais ${total - itens.length}`] : [])].join("\n");
+  },
+};
+
+const GRUPOS = { tarefa: "Tarefas", passo: "Passos de planos", anotacao: "Anotações", plano: "Planos", processo: "Processos", concluido: "Concluídas", lixo: "Lixo" };
+const buscar = {
+  nome: "buscar",
+  descricao: "Procura um texto em tudo: tarefas, passos, anotações, planos, processos, concluídas e lixo, no título e nos detalhes. Acento e maiúscula não importam. Use para achar o id de algo que o dono citou pelo nome, antes de ver ou mexer.",
+  entrada: z.strictObject({ termo: z.string().describe("palavra ou pedaço do texto") }),
+  async ler(app, { termo }) {
+    if (!umaLinha(termo)) throw new Error("diga o que procurar");
+    let aviso = "";
+    try { await carregarArquivo(app); } catch { aviso = "Não consegui abrir as concluídas e o lixo agora; a busca foi só no resto."; }
+    const achados = chamar(app, `termo => busBuscar(termo, { itens: PV.itens, planos: PV.planos, processos: PV.processos, arquivo: PV.arquivo }).map(a => {
+      const i = ["plano", "processo"].includes(a.tipo) ? null : acharItem(a.id); return Object.assign(a, { onde: busMeta(a), tarefa: i ? ${COM_NOMES}(i) : null }); })`, termo);
+    if (!achados.length) return ["Nada encontrado.", aviso].filter(Boolean).join("\n");
+    const linha = (a) => (a.tarefa ? linhaDaTarefa(a.tarefa) : `- ${[entreAspas(a.titulo), `id ${a.id}`, a.onde].filter(Boolean).join(" · ")}`) + (a.trecho ? ` · trecho: ${entreAspas(a.trecho)}` : "");
+    return juntar([`${plural(achados.length, "resultado", "resultados")} para ${entreAspas(termo, 60)}.`, ...(aviso ? [aviso] : []),
+      ...Object.entries(GRUPOS).flatMap(([tipo, nome]) => comTitulo(`${nome}:`, achados.filter((a) => a.tipo === tipo).map(linha)))]);
+  },
+};
+
+const verPlanos = {
+  nome: "ver_planos",
+  descricao: "Lista os planos de voo (projetos com destino e escalas): em voo, rascunhos e os que já pousaram, com o progresso, as escalas e os ids. Use para achar o id de um plano ou de uma escala, ou para \"como estão meus planos?\".",
+  entrada: z.strictObject({}),
+  ler(app) {
+    const planos = chamar(app, `() => [...planosVivos(), ...[...PV.planos.values()].filter(p => p.estado !== "em_voo").sort((a, b) => (b.mudado || 0) - (a.mudado || 0))]
+      .map(p => ({ p, situacao: situacaoDoPlano(p), abertas: acoesDoPlano(p.id).filter(i => !i.feitoEm).length }))`);
+    if (!planos.length) return "Nenhum plano ainda.";
+    const de = (e) => planos.filter((x) => x.p.estado === e).map((x) => linhaDoPlano(x.p, x.situacao) + (x.abertas ? ` · ${plural(x.abertas, "tarefa aberta", "tarefas abertas")}` : ""));
+    return juntar([`${plural(planos.length, "plano", "planos")}.`, ...comTitulo("Em voo:", de("em_voo")), ...comTitulo("Rascunhos:", de("rascunho")), ...comTitulo("Já pousaram:", de("pousou"))]);
+  },
+};
+
+const verPlano = {
+  nome: "ver_plano",
+  descricao: "Mostra um plano inteiro: destino, porquê, estimativa, progresso, cada escala e as tarefas de cada uma, com os ids. Use antes de editar o plano, de concluir uma escala ou de pôr uma tarefa nele.",
+  entrada: z.strictObject({ id: id("do plano (ver_planos mostra)") }),
+  ler(app, args) {
+    const p = acharPlano(app, args.id);
+    const x = chamar(app, `id => { const p = PV.planos.get(id), de = e => acoesDoPlano(id, e).map(${COM_NOMES}), vez = trechoDaVez(p);
+      return { situacao: situacaoDoPlano(p), vez: vez ? vez.id : null, porEscala: p.escalas.map(e => de(e.id)), soltas: de(null),
+        chega: ondeChega(p).map(o => o.plano.destino), chegam: planosQueChegam(id).map(q => ({ id: q.id, destino: q.destino })) }; }`, args.id);
+    const linhas = [`${linhaDoPlano({ ...p, escalas: [] }, x.situacao).slice(2).replace(" · sem escalas", "")} · ${plural(p.escalas.length, "escala", "escalas")}`];
+    if (umaLinha(p.porque)) linhas.push(`Porquê: ${cortar(umaLinha(p.porque), 500)}`);
+    if (x.chega.length) linhas.push(`Chega em: ${x.chega.map((d) => entreAspas(d, 80)).join(", ")}`);
+    if (x.chegam.length) linhas.push(`Planos que chegam nele: ${x.chegam.map((q) => `${entreAspas(q.destino, 80)} (id ${q.id})`).join(", ")}`);
+    const linha = (t) => linhaDaTarefa({ ...t, plano: null, escala: null });  // ja se sabe em que plano e escala
+    p.escalas.forEach((e, k) => linhas.push(`Escala ${k + 1}: ${[entreAspas(e.nome, 80), `id ${e.id}`, e.feita ? "feita" : e.id === x.vez ? "a da vez" : "a fazer", e.data ? `até ${porExtenso(e.data)}` : "",
+      x.porEscala[k].length ? "" : "sem tarefas"].filter(Boolean).join(" · ")}`, ...x.porEscala[k].map(linha)));
+    return juntar([...linhas, ...comTitulo("Sem escala:", x.soltas.map(linha))]);
+  },
+};
+
+const verComIa = {
+  nome: "ver_com_ia",
+  descricao: "Mostra as tarefas entregues a agentes de IA, em três filas: Para mandar, Com o agente e Para revisar, com o agente, há quantos dias, o pedido e o último ajuste. Use para saber o que está com a IA; para mudar de fila, use mudar_estado_ia.",
+  entrada: z.strictObject({}),
+  ler(app) {
+    const g = chamar(app, `() => { const g = iaGrupos(agora()), de = l => l.map(i => Object.assign(${COM_NOMES}(i), { dias: iaDiasCom(i), ajuste: iaUltimoAjuste(i) }));
+      return { mandar: de(g.mandar), com: de(g.com), revisar: de(g.revisar) }; }`);
+    if (!g.mandar.length && !g.com.length && !g.revisar.length) return "Nenhuma tarefa com IA agora.";
+    const linha = (t) => [linhaDaTarefa(t), t.i.ia.estado === "com" ? t.dias : "", t.i.ia.link ? `conversa ${umaLinha(t.i.ia.link)}` : "", `pedido: ${entreAspas(t.i.ia.pedido, 200)}`,
+      t.ajuste ? `último ajuste: ${entreAspas(t.ajuste, 200)}` : ""].filter(Boolean).join(" · ");
+    return juntar([...comTitulo("Para mandar:", g.mandar.map(linha)), ...comTitulo("Com o agente:", g.com.map(linha)), ...comTitulo("Para revisar:", g.revisar.map(linha))]);
+  },
+};
+
+const MAX_MUDANCAS = 200, DIA = 24 * 3600e3;
+const oQueAIaMudou = {
+  nome: "o_que_a_ia_mudou",
+  descricao: `Mostra o que a IA mudou por este MCP, da mais nova para a mais velha: quando, o quê, antes → depois e o id. Sem datas, as últimas 24 horas. Use para prestar contas ao dono ou para desfazer algo à mão. ${DATAS}; com hora: "hoje 9h".`,
+  entrada: z.strictObject({ de: z.string().optional().describe("começo do período"), ate: z.string().optional().describe("fim do período; sem hora, vale o dia inteiro") }),
+  async ler(app, args) {
+    const ms = (d, seSemHora) => new Date(`${d.dia}T${d.hora || seSemHora}:00`).getTime();
+    const dAte = args.ate ? data(args.ate) : null, fim = dAte ? ms(dAte, "23:59") + 60000 : Date.now() + 60000;
+    const comeco = args.de ? ms(data(args.de), "00:00") : (dAte ? fim : Date.now()) - DIA;
+    if (comeco >= fim) throw new Error(`o período está ao contrário ou no futuro: começa em ${porExtenso(comeco)}; se for do passado, escreva o ano na data`);
+    const { data: linhas, error } = await app.cliente.from("historico").select("id,tabela,alvo,titulo,acao,campos,origem,em").eq("origem", "ia-mcp")
+      .gte("em", new Date(comeco).toISOString()).lt("em", new Date(fim).toISOString()).order("id", { ascending: false }).limit(MAX_MUDANCAS + 1);
+    if (error || !Array.isArray(linhas)) throw new Error("não consegui ler o registro de mudanças agora; tente de novo em instantes");
+    const periodo = `De ${porExtenso(comeco)} até ${porExtenso(Math.min(fim - 60000, Date.now()))}`;
+    const { mudancas, nomes } = chamar(app, `(linhas, ms) => ({ nomes: { planos: Object.fromEntries([...PV.planos.values()].map(p => [p.id, p.destino])),
+        escalas: Object.fromEntries([...PV.planos.values()].flatMap(p => p.escalas.map(e => [e.id, e.nome]))) },
+      mudancas: linhas.filter(l => !linhaDoRegistroEscondida(l)).map(l => ({ alvo: l.alvo, titulo: l.titulo, acao: l.acao, campos: l.campos, em: l.em, frases: frasesDaLinha(l, { atual: acharItem(l.alvo), agoraMs: ms }) })) })`,
+    linhas.slice(0, MAX_MUDANCAS), Date.now());
+    if (!mudancas.length) return `${periodo}: a IA não mudou nada.`;
+    const linha = (m) => "- " + [porExtenso(new Date(m.em).getTime()), m.titulo ? entreAspas(m.titulo, 80) : "", `id ${m.alvo}`,
+      [...m.frases, ...(m.acao === "mudou" ? antesEDepois(m.campos, nomes) : [])].map(umaLinha).join("; ")].filter(Boolean).join(" · ");
+    return juntar([`${periodo}: ${linhas.length > MAX_MUDANCAS ? `mais de ${MAX_MUDANCAS} mudanças; estas são as mais novas. Para ver as outras, peça um período menor` : plural(mudancas.length, "mudança", "mudanças")}.`,
+      ...mudancas.map(linha)]);
+  },
+};
+
+export const DE_LER = [verHoje, verAgenda, verTarefa, listar, buscar, verPlanos, verPlano, verComIa, oQueAIaMudou];

@@ -9,12 +9,12 @@ export const LIMITES = {
 export function conferirLimiteDaChamada({ criadas = 0, lixo = 0 } = {}) {
   if (criadas > LIMITES.criadasPorPedido) {
     throw new Error(
-      `acima do limite por pedido: pediram para criar ${criadas} tarefas e o maximo por pedido e ${LIMITES.criadasPorPedido}. Nada foi feito; divida em pedidos menores.`
+      `acima do limite por pedido: pediram para criar ${criadas} tarefas e o máximo por pedido é ${LIMITES.criadasPorPedido}. Nada foi feito; divida em pedidos menores.`
     );
   }
   if (lixo > LIMITES.lixoPorPedido) {
     throw new Error(
-      `acima do limite por pedido: pediram para mandar ${lixo} tarefas para o lixo e o maximo por pedido e ${LIMITES.lixoPorPedido}. Nada foi feito; divida em pedidos menores.`
+      `acima do limite por pedido: pediram para mandar ${lixo} tarefas para o lixo e o máximo por pedido é ${LIMITES.lixoPorPedido}. Nada foi feito; divida em pedidos menores.`
     );
   }
 }
@@ -34,12 +34,12 @@ export function conferirLimiteDaHora(contagem, pedido) {
   const lixo = contagem.lixo + (pedido.lixo || 0);
   if (mudancas > LIMITES.mudancasPorHora) {
     throw new Error(
-      `acima do limite por hora: na ultima hora ja houve ${contagem.mudancas} mudancas e este pedido faria mais ${pedido.mudancas || 0} (total ${mudancas}); o maximo e ${LIMITES.mudancasPorHora} por hora. Nada foi feito; espere ou avise o dono.`
+      `acima do limite por hora: na última hora já houve ${contagem.mudancas} mudanças e este pedido faria mais ${pedido.mudancas || 0} (total ${mudancas}); o máximo é ${LIMITES.mudancasPorHora} por hora. Nada foi feito; espere ou avise o dono.`
     );
   }
   if (lixo > LIMITES.lixoPorHora) {
     throw new Error(
-      `acima do limite por hora: na ultima hora ja foram ${contagem.lixo} tarefas para o lixo e este pedido mandaria mais ${pedido.lixo || 0} (total ${lixo}); o maximo e ${LIMITES.lixoPorHora} no lixo por hora. Nada foi feito; espere ou avise o dono.`
+      `acima do limite por hora: na última hora já foram ${contagem.lixo} tarefas para o lixo e este pedido mandaria mais ${pedido.lixo || 0} (total ${lixo}); o máximo é ${LIMITES.lixoPorHora} no lixo por hora. Nada foi feito; espere ou avise o dono.`
     );
   }
 }

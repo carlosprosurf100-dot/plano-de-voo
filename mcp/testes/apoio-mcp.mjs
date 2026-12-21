@@ -68,13 +68,14 @@ export function bancoFalsoDoMcp() {
     return antes ? { ...linha, dados: { ...antes.dados, ...linha.dados } } : linha;
   };
 
-  // a consulta do historico: select / eq / gte / order / limit
+  // a consulta do historico: select / eq / gte / lt / order / limit
   function consultaHistorico() {
     const filtros = []; let ordem = null, lim = Infinity;
     const q = {
       select() { return q; },
       eq(c, v) { filtros.push((l) => l[c] === v); return q; },
       gte(c, v) { filtros.push((l) => l[c] >= v); return q; },
+      lt(c, v) { filtros.push((l) => l[c] < v); return q; },
       order(c, { ascending = true } = {}) { ordem = { c, ascending }; return q; },
       limit(n) { lim = n; return q; },
       then(ok, erro) {
