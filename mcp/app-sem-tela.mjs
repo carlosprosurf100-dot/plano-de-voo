@@ -36,16 +36,28 @@ async function exigirSessao(cliente) {
 }
 
 // Sem canal ao vivo: o processo e curto e nao ouve ninguem (nuvem.js, escutar(), nao faz nada sem `channel`).
-function semCanal(cliente) {
+// `aoEnviar` roda quando o Banco chama upsert ou delete: ele envia uma mudanca por vez, a primeira da fila, e nenhuma
+// espera separa o "pegar a primeira" do pedido (executar, em nuvem.js). E ali que se sabe qual mudanca esta indo.
+function semCanal(cliente, aoEnviar) {
+  const daConsulta = (q) => new Proxy(q, {
+    get(alvo, p) {
+      const v = Reflect.get(alvo, p);
+      if (typeof v !== "function") return v;
+      if (p === "upsert" || p === "delete") return (...a) => { aoEnviar(); return v.apply(alvo, a); };
+      return v.bind(alvo);
+    },
+  });
   return new Proxy(cliente, {
     get(alvo, p) {
       if (p === "channel") return undefined;
+      if (p === "from") return (...a) => daConsulta(alvo.from(...a));
       const v = Reflect.get(alvo, p);
       return typeof v === "function" ? v.bind(alvo) : v;
     },
   });
 }
 
+const unicas = (lista) => [...new Set(lista)];
 const descricao = (e) => (e.titulo ? `"${e.titulo}"` : "uma mudança") + (e.motivo ? ` (${e.motivo})` : "");
 
 export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
@@ -62,26 +74,32 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
     return t;
   };
   let origem = ORIGEM, fechado = false, varreuEm = "";
+  let enviada = null;  // a mudanca que o Banco esta enviando: a copia de pv:fila[0] no instante do pedido
+  const nomes = new Map();  // tabela:id -> nome de quem vai ser excluido (a exclusao nao leva o titulo)
   const recusas = [], tardias = [];  // { origem, titulo, motivo }: o que o banco recusou, e o que ja foi dito
 
   const elemento = () => ({ innerHTML: "", outerHTML: "", hidden: false, dataset: {}, querySelector: () => null, querySelectorAll: () => [], setAttribute() {}, remove() {}, appendChild() {}, focus() {} });
   const documento = { body: elemento(), activeElement: null, createElement: elemento, getElementById: () => elemento(), querySelector: () => null, querySelectorAll: () => [] };
-  const janela = { supabase: { createClient: () => semCanal(cliente) }, localStorage: guarda };
+  const janela = { supabase: { createClient: () => semCanal(cliente, () => { enviada = fila()[0] || null; }) }, localStorage: guarda };
   const consola = Object.fromEntries(["log", "info", "warn", "error", "debug"].map((n) => [n, aErr]));
   const ctx = vm.createContext({
     console: consola, Date, document: documento, window: janela, localStorage: guarda, performance: { now: () => 0 },
     setTimeout: comUnref(setTimeout, false), setInterval: comUnref(setInterval, true),
     clearTimeout: (t) => { timers.delete(t); clearTimeout(t); }, clearInterval: (t) => { timers.delete(t); clearInterval(t); },
-    origemDoMcp: () => origem,
+    origemDoMcp: () => origem, lembrarNome: (t, id, nome) => { if (nome) nomes.set(t + ":" + id, nome); },
   });
   const dentro = (codigo, nome) => vm.runInContext(codigo, ctx, { filename: nome });
   dentro(`const TIPOS_PADRAO = ${readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8")}; var NUVEM = ${JSON.stringify(nuvem)};`, "nuvem-do-mcp");
   for (const arq of ordemDoMontar().filter((a) => a !== "config.js" && a !== "acoes.js")) dentro(readFileSync(new URL(arq, RAIZ), "utf8"), arq);
   dentro(`origemDaPagina = () => origemDoMcp();
-    var desenhar = () => {}; var brinde = () => {}; var aoMudarDados = () => {};`, "sem-tela");
+    var desenhar = () => {}; var brinde = () => {}; var aoMudarDados = () => {};
+    for (const [metodo, tabela, mapa, campo] of [["apagarItem", "itens", "itens", "titulo"], ["apagarPlano", "planos", "planos", "destino"], ["apagarProcesso", "processos", "processos", "titulo"]]) {
+      const original = Banco[metodo].bind(Banco);
+      Banco[metodo] = id => { const x = PV[mapa].get(id) || (mapa === "itens" ? PV.arquivo.find(i => i.id === id) : null); lembrarNome(tabela, id, x && x[campo]); return original(id); };
+    }`, "sem-tela");
 
   const fila = () => { try { return JSON.parse(guarda.getItem("pv:fila") || "[]"); } catch { return []; } };
-  // O Banco poe o aviso em PV.erro ANTES de tirar a mudanca recusada da fila (nuvem.js, enviar): ali ela ainda e a primeira.
+  // O Banco poe o aviso em PV.erro durante o envio, e `enviada` e a mudanca que estava indo (nao a primeira da fila de agora).
   const pv = dentro("PV");
   let erroDaPagina = pv.erro;
   Object.defineProperty(pv, "erro", {
@@ -89,10 +107,14 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
     set(v) {
       erroDaPagina = v;
       if (typeof v !== "string" || !v.startsWith(RECUSA)) return;
-      const op = fila()[0], d = (op && op.dados) || {};
+      const op = enviada, d = (op && op.dados) || {};
+      // A mesma coisa mudou de novo enquanto esta versao ia: a nova leva a linha inteira e sera julgada por si.
+      // A configuracao fica de fora (cfg junta as chaves na fila, mas aqui se prefere dizer a mais).
+      if (op && op.tabela !== "config" && !fila().some((o) => o.uid === op.uid)) return;
       recusas.push({
         origem: (op && op.rec && op.rec.origem) || origem,
-        titulo: d.titulo || d.destino || d.nome || (op && op.tabela === "config" ? "configuração" : ""),
+        titulo: d.titulo || d.destino || d.nome || (op && op.tabela === "config" ? "configuração"
+          : op && op.apagar ? nomes.get(op.tabela + ":" + op.id) || `${op.tabela} ${op.id}` : ""),
         motivo: (/\((.*)\)\. As outras/s.exec(v) || [])[1] || "",
       });
     },
@@ -120,13 +142,17 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
   await r("Banco.ligar(() => {})");
   if (!r("PV.pronto")) throw new Error(ERRO_BANCO);  // a sessao acabou de ser conferida: so o banco pode ter falhado
 
+  // A ordem e sempre atualizar -> operacao -> esperarGravar, uma chamada por vez: a lista de recusas e do app inteiro.
   return {
     r,
     cliente,
     async atualizar() {
       await exigirSessao(cliente);
-      if (fila().length) await r("Banco.voltouRede()");  // o que ficou da vez passada tenta subir agora
-      if (!(await r("Banco.atualizar()"))) throw new Error(ERRO_BANCO);
+      const leuAntes = r("PV.leuEm");
+      if (fila().length) {  // o que ficou da vez passada sobe agora; o voltouRede ja le o banco depois (e nao se le de novo)
+        await r("Banco.voltouRede()");
+        if (r("PV.leuEm") === leuAntes) throw new Error(ERRO_BANCO);  // a leitura nao funcionou
+      } else if (!(await r("Banco.atualizar()"))) throw new Error(ERRO_BANCO);
       for (const e of tirar(() => true)) {
         if (e.origem === ORIGEM) tardias.push(e); else aErr("Plano de Voo MCP: a arrumação teve uma mudança recusada:", descricao(e));
       }
@@ -142,13 +168,13 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
       if (!subiu) aErr("Plano de Voo MCP: a arrumação ainda não subiu para o banco; segue na fila.");
     },
     // O que o banco recusou depois que o pedido ja tinha respondido; cada uma sai uma vez.
-    recusasTardias() { return tardias.splice(0).map(descricao); },
+    recusasTardias() { return unicas(tardias.splice(0).map(descricao)); },
     async esperarGravar(ms = 15000) {
       const subiu = await esperarFila(ms);
       const dele = tirar((e) => e.origem === ORIGEM);
-      const lista = dele.map(descricao).join("; ");
+      const ditas = unicas(dele.map(descricao)), lista = ditas.join("; ");
       if (!subiu) throw new Error(ERRO_DEMORA + (lista ? ` Já recusado: ${lista}.` : ""));
-      if (dele.length) throw new Error((dele.length === 1 ? "Uma mudança não foi salva: " : `${dele.length} mudanças não foram salvas: `) + lista + ".");
+      if (dele.length) throw new Error((ditas.length === 1 ? "Uma mudança não foi salva: " : `${ditas.length} mudanças não foram salvas: `) + lista + ".");
     },
     fechar() {
       if (fechado) return;

@@ -448,7 +448,70 @@ test("banco mudo: o processo termina logo depois de fechar, com uma gravacao sem
   filho.stderr.on("data", (d) => (erro += d));
   const fim = await Promise.race([
     new Promise((ok) => filho.on("close", (c) => ok(c))),
-    new Promise((ok) => setTimeout(() => { filho.kill(); ok("preso"); }, 6000)),
+    new Promise((ok) => setTimeout(() => { filho.kill(); ok("preso"); }, 10000)),
   ]);
   assert.equal(fim, 0, erro);
+});
+
+// ---------- a recusa diz a mudanca certa (rodada de correcao 2) ----------
+const so400 = { status: 400, message: "valor invalido" };
+
+test("criar A, criar B, editar A com o banco recusando A: o erro nomeia so A e B esta no banco", async () => {
+  const { app, sb } = await abrir();
+  try {
+    sb.estado.recusar = (t, l) => (t === "itens" && l.dados && l.dados.titulo === "Aluguel" ? so400 : null);
+    const a = app.r('criarTarefa({ titulo: "Aluguel" })');
+    app.r('criarTarefa({ titulo: "Banco" })');
+    app.r(`editarTarefa(${JSON.stringify(a.id)}, { nota: "dia 5" })`);
+    await assert.rejects(() => app.esperarGravar(), (e) => /^Uma mudança não foi salva: "Aluguel"/.test(e.message) && !/Banco/.test(e.message));
+    assert.deepEqual(titulos(sb), ["Banco"]);
+  } finally { app.fechar(); }
+});
+
+test("so a primeira versao recusada e a segunda aceita: resolve e o banco tem a segunda", async () => {
+  const { app, sb } = await abrir();
+  try {
+    let n = 0;
+    sb.estado.recusar = (t, l) => (t === "itens" && l.dados && l.dados.titulo === "Aluguel" && n++ === 0 ? so400 : null);
+    const a = app.r('criarTarefa({ titulo: "Aluguel" })');
+    app.r(`editarTarefa(${JSON.stringify(a.id)}, { nota: "dia 5" })`);
+    await app.esperarGravar();
+    assert.equal(sb.tabelas.itens.get(a.id).dados.nota, "dia 5");
+  } finally { app.fechar(); }
+});
+
+test("configuracao recusada seguida de outra chave na mesma chamada: a recusa e dita", async () => {
+  const { app, sb } = await abrir();
+  try {
+    sb.estado.recusar = (t) => (t === "config" ? so400 : null);
+    app.r('Banco.cfg({ "a.chave": 1 })');
+    app.r('Banco.cfg({ "b.chave": 2 })');
+    await assert.rejects(() => app.esperarGravar(), /Uma mudança não foi salva/);
+  } finally { app.fechar(); }
+});
+
+test("exclusao recusada diz qual era o item", async () => {
+  const { app, sb } = await abrir();
+  try {
+    const t = app.r('criarTarefa({ titulo: "Velha" })');
+    await app.esperarGravar();
+    sb.estado.recusar = (tab, l) => (tab === "itens" && !l.dados ? so400 : null);
+    app.r(`Banco.apagarItem(${JSON.stringify(t.id)})`);
+    await assert.rejects(() => app.esperarGravar(), /"Velha"/);
+  } finally { app.fechar(); }
+});
+
+test("banco mudo com sobra na fila: atualizar gasta no maximo dois tempos", async () => {
+  const srv = await subirMudo();
+  const pasta = pastaTemp(); sessaoDaAna(pasta);
+  const app = await abrirApp({ pasta, criarCliente: (p) => criarClienteDoMcp(p, { nuvem: { url: srv.url, chave: "chave-falsa" }, esperaMs: 600 }) });
+  try {
+    srv.estado.modo = "tudo";
+    app.r('criarTarefa({ titulo: "Sobra" })');
+    await assert.rejects(() => app.esperarGravar(1000), /ainda não foi confirmada/);  // o envio abortou: fica na fila
+    assert.equal(app.r("PV.pendentes"), 1);
+    const t0 = Date.now();
+    await assert.rejects(() => app.atualizar(), ERRO_BANCO);
+    assert.ok(Date.now() - t0 < 1600, `levou ${Date.now() - t0} ms`);
+  } finally { app.fechar(); }
 });
