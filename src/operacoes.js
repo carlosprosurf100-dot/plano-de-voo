@@ -189,6 +189,19 @@ function repetirTarefa(id, regra) {
   return acharItem(id) || it;
 }
 
+/* Para (regra null) ou troca a repeticao desta em diante, como a ficha: as abertas depois dela vao para o lixo
+   (mudarRegraDaOcorrencia). A regra igual a de hoje tambem recomeca a serie: quem chama confere antes. */
+function mudarRepeticao(id, regra) {
+  const vivo = opAcharViva(id), serie = serieDoItem(vivo), r = regra == null ? null : regraValida(regra);
+  if (!serie) throw new Error("a tarefa nao se repete");
+  if (regra != null && !r) throw new Error("regra de repeticao invalida");
+  if (r && !["proximas", "aguardando"].includes(vivo.lista)) throw new Error("so tarefa em Proximas acoes ou Aguardando pode se repetir");
+  const it = copia(vivo), gerar = mudarRegraDaOcorrencia(it, serie, r, []);
+  Banco.item(it);
+  if (gerar) gerar();
+  return acharItem(id) || it;
+}
+
 /* ---------- passos ---------- */
 /* Um passo novo no fim da fila da mae. Um passo aberto reabre a mae concluida, na hora (acertarMae). */
 function criarPasso(maeId, titulo) {

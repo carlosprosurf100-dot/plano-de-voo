@@ -232,6 +232,44 @@ test("repetirTarefa recusa regra ruim, lista que nao repete e tarefa que ja repe
   assert.throws(() => m.r(`repetirTarefa("a", { tipo: "dia" })`), /ja se repete/);
 });
 
+/* a tarefa "a" repetindo todo dia desde hoje, com a de amanha ja criada */
+const comSerie = () => { const m = mundo(tarefa("a", { dia: HOJE, nota: "minha" })); m.r(`repetirTarefa("a", { tipo: "dia" })`); return m; };
+const serieDaA = m => m.it("a").serie;
+
+test("mudarRepeticao com null para a repeticao desta em diante", () => {
+  const m = comSerie(), { id } = serieDaA(m), [amanha] = m.r(`[...PV.itens.keys()].filter(i => i.startsWith("r-"))`);
+  const it = m.r(`mudarRepeticao("a", null)`);
+  assert.equal(it.serie, undefined, "vira tarefa comum");
+  assert.deepEqual([it.nota, it.dia, it.lista], ["minha", HOJE, "proximas"]);
+  assert.equal(ultimo(m, amanha).lista, "lixo", "as abertas depois dela vao para o lixo");
+  assert.equal(m.r(`PV.cfg["serie." + ${J(id)}].ate`), HOJE);
+  m.r("gerarOcorrencias(agora())");
+  assert.equal(m.r(`[...PV.itens.keys()].filter(i => i.startsWith("r-")).length`), 0, "nada nasce de novo");
+});
+
+test("mudarRepeticao com outra regra: a velha acaba nesta e a nova comeca nela", () => {
+  const m = comSerie(), velha = serieDaA(m).id, [amanha] = m.r(`[...PV.itens.keys()].filter(i => i.startsWith("r-"))`);
+  const it = m.r(`mudarRepeticao("a", { tipo: "semana", dias: [1] })`);  // HOJE e segunda
+  assert.notEqual(it.serie.id, velha);
+  assert.deepEqual(m.r(`PV.cfg["serie." + ${J(it.serie.id)}].regra`), { tipo: "semana", dias: [1] });
+  assert.equal(m.r(`PV.cfg["serie." + ${J(velha)}].ate`), HOJE);
+  assert.equal(ultimo(m, amanha).lista, "lixo");
+  assert.equal(m.it(`r-${it.serie.id}-20261228`).dia, "2026-12-28", "a proxima ja nasce, na outra segunda");
+});
+
+test("mudarRepeticao recusa regra ruim, lista que nao repete e tarefa que nao se repete, sem gravar", () => {
+  const m = comSerie();
+  m.r(`editarTarefa("a", { lista: "umdia" })`);
+  const antes = gravados(m).length;
+  assert.throws(() => m.r(`mudarRepeticao("a", { tipo: "semana", dias: [] })`), /regra de repeticao invalida/);
+  assert.throws(() => m.r(`mudarRepeticao("a", { tipo: "mes", diaDoMes: 5 })`), /so tarefa em Proximas/);
+  assert.throws(() => m.r(`mudarRepeticao("x", null)`), /nao achei a tarefa x/);
+  assert.equal(gravados(m).length, antes);
+  m.r(`mudarRepeticao("a", null)`);
+  assert.equal(m.it("a").serie, undefined, "parar vale em qualquer lista");
+  assert.throws(() => m.r(`mudarRepeticao("a", null)`), /a tarefa nao se repete/);
+});
+
 test("id desconhecido", () => {
   const m = mundo();
   for (const chamada of ['editarTarefa("x", {})', 'concluirTarefa("x", true)', 'adiarTarefa("x", "amanha")', 'mandarParaOLixo("x")',
