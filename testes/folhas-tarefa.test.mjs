@@ -322,3 +322,74 @@ test("o texto da tarefa e escapado em todas as folhas da tarefa", () => {
     for (const [, k] of h.matchAll(/data-ajuda="([^"]+)"/g)) assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}]) && AJUDA[${J(k)}][1].length > 40`), "o ? " + k);
   }
 });
+
+/* ---------- Virar tarefa de um item de lista ---------- */
+const FILMES = { "lista.f": { nome: "Filmes", ordem: 1, ver: "tick", relembrar: false, colunas: [{ id: "a", nome: "Quero ver" }], criada: 1 } };
+const doFilme = (id, mais = {}) => Object.assign({ id, titulo: "Ver " + id, lista: "colecao", colecao: "f", coluna: "a", ordemLista: 1, plano: null, escala: null }, mais);
+function comFilmes(its) {
+  const m = carregar({ agoraEm: AGORA, itens: its });
+  m.r(`PV.cfg = ${J(FILMES)}`);
+  return m;
+}
+test("virar tarefa de um item de lista: Sem data, Hoje, dia com e sem hora, o prazo sozinho; continua na lista e o Desfazer volta a só item", () => {
+  const m = comFilmes(["a", "b", "c", "d", "e"].map(id => doFilme(id)));
+  m.r('abrirVirarTarefa("a")');
+  assert.match(m.html(), /<h2>Virar tarefa<\/h2>/);
+  assert.match(m.html(), /data-ajuda="virartarefalista"/);
+  assert.match(m.html(), /id="vt-prazo"/, "o prazo, opcional, só no item de lista");
+  assert.match(m.html(), /id="vt-prazo-hora"/);
+  m.preencher({ "vt-prazo": "", "vt-prazo-hora": "" });
+  acao(m, "vt", { modo: "sem" });
+  const a = ultimo(m, "a");
+  assert.deepEqual([a.lista, a.colecao, a.hoje, a.dia, a.quando, a.prazo], ["proximas", "f", null, null, null, null]);
+  assert.equal(m.r("__brindes").pop(), "Virou tarefa, sem data. Continua em Filmes.");
+  assert.equal(aberta(m), false);
+  m.r("__desfazer()");
+  assert.deepEqual([m.it("a").lista, m.it("a").colecao], ["colecao", "f"], "o Desfazer volta a só item");
+
+  m.r('abrirVirarTarefa("b")');
+  m.preencher({ "vt-prazo": "", "vt-prazo-hora": "" });
+  acao(m, "vt", { modo: "hoje" });
+  assert.deepEqual([ultimo(m, "b").lista, ultimo(m, "b").hoje], ["proximas", HOJE]);
+  assert.equal(m.r("__brindes").pop(), "Virou tarefa e entrou em Hoje. Continua em Filmes.");
+
+  m.r('abrirVirarTarefa("c")');
+  m.preencher({ "vt-dia": "2026-12-14", "vt-hora": "", "vt-prazo": "", "vt-prazo-hora": "" });
+  m.semTrava(); m.r('FORMS["vt-data"]()');
+  assert.deepEqual([ultimo(m, "c").dia, ultimo(m, "c").quando, ultimo(m, "c").alarme], ["2026-12-14", null, undefined]);
+
+  m.r('abrirVirarTarefa("d")');
+  m.preencher({ "vt-dia": "2026-12-12", "vt-hora": "09:00", "vt-alarme": "urgente", "vt-prazo": "", "vt-prazo-hora": "" });
+  m.semTrava(); m.r('FORMS["vt-data"]()');
+  assert.deepEqual([ultimo(m, "d").quando, ultimo(m, "d").alarme, ultimo(m, "d").colecao], ["2026-12-12T09:00", "urgente", "f"]);
+  assert.match(m.r("__brindes").pop(), /^Virou lembrete: toca .+ Continua em Filmes\.$/);
+
+  m.r('abrirVirarTarefa("e")');
+  m.preencher({ "vt-prazo": "2026-12-20", "vt-prazo-hora": "18:00" });
+  acao(m, "vt", { modo: "sem" });
+  assert.deepEqual([ultimo(m, "e").lista, ultimo(m, "e").prazo, ultimo(m, "e").dia], ["proximas", "2026-12-20T18:00", null], "o prazo sozinho, sem data");
+});
+
+test("virar tarefa de um item de lista: dia que já passou ou dia em branco deixa a folha aberta com a mensagem; o passo não ganha prazo", () => {
+  const m = comFilmes([doFilme("a")]);
+  m.r('abrirVirarTarefa("a")');
+  m.preencher({ "vt-dia": "2026-12-01", "vt-hora": "", "vt-prazo": "", "vt-prazo-hora": "" });
+  m.semTrava(); m.r('FORMS["vt-data"]()');
+  assert.equal(m.r("__brindes").pop(), "Escolha um dia que ainda não passou.");
+  assert.equal(aberta(m), true, "a folha fica");
+  assert.equal(m.it("a").lista, "colecao");
+  m.preencher({ "vt-dia": "", "vt-hora": "", "vt-prazo": "", "vt-prazo-hora": "" });
+  m.semTrava(); m.r('FORMS["vt-data"]()');
+  assert.equal(m.r("__brindes").pop(), "Escolha o dia.");
+  assert.equal(aberta(m), true);
+  m.preencher({ "vt-prazo": "2026-13-45", "vt-prazo-hora": "" });
+  acao(m, "vt", { modo: "sem" });
+  assert.match(m.r("__brindes").pop(), /^O prazo é uma data/);
+  assert.equal(aberta(m), true);
+  assert.equal(m.it("a").lista, "colecao");
+
+  const p = carregar({ agoraEm: AGORA, planos: [{ id: "p", escalas: [{ id: "e1", nome: "E1", feita: false }] }], itens: [{ id: "s", titulo: "Pedir amostras" }] });
+  p.r('abrirVirarTarefa("s")');
+  assert.doesNotMatch(p.html(), /vt-prazo/, "a folha do passo é a de hoje, sem prazo");
+  assert.match(p.html(), /data-ajuda="virartarefa"/);
+});

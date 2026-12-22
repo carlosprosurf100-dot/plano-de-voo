@@ -15,7 +15,9 @@
      ordem e os botoes do cartao fazem a mesma chamada que o soltar.
    - O que e so da tela (ramo recolhido, ticados abertos, Mudar ordem, o rascunho da linha) nunca vai para o banco.
    - Toda acao que grava avisa com Desfazer (desfazerLista). Trocar de formato nao: e so um jeito de ver.
-   abrirItemDaLista e a porta da folha do item (a Task 5 completa as acoes dela em lsAcoesDoItem). */
+   - A folha do item (abrirItemDaLista, lsAcoesDoItem) e a porta de tudo o que se faz com ele: virar tarefa ou plano (as
+     folhas de sempre, folhas-tarefa.js e assistente.js), voltar a ser so item, abrir, novo item dentro, colocar dentro
+     de outro, mudar de lista e o lixo. As folhas de escolha abrem por cima dela; escolher fecha as duas. */
 
 const LS_FORMATOS = [["lista", "Lista"], ["tick", "Com tick"], ["quadro", "Kanban"], ["arvore", "Organograma"]];
 const LS_CHAVE = "pv:lista-aberta";
@@ -342,22 +344,55 @@ function abrirItemDaLista(id) {
   botoesMudaram();
   abrirFolha({ lsItem: id, classe: "pequena", viva: true, desenhar: () => lsDesenharItem(id) });
 }
+/* O item que saiu da lista (ou de tudo) em outro aparelho: as folhas dele mostram isso, sem botoes. */
+const lsSaiu = (titulo, it) => cabecalhoFolha(titulo) + (it ? vazio("Este item saiu da lista", "Ele mudou em outro aparelho.") : vazio("Este item não existe mais", "Ele saiu da lista em outro aparelho."));
 function lsDesenharItem(id) {
   const it = acharItem(id);
-  if (!it) return cabecalhoFolha("Item") + vazio("Este item não existe mais", "Ele saiu da lista em outro aparelho.");
+  if (!it || !listaDoItem(it)) return lsSaiu("Item", it);
   const marca = marcaNaLista(it);
-  return cabecalhoFolha("Item da lista") + `<p class="pergunta ls-folha-titulo">${lsTitulo(it)}</p>` + (marca ? `<p><span class="etq ceu">${esc(marca)}</span></p>` : "") +
-    `<div class="ls-menu">${lsAcoesDoItem(it).join("")}</div>`;
+  return cabecalhoFolha("Item da lista", "itemlista") + `<p class="pergunta ls-folha-titulo">${lsTitulo(it)}</p>` + (marca ? `<p><span class="etq ceu">${esc(marca)}</span></p>` : "") +
+    `<div class="escolhas">${lsAcoesDoItem(it).join("")}</div>`;
 }
-/* Os botoes da folha do item, na ordem em que aparecem. */
+const LS_ABRIR_VIROU = { tarefa: ["Abrir a tarefa", "A ficha, com as datas"], plano: ["Abrir o plano", "A tela do plano de voo"],
+  processo: ["Abrir o processo", "A tela do processo"], anotacao: ["Abrir a anotação", "A ficha da anotação"] };
+const LS_ICONE_VIROU = { tarefa: "acoes", plano: "planos", processo: "processo", anotacao: "arquivo" };
+/* O endereco que o "Abrir o site" mostra embaixo: so o nome do site. */
+const lsSite = url => url.replace(/^https?:\/\//i, "").split(/[/?#]/)[0].replace(/^www\./i, "");
+/* As escolhas da folha do item, na ordem em que aparecem. O item que ja virou algo troca as duas primeiras por Abrir
+   (o que ele virou) e Voltar a ser so item; a tarefa e a anotacao ja abrem na ficha, e nao repetem o Abrir. */
 function lsAcoesDoItem(it) {
-  const b = (acao, texto, classe = "") => `<button type="button" class="bt${classe}" data-acao="${acao}" data-id="${esc(it.id)}">${texto}</button>`;
-  return [b("ls-ficha", "Abrir a ficha", " forte"), b("ls-lixo", `${ICO.lixo}Lixo`, " perigo")];
+  const i = esc(it.id), sit = situacaoNaLista(it), url = enderecoDoItem(it), n = dentroNaLista(it.id).length;
+  const op = (acao, ico, titulo, sub, perigo) => `<button type="button" class="escolha${perigo ? " perigo" : ""}" data-acao="${acao}" data-id="${i}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
+  const ops = [];
+  if (sit === "item") ops.push(op("ls-virar-tarefa", ICO.acoes, "Virar tarefa", "Entra em Próximas ações e continua aqui"),
+    op("ls-virar-plano", ICO.planos, "Virar plano de voo", n ? "Tem vários passos; os de dentro podem ir junto" : "Tem vários passos: abre o assistente"));
+  else {
+    const [titulo, sub] = it.lista === "passo" ? ["Abrir o passo", "A ficha do passo do plano"] : LS_ABRIR_VIROU[sit];
+    ops.push(op("ls-abrir-virou", ICO[LS_ICONE_VIROU[sit]], titulo, sub), op("ls-voltar", ICO.voltar, "Voltar a ser só item", "Sem datas e sem plano, só um item da lista"));
+  }
+  if (sit === "item" || sit === "plano" || sit === "processo") ops.push(op("ls-ficha", ICO.lapis, "Abrir", "Detalhes, fotos e anexos"));
+  if (url) ops.push(`<a class="escolha" href="${esc(url)}" target="_blank" rel="noopener">${ICO.link}<span><b>Abrir o site</b><small>${esc(lsSite(url))}</small></span></a>`);
+  ops.push(op("ls-dentro-novo", ICO.mais, "Novo item dentro", "Guarda um item logo dentro deste"),
+    op("ls-colocar", ICO.descer, "Colocar dentro de…", "Escolha outro item desta lista"),
+    op("ls-mudar", ICO.seta, "Mudar de lista", n ? `${plural(n, "item de dentro vai", "itens de dentro vão")} junto` : "Para outra das suas listas"),
+    op("ls-lixo", ICO.lixo, "Lixo", "Dá para desfazer no aviso", true));
+  return ops;
+}
+/* Fecha a folha de cima (Colocar, Mudar, Novo dentro) e a do item embaixo dela. */
+const lsFecharComOItem = marca => { lsFecharAs(marca); lsFecharAs("lsItem"); };
+/* Os nomes numa frase, SEM esc(): a confirmacao escapa. */
+const lsNomes = its => { const n = its.map(i => `“${i.titulo}”`); return n.length > 1 ? `${n.slice(0, -1).join(", ")} e ${n[n.length - 1]}` : n[0] || ""; };
+/* O que fica na lista quando o de cima vai para o lixo: o plano e o processo de dentro (jogarForaDaLista). */
+function lsQueFica(ficam) {
+  if (!ficam.length) return "";
+  const planos = ficam.filter(i => situacaoNaLista(i) === "plano").length;
+  const virou = planos === ficam.length ? "plano de voo" : planos ? "plano de voo ou processo" : "processo";
+  return ficam.length === 1 ? `${lsNomes(ficam)} fica na lista: virou ${virou}.` : `${lsNomes(ficam)} ficam na lista: viraram ${virou}.`;
 }
 function lsLixo(id) {
   const it = acharItem(id);
   if (!it) return;
-  const n = dentroNaLista(id).length;
+  const dentro = dentroNaLista(id), ficam = dentro.filter(i => ["plano", "processo"].includes(situacaoNaLista(i))), vao = dentro.length - ficam.length;
   const fazer = () => {
     const r = lsTentar(() => jogarForaDaLista(id));
     botoesMudaram();
@@ -365,8 +400,120 @@ function lsLixo(id) {
     desenhar();
   };
   lsFecharAs("lsItem");
-  if (!n) return fazer();
-  confirmar(`Mandar para o lixo “${it.titulo}” e ${plural(n, "item de dentro", "itens de dentro")}?`, "Lixo", fazer);
+  if (!dentro.length) return fazer();
+  confirmar(`Mandar para o lixo “${it.titulo}”${vao ? ` e ${plural(vao, "item de dentro", "itens de dentro")}` : ""}? ${lsQueFica(ficam)}`.trim(), "Lixo", fazer);
+}
+/* Voltar a ser so item: a pergunta conta antes o que muda (oQueVoltaDesfaz). */
+function lsVoltar(id) {
+  const it = acharItem(id), q = it ? lsTentar(() => oQueVoltaDesfaz(id)) : null;
+  if (!q) return;
+  lsFecharAs("lsItem");
+  const texto = [`Voltar “${it.titulo}” a ser só item da lista?`, "Datas, estrela, sapo, bloco e prazo saem.",
+    q.passos ? `${plural(q.passos, "passo vira item", "passos viram itens")} dentro dele.` : "",
+    q.repete ? "A repetição acaba." : "", q.plano ? "O plano continua em Planos." : "", q.processo ? "O processo continua em Processos." : ""];
+  confirmar(texto.filter(Boolean).join(" "), "Voltar a ser só item", () => {
+    const r = lsTentar(() => voltarASoItem(id));
+    botoesMudaram();
+    if (r) lsAvisar("Voltou a ser só item.", r.rastro);
+    desenhar();
+  });
+}
+/* Abrir o que ele virou: a ficha da tarefa (ou da anotacao), a tela do plano ou a do processo. */
+function lsAbrirVirou(id) {
+  const it = acharItem(id);
+  if (!it) return;
+  const sit = situacaoNaLista(it), plano = listaPlanoDoItem(it);
+  lsFecharAs("lsItem");
+  if (sit === "plano" && plano) return abrirPlano(plano.id);
+  if (sit === "processo") return abrirProcesso(it.processo);
+  abrirEdicao(id);
+}
+
+/* ---------- Novo item dentro ---------- */
+function lsAbrirDentro(id) {
+  const it = acharItem(id), listaId = it ? listaDoItem(it) : "";
+  if (!listaId) return brinde("Esse item saiu da lista.");
+  const no = listaArvore(listaId).nos.get(id);
+  if (no && no.nivel + 1 >= LISTA_NIVEIS_MAX) return brinde(`Cabem no máximo ${LISTA_NIVEIS_MAX} níveis de item dentro de item.`);
+  botoesMudaram();
+  const D = { id, titulo: "" };
+  abrirFolha({ lsDentro: D, classe: "pequena", guardar() { if (temCampo("#ls-dentro-t")) D.titulo = valor("#ls-dentro-t"); },
+    desenhar() {
+      const x = acharItem(id);
+      if (!x || !listaDoItem(x)) return lsSaiu("Novo item dentro", x);
+      return cabecalhoFolha("Novo item dentro") + `<p class="sub">Dentro de “${esc(x.titulo)}”</p><form class="col" data-form="ls-dentro" autocomplete="off">` +
+        campo("O quê", `<input type="text" id="ls-dentro-t" value="${esc(D.titulo)}" placeholder="Ex.: a segunda temporada" enterkeyhint="done" data-foco>`) +
+        '<p class="sub">Depois de guardar, o campo fica pronto para o próximo.</p>' +
+        rodape(`<button type="button" class="bt leve" data-acao="ls-dentro-pronto" data-id="${esc(id)}">Pronto</button><button class="bt forte" type="submit">Guardar</button>`) + "</form>";
+    } });
+}
+function lsGuardarDentro() {
+  const D = folhaAtual && folhaAtual.lsDentro;
+  if (!D || toqueRepetido()) return;
+  folhaAtual.guardar();
+  if (!D.titulo.trim()) return;
+  const it = acharItem(D.id), r = lsTentar(() => guardarNaLista(it ? listaDoItem(it) : "", [{ titulo: D.titulo, dentroDe: D.id }]));
+  botoesMudaram();
+  if (!r) return;
+  D.titulo = "";
+  const el = document.querySelector("#folha #ls-dentro-t");
+  if (el) el.value = "";
+  lsAvisar(`Guardado dentro de “${it.titulo}”.`, r.rastro);
+  desenhar();
+}
+
+/* ---------- Colocar dentro de… e Mudar de lista ---------- */
+function lsAbrirEscolha(marca, id, desenhar) {
+  if (!acharItem(id)) return brinde("Esse item não existe mais.");
+  botoesMudaram();
+  abrirFolha({ [marca]: id, classe: "pequena", viva: true, desenhar: () => desenhar(id) });
+}
+/* Os outros itens da lista, na ordem dela e recuados como na arvore, menos ele e os de dentro dele; quando ele esta
+   dentro de alguem, primeiro a opcao de ficar solto. O que nao couber (os 5 niveis) e recusado no toque, com o motivo
+   (podeFicarDentro). */
+function lsDesenharColocar(id) {
+  const it = acharItem(id), listaId = it ? listaDoItem(it) : "";
+  if (!listaId) return lsSaiu("Colocar dentro de…", it);
+  const arv = listaArvore(listaId), pai = arv.pai.get(id) || null;
+  const alvo = (em, titulo, sub, nivel) => `<button type="button" class="escolha ls-alvo" data-acao="ls-colocar-em" data-id="${esc(id)}" data-em="${esc(em)}"${nivel ? ` style="--nivel:${Math.min(nivel, LISTA_NIVEIS_MAX)}"` : ""}><span><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ""}</span></button>`;
+  const descer = nos => nos.flatMap(n => (n.it.id === id ? [] : [alvo(n.it.id, lsTitulo(n.it), n.it.id === pai ? "Ele já está dentro deste" : "", n.nivel)].concat(descer(n.filhos))));
+  const ops = (pai ? [alvo("", "Solto na lista", `Sai de dentro de “${esc((acharItem(pai) || {}).titulo || "")}”`, 0)] : []).concat(descer(arv.raizes));
+  return cabecalhoFolha("Colocar dentro de…", "organograma") + `<p class="pergunta">${lsTitulo(it)}</p>` +
+    (ops.length ? `<div class="escolhas">${ops.join("")}</div>` : vazio("Nenhum outro item", "Esta lista só tem ele.")) +
+    rodape('<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button>');
+}
+function lsColocarEm(id, em) {
+  const it = acharItem(id), listaId = it ? listaDoItem(it) : "";
+  if (!listaId) return brinde("Esse item saiu da lista.");
+  const pai = listaArvore(listaId).pai.get(id) || null;
+  if (em === pai) return brinde(em ? "Ele já está dentro deste." : "Ele já está solto na lista.");
+  const erro = podeFicarDentro(id, em);
+  if (erro) return brinde(erro);
+  const r = lsTentar(() => moverNaLista(id, { dentroDe: em }));
+  if (!r) return;
+  botoesMudaram();
+  lsFecharComOItem("lsColocar");
+  const de = acharItem(em || pai);
+  lsAvisar(em ? `Foi para dentro de “${de ? de.titulo : ""}”.` : `Saiu de dentro de “${de ? de.titulo : ""}”.`, r.rastro);
+  desenhar();
+}
+function lsDesenharMudar(id) {
+  const it = acharItem(id), de = it ? listaDoItem(it) : "";
+  if (!de) return lsSaiu("Mudar de lista", it);
+  const n = dentroNaLista(id).length, outras = listasCompletas().filter(l => l.id !== de);
+  const op = l => `<button type="button" class="escolha" data-acao="ls-mudar-para" data-id="${esc(id)}" data-para="${esc(l.id)}">${ICO.arquivo}<span><b>${esc(l.nome)}</b><small>${plural(itensDaLista(l.id).length, "item", "itens")}</small></span></button>`;
+  return cabecalhoFolha("Mudar de lista") + `<p class="pergunta">${lsTitulo(it)}</p>` + (n ? `<p class="sub">${plural(n, "item de dentro vai", "itens de dentro vão")} junto.</p>` : "") +
+    (outras.length ? `<div class="escolhas">${outras.map(op).join("")}</div>` : vazio("Nenhuma outra lista", "Crie uma em Memória › Listas, no + Lista.")) +
+    rodape('<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button>');
+}
+function lsMudarPara(id, para) {
+  const r = lsTentar(() => mudarDeLista(id, para));
+  if (!r) return;
+  botoesMudaram();
+  lsFecharComOItem("lsMudar");
+  const L = listaPorId(para), n = r.levados.length, nome = L ? L.nome : "a outra lista";
+  lsAvisar(n ? `Foi para ${nome}, com ${plural(n, "item de dentro", "itens de dentro")}.` : `Foi para ${nome}.`, r.rastro);
+  desenhar();
 }
 
 /* ---------- os toques ---------- */
@@ -456,10 +603,35 @@ registrarAcoes({
   "ls-linhas-n"() { lsResponderLinhas(true); },
   "ls-linhas-1"() { lsResponderLinhas(false); },
   "ls-item"(d) { if (!toqueRepetido()) abrirItemDaLista(d.id); },
+  /* a folha do item: o ticado (feito) nao vira nada; destique antes */
+  "ls-virar-tarefa"(d) {
+    const it = acharItem(d.id);
+    if (!it || toqueRepetido()) return;
+    if (it.feitoEm) return brinde("Este item está ticado. Destique antes de virar tarefa.");
+    lsFecharAs("lsItem");
+    abrirVirarTarefa(d.id);
+  },
+  "ls-virar-plano"(d) {
+    const it = acharItem(d.id);
+    if (!it || toqueRepetido()) return;
+    if (it.feitoEm) return brinde("Este item está ticado. Destique antes de virar plano.");
+    lsFecharAs("lsItem");
+    virarPlano(d.id);
+  },
+  "ls-abrir-virou"(d) { if (!toqueRepetido()) lsAbrirVirou(d.id); },
+  "ls-voltar"(d) { if (!toqueRepetido()) lsVoltar(d.id); },
   "ls-ficha"(d) { if (toqueRepetido()) return; lsFecharAs("lsItem"); abrirEdicao(d.id); },
+  "ls-dentro-novo"(d) { if (!toqueRepetido()) lsAbrirDentro(d.id); },
+  "ls-dentro-pronto"() { lsFecharComOItem("lsDentro"); },
+  "ls-colocar"(d) { if (!toqueRepetido()) lsAbrirEscolha("lsColocar", d.id, lsDesenharColocar); },
+  "ls-colocar-em"(d) { if (!toqueRepetido()) lsColocarEm(d.id, d.em || null); },
+  "ls-mudar"(d) { if (!toqueRepetido()) lsAbrirEscolha("lsMudar", d.id, lsDesenharMudar); },
+  "ls-mudar-para"(d) { if (!toqueRepetido()) lsMudarPara(d.id, d.para); },
   "ls-lixo"(d) { if (!toqueRepetido()) lsLixo(d.id); },
 });
 registrarForms({
+  /* Novo item dentro: guarda e deixa o campo pronto para o proximo */
+  "ls-dentro"() { lsGuardarDentro(); return "folha"; },
   "ls-guardar"(form) { lsGuardarDaLinha(form, (form && form.dataset && form.dataset.lista) || lsNaTela || lsAberta()); },
   /* o nome repetido (ou vazio) e recusado com a mensagem, e a folha fica aberta */
   "ls-nome"() {

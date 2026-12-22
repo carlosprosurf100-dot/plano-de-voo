@@ -495,9 +495,47 @@ function itemDeListaComData(it) {
   if (!it || it.lista !== "colecao" || !LA_SO_DE_TAREFA.some(k => !!it[k])) return "";
   return recusaDoItemDeLista(it, !!it.plano);
 }
-/* O plano vai ser apagado: o passo dele que veio de uma lista viva volta para ela como so item (muda no lugar). */
+/* O passo de plano que veio de uma lista que ainda existe. */
+const passoDeLista = i => !!i && i.lista === "passo" && typeof i.colecao === "string" && !!listaPorId(i.colecao);
+/* O plano vai ser apagado: o passo dele que veio de uma lista viva volta para ela como so item (muda no lugar), sem a
+   ordem que tinha no plano. */
 function passoVoltaParaALista(i) {
-  if (!i || i.lista !== "passo" || typeof i.colecao !== "string" || !listaPorId(i.colecao)) return false;
+  if (!passoDeLista(i)) return false;
   laComoSoItem(laLimparParaSoItem(i), i.colecao);
+  delete i.ordem;
   return true;
+}
+
+/* ---- virar plano: o item e os de dentro ---- */
+/* Os itens logo dentro dele que viram passos do plano: so itens abertos que nao viraram nada, na ordem da lista. Os
+   netos ficam onde estao (continuam dentro de quem vira passo). */
+function itensQueViramPassos(itemId) {
+  const it = acharItem(itemId), listaId = it ? listaDoItem(it) : "";
+  const no = listaId ? listaArvore(listaId).nos.get(itemId) : null;
+  return no ? no.filhos.map(n => n.it).filter(i => !i.feitoEm && situacaoNaLista(i) === "item") : [];
+}
+/* O plano `p` decolou: o item de onde ele nasceu vai para o plano (levarParaOPlano) e, com `levarDentro`, os itens logo
+   dentro dele viram passos na primeira escala, na ordem da lista. Os passos continuam na lista (`colecao`, `coluna` e
+   `dentroDe` ficam), com a marca "passo do plano"; apagar o plano os devolve (passoVoltaParaALista). Nao mexe no item
+   que mudou (concluido, no lixo, ja em outro plano em voo): devolve { item: null, passos: [] }. */
+function levarItemParaOPlano(p, itemId, levarDentro) {
+  const it = p && itemId ? PV.itens.get(itemId) : null, nada = { item: null, passos: [] };
+  if (!it || it.feitoEm || !(ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "colecao")) return nada;
+  if (it.antes && it.plano === p.id) return nada;  // ja levado (decolou em outro aparelho)
+  const outro = it.antes && PV.planos.get(it.plano);
+  if (outro && outro.origem === it.id && outro.estado !== "rascunho") return nada;  // ja virou outro plano
+  const filhos = levarDentro ? itensQueViramPassos(it.id) : [];
+  levarParaOPlano(it, p.id);
+  Banco.item(it);
+  const escala = p.escalas && p.escalas[0] ? p.escalas[0].id : null;
+  const passos = filhos.map((f, k) => {
+    const x = copia(f);
+    lembrarDaLista(x);
+    voltarAPasso(x);
+    Object.assign(x, { plano: p.id, escala, ordem: k + 1 });
+    delete x.depois;
+    Banco.item(x);
+    return acharItem(x.id) || x;
+  });
+  return { item: acharItem(it.id) || it, passos };
 }

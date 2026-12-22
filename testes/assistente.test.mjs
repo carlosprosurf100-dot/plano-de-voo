@@ -861,3 +861,100 @@ test("o assistente escuta so os campos dele: digitar num w- agenda a gravacao, n
   m.r('asDigitou({ target: { id: "w-escala" } })');
   return new Promise(ok => setTimeout(ok, 30)).then(() => assert.equal(m.pl(id).rasc.textos.escala, "Digitando"));
 });
+
+/* ---------- virar plano de um item de lista: os itens de dentro viram passos ---------- */
+const VIAGENS = { "lista.v": { nome: "Viagens", ordem: 1, ver: "lista", relembrar: false, colunas: [{ id: "a", nome: "A fazer" }], criada: 1 } };
+const daViagem = (id, mais = {}) => Object.assign({ id, titulo: id, lista: "colecao", colecao: "v", coluna: "a", plano: null, escala: null }, mais);
+/* a viagem com três itens abertos dentro (fora da ordem de criação), um ticado, uma tarefa e um neto */
+const VIAGEM = () => [
+  daViagem("viagem", { titulo: "Viagem ao Japão", ordemLista: 1, criado: 1 }),
+  daViagem("mala", { dentroDe: "viagem", ordemLista: 3, criado: 2 }),
+  daViagem("passagem", { dentroDe: "viagem", ordemLista: 2, criado: 3 }),
+  daViagem("hotel", { dentroDe: "viagem", ordemLista: 1, criado: 4 }),
+  daViagem("visto", { dentroDe: "viagem", ordemLista: 4, criado: 5, feitoEm: 99 }),
+  daViagem("cambio", { dentroDe: "viagem", ordemLista: 5, criado: 6, lista: "proximas" }),
+  daViagem("adaptador", { dentroDe: "mala", ordemLista: 1, criado: 7 }),
+  daViagem("museu", { ordemLista: 2, criado: 8 }),
+];
+function comViagem() {
+  const m = carregar({ itens: VIAGEM() });
+  m.r(`PV.cfg = ${J(VIAGENS)}`);
+  return m;
+}
+/* do passo 1 do assistente aberto até a decolagem, com uma escala */
+function decolarDaqui(m, levar) {
+  m.preencher(P1(Object.assign({ "w-destino": "Viagem ao Japão" }, levar === undefined ? {} : { "w-levar": levar })));
+  acao(m, "w-seguir");
+  escalaNova(m, "Reservas");
+  acao(m, "w-seguir");
+  m.preencher({ "w-temp-n": "", "w-temp-b": "" });
+  acao(m, "w-seguir");
+  m.preencher({ "w-primeira": "", "w-hoje": true });
+  assert.match(m.html(), new RegExp(`<input type="checkbox" id="w-levar"${levar === false ? "" : " checked"}>`), "a caixa também na decolagem");
+  const id = W(m, "p.id");
+  m.semTrava();
+  m.r("decolar()");
+  return id;
+}
+
+test("virar plano de um item de lista: o assistente abre com o título e a caixa marcada para levar os 3 itens de dentro", () => {
+  const m = comViagem();
+  m.r('virarPlano("viagem")');
+  assert.deepEqual([W(m, "p.destino"), W(m, "p.origem"), W(m, "p.rasc.levarDentro")], ["Viagem ao Japão", "viagem", true]);
+  const h = m.html();
+  assert.match(h, /<input type="checkbox" id="w-levar" checked>/);
+  assert.match(h, /Levar os 3 itens de dentro como passos/);
+  assert.match(h, /data-ajuda="levardentro"/);
+  m.r("fecharFolha()");
+  assert.equal(m.r("__gravou.length"), 0, "fechar o assistente não muda nada");
+  for (const i of VIAGEM()) assert.equal(m.it(i.id).lista, i.lista, i.id);
+  /* um item só, no singular; sem itens de dentro, sem a caixa */
+  const um = carregar({ itens: [daViagem("x", { titulo: "Praia" }), daViagem("y", { dentroDe: "x" }), daViagem("z", { titulo: "Serra" })] });
+  um.r(`PV.cfg = ${J(VIAGENS)}; virarPlano("x")`);
+  assert.match(um.html(), /Levar o item de dentro como passo/);
+  um.r('fecharFolha(); virarPlano("z")');
+  assert.doesNotMatch(um.html(), /w-levar/);
+});
+
+test("decolar com a caixa marcada: os 3 itens de dentro viram passos na ordem da lista e continuam nela; apagar o plano devolve todos", () => {
+  const m = comViagem();
+  m.r('virarPlano("viagem")');
+  const id = decolarDaqui(m);
+  const e1 = m.pl(id).escalas[0].id;
+  const passos = m.r(`acoesDoPlano(${J(id)}).filter(i => i.lista === "passo")`);
+  assert.deepEqual(passos.map(i => i.id), ["hotel", "passagem", "mala"], "na ordem da lista");
+  for (const p of passos) assert.deepEqual([p.lista, p.colecao, p.dentroDe, p.plano, p.escala], ["passo", "v", "viagem", id, e1], p.id);
+  assert.deepEqual(m.r('itensDaLista("v").map(i => i.id)'), ["viagem", "hotel", "passagem", "mala", "adaptador", "visto", "cambio", "museu"], "continuam na lista");
+  assert.deepEqual(["hotel", "passagem", "mala"].map(x => m.r(`marcaNaLista(PV.itens.get(${J(x)}))`)), ["passo do plano", "passo do plano", "passo do plano"]);
+  assert.equal(m.r('situacaoNaLista(PV.itens.get("viagem"))'), "plano");
+  const antes = Object.fromEntries(VIAGEM().map(i => [i.id, i]));
+  for (const x of ["adaptador", "visto", "cambio", "museu"]) assert.deepEqual([m.it(x).lista, m.it(x).plano, m.it(x).dentroDe], [antes[x].lista, null, antes[x].dentroDe], x + " não muda");
+  /* apagar o plano: a pergunta diz que eles voltam para a lista, e eles voltam */
+  m.r(`fecharTodasAsFolhas(); pedirParaApagarPlano(${J(id)})`);
+  assert.match(m.html(), /3 passos voltam para a lista Viagens\./);
+  assert.doesNotMatch(m.html(), /para o Lixo/);
+  sim(m);
+  for (const x of ["hotel", "passagem", "mala"]) {
+    const it = m.it(x);
+    assert.deepEqual([it.lista, it.colecao, it.dentroDe, it.plano, it.escala, "ordem" in it], ["colecao", "v", "viagem", null, null, false], x);
+  }
+  assert.deepEqual([m.it("viagem").lista, m.it("viagem").plano], ["colecao", null]);
+});
+
+test("decolar com a caixa desmarcada: só o item vira plano; os de dentro ficam como estavam", () => {
+  const m = comViagem();
+  m.r('virarPlano("viagem")');
+  const id = decolarDaqui(m, false);
+  assert.equal(m.pl(id).origem, "viagem");
+  assert.deepEqual(m.r(`acoesDoPlano(${J(id)}).filter(i => i.lista === "passo").map(i => i.id)`), []);
+  const antes = Object.fromEntries(VIAGEM().map(i => [i.id, i]));
+  for (const x of ["mala", "passagem", "hotel", "adaptador"]) assert.deepEqual([m.it(x).lista, m.it(x).plano, m.it(x).dentroDe], [antes[x].lista, null, antes[x].dentroDe], x);
+  /* a escolha fica no rascunho: reabrir mostra a caixa como ele deixou */
+  const n = comViagem();
+  n.r('virarPlano("viagem")');
+  n.preencher(P1({ "w-destino": "Viagem ao Japão", "w-levar": false }));
+  acao(n, "w-seguir");
+  n.r('fecharFolha(); virarPlano("viagem")');
+  acao(n, "w-voltar");
+  assert.match(n.html(), /<input type="checkbox" id="w-levar">/);
+});

@@ -194,10 +194,14 @@ function apagarPlanoInteiro(id) {
 function pedirParaApagarPlano(id) {
   const p = PV.planos.get(id);
   if (!p) return;
-  const passos = acoesDoPlano(id).filter(i => i.lista === "passo").length, chegam = planosQueChegam(id).length;
-  const origem = p.origem && acharItem(p.origem);
+  const todos = acoesDoPlano(id).filter(i => i.lista === "passo"), daLista = todos.filter(passoDeLista), chegam = planosQueChegam(id).length;
+  const passos = todos.length - daLista.length, origem = p.origem && acharItem(p.origem);
+  /* o passo que veio de uma lista volta para ela (apagarPlanoInteiro): a pergunta diz para qual */
+  const listasDeVolta = [...new Set(daLista.map(i => i.colecao))].map(listaPorId);
+  const ondeVoltam = listasDeVolta.length === 1 ? `a lista ${listasDeVolta[0].nome}` : "as listas de onde vieram";
   confirmar(["Apagar este plano de voo?",
     passos ? `${plural(passos, "passo vai", "passos vão")} para o Lixo.` : "",
+    daLista.length ? `${plural(daLista.length, "passo volta", "passos voltam")} para ${ondeVoltam}.` : "",
     "As tarefas continuam nas suas listas.",
     origem && origem.plano === id && origem.antes ? `“${origem.titulo}” volta para onde estava.` : "",
     chegam ? `${plural(chegam, "plano que chega aqui continua, separado", "planos que chegam aqui continuam, separados")}.` : "",

@@ -737,6 +737,7 @@ button.ceu-n:hover { background: var(--folha); }
 .as-rasc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .as-rasc .bt { margin-left: auto; }
 .as-hoje { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.as-levar { display: flex; align-items: center; gap: 6px; }
 .cadeia { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .elo { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); color: var(--tinta); }
 .elo.destino { border: 2px solid var(--destaque); }
@@ -923,6 +924,8 @@ button.ceu-n:hover { background: var(--folha); }
 /* as folhas da lista: o menu, as colunas, apagar, o item */
 .ls-menu { display: flex; flex-direction: column; gap: 8px; }
 .ls-menu > .bt { justify-content: flex-start; text-align: left; overflow-wrap: anywhere; }
+a.escolha { text-decoration: none; }  /* Abrir o site: um link com cara de escolha */
+.ls-alvo { margin-left: calc(var(--nivel, 0) * 14px); }  /* Colocar dentro de…: o recuo de quem esta dentro */
 .ls-dois { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ls-dois > .bt { padding: 8px 10px; }
 .ls-col-linhas { display: flex; flex-direction: column; gap: 6px; }

@@ -208,6 +208,16 @@ CENAS = {
     "listas-ordem": ('__lista("lista"); ACOES["ls-ordenar"]({ lista: lsAberta() });', ['[data-acao="ls-ordenar"]|Pronto', '[data-acao="ls-ordem"]']),
     "listas-colunas": ('__lista("quadro"); ACOES["ls-colunas"]({ lista: lsAberta() });', ["#folha .folha-cab h2|Colunas do kanban", "#ls-col-0"]),
     "listas-menu": ('__lista("lista"); ACOES["ls-menu"]({ lista: lsAberta() });', ['#folha [data-acao="ls-fileira"]', '#folha [data-acao="ls-apagar"]']),
+    # o toque no item (Task 5): a folha com as escolhas e o Abrir o site, o Colocar dentro de…, o Virar tarefa com prazo e
+    # a caixa do assistente que leva os de dentro
+    "listas-item": ('__lista("lista"); abrirItemDaLista(itensDaLista(lsAberta()).find(i => i.titulo.startsWith("Um nome")).id);',
+                    ["#folha .folha-cab h2|Item da lista", '#folha [data-acao="ls-virar-tarefa"]|Virar tarefa', "#folha a.escolha|Abrir o site", '#folha [data-acao="ls-lixo"]|Lixo']),
+    "listas-colocar": ('__lista("lista"); ACOES["ls-colocar"]({ id: itensDaLista(lsAberta()).find(i => i.titulo === "Os bastidores").id });',
+                       ["#folha .folha-cab h2|Colocar dentro de", "#folha .ls-alvo|Solto na lista", "#folha .ls-alvo small|Ele já está dentro deste"]),
+    "listas-virar-tarefa": ('__lista("lista"); abrirVirarTarefa(itensDaLista(lsAberta()).find(i => i.titulo === "Breaking Bad").id);',
+                            ["#folha .folha-cab h2|Virar tarefa", "#folha #vt-prazo", '#folha [data-acao="vt"]|Sem data']),
+    "listas-levar": ('__lista("lista"); virarPlano(itensDaLista(lsAberta()).find(i => i.titulo === "Breaking Bad").id);',
+                     ["#folha #w-levar", "#folha .as-levar|Levar o item de dentro como passo"]),
     "acoes-umdia": ('__lista("lista"); __ir("acoes", "umdia");', ['[data-acao="acoes-sub"][aria-pressed="true"]|Um dia', ".ls-cab h2|Um dia", '[data-acao="ls-formato"]']),
     "memoria": ('__ir("memoria", "anotacoes");', ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Anotações']),
     "progresso": ('for (var k = 0; k < 6; k++) Banco.item(novoItem({ titulo: "Feita " + k, lista: "feito", feitoEm: agora() - k * 864e5 / 2, plano: k % 2 ? "ex-plano" : null, exemplo: true })); __ir("memoria", "progresso");', ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Progresso', '[data-acao="progresso-modo"][aria-pressed="true"]|Semana', ".pg-barra", ".pg-total"]),

@@ -412,7 +412,8 @@ test("conteúdo estranho: nome de lista, de coluna e de item escapados nos quatr
   }
   toque(m, "ls-abrir", { v: "f" });
   limpo(tela(m), "fileira");
-  for (const [acao, d] of [["ls-menu", { lista: "f" }], ["ls-colunas", { lista: "f" }], ["ls-renomear", { lista: "f" }], ["ls-apagar", { lista: "f" }], ["ls-item", { id: "r1" }]]) {
+  for (const [acao, d] of [["ls-menu", { lista: "f" }], ["ls-colunas", { lista: "f" }], ["ls-renomear", { lista: "f" }], ["ls-apagar", { lista: "f" }], ["ls-item", { id: "r1" }],
+    ["ls-colocar", { id: "r2" }], ["ls-mudar", { id: "r1" }], ["ls-dentro-novo", { id: "r1" }]]) {
     toque(m, acao, d);
     limpo(m.html(), acao);
     m.r("fecharTodasAsFolhas()");
@@ -432,4 +433,203 @@ test("a lista aberta fica lembrada no aparelho; se ela sumiu em outro aparelho, 
   assert.match(tela(n), /<h2>Um dia<\/h2>/);
   toque(n, "ls-abrir", { v: "nao-existe" });
   assert.equal(n.r("lsAberta()"), "umdia");
+});
+
+/* ---------- o que um toque no item oferece (Task 5) ---------- */
+/* as acoes da folha do item, na ordem em que aparecem */
+const acoesDaFolha = h => [...h.matchAll(/data-acao="(ls-[a-z-]+)" data-id="/g)].map(x => x[1]);
+const SERIE = { "serie.s": { regra: { tipo: "dia" }, modelo: { titulo: "rep", lista: "proximas" }, datas: { dia: { dias: 0 } }, inicio: "2026-12-21", ate: null, geradaAte: "2026-12-21" } };
+
+test("ações do item: Virar tarefa, Virar plano de voo, Abrir, Novo item dentro, Colocar dentro de…, Mudar de lista e Lixo; com endereço, Abrir o site numa aba nova", () => {
+  const m = mundo([...SETE, item("l1", { titulo: "Ler depois", nota: "artigo em https://exemplo.com/a?b=1." })]);
+  toque(m, "ls-item", { id: "x1" });
+  let h = m.html();
+  assert.match(h, /<h2>Item da lista<\/h2>/);
+  assert.ok(h.includes('data-ajuda="itemlista"'));
+  assert.deepEqual(acoesDaFolha(h), ["ls-virar-tarefa", "ls-virar-plano", "ls-ficha", "ls-dentro-novo", "ls-colocar", "ls-mudar", "ls-lixo"]);
+  emOrdem(h, "<b>Virar tarefa</b>", "<b>Virar plano de voo</b>", "<b>Abrir</b>", "<b>Novo item dentro</b>", "<b>Colocar dentro de…</b>", "<b>Mudar de lista</b>", "<b>Lixo</b>");
+  assert.ok(!h.includes("Abrir o site") && !h.includes("<a "), "sem endereço, sem link");
+  m.r("fecharTodasAsFolhas()");
+  toque(m, "ls-item", { id: "l1" });
+  h = m.html();
+  emOrdem(h, "<b>Abrir</b>", "<b>Abrir o site</b>", "<b>Novo item dentro</b>");
+  assert.match(h, /<a class="escolha" href="https:\/\/exemplo\.com\/a\?b=1" target="_blank" rel="noopener">/, "só o endereço, sem a pontuação do fim, numa aba nova");
+  assert.match(h, /<small>exemplo\.com<\/small>/);
+  for (const k of ["itemlista", "virartarefalista", "levardentro"]) assert.ok(m.r(`AJUDA[${J(k)}] && AJUDA[${J(k)}][1].length > 60`), "ajuda " + k);
+  /* Abrir: a ficha, no lugar da folha do item */
+  toque(m, "ls-ficha", { id: "l1" });
+  assert.deepEqual([m.r("folhaAtual.id"), m.r("!!folhaAtual.E"), m.r("pilhaDeFolhas.length")], ["l1", true, 1]);
+});
+
+test("item que já virou algo: Abrir a tarefa (ou o plano) e Voltar a ser só item no lugar das duas primeiras", () => {
+  const m = mundo([...SETE, item("an", { titulo: "Nota", lista: "referencia" })]);
+  toque(m, "ls-item", { id: "x6" });
+  let h = m.html();
+  assert.deepEqual(acoesDaFolha(h), ["ls-abrir-virou", "ls-voltar", "ls-dentro-novo", "ls-colocar", "ls-mudar", "ls-lixo"], "a tarefa já abre na ficha pelo primeiro");
+  emOrdem(h, "<b>Abrir a tarefa</b>", "<b>Voltar a ser só item</b>");
+  assert.ok(!h.includes("ls-virar-tarefa") && !h.includes("ls-virar-plano"));
+  m.r("fecharTodasAsFolhas()");
+  toque(m, "ls-item", { id: "x7" });
+  h = m.html();
+  assert.deepEqual(acoesDaFolha(h).slice(0, 3), ["ls-abrir-virou", "ls-voltar", "ls-ficha"]);
+  emOrdem(h, "<b>Abrir o plano</b>", "<b>Voltar a ser só item</b>", "<b>Abrir</b>");
+  m.r("fecharTodasAsFolhas()");
+  toque(m, "ls-item", { id: "an" });
+  assert.match(m.html(), /<b>Abrir a anotação<\/b>/);
+  m.r("fecharTodasAsFolhas()");
+  /* Abrir a tarefa: a ficha dela; Abrir o plano: a tela do plano */
+  toque(m, "ls-item", { id: "x6" });
+  toque(m, "ls-abrir-virou", { id: "x6" });
+  assert.deepEqual([m.r("folhaAtual.id"), m.r("!!folhaAtual.E"), m.r("pilhaDeFolhas.length")], ["x6", true, 1]);
+  m.r("fecharTodasAsFolhas()");
+  toque(m, "ls-item", { id: "x7" });
+  toque(m, "ls-abrir-virou", { id: "x7" });
+  assert.deepEqual([m.r("T.rota"), m.r("T.planoAberto"), m.r("folhaAtual")], ["planos", "p1", null]);
+});
+
+test("virar tarefa e virar plano pela folha do item: a folha do item fecha e a outra abre; o item de Um dia também vira tarefa", () => {
+  const m = mundo([...SETE, item("x8", { titulo: "Ticado", feitoEm: AGORA - 5 })]);
+  toque(m, "ls-item", { id: "x1" });
+  toque(m, "ls-virar-tarefa", { id: "x1" });
+  assert.deepEqual([m.r("pilhaDeFolhas.length"), m.r("!!folhaAtual.VT")], [1, true]);
+  assert.match(m.html(), /<h2>Virar tarefa<\/h2>/);
+  assert.ok(m.html().includes('id="vt-prazo"'), "com o prazo opcional");
+  m.r("fecharTodasAsFolhas()");
+  toque(m, "ls-item", { id: "x1" });
+  toque(m, "ls-virar-plano", { id: "x1" });
+  assert.deepEqual([m.r("pilhaDeFolhas.length"), m.r("folhaAtual.W.p.destino"), m.r("folhaAtual.W.p.origem")], [1, "Interestelar", "x1"]);
+  m.r("fecharTodasAsFolhas()");
+  toque(m, "ls-item", { id: "x8" });
+  toque(m, "ls-virar-plano", { id: "x8" });
+  assert.equal(m.r("__brindes").at(-1), "Este item está ticado. Destique antes de virar plano.");
+  assert.equal(m.r("folhaAtual.lsItem"), "x8", "a folha do item continua");
+  /* Ações › Um dia: o menu de deslizar saiu; a folha do item o substitui */
+  const u = carregar({ agoraEm: AGORA, itens: [{ id: "u1", titulo: "Velejar", lista: "umdia", plano: null, escala: null }] });
+  u.r("PV.cfg = {}");
+  toque(u, "ls-item", { id: "u1" });
+  assert.equal(acoesDaFolha(u.html())[0], "ls-virar-tarefa");
+  toque(u, "ls-virar-tarefa", { id: "u1" });
+  toque(u, "vt", { modo: "hoje" });
+  const v = u.it("u1");
+  assert.deepEqual([v.lista, v.hoje, v.colecao], ["proximas", "2026-12-21", "umdia"]);
+  assert.deepEqual([u.r('listaDoItem(PV.itens.get("u1"))'), u.r('marcaNaLista(PV.itens.get("u1"))')], ["umdia", "tarefa"], "continua em Um dia, com a marca (a estrela não é data)");
+  assert.equal(u.r("__brindes").at(-1), "Virou tarefa e entrou em Hoje. Continua em Um dia.");
+});
+
+test("voltar a ser só item avisa antes, com as contas: passos que viram itens dentro dele, a repetição que acaba, o plano que continua", () => {
+  const m = mundo([...SETE,
+    item("t", { titulo: "Ver a trilogia", lista: "proximas", dia: "2026-12-21", plano: "p2", serie: { id: "s", data: "2026-12-21" }, criado: 50 }),
+    { id: "q1", titulo: "Passo 1", lista: "proximas", pai: "t", ordem: 0, plano: null, escala: null },
+    { id: "q2", titulo: "Passo 2", lista: "proximas", pai: "t", ordem: 1, plano: null, escala: null },
+    item("s1", { titulo: "Simples", lista: "proximas", hoje: "2026-12-21" })],
+  { cfg: Object.assign({}, CFG, SERIE) });
+  m.r('PV.planos.set("p2", novoPlano({ id: "p2", destino: "Cinema", estado: "em_voo", escalas: [] }))');
+  toque(m, "ls-item", { id: "t" });
+  toque(m, "ls-voltar", { id: "t" });
+  const h = m.html();
+  assert.match(h, /Voltar “Ver a trilogia” a ser só item da lista\?/);
+  for (const t of ["2 passos viram itens dentro dele.", "A repetição acaba.", "O plano continua em Planos."]) assert.ok(h.includes(t), t);
+  assert.equal(m.it("t").lista, "proximas", "só pergunta");
+  toque(m, "confirmar-ok");
+  assert.deepEqual([m.r('situacaoNaLista(PV.itens.get("t"))'), m.it("t").dia, m.it("t").plano], ["item", null, null]);
+  assert.deepEqual(m.r('dentroNaLista("t").map(i => i.id)'), ["q1", "q2"]);
+  assert.equal(m.r("__brindes").at(-1), "Voltou a ser só item.");
+  assert.equal(m.r("folhaAtual"), null);
+  /* sem nada a contar, a pergunta diz só o principal; Desfazer devolve a tarefa */
+  toque(m, "ls-item", { id: "s1" });
+  toque(m, "ls-voltar", { id: "s1" });
+  assert.ok(!/passo|repetição|O plano/.test(m.html()));
+  toque(m, "confirmar-ok");
+  assert.equal(m.it("s1").lista, "colecao");
+  m.r("__desfazer()");
+  assert.deepEqual([m.it("s1").lista, m.it("s1").hoje], ["proximas", "2026-12-21"]);
+});
+
+test("lixo com itens dentro pergunta com a contagem e diz o que fica; sem nada dentro, vai direto", () => {
+  const m = mundo([...SETE, item("y8", { titulo: "Sozinho" }),
+    item("x9", { titulo: "Plano de dentro", dentroDe: "x2", lista: "origem", plano: "p9", antes: { lista: "colecao", plano: null, escala: null } })]);
+  m.r('PV.planos.set("p9", novoPlano({ id: "p9", destino: "Nove", estado: "em_voo", origem: "x9", escalas: [] }))');
+  toque(m, "ls-item", { id: "x2" });
+  toque(m, "ls-lixo", { id: "x2" });
+  assert.match(m.html(), /Mandar para o lixo “A Chegada” e 2 itens de dentro\? “Plano de dentro” fica na lista: virou plano de voo\./);
+  assert.deepEqual(naLista(m).filter(i => ["x2", "x3", "x4"].includes(i)), ["x2", "x3", "x4"], "só pergunta");
+  toque(m, "confirmar-ok");
+  assert.ok(!["x2", "x3", "x4"].some(i => naLista(m).includes(i)));
+  assert.ok(naLista(m).includes("x9"), "o plano fica, na raiz");
+  m.r("__desfazer()");
+  assert.deepEqual(m.r('dentroNaLista("x2").map(i => i.id)'), ["x3", "x4", "x9"]);
+  toque(m, "ls-item", { id: "y8" });
+  toque(m, "ls-lixo", { id: "y8" });
+  assert.equal(m.r("folhaAtual"), null, "sem pergunta");
+  assert.ok(!naLista(m).includes("y8"));
+});
+
+test("Novo item dentro guarda logo dentro e deixa o campo pronto; sem lugar para mais um nível, avisa", () => {
+  const fundo = [item("n1"), item("n2", { dentroDe: "n1" }), item("n3", { dentroDe: "n2" }), item("n4", { dentroDe: "n3" }), item("n5", { dentroDe: "n4" })];
+  const m = mundo([...SETE, ...fundo]);
+  toque(m, "ls-item", { id: "x1" });
+  toque(m, "ls-dentro-novo", { id: "x1" });
+  assert.match(m.html(), /<h2>Novo item dentro<\/h2>/);
+  assert.match(m.html(), /Dentro de “Interestelar”/);
+  assert.match(m.html(), /<form class="col" data-form="ls-dentro"/);
+  m.preencher({ "ls-dentro-t": "Os bastidores" });
+  m.semTrava(); m.r('FORMS["ls-dentro"]()');
+  const novo = m.r('[...PV.itens.values()].find(i => i.titulo === "Os bastidores")');
+  assert.deepEqual([novo.lista, novo.colecao, novo.dentroDe], ["colecao", "f", "x1"]);
+  assert.equal(m.campos["#ls-dentro-t"].value, "", "o campo fica vazio");
+  assert.equal(m.r("!!folhaAtual.lsDentro"), true, "a folha fica, pronta para o próximo");
+  assert.equal(m.r("__brindes").at(-1), "Guardado dentro de “Interestelar”.");
+  m.r("__desfazer()");
+  assert.equal(m.r('[...PV.itens.values()].some(i => i.titulo === "Os bastidores")'), false);
+  toque(m, "ls-dentro-pronto", { id: "x1" });
+  assert.equal(m.r("folhaAtual"), null, "Pronto fecha esta e a do item");
+  toque(m, "ls-item", { id: "n5" });
+  toque(m, "ls-dentro-novo", { id: "n5" });
+  assert.equal(m.r("__brindes").at(-1), "Cabem no máximo 5 níveis de item dentro de item.");
+  assert.equal(m.r("folhaAtual.lsItem"), "n5");
+});
+
+test("Colocar dentro de… escolhe um item da lista; a recusa vem com a mensagem e a folha fica; Mudar de lista leva os de dentro", () => {
+  const m = mundo([...SETE, item("y1", { colecao: "g" })]);
+  toque(m, "ls-item", { id: "x1" });
+  toque(m, "ls-colocar", { id: "x1" });
+  let h = m.html();
+  assert.match(h, /<h2>Colocar dentro de…<\/h2>/);
+  const alvos = [...h.matchAll(/data-acao="ls-colocar-em" data-id="x1" data-em="([^"]*)"/g)].map(x => x[1]);
+  assert.deepEqual(alvos, ["x2", "x3", "x4", "x5", "x6", "x7"], "os outros itens da lista, na ordem dela");
+  assert.match(h, /data-em="x3" style="--nivel:1"/, "os de dentro recuados");
+  toque(m, "ls-colocar-em", { id: "x1", em: "x2" });
+  assert.equal(m.it("x1").dentroDe, "x2");
+  assert.equal(m.r("folhaAtual"), null);
+  assert.equal(m.r("__brindes").at(-1), "Foi para dentro de “A Chegada”.");
+  m.r("__desfazer()");
+  assert.equal(m.it("x1").dentroDe, undefined);
+  /* o de cima nao cabe dentro do de dentro: a mensagem de podeFicarDentro, e a escolha continua aberta */
+  toque(m, "ls-item", { id: "x2" });
+  toque(m, "ls-colocar", { id: "x2" });
+  assert.ok(!/data-em="x[234]"/.test(m.html()), "nem ele nem os de dentro dele são oferecidos");
+  toque(m, "ls-colocar-em", { id: "x2", em: "x3" });
+  assert.equal(m.r("__brindes").at(-1), "Esse item está dentro dele: não dá para inverter.");
+  assert.equal(m.r("!!folhaAtual.lsColocar"), true);
+  m.r("fecharTodasAsFolhas()");
+  /* o de dentro pode sair para a raiz */
+  toque(m, "ls-item", { id: "x3" });
+  toque(m, "ls-colocar", { id: "x3" });
+  h = m.html();
+  assert.match(h, /data-acao="ls-colocar-em" data-id="x3" data-em=""/);
+  assert.match(h, /data-em="x2"[^>]*>.*?<small>Ele já está dentro deste<\/small>/s);
+  toque(m, "ls-colocar-em", { id: "x3", em: "" });
+  assert.equal(m.r('listaArvore("f").pai.has("x3")'), false);
+  /* Mudar de lista */
+  toque(m, "ls-item", { id: "x2" });
+  toque(m, "ls-mudar", { id: "x2" });
+  h = m.html();
+  assert.match(h, /<h2>Mudar de lista<\/h2>/);
+  assert.deepEqual([...h.matchAll(/data-acao="ls-mudar-para" data-id="x2" data-para="([^"]+)"/g)].map(x => x[1]), ["umdia", "g"]);
+  toque(m, "ls-mudar-para", { id: "x2", para: "g" });
+  assert.deepEqual(naLista(m, "g"), ["y1", "x2", "x4"]);
+  assert.equal(m.r("__brindes").at(-1), "Foi para Ideias, com 1 item de dentro.");
+  assert.equal(m.r("folhaAtual"), null);
+  m.r("__desfazer()");
+  assert.deepEqual(naLista(m, "g"), ["y1"]);
 });

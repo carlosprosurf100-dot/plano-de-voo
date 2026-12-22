@@ -26,7 +26,7 @@ registrarAjuda({
   fquando: ["Quando", "A estrela de hoje, o dia marcado (não toca), o lembrete com dia e hora (toca, com o tipo de aviso), o prazo, o bloco da grade e a repetição. A seção abre sozinha quando a tarefa tem alguma data."],
   fonde: ["Onde e quanto", "Onde dá para fazer (vários lugares), quantos minutos leva, quantas milhas vale (100, 250 ou 500), a rota e a subcategoria, e se é o sapo do dia."],
   fligacoes: ["Ligações", "A que plano de voo e escala a tarefa pertence, o processo que ela acompanha, o agente de IA que a faz e de quem você está esperando algo. No alto fica a lista do que está ligado a ela (o plano, a escala, a tarefa-mãe, os passos e o processo): toque num deles para abrir."],
-  maisficha: ["Mais opções", "Virar plano abre o assistente com esta tarefa como destino; se um plano em voo já nasceu dela, Abrir o plano de voo leva até ele. Virar anotação guarda como material de consulta, sem data. Virar processo junta a um caso que você acompanha. Lixo manda para o lixo, com Desfazer; na lixeira, apaga de vez."],
+  maisficha: ["Mais opções", "Virar tarefa, no passo de um plano ou no item de uma lista, leva para Próximas ações. Virar plano abre o assistente com esta tarefa como destino; se um plano em voo já nasceu dela, Abrir o plano de voo leva até ele. Virar anotação guarda como material de consulta, sem data. Virar processo junta a um caso que você acompanha. Lixo manda para o lixo, com Desfazer; na lixeira, apaga de vez."],
 });
 
 /* ---------- o estado da tela ---------- */
@@ -413,14 +413,16 @@ function fxListas(it) {
   const p = PV.planos.get(it.plano);
   if (it.lista === "passo" || (p && p.origem !== it.id && ATIVAS.includes(it.lista))) listas.push(["passo", "Passo do plano"]);
   else if (it.lista === "origem") listas.push(["origem", "Guardado no plano"]);
+  else if (it.lista === "colecao") { const l = listaPorId(listaDoItem(it)); listas.push(["colecao", l ? l.nome : "Um dia"]); }  // o so item: a lista dele, pelo nome
   else if (!ATIVAS.includes(it.lista)) listas.push([it.lista, it.lista === "feito" ? "Concluídos" : "Lixo"]);
   return listas;
 }
-const FX_NOMES = { passo: "Passo do plano", referencia: "Anotação", origem: "Guardado no plano", feito: "Concluída", lixo: "No lixo" };
+const FX_NOMES = { passo: "Passo do plano", referencia: "Anotação", origem: "Guardado no plano", feito: "Concluída", lixo: "No lixo", colecao: "Item da lista" };
 const FX_AVISOS = {
   referencia: ["Anotação: não toca, não entra em Hoje e não conta em nada.", "anotacao"],
   passo: ["Passo do plano: fica fora das listas até virar tarefa.", "passos"],
   origem: ["Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver.", "deondeveio"],
+  colecao: ["Item de uma lista: não toca, não entra em Hoje e não conta em nada. Para pôr data, use Virar tarefa, nos três pontos.", "listas"],
 };
 const fxTemQuando = (E, it) => !!(E.hoje || E.dia || E.quando || E.prazo || E.bloco || (E.rep && E.rep.tipo) || it.hoje);
 const fxTemOnde = E => !!((E.ctxs && E.ctxs.length) || E.minutos || E.milhas || E.rota || E.sapo);
@@ -431,6 +433,7 @@ function fxDesenhar(f) {
   if (!it) return cabecalhoFolha("Tarefa", "ficha") + vazio("Não está mais aqui", "Este item foi apagado em outro aparelho.") +
     rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
   const L = E.ab.lista, id = esc(it.id), passo = L === "passo", origem = L === "origem", anot = L === "referencia", feita = !!it.feitoEm;
+  const soItem = L === "colecao";  // o so item de uma lista: titulo, detalhes, a lista, fotos e anexos; nada de data, milhas, plano ou concluir
   const aviso = FX_AVISOS[L] ? `<p class="sub">${FX_AVISOS[L][0]} ${ajuda(FX_AVISOS[L][1])}</p>` : "";
   /* o passo de uma tarefa (passos.js) mostra a mae; so a tarefa aberta das listas ativas se divide (o passo nao: a vez dele
      e a da mae); o que ficou dos passos antigos aparece so para ler */
@@ -440,20 +443,20 @@ function fxDesenhar(f) {
     : filhos.length ? `<div id="e-passos">${fxListaDePassos(it, { ordenando: E.ordenando })}</div>` : "") + fxPassosAntigos(it);
   const topo = mpCaminhoDaFicha(it) + campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) + (mae ? fxCampoPassoDe(it, mae) : "") +
     campo("Detalhes", `<textarea id="e-nota" rows="3" placeholder="Detalhes, links, telefone…">${esc(E.nota)}</textarea>`) + blocoLinks(it) +
-    campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select>`, "lista") + aviso +
+    campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`, "lista") + aviso +
     mpVerNoMapaDaFicha(it);  // 4.5: no alto, sempre a vista, nunca numa secao fechada
   const n = E.fotos.length + E.anexos.length, sid = s => `fx-${s}-${it.id}`;
   const anexar = Cap.fotos ? `<div class="av-botoes"><button type="button" class="bt" data-acao="ficha-anexar" data-id="${id}">${ICO.anexo}Anexar foto ou arquivo</button>${ajuda("anexar")}</div>` : "";
   const secoes = [
-    passo || anot ? "" : secaoRecolhivel(sid("quando"), "Quando", fxCorpoQuando(it, E), fxTemQuando(E, it), "fquando"),
-    secaoRecolhivel(sid("onde"), anot ? "Pasta" : "Onde e quanto", fxCorpoOnde(E, it), fxTemOnde(E), anot ? "ondeguardar" : "fonde"),
+    passo || anot || soItem ? "" : secaoRecolhivel(sid("quando"), "Quando", fxCorpoQuando(it, E), fxTemQuando(E, it), "fquando"),
+    soItem ? "" : secaoRecolhivel(sid("onde"), anot ? "Pasta" : "Onde e quanto", fxCorpoOnde(E, it), fxTemOnde(E), anot ? "ondeguardar" : "fonde"),
     dividir || filhos.length || antigos ? secaoRecolhivel(sid("passos"), `Passos <span class="conta" id="e-passos-conta">${esc(contagemDePassos(it))}</span>`,
       corpoPassos, filhos.length > 0 || antigos, "subtarefas") : "",
-    anot ? "" : secaoRecolhivel(sid("ligacoes"), "Ligações", fxCorpoLigacoes(it, E), fxTemLigacoes(E, it), "fligacoes"),
+    anot || soItem ? "" : secaoRecolhivel(sid("ligacoes"), "Ligações", fxCorpoLigacoes(it, E), fxTemLigacoes(E, it), "fligacoes"),
     secaoRecolhivel(sid("anexos"), `Fotos e anexos${n ? ` <span class="conta">${n}</span>` : ""}`, `<div id="e-anexos">${fxBlocoAnexos(E)}</div>${anexar}`, n > 0, "anexos"),
     secaoRecolhivel(sid("hist"), "Histórico", `<div id="e-hist">${fxCorpoHistorico(it, E.hist)}</div>`, false, "historico"),
   ].join("");
-  const concluir = origem || anot ? "" : `<button type="button" class="bt" data-acao="concluir" data-id="${id}" data-para="${feita ? "aberta" : "feita"}" data-fecha="1">${feita ? "Reabrir" : "Concluir"}</button>`;
+  const concluir = origem || anot || soItem ? "" : `<button type="button" class="bt" data-acao="concluir" data-id="${id}" data-para="${feita ? "aberta" : "feita"}" data-fecha="1">${feita ? "Reabrir" : "Concluir"}</button>`;
   return cabecalhoFolha(FX_NOMES[L] || "Tarefa", "ficha") + `<div class="ficha-corpo">${topo}${secoes}${E.perguntaSerie ? fxPerguntaSerie(it.id) : ""}</div>` +
     `<div class="rodape entre"><button type="button" class="bt-icone" data-acao="ficha-mais" data-id="${id}" aria-label="Mais opções">${ICO.opcoes}</button>` +
     `<span class="lado">${concluir}<button type="button" class="bt forte" data-acao="salvar-item" data-id="${id}">Salvar</button></span></div>`;
@@ -788,8 +791,12 @@ function fxExcluirDaSerie(id, modo) {
 const fxPodeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "colecao") && it.lista !== "referencia" &&
   (typeof virarPlano === "function" || typeof abrirAssistente === "function");
 /* O plano em voo que nasceu deste item (do 3.0): no lugar de Virar plano, o ⋯ o abre. O item pode estar guardado no
-   plano (origem) ou ter ficado na lista dele (espera alguem, data no futuro, anotacao). Rascunho continua em Virar plano. */
-const fxPlanoQueNasceuDe = id => [...PV.planos.values()].find(p => p.estado === "em_voo" && p.origem === id) || null;
+   plano (origem) ou ter ficado na lista dele (espera alguem, data no futuro, anotacao). Rascunho continua em Virar plano.
+   O elo vale dos dois lados: o item que voltou a ser so item (o `plano` dele saiu) pode virar plano de novo. */
+function fxPlanoQueNasceuDe(id) {
+  const it = acharItem(id);
+  return (it && it.plano && [...PV.planos.values()].find(p => p.estado === "em_voo" && p.origem === id && p.id === it.plano)) || null;
+}
 function fxAbrirMais(id) {
   if (!acharItem(id)) return;
   botoesMudaram();
@@ -801,7 +808,9 @@ function fxDesenharMais(id) {
   const L = it.lista, i = esc(id), op = (acao, ico, titulo, sub, perigo) =>
     `<button type="button" class="escolha${perigo ? " perigo" : ""}" data-acao="${acao}" data-id="${i}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
   const ops = [], voo = fxPlanoQueNasceuDe(id);
-  if ((L === "passo" && !it.feitoEm) || L === "referencia") ops.push(op("ficha-virar-tarefa", ICO.acoes, "Virar tarefa", L === "passo" ? "Entra nas suas listas, ligada ao plano" : "Vai para Próximas ações, na mesma pasta"));
+  const doItem = typeof ftItemQueViraTarefa === "function" && ftItemQueViraTarefa(it);  // o so item de uma lista (Um dia tambem)
+  if ((L === "passo" && !it.feitoEm) || L === "referencia" || doItem) ops.push(op("ficha-virar-tarefa", ICO.acoes, "Virar tarefa",
+    L === "passo" ? "Entra nas suas listas, ligada ao plano" : doItem ? "Entra em Próximas ações e continua na lista" : "Vai para Próximas ações, na mesma pasta"));
   if (voo) ops.push(op("ficha-abrir-plano", ICO.planos, "Abrir o plano de voo", `Nasceu daqui: ${esc(String(voo.destino || "").slice(0, 40))}`));
   else if (fxPodeVirarPlano(it)) ops.push(op("virar-plano", ICO.planos, "Virar plano", "Tem vários passos: abre o assistente"));
   if (ATIVAS.includes(L) && L !== "referencia") ops.push(op("virar-anotacao", ICO.arquivo, "Virar anotação", "Material de consulta, sem data"));
@@ -958,7 +967,7 @@ registrarAcoes({
     if (!processo || toqueRepetido() || typeof abrirProcesso !== "function") return;
     if (await salvarItem(d.id)) abrirProcesso(processo);
   },
-  /* o passo abre a folha Virar tarefa; a anotacao vai para Proximas acoes (anotacoes.js) */
+  /* o passo e o so item de uma lista abrem a folha Virar tarefa; a anotacao vai para Proximas acoes (anotacoes.js) */
   async "ficha-virar-tarefa"(d) {
     fxSairDoMenu(d.id);
     const it = acharItem(d.id);
@@ -966,7 +975,7 @@ registrarAcoes({
     if (it.lista === "referencia") return ACOES_ANOTACOES["anot-virar-tarefa"](d);
     if (!(await salvarItem(d.id))) return;
     const x = acharItem(d.id);
-    if (x && x.lista === "passo" && typeof abrirVirarTarefa === "function") abrirVirarTarefa(d.id);
+    if (typeof abrirVirarTarefa === "function" && x && (x.lista === "passo" || ftItemQueViraTarefa(x))) abrirVirarTarefa(d.id);
   },
   "lixo-ficha"(d) { if (toqueRepetido()) return; fxSairDoMenu(d.id); fxLixo(d.id); },
   /* do ⋯ da ficha e da linha de Concluidos e Lixo (telas-memoria.js): a linha some, e o eco do toque cairia na de baixo.

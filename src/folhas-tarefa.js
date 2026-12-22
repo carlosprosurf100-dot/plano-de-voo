@@ -288,17 +288,28 @@ function ftDoMenu(id, campos, texto) {
 }
 
 /* ---------- Virar tarefa ---------- */
+/* Vira tarefa o passo do plano e o so item de uma lista (Um dia tambem), que ainda nao foi ticado. O item de lista ganha o
+   prazo opcional e continua na lista, com a marca de tarefa (itemViraTarefa, listas-acoes.js). */
+const ftItemQueViraTarefa = it => !!it && !it.feitoEm && situacaoNaLista(it) === "item" && !!listaDoItem(it);
 function abrirVirarTarefa(id) {
-  const it = acharItem(id);
-  if (!it || it.lista !== "passo" || it.feitoEm) { brinde(PASSO_MUDOU); return desenhar(); }
+  const it = acharItem(id), daLista = ftItemQueViraTarefa(it);
+  if (!daLista && (!it || it.lista !== "passo" || it.feitoEm)) { brinde(it && listaDoItem(it) ? "Este item já mudou em outro lugar." : PASSO_MUDOU); return desenhar(); }
   botoesMudaram();
-  const VT = { id, dia: "", hora: "", alarme: "lembrete" };
+  const VT = { id, dia: "", hora: "", alarme: "lembrete", daLista, prazo: "", prazoHora: "" };
   const escolha = (modo, ico, titulo, sub) => `<button type="button" class="escolha" data-acao="vt" data-modo="${modo}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
   /* o "So nesta tarefa…" do campo nao e um tipo: a sequencia (um objeto) vem do editor, por cima desta folha */
   const lerAlarme = () => { const a = valor("#vt-alarme"); if (a !== FX_SO_NESTA) VT.alarme = a; };
-  abrirFolha({ VT, guardar() { if (temCampo("#vt-dia")) { VT.dia = valor("#vt-dia"); VT.hora = valor("#vt-hora"); if (temCampo("#vt-alarme")) lerAlarme(); } },
+  /* o prazo fica fora do formulario do dia: vale tambem para Sem data e Para hoje */
+  const prazo = () => (VT.daLista ? `<div class="linha2">${campo("Prazo (opcional)", `<input type="date" id="vt-prazo" value="${esc(VT.prazo)}">`, "prazo")}
+      ${campo("Hora do prazo", `<input type="time" id="vt-prazo-hora" value="${esc(VT.prazoHora)}">`)}</div>
+    <p class="sub">O prazo vale para qualquer escolha abaixo e não toca.</p>` : "");
+  abrirFolha({ VT,
+    guardar() {
+      if (temCampo("#vt-dia")) { VT.dia = valor("#vt-dia"); VT.hora = valor("#vt-hora"); if (temCampo("#vt-alarme")) lerAlarme(); }
+      if (temCampo("#vt-prazo")) { VT.prazo = valor("#vt-prazo"); VT.prazoHora = valor("#vt-prazo-hora"); }
+    },
     desenhar() {
-      return cabecalhoFolha("Virar tarefa", "virartarefa") + `<p class="pergunta">${esc((acharItem(id) || it).titulo)}</p>
+      return cabecalhoFolha("Virar tarefa", VT.daLista ? "virartarefalista" : "virartarefa") + `<p class="pergunta">${esc((acharItem(id) || it).titulo)}</p>${prazo()}
         <div class="escolhas">${escolha("sem", ICO.acoes, "Sem data", "Vai para Próximas ações")}${escolha("hoje", ICO.hoje, "Para hoje", "Entra em Hoje, sem tocar")}</div>
         <form class="col" data-form="vt-data" autocomplete="off"><div class="linha2">${campo("Dia", `<input type="date" id="vt-dia" min="${diaISO()}" value="${esc(VT.dia)}">`)}
           ${campo("Hora (opcional)", `<input type="time" id="vt-hora" value="${esc(VT.hora)}">`)}</div>
@@ -320,12 +331,26 @@ function ftFazerVirarTarefa(id, escolha) {
   });
   return true;
 }
-/* Um erro de data mantem a folha aberta; se o passo mudou em outro lugar, ela fecha. */
+/* O so item de lista vira tarefa com o prazo da folha e continua na lista. O Desfazer o devolve a so item. */
+function ftItemViraTarefa(VT, escolha) {
+  const prazo = VT.prazo ? VT.prazo + (VT.prazoHora ? "T" + VT.prazoHora : "") : null;
+  const r = lsTentar(() => itemViraTarefa(VT.id, Object.assign({}, escolha, { prazo })));
+  if (!r) return false;
+  const it = r.item, l = listaPorId(listaDoItem(it));
+  const base = it.quando ? `Virou lembrete: toca ${quandoCurto(it.quando)}.` : it.dia ? `Virou tarefa para ${dataCurta(it.dia)}. Não toca.`
+    : it.hoje ? "Virou tarefa e entrou em Hoje." : it.prazo ? `Virou tarefa, com prazo para ${dataCurta(String(it.prazo).slice(0, 10))}.` : "Virou tarefa, sem data.";
+  lsAvisar(`${base} Continua em ${l ? l.nome : "Um dia"}.`, r.rastro);
+  return true;
+}
+/* Um erro de data mantem a folha aberta; se o passo (ou o item) mudou em outro lugar, ela fecha. */
 function ftEscolherVirarTarefa(escolha) {
   const VT = folhaAtual && folhaAtual.VT;
   if (!VT || toqueRepetido()) return;
-  const it = acharItem(VT.id), mudou = !it || it.lista !== "passo" || it.feitoEm;
-  if (!ftFazerVirarTarefa(VT.id, escolha) && !mudou) return;
+  folhaAtual.guardar();
+  const it = acharItem(VT.id), mudou = VT.daLista ? !ftItemQueViraTarefa(it) : !it || it.lista !== "passo" || it.feitoEm;
+  const virou = VT.daLista ? !mudou && ftItemViraTarefa(VT, escolha) : ftFazerVirarTarefa(VT.id, escolha);
+  if (mudou && VT.daLista) brinde("Este item já mudou em outro lugar.");
+  if (!virou && !mudou) return;
   botoesMudaram();
   fecharFolha();
   desenhar();
@@ -490,7 +515,7 @@ registrarForms({
   "vt-data"() {
     const VT = folhaAtual && folhaAtual.VT;
     if (!VT) return "folha";
-    folhaAtual.guardar();
+    folhaAtual.guardar();  // antes de ler o dia: ftEscolherVirarTarefa guarda de novo, sem mudar nada
     ftEscolherVirarTarefa({ modo: "data", dia: VT.dia, hora: VT.hora, alarme: VT.alarme });
     return "folha";
   },

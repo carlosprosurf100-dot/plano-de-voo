@@ -47,6 +47,7 @@ function lerCamposDoAssistente(W) {
   ler("w-temp-b", v => { t.desvio = v; });
   ler("w-primeira", v => { p.rasc.primeira = v; });
   ler("w-hoje", (v, el) => { p.rasc.hoje = !!el.checked; });
+  ler("w-levar", (v, el) => { p.rasc.levarDentro = !!el.checked; });
   const e = p.escalas.find(x => x.id === aberta);
   if (!e) return;
   ler("w-nome", v => { if (v.trim()) e.nome = v.trim(); });
@@ -105,8 +106,9 @@ function conferirAssistente() {
    chega: onde o plano novo chega. volta: ids dos assistentes de cima. tela: o plano em cuja tela se abriu.
    guardar: cria o rascunho ja (o destino foi digitado por ele, no "+").
    final: um destino final (sem escalas, sem tempestades); porque, rota e data vem da folha "Novo destino final".
+   levarDentro: o item de lista tem itens dentro; a caixa que os leva como passos nasce marcada.
    Com um assistente ja no topo, este toma o lugar dele na mesma folha (o de antes e guardado). */
-function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], volta = [], tela = null, guardar = false, final = false, porque = "", rota = "", data = null } = {}) {
+function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], volta = [], tela = null, guardar = false, final = false, porque = "", rota = "", data = null, levarDentro = false } = {}) {
   const existente = planoId ? PV.planos.get(planoId) : deItem ? rascunhoDoItem(deItem) : null;
   if (planoId && (!existente || existente.estado !== "rascunho")) {
     fecharTodasAsFolhas();
@@ -118,7 +120,8 @@ function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], vol
   const pai = chega.length && PV.planos.get(chega[0].plano);
   /* o plano que chega leva a rota do pai, ate o "" de Sem rota (como criarVoo) */
   const p = comoRascunho(existente || novoPlano(Object.assign({ estado: "rascunho", destino, chega, rumo: pai ? pai.rumo || "" : "" }, pai && pai.rota != null ? { rota: pai.rota } : {},
-    deItem ? { origem: deItem } : {}, final ? { final: true } : {}, porque ? { porque } : {}, rota ? { rota } : {}, data ? { data } : {})));
+    deItem ? { origem: deItem } : {}, final ? { final: true } : {}, porque ? { porque } : {}, rota ? { rota } : {}, data ? { data } : {},
+    levarDentro ? { rasc: { levarDentro: true } } : {})));
   const inicial = retratoDoPlano(p), W = { p, base: existente ? inicial : null, inicial, volta, tela, aberta: "", saiu: false, pensando: false };
   const anterior = assistenteAberto();
   if (anterior && !anterior.saiu) { guardarAssistente({ criar: true }); anterior.saiu = true; }
@@ -138,13 +141,14 @@ function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], vol
 
 /* ---------- item -> plano ---------- */
 const podeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "colecao");
-/* O item so muda quando o plano decola. Se ele ja e de um plano, o novo chega na escala dele. */
+/* O item so muda quando o plano decola. Se ele ja e de um plano, o novo chega na escala dele. O item de lista com itens
+   dentro abre com a caixa "Levar os itens de dentro como passos" marcada (rasc.levarDentro). */
 function virarPlano(itemId) {
   const it = acharItem(itemId);
   if (!podeVirarPlano(it)) { brinde("Este item já mudou em outro lugar."); return desenhar(); }
   const pai = PV.planos.get(it.plano);
   abrirAssistente({ destino: it.titulo, deItem: it.id, tela: T.rota === "planos" ? T.planoAberto : null,
-    chega: pai && pai.origem !== it.id ? [{ plano: pai.id, escala: escalaValida(pai, it.escala) }] : [] });
+    chega: pai && pai.origem !== it.id ? [{ plano: pai.id, escala: escalaValida(pai, it.escala) }] : [], levarDentro: itensQueViramPassos(it.id).length > 0 });
 }
 /* Do "+": se ha mais do que uma linha de texto, anexo ou lembrete, o que foi capturado vira um item ANTES de abrir o
    assistente, e fica mesmo que ele desista do plano. O anexo que ainda sobe vai para esse item. Devolve o item ou null. */
@@ -186,9 +190,17 @@ function desenharAssistente(W) {
   if (passo === 3) return topo("Tempestades", "tempestades") + passoTempestades(p) + fim(p.tempestades.length ? "Seguir" : "Sem riscos, seguir");
   return topo("Decolagem", "decolar") + passoDecolagem(p, cima) + (cima ? fim("Guardar e voltar", "w-subir") : fim("Decolar", "w-decolar"));
 }
+/* O item de lista com itens abertos logo dentro: a caixa que os leva como passos do plano (marcada, se ele nao a tirou).
+   Aparece no destino e na decolagem. */
+function caixaLevarDentro(p) {
+  const n = p.origem ? itensQueViramPassos(p.origem).length : 0;
+  if (!n) return "";
+  return `<div class="as-levar"><label class="as-hoje"><input type="checkbox" id="w-levar"${p.rasc.levarDentro !== false ? " checked" : ""}><span>${n === 1 ? "Levar o item de dentro como passo" : `Levar os ${n} itens de dentro como passos`}</span></label>${ajuda("levardentro")}</div>
+    <p class="sub">${n === 1 ? "Ele continua" : "Eles continuam"} na lista, com a marca de passo do plano.</p>`;
+}
 function passoDestino(p) {
   const rota = rotaPorId(p.rota), pil = (v, rot, on) => `<button type="button" class="pilula" data-acao="w-rota" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
-  return campo(p.final ? "O que é chegar lá?" : "Aonde você quer chegar?", `<input type="text" id="w-destino" data-foco value="${esc(p.destino)}" placeholder="Ex.: loja própria vendendo sozinha" autocomplete="off">`)
+  return caixaLevarDentro(p) + campo(p.final ? "O que é chegar lá?" : "Aonde você quer chegar?", `<input type="text" id="w-destino" data-foco value="${esc(p.destino)}" placeholder="Ex.: loja própria vendendo sozinha" autocomplete="off">`)
     + campo("Por que isso importa?", `<input type="text" id="w-porque" value="${esc(p.porque || "")}" placeholder="O motivo é o combustível" autocomplete="off">`)
     + campo("Pouso estimado (opcional)", `<input type="date" id="w-data" value="${esc(p.data || "")}">`, "estimativa")
     + campo("Rota", `<div class="trilho" role="group" aria-label="Rota">${pil("", "Sem rota", !rota) + rotas().map(r => pil(r.id, r.nome, !!rota && rota.id === r.id)).join("")}</div>` +
@@ -238,7 +250,8 @@ function passoDecolagem(p, cima) {
     ${vao.length ? `<h3 class="rotulo">Decolam junto</h3>${linhas(vao)}` : ""}
     ${ficam.length ? `<h3 class="rotulo">Continuam em rascunho</h3><p class="sub">Ainda sem escala nem outro plano pronto chegando.</p>${linhas(ficam)}` : ""}
     ${campo("Primeira ação, que dá para fazer já (opcional)", `<input type="text" id="w-primeira" data-foco value="${esc(p.rasc.primeira)}" placeholder="Ligar, escrever, pesquisar…" autocomplete="off">`)}
-    <label class="as-hoje"><input type="checkbox" id="w-hoje"${p.rasc.hoje ? " checked" : ""}><span>Pôr essa ação na lista de hoje</span></label>`;
+    <label class="as-hoje"><input type="checkbox" id="w-hoje"${p.rasc.hoje ? " checked" : ""}><span>Pôr essa ação na lista de hoje</span></label>
+    ${caixaLevarDentro(p)}`;  // de novo aqui: o rascunho retomado pode pular o passo 1, e o item pode ter ganho itens dentro
 }
 
 /* ---------- mexer ---------- */
@@ -278,7 +291,7 @@ function decolar() {
   lerCamposDoAssistente(W);
   gravarAssistente(W, true);
   const subiram = [W.p, ...decolamJunto(W.p).vao].map(x => levantarVoo(x));
-  for (const { p } of subiram) levarOrigem(p);
+  for (const { p, rasc } of subiram) levarOrigem(p, rasc);
   for (const { p, rasc } of subiram) criarDoRascunho(p, rasc);
   W.saiu = true;
   botoesMudaram();
@@ -301,13 +314,9 @@ function levantarVoo(rascunho) {
   Banco.plano(p);
   return { p, rasc };
 }
-function levarOrigem(p) {
-  const it = p.origem && PV.itens.get(p.origem);
-  if (!podeVirarPlano(it) || (it.antes && it.plano === p.id)) return;
-  const outro = it.antes && PV.planos.get(it.plano);
-  if (outro && outro.origem === it.id && outro.estado !== "rascunho") return;  // ja virou outro plano
-  levarParaOPlano(it, p.id);
-  Banco.item(it);
+/* O item de origem vai para o plano e, se a caixa ficou marcada (o padrao), os itens de dentro viram passos. */
+function levarOrigem(p, rasc) {
+  if (p.origem) levarItemParaOPlano(p, p.origem, !rasc || rasc.levarDentro !== false);
 }
 function criarDoRascunho(p, { primeira, hoje, textos }) {
   const criar = (id, titulo, campos) => { if (titulo.trim()) Banco.criarItem(novoItem(Object.assign({ id, titulo: titulo.trim(), plano: p.id }, campos))); };

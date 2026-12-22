@@ -881,3 +881,67 @@ test("Fazer hoje com estrela de outro dia mostra quando ela foi marcada; a de ho
   m.r('abrirEdicao("c")');
   assert.doesNotMatch(m.html(), /marcada/, "estrela de hoje: nada a dizer");
 });
+
+/* ---------- a ficha de um item de lista ---------- */
+const FILMES = { "lista.f": { nome: "Filmes", ordem: 1, ver: "tick", relembrar: false, colunas: [{ id: "a", nome: "Quero ver" }], criada: 1 } };
+const doFilme = (id, mais = {}) => tarefa(id, Object.assign({ titulo: "Interestelar", lista: "colecao", colecao: "f", coluna: "a", ordemLista: 1 }, mais));
+function comFilmes(...its) {
+  const m = carregar({ agoraEm: AGORA, itens: its, planos: [{ id: "p", destino: "Maratona", estado: "em_voo", origem: "b", escalas: [] }] });
+  m.r(`PV.cfg = ${J(FILMES)}`);
+  return m;
+}
+test("ficha de um item de lista: título, detalhes, fotos e anexos e a lista; nada de data, estrela, sapo, bloco, milhas, plano ou concluir", () => {
+  const m = comFilmes(doFilme("a", { nota: "No cinema", fotos: ["f1"] }));
+  m.r('abrirEdicao("a")');
+  const h = m.html();
+  assert.match(h, /<h2>Item da lista<\/h2>/);
+  for (const id of ["e-titulo", "e-nota", "e-lista"]) assert.match(h, new RegExp(`id="${id}"`), id);
+  assert.match(h, /<span class="dobra-titulo">Fotos e anexos/);
+  assert.match(h, /<option value="colecao" selected>Filmes<\/option>/, "a lista dele, pelo nome");
+  assert.doesNotMatch(h, />Lixo<\/option>/);
+  for (const id of ["e-dia", "e-quando", "e-prazo", "e-prazo-hora", "e-plano", "e-min", "e-quem", "e-sub-novo"]) assert.doesNotMatch(h, new RegExp(`id="${id}"`), id);
+  for (const a of ["ficha-hoje", "ficha-sapo", "ficha-milhas", "ficha-bloco-dia", "concluir"]) assert.doesNotMatch(h, new RegExp(`data-acao="${a}"`), a);
+  assert.match(h, /Item de uma lista: não toca/, "o aviso diz o que ele é");
+  for (const [, k] of h.matchAll(/data-ajuda="([^"]+)"/g)) assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}])`), "o ? " + k);
+  /* o nome da lista e texto dele: escapado */
+  m.r(`fecharTodasAsFolhas(); PV.cfg = { "lista.f": Object.assign({}, PV.cfg["lista.f"], { nome: ${J(RUIM)} }) }; abrirEdicao("a")`);
+  assert.ok(!m.html().includes(RUIM) && m.html().includes(`<option value="colecao" selected>${m.r(`esc(${J(RUIM)})`)}</option>`));
+});
+
+test("ficha de um item de lista: salvar muda só o que mudou e ele continua só item da lista", async () => {
+  const m = comFilmes(doFilme("a", { nota: "No cinema", fotos: ["f1"] }));
+  m.r('abrirEdicao("a")');
+  m.preencher({ "e-titulo": "Interestelar (IMAX)", "e-nota": "No cinema", "e-lista": "colecao" });
+  assert.equal(await m.r('salvarItem("a")'), true);
+  const g = ultimo(m, "a");
+  assert.deepEqual([g.titulo, g.nota, g.fotos, g.lista, g.colecao, g.coluna, g.ordemLista], ["Interestelar (IMAX)", "No cinema", ["f1"], "colecao", "f", "a", 1]);
+  for (const k of ["hoje", "dia", "quando", "prazo", "sapo", "bloco", "plano", "serie"]) assert.ok(!g[k], k);
+});
+
+test("⋯ do item de lista: Virar tarefa abre a folha com o prazo; depois de voltar a ser só item, Virar plano volta no lugar de Abrir o plano", async () => {
+  const m = comFilmes(doFilme("a"), doFilme("b", { titulo: "Maratona", lista: "origem", plano: "p", antes: { lista: "colecao", plano: null, escala: null }, ordemLista: 2 }));
+  const mais = id => { m.r(`fecharTodasAsFolhas(); abrirEdicao(${J(id)})`); m.semTrava(); m.r(`ACOES["ficha-mais"]({ id: ${J(id)} })`); return m.html(); };
+  let h = mais("a");
+  assert.match(h, /data-acao="ficha-virar-tarefa" data-id="a"/);
+  assert.match(h, /data-acao="virar-plano" data-id="a"/);
+  m.preencher({});
+  m.semTrava(); await m.r('ACOES["ficha-virar-tarefa"]({ id: "a" })');
+  assert.match(m.html(), /<h2>Virar tarefa<\/h2>/);
+  assert.match(m.html(), /id="vt-prazo"/);
+  h = mais("b");
+  assert.match(h, /data-acao="ficha-abrir-plano" data-id="b"/);
+  m.r('fecharTodasAsFolhas(); voltarASoItem("b")');
+  assert.equal(m.pl("p").estado, "em_voo", "o plano continua");
+  h = mais("b");
+  assert.doesNotMatch(h, /ficha-abrir-plano/, "o elo do item com o plano se cortou");
+  assert.match(h, /data-acao="virar-plano" data-id="b"/);
+});
+
+test("mandar para Um dia pela Lista da ficha uma tarefa que veio de Filmes: volta para Filmes, com o aviso", async () => {
+  const m = comFilmes(doFilme("t", { titulo: "Ver no cinema", lista: "proximas", hoje: HOJE }));
+  m.r('abrirEdicao("t")');
+  m.preencher({ "e-lista": "umdia" });
+  assert.equal(await m.r('salvarItem("t")'), true);
+  assert.deepEqual([m.it("t").lista, m.it("t").colecao, m.it("t").hoje], ["colecao", "f", null]);
+  assert.equal(m.r("__brindes").pop(), "Voltou para Filmes.");
+});
