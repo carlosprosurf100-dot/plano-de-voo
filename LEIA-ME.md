@@ -273,6 +273,9 @@ começo de cada chamada (guardar as concluídas, gerar as repetições, acertar 
   num só item leva os de dentro e diz quais; numa tarefa leva só ela e diz o que ficou na lista. `editar_tarefa` com
   `lista: "umdia"` numa tarefa de outra lista a devolve para ela ("Voltou para Filmes"). Apagar uma lista é só no app,
   e o título que começa com o nome de uma lista não é levado para ela pelo MCP.
+- **Limite das listas no app:** com 1.000 tarefas ativas ou mais, a leitura do banco vem cortada. Aí o nome no começo do
+  título ("lista filmes …") nunca leva o item para a lista (ele fica na Caixa de entrada); a lembrança do dia continua,
+  porque olha só a hora da última leitura (`leuEm`), e não se ela veio inteira.
 - As respostas são texto curto em português, com o id de cada tarefa e cada data por extenso ("sexta, 26/12/2026
   às 15:00"). As datas são do Brasil (fuso de São Paulo). "Feito" só depois de o banco confirmar.
 

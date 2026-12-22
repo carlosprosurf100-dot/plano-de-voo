@@ -112,10 +112,12 @@ const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_v
 function guardarConcluidas() {
   const corte = inicioDoDia(), comPassoAberto = maesComPassoAberto();
   for (const i of [...PV.itens.values()]) if (contaComoFeita(i) && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia" && !esperaAMae(i) && !comPassoAberto.has(i.id)) {
-    /* o item de Um dia (sem de cima) conclui e continua na lista dele, ticado: lembra de onde veio e que era so item */
+    /* o item de Um dia (sem de cima) conclui e continua na lista dele, ticado: lembra de onde veio e que era so item. A
+       tarefa perde a marca que ficou de outra vez (ela faria a linha "feito" ser lida como so item, situacaoNaLista) */
     const eraItem = i.lista === "umdia" && !i.pai;
     lembrarDaLista(i);
     Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false }, eraItem ? { eraItem: true } : {});
+    if (!eraItem) delete i.eraItem;
     Banco.item(i);
   }
 }

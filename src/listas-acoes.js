@@ -79,11 +79,21 @@ function laComoSoItem(x, listaId) {
   else { x.lista = "colecao"; x.colecao = listaId; }
   return x;
 }
-/* Leva para outra lista: o so item muda de linha; a tarefa, o plano, o processo e a anotacao so trocam a `colecao`. */
+/* Leva para outra lista: o so item muda de linha; a tarefa, o plano, o processo e a anotacao so trocam a `colecao`. O
+   item de Um dia ja guardado em Concluidos (lista "feito") tambem: continua concluido, ticado na outra lista. */
 function laLevarPara(x, listaId) {
-  if (situacaoNaLista(x) === "item") return laComoSoItem(x, listaId);
+  if (situacaoNaLista(x) === "item" && x.lista !== "feito") return laComoSoItem(x, listaId);
   x.colecao = listaId;
   return x;
+}
+/* "" ou a recusa, se alguma das linhas, como vao ficar (o item primeiro, depois os de dentro), e lista "colecao" com
+   data, estrela, sapo, bloco, prazo, plano ou repeticao: o Android e a web nao leem a lista "colecao", e o alarme
+   calaria. Um dia aceita, como sempre (a linha continua "umdia"). L: a lista para onde vao. A mesma conta vale na
+   Entrada, no mudar de lista, no apagar a lista e no MCP. */
+function laDataQueImpede(linhas, L) {
+  const x = linhas.find(i => i.lista === "colecao" && LA_SO_DE_TAREFA.some(k => !!i[k]));
+  if (!x) return "";
+  return `Um item de lista não tem data. Tire a data ${x === linhas[0] ? "" : `de “${x.titulo}” `}na ficha antes de guardar em ${L.nome}.`;
 }
 /* Tira o que faz dele tarefa: datas, estrela, sapo, bloco, plano, repeticao, IA, processo. Muda so a copia. */
 function laLimparParaSoItem(x) {
@@ -199,20 +209,26 @@ function apagarLista(id, { para } = {}) {
   laListaViva(id);
   if (para !== "lixo" && (para === id || !listaPorId(para))) laErro("Diga para onde vão os itens: o lixo ou outra lista.");
   const membros = itensDaLista(id), arv = listaArvore(id);
+  /* as linhas como vao ficar, conferidas antes de gravar qualquer uma */
+  let k = 0;
+  const fim = para === "lixo" ? 0 : laFimDe(arvoreDaLista(para).map(n => n.it));
+  const linhas = membros.map(i => {
+    const x = copia(i);
+    if (para === "lixo") {
+      if (situacaoNaLista(i) === "item") Object.assign(x, { lista: "lixo", eraItem: true });
+      else laSoltarDaLista(x);
+    } else {
+      laLevarPara(x, para);
+      delete x.coluna;
+      if (!arv.pai.has(i.id)) { delete x.dentroDe; x.ordemLista = fim + (++k); }
+    }
+    return x;
+  });
+  const recusa = para === "lixo" ? "" : laDataQueImpede(linhas, listaPorId(para));
+  if (recusa) laErro(recusa);
   const { valor, rastro } = laComRastro(() => {
     const gravados = [];
-    let k = 0;
-    const fim = para === "lixo" ? 0 : laFimDe(arvoreDaLista(para).map(n => n.it));
-    for (const i of membros) {
-      const x = copia(i);
-      if (para === "lixo") {
-        if (situacaoNaLista(i) === "item") Object.assign(x, { lista: "lixo", eraItem: true });
-        else laSoltarDaLista(x);
-      } else {
-        laLevarPara(x, para);
-        delete x.coluna;
-        if (!arv.pai.has(i.id)) { delete x.dentroDe; x.ordemLista = fim + (++k); }
-      }
+    for (const x of linhas) {
       Banco.item(x);
       gravados.push(acharItem(x.id) || x);
     }
@@ -264,12 +280,12 @@ function levarDaEntrada(id, listaId, { titulo, porNome } = {}) {
   const it = acharItem(id), L = laListaViva(listaId);
   if (!it) laErro("Esse item não existe mais.");
   if (it.lista !== "entrada" || it.feitoEm) laErro("Este item já foi decidido em outro aparelho.");
-  if (listaId !== LISTA_UMDIA && LA_SO_DE_TAREFA.some(k => !!it[k])) laErro(`Um item de lista não tem data. Tire a data na ficha antes de guardar em ${L.nome}.`);
+  const x = laComoSoItem(laSoltarDaLista(copia(it)), listaId), recusa = laDataQueImpede([x], L);
+  if (recusa) laErro(recusa);
   const t = titulo == null ? it.titulo : fxTitulo({ titulo });
   if (!t) laErro("Todo item precisa de um título.");
   const fim = laFimDe(arvoreDaLista(listaId).map(n => n.it));
   const { rastro } = laComRastro(() => {
-    const x = laComoSoItem(laSoltarDaLista(copia(it)), listaId);
     Object.assign(x, { titulo: t, ordemLista: fim + 1 }, porNome ? { porNome } : {});
     Banco.item(x);
   });
@@ -349,24 +365,22 @@ function moverNaLista(id, campos = {}, ms = agora()) {
 }
 
 /* Para outra lista, com os de dentro. O de cima perde a coluna e o item de cima dele, e vai para o fim da raiz; os de
-   dentro perdem a coluna e continuam dentro dele. */
-function mudarDeLista(id, listaId) {
-  const { it, listaId: de } = laItemDaLista(id);
-  laListaViva(listaId);
+   dentro perdem a coluna e continuam dentro dele. laComoFicamEm confere tudo e devolve as linhas como vao ficar, sem
+   gravar (o MCP a usa para recusar antes); a primeira e a do item. */
+function laComoFicamEm(id, listaId) {
+  const { it, listaId: de } = laItemDaLista(id), L = laListaViva(listaId);
   if (listaId === de) laErro("Ele já está nessa lista.");
-  const dentro = dentroNaLista(id), fim = laFimDe(arvoreDaLista(listaId).map(n => n.it));
-  const { valor, rastro } = laComRastro(() => {
-    const x = laLevarPara(copia(it), listaId);
-    delete x.coluna; delete x.dentroDe;
-    x.ordemLista = fim + 1;
-    Banco.item(x);
-    return dentro.map(i => {
-      const y = laLevarPara(copia(i), listaId);
-      delete y.coluna;
-      Banco.item(y);
-      return acharItem(y.id) || y;
-    });
-  });
+  const x = laLevarPara(copia(it), listaId);
+  delete x.coluna; delete x.dentroDe;
+  x.ordemLista = laFimDe(arvoreDaLista(listaId).map(n => n.it)) + 1;
+  const linhas = [x, ...dentroNaLista(id).map(i => { const y = laLevarPara(copia(i), listaId); delete y.coluna; return y; })];
+  const recusa = laDataQueImpede(linhas, L);
+  if (recusa) laErro(recusa);
+  return { it, linhas };
+}
+function mudarDeLista(id, listaId) {
+  const { it, linhas } = laComoFicamEm(id, listaId);
+  const { valor, rastro } = laComRastro(() => linhas.map(x => { Banco.item(x); return acharItem(x.id) || x; }).slice(1));
   return { item: acharItem(id) || it, levados: valor, rastro };
 }
 
@@ -387,8 +401,9 @@ function itemViraTarefa(id, escolha = {}, ms = agora()) {
     lembrarDaLista(x);
     Object.assign(x, datas, { lista: "proximas", feitoEm: null, prazo });
     if (datas.quando) x.alarme = e.alarme || "lembrete"; else delete x.alarme;
-    delete x.depois;
+    delete x.depois; delete x.eraItem;  // o de Um dia ja guardado em Concluidos (eraItem) volta aberto, como tarefa
     Banco.item(x);
+    PV.arquivo = (PV.arquivo || []).filter(i => !i || i.id !== id);  // e a copia de Concluidos sai (como o editarTarefa)
   });
   return { item: acharItem(id) || it, rastro };
 }

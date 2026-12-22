@@ -533,8 +533,10 @@ async function salvarItem(id, extra = {}) {
   const pedida = extra.lista || E.lista, voltaPara = pedida === "umdia" && pedida !== A.lista ? listaParaQuemVaiAUmDia(it) : "";
   const ficaNaDele = pedida === "umdia" && (A.lista === "colecao" || it.lista === "colecao");
   const antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null }, lista = voltaPara || ficaNaDele ? A.lista : pedida;
-  /* o so item de uma lista nao recebe data, sapo nem plano: recusa antes de mexer em qualquer coisa (aplicarCampos) */
-  if ((lista !== A.lista ? lista : it.lista) === "colecao") {
+  /* o so item de uma lista nao recebe data, sapo nem plano: recusa antes de mexer em qualquer coisa (aplicarCampos). A
+     linha antiga "umdia" de Filmes (colecao f, de uma versao antiga do app) que fica onde esta e item de Filmes: igual */
+  const naDele = lista === A.lista ? listaDoItem(it) : "";
+  if ((lista !== A.lista ? lista : it.lista) === "colecao" || (it.lista === "umdia" && naDele && naDele !== LISTA_UMDIA)) {
     const prazo = fxPrazo(E), comPlano = !!E.plano && E.plano !== A.plano;
     const comData = (E.sapo && !A.sapo) || (E.hoje && !A.hoje) || (!!E.dia && E.dia !== A.dia) || (!!E.quando && E.quando.slice(0, 16) !== A.quando) ||
       (!!prazo && prazo !== fxPrazo(A)) || (!!E.bloco && (E.bloco !== A.bloco || E.blocoEm !== A.blocoEm));

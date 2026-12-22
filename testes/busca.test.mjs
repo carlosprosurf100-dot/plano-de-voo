@@ -251,3 +251,25 @@ test("busca nas listas: o toque abre a folha do item da lista, e o item que sumi
   bus(m, "bus-abrir", { tipo: "lista", id: "sumiu" });
   assert.equal(m.r("__brindes").pop(), "Este item não está mais aqui.");
 });
+
+test("busca nas listas: as listas são lidas uma vez por busca, não uma vez por item (cada letra refaz a busca)", () => {
+  const m = carregar({ agoraEm: AGORA, itens: Array.from({ length: 60 }, (_, k) =>
+    item("f" + k, { titulo: "Dune " + k, lista: k % 3 ? "colecao" : k % 2 ? "umdia" : "proximas", colecao: k % 3 ? "filmes" : undefined })) });
+  m.r(`PV.cfg = ${J({ "lista.filmes": { nome: "Filmes", ordem: 1, ver: "tick", relembrar: false } })}`);
+  m.r(`var __listas = 0; { const real = listasCompletas; listasCompletas = function () { __listas++; return real.apply(this, arguments); }; }`);
+  assert.equal(buscar(m, "dune").length, 60);
+  assert.ok(m.r("__listas") <= 1, `busBuscar leu as listas ${m.r("__listas")} vezes`);
+  bus(m, "busca");
+  m.r("__listas = 0");
+  digitar(m, "dune");
+  assert.match(lista(m), /<small>Filmes<\/small>/);
+  assert.ok(m.r("__listas") <= 2, `uma letra leu as listas ${m.r("__listas")} vezes`);
+});
+
+test("busca nas listas: o item de Um dia concluído e guardado no dia seguinte continua em Listas, não em Concluídos", () => {
+  const m = carregar({ agoraEm: AGORA, itens: [item("u1", { titulo: "Dune: reler", lista: "umdia", feitoEm: AGORA - 864e5 })] });
+  m.r("PV.cfg = {}");
+  m.r("guardarConcluidas()");
+  assert.equal(m.it("u1").lista, "feito");
+  assert.deepEqual(buscar(m, "dune").map(x => [x.id, x.tipo]), [["u1", "lista"]]);
+});

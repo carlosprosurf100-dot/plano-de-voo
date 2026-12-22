@@ -54,12 +54,12 @@ test("levarPeloNome move e guarda a origem: o resto vira o título, no fim da li
   const anexo = { caminho: "dono/a.pdf", tipo: "application/pdf", nome: "a.pdf" };
   const m = mundo([
     { id: "x0", titulo: "Duna", lista: "colecao", colecao: "f", ordemLista: 7, plano: null, escala: null },
-    entrada("v", "lista filmes Interestelar", { nota: "do Nolan", fotos: ["dono/f.png"], anexos: [anexo], origem: "voz" }),
+    entrada("v", "lista filmes Interestelar", { nota: "do diretor", fotos: ["dono/f.png"], anexos: [anexo], origem: "voz" }),
     entrada("u", "Lista um dia: aprender a velejar"),
     entrada("n", "comprar pão")]);
   assert.deepEqual(levar(m).sort(), ["u", "v"]);
   const v = m.it("v");
-  assert.deepEqual([v.lista, v.colecao, v.titulo, v.ordemLista, v.nota, v.fotos, v.anexos, v.origem], ["colecao", "f", "Interestelar", 8, "do Nolan", ["dono/f.png"], [anexo], "voz"]);
+  assert.deepEqual([v.lista, v.colecao, v.titulo, v.ordemLista, v.nota, v.fotos, v.anexos, v.origem], ["colecao", "f", "Interestelar", 8, "do diretor", ["dono/f.png"], [anexo], "voz"]);
   assert.deepEqual(v.porNome, { texto: "lista filmes Interestelar", em: AGORA });
   const u = m.it("u");
   assert.deepEqual([u.lista, "colecao" in u, u.titulo, u.porNome.texto], ["umdia", false, "aprender a velejar", "Lista um dia: aprender a velejar"]);

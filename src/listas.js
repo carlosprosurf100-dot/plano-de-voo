@@ -80,10 +80,11 @@ function listaPlanoDoItem(it) {
   return p && p.estado !== "rascunho" && p.origem === it.id && it.antes ? p : null;
 }
 const listaProcessoDoItem = it => (it && it.lista === "origem" && it.processo ? PV.processos.get(it.processo) || null : null);
+/* O item de Um dia concluido e guardado pela arrumacao (lista "feito" com a marca eraItem) continua so item, ticado. */
 function situacaoNaLista(it) {
   if (listaPlanoDoItem(it)) return "plano";
   if (listaProcessoDoItem(it)) return "processo";
-  if (it.lista === "colecao" || it.lista === LISTA_UMDIA) return "item";
+  if (it.lista === "colecao" || it.lista === LISTA_UMDIA || (it.lista === "feito" && it.eraItem)) return "item";
   if (it.lista === "referencia") return "anotacao";
   return "tarefa";
 }

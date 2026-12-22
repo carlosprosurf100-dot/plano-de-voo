@@ -633,3 +633,39 @@ test("Colocar dentro de… escolhe um item da lista; a recusa vem com a mensagem
   m.r("__desfazer()");
   assert.deepEqual(naLista(m, "g"), ["y1"]);
 });
+
+test("a linha antiga (lista umdia, colecao f) em Filmes tica na lista: nem a caixa nem a última coluna concluem pelo app", () => {
+  const m = mundo([...SETE, item("velha", { titulo: "Duna velha", lista: "umdia", ordemLista: 6 }), { id: "u1", titulo: "Um dia isso", lista: "umdia", plano: null, escala: null }]);
+  m.r(`var __conc = []; ACOES.concluir = d => { __conc.push(d.id); };`);
+  toque(m, "ls-ticar", { lista: "f", id: "velha" });
+  assert.deepEqual(m.r("__conc"), [], "nada de milhas nem Concluídos");
+  assert.deepEqual([m.it("velha").lista, m.it("velha").colecao, !!m.it("velha").feitoEm], ["colecao", "f", true]);
+  assert.equal(m.r("__brindes").at(-1), "Ticado.");
+  m.r("__desfazer()");
+  assert.deepEqual([m.it("velha").lista, m.it("velha").feitoEm || null], ["umdia", null]);
+  toque(m, "ls-coluna", { lista: "f", id: "velha", col: "c" });
+  assert.deepEqual(m.r("__conc"), []);
+  assert.ok(m.it("velha").feitoEm, "a última coluna tica na lista");
+  /* o de Um dia de verdade continua concluindo pelo app */
+  toque(m, "ls-ticar", { lista: "umdia", id: "u1" });
+  assert.deepEqual(m.r("__conc"), ["u1"]);
+});
+
+test("o item de Um dia concluído e guardado no dia seguinte: sem a marca tarefa, e a folha oferece Virar tarefa, não Voltar a ser só item", () => {
+  const u = carregar({ agoraEm: AGORA, itens: [{ id: "u1", titulo: "Velejar", lista: "umdia", feitoEm: AGORA - 864e5, plano: null, escala: null }] });
+  u.r("PV.cfg = {}");
+  u.r("guardarConcluidas()");
+  assert.equal(u.it("u1").lista, "feito");
+  const h = u.r(`telaDaLista("umdia")`);
+  assert.ok(h.includes('data-id="u1"'), "continua em Um dia");
+  assert.ok(!/etq ceu">tarefa</.test(h), "sem a marca tarefa");
+  toque(u, "ls-item", { id: "u1" });
+  const a = acoesDaFolha(u.html());
+  assert.equal(a[0], "ls-virar-tarefa");
+  assert.ok(!a.includes("ls-voltar") && !a.includes("ls-abrir-virou"), a.join(" "));
+});
+
+test("a ajuda da busca da Memória fala da lista aberta", () => {
+  const m = mundo();
+  assert.match(m.r("AJUDA.membusca[1]"), /^Filtra a parte aberta da Memória enquanto você digita: os itens da lista aberta \(com os de cima deles\),/);
+});

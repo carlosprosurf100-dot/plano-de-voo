@@ -46,8 +46,9 @@ function lsAvisar(texto, rastro) {
 function lsTentar(fn) {
   try { return fn(); } catch (e) { brinde(e && e.message ? e.message : "Não deu certo."); return null; }
 }
-/* A tarefa e o item de Um dia concluem pelo app; o resto tica na lista. */
-const lsPeloApp = it => { const s = situacaoNaLista(it); return s === "tarefa" || (s === "item" && it.lista === LISTA_UMDIA); };
+/* A tarefa e o item de Um dia concluem pelo app; o resto tica na lista. Vale a lista a que o item pertence, como no
+   laTicar: a linha antiga "umdia" de Filmes (colecao f) e so item de Filmes e tica na lista. */
+const lsPeloApp = it => { const s = situacaoNaLista(it); return s === "tarefa" || (s === "item" && it.lista === LISTA_UMDIA && listaDoItem(it) === LISTA_UMDIA); };
 const lsTitulo = it => esc(it.titulo) || '<span class="apagado">(sem título)</span>';
 function lsMeta(it, ctx) {
   const marca = marcaNaLista(it, ctx.ms), n = ctx.passos.get(it.id) || 0;

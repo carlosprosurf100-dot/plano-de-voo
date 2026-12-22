@@ -469,3 +469,34 @@ test("listas: a conta feita antes de gravar nunca e menor que o que o banco anot
     }
   });
 });
+
+test("mudar_item_da_lista recusa levar data para uma lista de itens, antes de gravar: o lembrete, a estrela e o de dentro", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearListas(sb);
+  semear(sb, "u1", { titulo: "Ligar para Ana", lista: "umdia", quando: `${daqui(7)}T09:00`, alarme: "lembrete" });
+  semear(sb, "u2", { titulo: "Com estrela", lista: "umdia", hoje: daqui(0) });
+  semear(sb, "u3", { titulo: "Viagem", lista: "umdia" });
+  semear(sb, "u4", { titulo: "Passaporte", lista: "umdia", dentroDe: "u3", dia: daqui(3) });
+  await comApp(sb, async (usar) => {
+    await semGravar(sb, async () => {
+      assert.match(await usar("mudar_item_da_lista", { id: "u1", lista: "Filmes" }), /^Não deu: Um item de lista não tem data\. Tire a data na ficha antes de guardar em Filmes\./);
+      assert.match(await usar("mudar_item_da_lista", { id: "u2", lista: "Filmes" }), /^Não deu: Um item de lista não tem data\. Tire a data na ficha antes de guardar em Filmes\./);
+      assert.match(await usar("mudar_item_da_lista", { id: "u3", lista: "Filmes" }), /^Não deu: Um item de lista não tem data\. Tire a data de “Passaporte” na ficha antes de guardar em Filmes\./);
+    });
+    assert.deepEqual([item(sb, "u1").lista, item(sb, "u1").quando, item(sb, "u1").alarme], ["umdia", `${daqui(7)}T09:00`, "lembrete"]);
+  });
+});
+
+test("o item de Um dia concluído e guardado pela arrumação continua só item: ver_lista sem a marca, item_vira_tarefa o reabre", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearListas(sb);
+  semear(sb, "u1", { titulo: "Velejar", lista: "umdia", feitoEm: Date.now() - 2 * 864e5 });
+  await comApp(sb, async (usar) => {
+    const v = await usar("ver_lista", { lista: "umdia", ticados: true });
+    assert.equal(item(sb, "u1").lista, "feito", "a arrumação guardou");
+    assert.match(v, /^- "Velejar" · id u1 · coluna "Feito" · ticado$/m);
+    await soDaIa(sb, () => usar("item_vira_tarefa", { id: "u1" }));
+    const t = item(sb, "u1");
+    assert.deepEqual([t.lista, t.feitoEm, t.colecao, "eraItem" in t], ["proximas", null, "umdia", false]);
+  });
+});

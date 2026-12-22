@@ -536,3 +536,81 @@ test("desfazer", () => {
     assert.equal(escritas(n), k, nome + ": nada gravado");
   }
 });
+
+/* ---------- a onda final de correcoes ---------- */
+test("mudar de lista e apagar a lista recusam o que levaria data para uma lista de itens, antes de gravar", () => {
+  const DATA = "Um item de lista não tem data. Tire a data na ficha antes de guardar em Filmes.";
+  const m = mundo([umdia("lembrete", { quando: "2026-12-28T09:00", alarme: "lembrete" }), umdia("estrela", { hoje: HOJE }),
+    umdia("pai", { criado: 1 }), umdia("filho", { dentroDe: "pai", dia: "2026-12-30", criado: 2 }), umdia("livre"),
+    tarefa("t", { colecao: "umdia", quando: "2026-12-28T10:00", alarme: "lembrete" })]);
+  const n = escritas(m);
+  for (const id of ["lembrete", "estrela"]) assert.throws(() => m.r(`mudarDeLista(${J(id)}, "f")`), new RegExp("^Error: " + DATA.replace(/\./g, "\\.") + "$"), id);
+  assert.throws(() => m.r(`mudarDeLista("pai", "f")`), /^Error: Um item de lista não tem data\. Tire a data de “filho” na ficha antes de guardar em Filmes\.$/, "o de dentro com data");
+  assert.equal(escritas(m), n, "nada gravado");
+  assert.deepEqual([m.it("lembrete").lista, m.it("lembrete").quando, m.it("lembrete").alarme, m.it("estrela").hoje], ["umdia", "2026-12-28T09:00", "lembrete", HOJE]);
+  assert.deepEqual(naLista(m, "f"), [], "nem o de cima foi");
+  assert.equal(m.r(`listaDeHoje().some(i => i.id === "estrela")`), true, "a estrela continua no Hoje");
+  /* a tarefa leva as datas (nao vira linha "colecao"); o item sem data vai */
+  m.r(`mudarDeLista("t", "f")`);
+  assert.deepEqual([m.it("t").lista, m.it("t").colecao, m.it("t").quando], ["proximas", "f", "2026-12-28T10:00"]);
+  m.r(`mudarDeLista("livre", "f")`);
+  assert.deepEqual([m.it("livre").lista, m.it("livre").colecao], ["colecao", "f"]);
+  /* apagar a lista passando para outra: a linha antiga (umdia de Filmes) com data recusa; para o lixo, vai */
+  const a = mundo([item("x"), { id: "velha", titulo: "Velha", lista: "umdia", colecao: "f", dia: "2026-12-30" }]);
+  const k = escritas(a);
+  assert.throws(() => a.r(`apagarLista("f", { para: "g" })`), /^Error: Um item de lista não tem data\. Tire a data de “Velha” na ficha antes de guardar em Ideias\.$/);
+  assert.equal(escritas(a), k, "nada gravado");
+  assert.ok(a.r(`listaPorId("f")`), "a lista continua");
+  a.r(`apagarLista("f", { para: "umdia" })`);
+  assert.deepEqual([a.it("velha").lista, a.it("velha").dia, "colecao" in a.it("velha")], ["umdia", "2026-12-30", false], "Um dia aceita data, como sempre");
+});
+
+test("o item de Um dia concluído e guardado no dia seguinte continua só item: ticado, sem a marca, e virar tarefa o reabre", () => {
+  const m = mundo([umdia("viajar", { feitoEm: ONTEM, quando: "2026-12-20T09:00" }), umdia("aberto"),
+    tarefa("velha", { colecao: "umdia", eraItem: true, feitoEm: ONTEM })]);
+  m.r("guardarConcluidas()");
+  const v = m.it("viajar");
+  assert.deepEqual([v.lista, v.colecao, v.eraItem], ["feito", "umdia", true]);
+  assert.deepEqual([situacao(m, "viajar"), marca(m, "viajar"), m.r(`ticadoNaLista(PV.itens.get("viajar"))`), daLista(m, "viajar")], ["item", "", true, "umdia"]);
+  assert.equal(m.r(`contaComoFeita(PV.itens.get("viajar"))`), true, "continua em Concluídos, com as milhas");
+  assert.throws(() => m.r(`voltarASoItem("viajar")`), /Ele já é só um item da lista/);
+  /* a tarefa (que ficou com a marca velha de outra vez) e guardada como tarefa */
+  assert.deepEqual([m.it("velha").lista, "eraItem" in m.it("velha"), situacao(m, "velha")], ["feito", false, "tarefa"]);
+  /* mudar de lista: continua concluído (em Concluídos), ticado na outra lista */
+  let n = mundo([umdia("viajar", { feitoEm: ONTEM })]);
+  n.r("guardarConcluidas()");
+  n.r(`mudarDeLista("viajar", "f")`);
+  assert.deepEqual([n.it("viajar").lista, n.it("viajar").colecao, n.r(`contaComoFeita(PV.itens.get("viajar"))`), naLista(n, "f")], ["feito", "f", true, ["viajar"]]);
+  assert.deepEqual([situacao(n, "viajar"), n.r(`ticadoNaLista(PV.itens.get("viajar"))`)], ["item", true]);
+  /* virar tarefa: reabre em Próximas ações, sem a marca de só item, e sai do arquivo */
+  n = mundo([umdia("viajar", { feitoEm: ONTEM })]);
+  n.r("guardarConcluidas()");
+  n.r(`PV.arquivo.push(copia(PV.itens.get("viajar")))`);
+  n.r(`itemViraTarefa("viajar", { modo: "sem" })`);
+  const t = n.it("viajar");
+  assert.deepEqual([t.lista, t.feitoEm, t.colecao, "eraItem" in t, situacao(n, "viajar")], ["proximas", null, "umdia", false, "tarefa"]);
+  assert.deepEqual(n.r(`PV.arquivo.map(i => i.id)`), [], "a cópia de Concluídos sai");
+});
+
+test("ficha: a linha antiga (lista umdia, colecao f) recusa data como o item de Filmes", async () => {
+  const DATA = "Isso é um item da lista Filmes. Vire tarefa antes de pôr data.";
+  const velha = () => mundo([{ id: "velha", titulo: "velha", lista: "umdia", colecao: "f" }, umdia("sonho")]);
+  let m = velha();
+  m.r(`abrirEdicao("velha")`);
+  m.preencher({ "e-titulo": "Outro nome", "e-dia": "2026-12-23" });
+  const n = escritas(m);
+  assert.equal(await m.r(`salvarItem("velha")`), false);
+  assert.equal(m.r("__brindes").pop(), DATA);
+  assert.equal(escritas(m), n, "nada gravado");
+  assert.deepEqual([m.it("velha").titulo, m.it("velha").dia], ["velha", null]);
+  /* saindo para Próximas ações na mesma gravação, pode; o de Um dia de verdade aceita data, como sempre */
+  m = velha();
+  m.r(`abrirEdicao("velha")`);
+  m.preencher({ "e-dia": "2026-12-23" });
+  assert.equal(await m.r(`salvarItem("velha", { lista: "proximas" })`), true);
+  assert.deepEqual([m.it("velha").lista, m.it("velha").dia, daLista(m, "velha")], ["proximas", "2026-12-23", "f"]);
+  m.r(`abrirEdicao("sonho")`);
+  m.preencher({ "e-dia": "2026-12-23" });
+  assert.equal(await m.r(`salvarItem("sonho")`), true);
+  assert.equal(m.it("sonho").dia, "2026-12-23");
+});

@@ -173,6 +173,8 @@ const mudarItemDaLista = {
     }
     const para = lista === undefined ? null : acharLista(app, lista);
     const outraLista = para && para.id !== x.L.id ? para : null;
+    // a recusa do app, antes de gravar: data, estrela ou lembrete (dele ou de um de dentro) nao entram numa lista de itens
+    if (outraLista) chamar(app, "(id, l) => { laComoFicamEm(id, l); return 0; }", alvo, outraLista.id);
     if (!Object.keys(texto).length && tica === null && !Object.keys(mover).length && !outraLista) return { nada: `${nome} já estava assim.`, ids: [alvo] };
 
     const tique = tica ?? ticaPelaColuna;

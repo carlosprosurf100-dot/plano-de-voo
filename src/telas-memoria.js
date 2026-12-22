@@ -28,7 +28,7 @@ let memArquivo = "nao", memPedido = null;
 const memVistas = new Map();
 
 registrarAjuda({
-  membusca: ["Procurar", "Filtra a parte aberta da Memória enquanto você digita: as anotações, os concluídos e o lixo pelo título e pelos detalhes; o registro pelo título. Acento e maiúscula não fazem diferença. Para procurar em todo o app, use a lupa lá em cima."],
+  membusca: ["Procurar", "Filtra a parte aberta da Memória enquanto você digita: os itens da lista aberta (com os de cima deles), as anotações, os concluídos e o lixo pelo título e pelos detalhes; o registro pelo título. Acento e maiúscula não fazem diferença. Para procurar em todo o app, use a lupa lá em cima."],
   lixo: ["Lixo", "O que você jogou fora, o mais recente primeiro. Restaurar devolve o item para Próximas ações. Esvaziar lixo apaga de vez tudo o que está aqui: não dá para desfazer, mas o Registro guarda como cada item era. Sem internet, aparece só o que está neste aparelho."],
 });
 

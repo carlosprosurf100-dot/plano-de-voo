@@ -63,12 +63,14 @@ function busTrecho(texto, q) {
 }
 
 /* ---------- a busca (pura) ---------- */
-/* Em que grupo o item cai ("" = fica de fora). */
-function busTipoDoItem(i) {
+/* Em que grupo o item cai ("" = fica de fora). busTipoEm recebe os ids das listas, lidos uma vez por busca: a cada letra
+   a busca roda sobre todos os itens, e ler as listas para cada um pesava no celular. */
+function busTipoDoItem(i) { return busTipoEm(i, new Set(listasCompletas().map(l => l.id))); }
+function busTipoEm(i, vivas) {
   if (!i || !i.id) return "";
   if (i.lista === "lixo") return "lixo";
   if (i.lista === "referencia") return "anotacao";
-  if (listaDoItem(i) && situacaoNaLista(i) === "item") return "lista";  // so item de uma lista, ticado ou nao
+  if (listaDoItemEm(i, vivas) && situacaoNaLista(i) === "item") return "lista";  // so item de uma lista, ticado ou nao
   if (i.lista === "feito" || i.feitoEm) return "concluido";
   if (i.lista === "passo") return "passo";
   return BUS_ABERTAS.includes(i.lista) ? "tarefa" : "";
@@ -94,11 +96,11 @@ function busBuscar(termo, { itens, planos, processos, arquivo } = {}) {
     }
     achados.push({ tipo, id: x.id, titulo: String(titulo == null ? "" : titulo), trecho, pontos, mudado: Number(x.mudado) || 0 });
   };
-  const vistos = new Set();
+  const vistos = new Set(), vivas = new Set(listasCompletas().map(l => l.id));
   for (const i of [...busValores(itens), ...busValores(arquivo)]) {
     if (!i || vistos.has(i.id)) continue;
     vistos.add(i.id);
-    const tipo = busTipoDoItem(i);
+    const tipo = busTipoEm(i, vivas);
     if (tipo) avaliar(tipo, i, i.titulo, busOutrosDoItem(i));
   }
   for (const p of busValores(planos)) if (p && p.id) avaliar("plano", p, p.destino, busOutrosDoPlano(p));
@@ -109,9 +111,11 @@ function busBuscar(termo, { itens, planos, processos, arquivo } = {}) {
 
 /* ---------- a folha ---------- */
 const busIcone = tipo => ({ tarefa: ICO.acoes, passo: ICO.bandeira, anotacao: ICO.lapis, lista: ICO.lista, plano: ICO.planos, processo: ICO.processo, concluido: ICO.check, lixo: ICO.lixo }[tipo] || "");
-const busNomeDaLista = i => (listaPorId(listaDoItem(i)) || {}).nome || "Lista";
+/* listas: as listas por id, lidas uma vez por desenho da lista de resultados */
+const busListasPorId = () => new Map(listasCompletas().map(l => [l.id, l]));
+const busNomeDaLista = (i, listas = busListasPorId()) => (listas.get(listaDoItemEm(i, listas)) || {}).nome || "Lista";
 /* A linha de baixo quando o achado foi no titulo: onde o resultado mora. */
-function busMeta(a) {
+function busMeta(a, listas) {
   if (a.tipo === "plano") { const p = PV.planos.get(a.id); return p ? BUS_ESTADO_DO_PLANO[p.estado] || "" : ""; }
   if (a.tipo === "processo") {
     const p = PV.processos.get(a.id);
@@ -120,14 +124,14 @@ function busMeta(a) {
   const i = acharItem(a.id);
   if (!i) return "";
   if (a.tipo === "tarefa") return REG_LISTAS[i.lista] + (i.lista === "aguardando" && i.quem ? " · de " + i.quem : "");
-  if (a.tipo === "lista") return busNomeDaLista(i);
+  if (a.tipo === "lista") return busNomeDaLista(i, listas);
   if (a.tipo === "passo") { const p = PV.planos.get(i.plano); return p ? `Passo de “${p.destino}”` : "Passo de um plano"; }
   if (a.tipo === "anotacao") { const r = rotaPorId(rotaDoItem(i)), s = subDoItem(i); return r ? r.nome + (s ? " › " + s.nome : "") : "Anotações"; }
   if (a.tipo === "concluido") return i.feitoEm ? "Feito " + dataCurta(diaISO(new Date(i.feitoEm))) : "Concluído";
   return "No lixo";
 }
-function busLinha(a, termo) {
-  const baixo = a.trecho ? busRealce(a.trecho, termo) : esc(busMeta(a));
+function busLinha(a, termo, listas) {
+  const baixo = a.trecho ? busRealce(a.trecho, termo) : esc(busMeta(a, listas));
   return `<button type="button" class="escolha bus-linha" data-acao="bus-abrir" data-tipo="${a.tipo}" data-id="${esc(a.id)}">${busIcone(a.tipo)}` +
     `<span><b>${busRealce(a.titulo, termo) || '<span class="apagado">(sem título)</span>'}</b>${baixo ? `<small>${baixo}</small>` : ""}</span></button>`;
 }
@@ -138,9 +142,9 @@ function busPartes(B) {
   if (!busPlano(B.termo)) return { conta: "", lista: aviso + '<p class="sub">Procure em tarefas, passos, anotações, listas, planos e processos. Com internet, também nos concluídos e no lixo.</p>' };
   const achados = busBuscar(B.termo, { itens: PV.itens, planos: PV.planos, processos: PV.processos, arquivo: PV.arquivo });
   if (!achados.length) return { conta: "Nenhum resultado", lista: aviso + vazio("Nada encontrado", "Nenhum item com esse texto. Tente outra palavra.") };
-  const grupos = BUS_TIPOS.map(([tipo, nome]) => [nome, achados.filter(a => a.tipo === tipo)]).filter(([, l]) => l.length);
+  const grupos = BUS_TIPOS.map(([tipo, nome]) => [nome, achados.filter(a => a.tipo === tipo)]).filter(([, l]) => l.length), listas = busListasPorId();
   return { conta: plural(achados.length, "resultado", "resultados"), lista: aviso + grupos.map(([nome, l]) => `<section class="bus-grupo"><h3 class="rotulo">${nome}<span class="conta">${l.length}</span></h3>` +
-    `<div class="escolhas">${l.slice(0, BUS_POR_GRUPO).map(a => busLinha(a, B.termo)).join("")}</div>${
+    `<div class="escolhas">${l.slice(0, BUS_POR_GRUPO).map(a => busLinha(a, B.termo, listas)).join("")}</div>${
       l.length > BUS_POR_GRUPO ? `<p class="sub">E mais ${l.length - BUS_POR_GRUPO}. Escreva mais para afinar.</p>` : ""}</section>`).join("") };
 }
 function busDesenhar(B) {
