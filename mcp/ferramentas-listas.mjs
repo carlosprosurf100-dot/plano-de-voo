@@ -13,7 +13,7 @@ const MAX_ITENS = 20;
 const id = (de) => z.string().min(1).describe(`id ${de}`);
 const LISTA = z.string().min(1).describe("a lista, pelo nome ou pelo id (ver_listas mostra); acento e maiúscula não importam");
 const FORMATO = z.enum(["lista", "tick", "quadro", "arvore"]).describe("o jeito de ver: lista, tick (com a caixa de ticar), quadro (kanban) ou arvore (organograma); os itens não mudam");
-const RELEMBRAR = z.boolean().describe("true: os itens dela voltam no Hoje como lembrança, até 2 por dia no total; false desliga");
+const RELEMBRAR = z.boolean().describe("true: os itens dela voltam no Hoje como lembrança, 2 de cada vez no total, trocando a cada abertura do app; false desliga");
 const NOME_DA_LISTA = z.string().describe("o nome da lista, até 60 letras, diferente das outras");
 const VIROU = { tarefa: "tarefa", plano: "plano de voo", processo: "processo", anotacao: "anotação" };
 

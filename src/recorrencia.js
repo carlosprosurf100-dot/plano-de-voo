@@ -181,7 +181,7 @@ function gerarOcorrencias(agoraMs, soSerie) {
 /* Na nuvem, so logo depois de ler o banco: o cache, ou um aparelho que dormiu, pode trazer uma serie velha. */
 const FRESCOR_PARA_GERAR = 30000;
 /* O banco foi lido nesta pagina ha menos de 30 s (sem nuvem, sempre). Vale tambem a leitura cortada (mais de 1.000
-   tarefas ativas, frescoEm = 0): a configuracao vem sempre inteira. Usam: as repeticoes e a lembranca do dia. */
+   tarefas ativas, frescoEm = 0): a configuracao vem sempre inteira. Usam: as repeticoes e a lembranca das listas. */
 const bancoLidoHaPouco = (agoraMs = agora()) => !Banco.nuvem || (PV.leuEm > 0 && agoraMs - PV.leuEm < FRESCOR_PARA_GERAR);
 const podeGerarOcorrencias = () => !!PV.pronto && !PV.precisaEntrar && bancoLidoHaPouco();
 const gerarSePuder = agoraMs => (podeGerarOcorrencias() ? gerarOcorrencias(agoraMs) : 0);

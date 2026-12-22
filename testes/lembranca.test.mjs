@@ -338,3 +338,14 @@ test("só o app com tela escolhe: o aoMudarDados (logo depois do nome da lista) 
   for (const a of readdirSync(MCP).filter(a => a.endsWith(".mjs"))) assert.doesNotMatch(readFileSync(new URL(a, MCP), "utf8"), /lembrarSePuder/, a);
   assert.match(readFileSync(new URL("app-sem-tela.mjs", MCP), "utf8"), /filter\(\(a\) => a !== "config\.js" && a !== "acoes\.js"\)/, "o MCP não carrega o acoes.js");
 });
+
+/* ---------- os textos ---------- */
+test("os textos falam de abertura, não de dia", () => {
+  const m = carregar();
+  const lembranca = m.r("AJUDA.lembranca[1]"), relembrar = m.r("AJUDA.relembrar[1]");
+  assert.match(lembranca, /15 minutos/);
+  for (const t of [lembranca, relembrar]) assert.doesNotMatch(t, /por dia/);
+  assert.ok(!ler("telas-listas.js").includes("itens por dia"), "o aviso ao ligar o Relembrar");
+  const mcp = readFileSync(new URL("ferramentas-listas.mjs", MCP), "utf8");
+  assert.ok(!mcp.includes("por dia no total") && mcp.includes("a cada abertura"), "a descrição do relembrar no MCP");
+});

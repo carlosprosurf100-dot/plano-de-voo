@@ -319,8 +319,8 @@ function regFrasesSerie(l) {
   if (B.ate && B.ate !== A.ate) return ["Encerrou a repetição" + (nome(B) || nome(A))];
   return ["Mudou a repetição" + (nome(B) || nome(A))];
 }
-/* O avanco da geracao das repeticoes (cfg["gerada.<id>"]) e a lembranca do dia (cfg.lembranca: a escolha e o Agora nao)
-   andam sozinhos todo dia: nao aparecem no Registro. */
+/* O avanco da geracao das repeticoes (cfg["gerada.<id>"]) e a fila da lembranca das listas (cfg.lembranca, que anda a
+   cada abertura do app) andam sozinhos: nao aparecem no Registro. */
 const linhaDoRegistroEscondida = l => !!l && l.tabela === "config" && (String(l.alvo || "").startsWith("gerada.") || l.alvo === "lembranca");
 
 /* Uma lista: o cfg["lista.<id>"] guarda { nome, ordem, ver, relembrar, colunas, criada }. A lista que sumiu leva o

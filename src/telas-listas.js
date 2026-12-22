@@ -530,7 +530,7 @@ registrarAcoes({
     if (!L || toqueRepetido()) return;
     const r = lsTentar(() => editarLista(L.id, { relembrar: !L.relembrar }));
     botoesMudaram();
-    if (r) lsAvisar(L.relembrar ? "Relembrar desligado." : "Relembrar ligado: 1 ou 2 itens por dia vão aparecer no Hoje.", r.rastro);
+    if (r) lsAvisar(L.relembrar ? "Relembrar desligado." : "Relembrar ligado: os itens vão aparecer no Hoje, 2 de cada vez, trocando a cada abertura do app.", r.rastro);
     desenhar();
   },
   "ls-menu"(d) {
