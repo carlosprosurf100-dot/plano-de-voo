@@ -1,18 +1,25 @@
 "use strict";
-/* lembranca.js: a lembranca do dia no Hoje. Ate 2 itens por dia, no total, das listas com o Relembrar ligado: cada lista
-   na ordem dela, um a um, e as listas se revezam na ordem da fileira. No dia seguinte vem os proximos, com ou sem toque;
-   no fim da lista, recomeca. So a escolha e o que ainda aparece: o cartao mora no telas-hoje.js.
+/* lembranca.js: a lembranca no Hoje. 2 itens de cada vez, no total, das listas com o Relembrar ligado: cada lista na
+   ordem dela, um a um, e as listas se revezam na ordem da fileira; no fim da lista, recomeca. Os cartoes trocam a cada
+   abertura do app: ao abrir do zero, ou na volta depois de LB_FORA (15 min) ou mais fora. So a escolha e o que ainda
+   aparece: o cartao mora no telas-hoje.js.
 
-   - A escolha fica em cfg.lembranca = { dia, ids, dispensados, ultimaLista, ultimos: { <lista>: { id, caminho } } }: o dia
-     escolhido, os itens dele, os que levaram Agora nao, a ultima lista que teve a vez e, por lista, o ultimo item
-     mostrado com o lugar dele (caminhoNaLista). Fica no banco: os mesmos itens em todos os aparelhos.
-   - escolherLembrancas(estado, hojeISO): a escolha, so contas. Sem sorteio e sem relogio: dois aparelhos com os mesmos
-     dados chegam ao mesmo estado. null (nada a gravar) sem nada para lembrar, ou se o dia guardado e hoje ou depois.
-   - lembrarSePuder(agoraMs): o primeiro aparelho que abre no dia escolhe e grava; na nuvem, so com o banco recem-lido.
-     So o app com tela (aoMudarDados e a virada do dia, acoes.js): o MCP nao carrega o acoes.js.
-   - lembrancasDeHoje(): o que o cartao mostra. dispensarLembranca(id): o Agora nao. */
+   - A fila fica em cfg.lembranca = { ultimaLista, ultimos: { <lista>: { id, caminho } } }: a ultima lista que teve a vez
+     e, por lista, o ultimo item mostrado com o lugar dele (caminhoNaLista). Fica no banco: o PC e o celular seguem a
+     mesma fila, um continua de onde o outro parou. A 4.9 gravava tambem dia, ids e dispensados: a leitura os ignora, e a proxima gravacao os tira.
+   - Os cartoes da vez e os Agora nao ficam na pagina (LB): cada aparelho mostra os seus, e a fila que chega de outro
+     aparelho nao troca o que esta na tela.
+   - escolherLembrancas(estado): a escolha, so contas. Sem sorteio e sem relogio: dois aparelhos com os mesmos dados
+     chegam ao mesmo estado. null (nada a gravar) sem nada para lembrar.
+   - lembrarSePuder(agoraMs): com a vez pedida, escolhe e grava; na nuvem, so com o banco recem-lido. So o app com tela
+     (aoMudarDados e a volta para a tela, acoes.js): o MCP nao carrega o acoes.js.
+   - lbAoMudarVisibilidade(estado, agoraMs): a saida e a volta da tela; a volta depois de LB_FORA pede a vez.
+   - lembrancasDaVez(): o que o cartao mostra. dispensarLembranca(id): o Agora nao; voltarLembranca(id): o Desfazer. */
 
-const LB_POR_DIA = 2;
+const LB_POR_VEZ = 2;
+const LB_FORA = 15 * 60000;  // fora da tela por 15 min ou mais: a volta conta como abertura
+/* O estado da pagina: a vez pedida (abrir do zero ja pede), os cartoes da vez, os do Agora nao e quando saiu da tela. */
+const LB = { pedida: true, ids: [], dispensados: [], saiuEm: 0 };
 const LB_DATAS = ["hoje", "dia", "quando", "prazo"];  // o item de Um dia com data ja aparece no Hoje e na Agenda
 
 /* ---- quem entra ---- */
@@ -37,15 +44,14 @@ function lbAindaEntra(it) {
 }
 
 /* ---- a escolha ---- */
-const lbIds = v => (Array.isArray(v) ? v.filter(x => typeof x === "string" && x) : []);
 /* cfg.lembranca lida com cuidado: o que falta ou e estranho vale como vazio. */
 function lbLer(v) {
   const e = ehObjetoSolto(v) ? v : {}, ultimos = {};
   if (ehObjetoSolto(e.ultimos)) for (const [lista, u] of Object.entries(e.ultimos))
     if (ehObjetoSolto(u) && typeof u.id === "string" && Array.isArray(u.caminho) && u.caminho.every(Number.isFinite)) ultimos[lista] = { id: u.id, caminho: u.caminho.slice() };
-  return { dia: ehDataISO(e.dia) ? e.dia : "", ids: lbIds(e.ids), dispensados: lbIds(e.dispensados), ultimaLista: typeof e.ultimaLista === "string" ? e.ultimaLista : "", ultimos };
+  return { ultimaLista: typeof e.ultimaLista === "string" ? e.ultimaLista : "", ultimos };
 }
-/* O primeiro candidato depois do ultimo mostrado da lista, dando a volta no fim, que ainda nao saiu hoje. O lugar do
+/* O primeiro candidato depois do ultimo mostrado da lista, dando a volta no fim, que ainda nao saiu nesta vez. O lugar do
    ultimo: o de agora, se ele ainda esta na lista; senao o guardado (ele foi para o lixo ou para outra lista). */
 function lbProximo(listaId, cands, ultimo, ja) {
   let depois = [];
@@ -55,56 +61,69 @@ function lbProximo(listaId, cands, ultimo, ja) {
   }
   return depois.concat(cands).find(c => !ja.includes(c.id)) || null;
 }
-/* O estado novo do dia hojeISO, ou null. A vez comeca na lista depois de ultimaLista, na ordem da fileira; a lista sem
-   nada para lembrar (ou com o Relembrar desligado) perde a vez. Com uma lista so, os 2 saem dela; nunca o mesmo duas vezes. */
-function escolherLembrancas(estado, hojeISO) {
+/* A vez nova, ou null: { ids, ultimaLista, ultimos }. A vez comeca na lista depois de ultimaLista, na ordem da fileira; a
+   lista sem nada para lembrar (ou com o Relembrar desligado) perde a vez. Com uma lista so, os 2 saem dela; nunca o
+   mesmo duas vezes. */
+function escolherLembrancas(estado) {
   const e = lbLer(estado);
-  if (e.dia && e.dia >= hojeISO) return null;  // hoje ja foi escolhido (ou o dia guardado nem chegou neste relogio)
   const fileira = listasCompletas(), vez = [];
   for (const L of fileira) if (L.relembrar) { const cands = lbCandidatos(L.id); if (cands.length) vez.push({ L, cands }); }
-  if (!vez.length) return null;  // sem nada para lembrar nao grava: o item guardado mais tarde no mesmo dia ainda entra
+  if (!vez.length) return null;  // sem nada para lembrar nao grava: o item guardado mais tarde ainda entra
   const depoisDe = fileira.findIndex(l => l.id === e.ultimaLista);
   const k = Math.max(0, vez.findIndex(v => fileira.indexOf(v.L) > depoisDe));  // depois da ultima da fileira, a primeira
   const ids = [], ultimos = Object.assign({}, e.ultimos);
   let ultimaLista = e.ultimaLista;
-  for (let t = 0; t < LB_POR_DIA * vez.length && ids.length < LB_POR_DIA; t++) {
+  for (let t = 0; t < LB_POR_VEZ * vez.length && ids.length < LB_POR_VEZ; t++) {
     const { L, cands } = vez[(k + t) % vez.length], prox = lbProximo(L.id, cands, ultimos[L.id], ids);
     if (!prox) continue;
     ids.push(prox.id);
     ultimos[L.id] = { id: prox.id, caminho: prox.caminho };
     ultimaLista = L.id;
   }
-  return { dia: hojeISO, ids, dispensados: [], ultimaLista, ultimos };
+  return { ids, ultimaLista, ultimos };
 }
 
 /* ---- na pagina ---- */
-/* Escolhe e grava a lembranca de hoje, se ninguem escolheu ainda. Na nuvem, so com o banco lido ha pouco
-   (bancoLidoHaPouco, recorrencia.js): o celular abre com o que estava no aparelho, e outro aparelho ja pode ter escolhido
-   (gravar por cima trocaria os itens do dia). A escolha olha cfg.lembranca, que toda leitura traz inteira, mesmo a
-   cortada em 1.000 tarefas: por isso a hora da leitura, e nao dadosFrescos. Com a leitura velha, le de novo
-   (lnPedirLeitura, listas-nome.js), e a resposta cai no aoMudarDados, que chama de novo. true se gravou. */
+/* Com a vez pedida, escolhe os proximos da fila, grava a fila e guarda os cartoes na pagina. Na nuvem, so com o banco
+   lido ha pouco (bancoLidoHaPouco, recorrencia.js): o celular abre com o que estava no aparelho, e outro aparelho ja
+   pode ter andado a fila. A escolha olha cfg.lembranca, que toda leitura traz inteira, mesmo a cortada em 1.000
+   tarefas: por isso a hora da leitura, e nao dadosFrescos. Com a leitura velha, le de novo (lnPedirLeitura,
+   listas-nome.js), e a resposta cai no aoMudarDados, que chama de novo; sem internet a leitura nao vem, os cartoes
+   ficam e a vez continua pedida. A vez sai de pedida antes de gravar: a gravacao volta pelo aoMudarDados e nao escolhe
+   de novo. true se escolheu. */
 function lembrarSePuder(agoraMs = agora()) {
-  if (!PV.pronto || PV.precisaEntrar) return false;
-  const novo = escolherLembrancas(PV.cfg && PV.cfg.lembranca, diaISO(new Date(agoraMs)));
+  if (!LB.pedida || !PV.pronto || PV.precisaEntrar) return false;
+  const novo = escolherLembrancas(PV.cfg && PV.cfg.lembranca);
   if (!novo) return false;
   if (!bancoLidoHaPouco(agoraMs)) { lnPedirLeitura(agoraMs); return false; }
-  Banco.cfg({ lembranca: novo });
+  LB.pedida = false; LB.ids = novo.ids; LB.dispensados = [];
+  Banco.cfg({ lembranca: { ultimaLista: novo.ultimaLista, ultimos: novo.ultimos } });
   return true;
 }
-/* Os itens do cartao, na ordem da escolha: so os de hoje que ainda existem e ainda entram, menos os do Agora nao. Sem
-   escolha de hoje (a virada do dia, antes de escolher), nada. */
-function lembrancasDeHoje(hojeISO = diaISO()) {
-  const e = lbLer(PV.cfg && PV.cfg.lembranca);
-  if (e.dia !== hojeISO) return [];
-  return e.ids.filter(id => !e.dispensados.includes(id)).map(id => acharItem(id)).filter(it => it && lbAindaEntra(it));
+/* A tela saiu ou voltou (document.visibilityState). A volta depois de LB_FORA ou mais fora pede a vez e devolve true;
+   quem chama escolhe (sem nuvem) ou rele o banco (na nuvem, o voltouRede, e o aoMudarDados escolhe). */
+function lbAoMudarVisibilidade(estado, agoraMs) {
+  if (estado === "hidden") { LB.saiuEm = agoraMs; return false; }
+  if (estado !== "visible") return false;
+  const voltou = LB.saiuEm > 0 && agoraMs - LB.saiuEm >= LB_FORA;
+  LB.saiuEm = 0;
+  if (voltou) LB.pedida = true;
+  return voltou;
 }
-/* O Agora nao: o item sai do cartao ate a proxima volta da lista dele (a vez ja passou por ele), e outro nao entra no
-   lugar. Vale em todos os aparelhos. Recusa com a mensagem para a pessoa; da certo, devolve { rastro }
-   (desfazerLista(rastro) o traz de volta). */
-function dispensarLembranca(id, hojeISO = diaISO()) {
-  const guardado = PV.cfg && PV.cfg.lembranca, e = lbLer(guardado);
-  if (e.dia !== hojeISO || !e.ids.includes(id) || e.dispensados.includes(id)) laErro("Essa lembrança já mudou.");
-  const novo = Object.assign(copia(guardado), { dispensados: e.dispensados.concat(id) });
-  const { rastro } = laComRastro(() => Banco.cfg({ lembranca: novo }));
-  return { rastro };
+/* Os itens do cartao, na ordem da escolha: os da vez que ainda existem e ainda entram, menos os do Agora nao. */
+function lembrancasDaVez() {
+  return LB.ids.filter(id => !LB.dispensados.includes(id)).map(id => acharItem(id)).filter(it => it && lbAindaEntra(it));
+}
+/* O Agora nao: o item sai desta tela, e outro nao entra no lugar. So neste aparelho e so nesta vez: a fila ja passou
+   por ele, e ele volta na proxima volta da lista. Recusa com a mensagem para a pessoa. */
+function dispensarLembranca(id) {
+  if (!LB.ids.includes(id) || LB.dispensados.includes(id)) laErro("Essa lembrança já mudou.");
+  LB.dispensados = LB.dispensados.concat(id);
+  return true;
+}
+/* O Desfazer do Agora nao: o item volta para o cartao, se ainda e a mesma vez. false se a vez ja mudou. */
+function voltarLembranca(id) {
+  if (!LB.ids.includes(id) || !LB.dispensados.includes(id)) return false;
+  LB.dispensados = LB.dispensados.filter(x => x !== id);
+  return true;
 }

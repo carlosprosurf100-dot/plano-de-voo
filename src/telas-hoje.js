@@ -475,9 +475,10 @@ function hjCorpoSemGrade(lista) {
 }
 /* A lembranca das listas (lembranca.js), logo depois de Vence hoje: um cartao por item, com o nome da lista, o de cima (se
    houver) e o texto, que abre a folha do item, a mesma da lista. Fazer hoje vira tarefa com a estrela de hoje; Marcar
-   data abre a folha Virar tarefa; Agora nao tira do cartao ate a proxima volta. Sem nada para lembrar, nada. */
+   data abre a folha Virar tarefa; Agora nao tira do cartao desta vez. Os cartoes trocam a cada abertura do app. Sem nada
+   para lembrar, nada. */
 function hjLembranca() {
-  const its = lembrancasDeHoje();
+  const its = lembrancasDaVez();
   return its.length ? hjSecao("lembranca", "Para relembrar", "lembranca", `<div class="fichas">${its.map(hjCartaoDaLembranca).join("")}</div>`) : "";
 }
 function hjCartaoDaLembranca(it) {
@@ -498,11 +499,16 @@ function hjFazerHojeDaLembranca(id) {
   const l = listaPorId(listaDoItem(r.item));
   lsAvisar(`Virou tarefa e entrou em Hoje. Continua em ${l ? l.nome : "Um dia"}.`, r.rastro);
 }
+/* Agora nao: so nesta tela (lembranca.js). O Desfazer devolve o cartao, se a vez ainda e a mesma. */
 function hjDispensarLembranca(id) {
   const r = lsTentar(() => dispensarLembranca(id));
   botoesMudaram();
   desenhar();
-  if (r) lsAvisar("Fica para a próxima volta da lista.", r.rastro);
+  if (r) brinde("Fica para a próxima volta da lista.", () => {
+    if (!voltarLembranca(id)) brinde("Isso já mudou. Nada foi desfeito.");
+    botoesMudaram();
+    desenhar();
+  });
 }
 function hjFeitas(feitas) {
   if (!feitas.length) return "";

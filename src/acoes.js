@@ -19,8 +19,8 @@ function aoMudarDados() {
      nuvem so com o banco recem-lido, e quem esta com o app aberto ve o aviso. So aqui: o MCP nao carrega este arquivo. */
   const levados = levarPeloNome(agora());
   if (levados.length) entAvisarLevados(levados);
-  /* a lembranca do dia (lembranca.js): o primeiro aparelho que abre no dia escolhe os itens das listas, na nuvem so com o
-     banco recem-lido. Tambem so aqui: o MCP nao escolhe. */
+  /* os cartoes da lembranca (lembranca.js): com a vez pedida (ao abrir, ou na volta depois de 15 min), os proximos da
+     fila das listas, na nuvem so com o banco recem-lido. Tambem so aqui: o MCP nao escolhe. */
   lembrarSePuder(agora());
   if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
   /* a aba aberta pelo endereco (#memoria, #planos) busca o que precisa, como se ele tivesse entrado nela: uma vez,
@@ -94,15 +94,18 @@ window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); 
   Banco.ligar(aoMudarDados);
   lerItemDoEndereco();
   ligarNativo();
+  /* a volta para a tela depois de 15 min conta como abertura: troca os cartoes da lembranca (lembranca.js). Sem nuvem
+     escolhe ja; na nuvem, quem escolhe e o aoMudarDados da releitura do voltouRede (o ouvinte abaixo) */
+  document.addEventListener("visibilitychange", () => { if (lbAoMudarVisibilidade(document.visibilityState, agora()) && !Banco.nuvem && lembrarSePuder(agora())) desenhar(); });
   if (Banco.nuvem) {
     Cap.fotos = Banco.fotos;
     window.addEventListener("online", () => Banco.voltouRede());
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && PV.pronto) { Banco.voltouRede(); aquecerLugar(); } });
   }
   setInterval(() => {
-    /* a virada do dia com o app aberto: na nuvem, a leitura que gerarNaViradaDoDia pede cai no aoMudarDados, que tambem
-       escolhe a lembranca; sem nuvem nada le de novo, e a lembranca e escolhida ja */
-    if (varreuEm && varreuEm !== diaISO()) { varrer(); gerarNaViradaDoDia(agora()); if (!Banco.nuvem) lembrarSePuder(agora()); desenhar(); }
+    /* a virada do dia com o app aberto: a arrumacao e as acoes que se repetem. Os cartoes da lembranca nao trocam aqui:
+       so a cada abertura */
+    if (varreuEm && varreuEm !== diaISO()) { varrer(); gerarNaViradaDoDia(agora()); desenhar(); }
     /* a internet fraca do 4G pode nunca "voltar" (online): as gravacoes guardadas tentam de novo a cada minuto */
     if (typeof procEnviarGuardadas === "function") procEnviarGuardadas({ calado: true, porTempo: true });
   }, 60000);
