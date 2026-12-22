@@ -358,18 +358,22 @@ test("item de lista não aceita data: vire tarefa antes", () => {
 
 test("lixo e apagar lista", () => {
   let m = mundo([item("pai", { criado: 1 }), item("filho", { dentroDe: "pai", criado: 2 }), item("neto", { dentroDe: "filho", criado: 3 }),
-    tarefa("tarefa", { dentroDe: "pai", criado: 4 }), item("outro", { criado: 5 })]);
+    tarefa("tarefa", { dentroDe: "pai", criado: 4 }), solto("tp", { pai: "tarefa", ordem: 0, criado: 5 }), item("outro", { criado: 6 })]);
   const r = m.r(`jogarForaDaLista("pai")`);
-  assert.deepEqual(r.levados.map(i => i.id), ["filho", "neto"]);
+  assert.deepEqual(r.levados.map(i => i.id), ["filho", "neto", "tarefa", "tp"]);
+  assert.deepEqual(r.ficaram, []);
   for (const id of ["pai", "filho", "neto"]) assert.deepEqual((g => [g.lista, g.eraItem])(gravado(m, id)), ["lixo", true], id);
-  assert.deepEqual([gravado(m, "filho").lixoCom, gravado(m, "neto").lixoCom], ["pai", "pai"]);
-  assert.deepEqual(naLista(m, "f"), ["tarefa", "outro"], "o que ja virou tarefa fica, e sobe para a raiz");
+  for (const id of ["filho", "neto", "tarefa", "tp"]) assert.deepEqual((g => [g.lista, g.lixoCom])(gravado(m, id)), ["lixo", "pai"], id);
+  assert.equal(gravado(m, "tarefa").eraItem, undefined, "a tarefa volta como tarefa");
+  assert.deepEqual(naLista(m, "f"), ["outro"], "a tarefa de dentro vai junto, com os passos dela");
   /* voltam juntos: a Memoria poe o lixo no arquivo, de onde o Restaurar o acha */
-  for (const id of ["pai", "filho", "neto"]) m.r(`PV.arquivo.push(${J(gravado(m, id))})`);
+  for (const id of ["pai", "filho", "neto", "tarefa", "tp"]) m.r(`PV.arquivo.push(${J(gravado(m, id))})`);
   m.r(`tirarDoLixoComPassos("pai")`);
   assert.deepEqual(naLista(m, "f"), ["pai", "filho", "neto", "tarefa", "outro"]);
   assert.deepEqual(dentro(m, "pai"), ["filho", "neto", "tarefa"]);
   for (const id of ["pai", "filho", "neto"]) assert.deepEqual((x => [x.lista, x.lixoCom || null])(m.it(id)), ["colecao", null], id);
+  assert.deepEqual((x => [x.lista, x.colecao, x.lixoCom || null])(m.it("tarefa")), ["proximas", "f", null]);
+  assert.deepEqual((x => [x.lista, x.pai, x.lixoCom || null])(m.it("tp")), ["proximas", "tarefa", null], "e o passo dela volta");
   /* do lixo de outra tela vai so ele: o que estava dentro sobe para a raiz */
   m.r(`mandarParaOLixoComRastro("pai")`);
   assert.deepEqual(naLista(m, "f"), ["filho", "neto", "tarefa", "outro"]);
@@ -405,11 +409,93 @@ test("lixo e apagar lista", () => {
   assert.throws(() => m.r(`mudarDeLista("b", "umdia")`), /já está/);
 });
 
+test("lixo da lista: o plano e o processo de dentro ficam e sobem para a raiz; os de dentro deles vão", () => {
+  const m = mundo([item("pai", { criado: 1 }), item("filho", { dentroDe: "pai", criado: 2 }),
+    item("voo", { lista: "origem", plano: "pv", antes: { lista: "colecao", plano: null, escala: null }, dentroDe: "filho", criado: 3 }),
+    item("mala", { dentroDe: "voo", criado: 4 }),
+    item("caso", { lista: "origem", processo: "pr", antes: { lista: "colecao", plano: null, escala: null }, dentroDe: "pai", criado: 5 }),
+    item("outro", { criado: 6 })],
+  { planos: [{ id: "pv", origem: "voo", escalas: [] }], processos: [{ id: "pr", estado: "andamento" }] });
+  const n = m.r("__gravou.length");
+  const r = m.r(`jogarForaDaLista("pai")`);
+  assert.deepEqual(r.levados.map(i => i.id), ["filho", "mala"]);
+  assert.deepEqual(r.ficaram.map(i => i.id), ["voo", "caso"], "a confirmacao sabe o que fica");
+  assert.ok(!m.r("__gravou").slice(n).some(g => g[1] === "voo" || g[1].id === "voo" || g[1].id === "caso"), "o plano e o processo nem sao gravados");
+  assert.deepEqual((g => [g.lista, g.lixoCom, g.eraItem])(gravado(m, "mala")), ["lixo", "pai", true]);
+  assert.deepEqual(naLista(m, "f"), ["voo", "caso", "outro"]);
+  assert.deepEqual([situacao(m, "voo"), situacao(m, "caso")], ["plano", "processo"]);
+  for (const id of ["pai", "filho", "mala"]) m.r(`PV.arquivo.push(${J(gravado(m, id))})`);
+  m.r(`tirarDoLixoComPassos("pai")`);
+  assert.deepEqual(naLista(m, "f"), ["pai", "filho", "voo", "mala", "caso", "outro"], "o Restaurar volta a arvore inteira");
+});
+
+test("voltar a ser só item: o limite de níveis e a posição dos passos", () => {
+  const m = mundo([item("n1", { criado: 1 }), item("n2", { dentroDe: "n1", criado: 2 }), item("n3", { dentroDe: "n2", criado: 3 }),
+    item("n4", { dentroDe: "n3", criado: 4 }), tarefa("t5", { dentroDe: "n4", criado: 5 }), item("irmao", { dentroDe: "n4", criado: 10 }),
+    solto("s1", { pai: "t5", ordem: 0, criado: 20 }), solto("s2", { pai: "t5", ordem: 1, criado: 21 }),
+    tarefa("t", { criado: 30 }), item("filho", { dentroDe: "t", ordemLista: 5, criado: 31 }),
+    solto("q1", { pai: "t", ordem: 0, criado: 32 }), solto("q2", { pai: "t", ordem: 1, criado: 33 })]);
+  /* t5 esta no 5o nivel: os passos nao cabem dentro dele e ficam logo depois dele, no mesmo nivel */
+  m.r(`voltarASoItem("t5")`);
+  const filhos = id => m.r(`listaArvore("f").nos.get(${J(id)}).filhos.map(n => n.it.id)`);
+  assert.deepEqual(filhos("n4"), ["t5", "s1", "s2", "irmao"]);
+  assert.deepEqual([m.it("s1").dentroDe, m.it("s2").dentroDe, dentro(m, "t5")], ["n4", "n4", []]);
+  assert.ok(m.r(`Math.max(...[...listaArvore("f").nos.values()].map(n => n.nivel))`) < 5, "ninguem no 6o nivel");
+  /* com lugar, entram dentro dele, depois dos que ja estavam la */
+  m.r(`voltarASoItem("t")`);
+  assert.deepEqual(filhos("t"), ["filho", "q1", "q2"]);
+});
+
+test("a linha antiga (lista umdia, colecao f) é só item de Filmes: ticar não conclui, e a ficha não a cria", async () => {
+  const m = mundo([{ id: "velha", titulo: "velha", lista: "umdia", colecao: "f" }, item("x"), umdia("sonho")]);
+  m.r(`ticarItemDaLista("velha", true, ${AGORA})`);
+  const v = m.it("velha");
+  assert.deepEqual([v.lista, v.colecao, v.feitoEm, daLista(m, "velha")], ["colecao", "f", AGORA, "f"]);
+  assert.equal(m.r(`contaComoFeita(PV.itens.get("velha"))`), false, "nao e conquista nem vai para Concluidos");
+  m.r(`ticarItemDaLista("velha", false)`);
+  assert.deepEqual([m.it("velha").lista, m.it("velha").feitoEm, daLista(m, "velha")], ["colecao", null, "f"]);
+  /* o de Um dia de verdade continua concluindo como sempre */
+  m.r(`ticarItemDaLista("sonho", true, ${AGORA})`);
+  assert.deepEqual([m.it("sonho").lista, m.it("sonho").feitoEm], ["umdia", AGORA]);
+  /* a ficha: "Um dia" para um item de Filmes o deixa onde esta, como o editarTarefa */
+  m.r(`abrirEdicao("x")`);
+  assert.equal(await m.r(`salvarItem("x", { lista: "umdia" })`), true);
+  assert.deepEqual([m.it("x").lista, m.it("x").colecao, daLista(m, "x")], ["colecao", "f", "f"]);
+});
+
+test("ficha: o item de lista recusa data, sapo e plano antes de mudar qualquer coisa", async () => {
+  const DATA = "Isso é um item da lista Filmes. Vire tarefa antes de pôr data.", PLANO = "Isso é um item da lista Filmes. Vire tarefa antes de levar para um plano.";
+  for (const [mexer, msg] of [
+    [m => m.preencher({ "e-titulo": "Outro nome", "e-dia": "2026-12-23" }), DATA],
+    [m => { m.preencher({ "e-titulo": "Outro nome" }); m.r("folhaAtual.E.sapo = true"); }, DATA],
+    [m => { m.preencher({ "e-titulo": "Outro nome" }); m.r("folhaAtual.E.hoje = true"); }, DATA],
+    [m => m.preencher({ "e-titulo": "Outro nome", "e-prazo": "2026-12-24" }), DATA],
+    [m => m.preencher({ "e-titulo": "Outro nome", "e-plano": "pv|" }), PLANO],
+  ]) {
+    const m = mundo([item("x")], { planos: [{ id: "pv", escalas: [] }] });
+    m.r(`abrirEdicao("x")`);
+    mexer(m);
+    const n = escritas(m);
+    assert.equal(await m.r(`salvarItem("x")`), false, msg);
+    assert.equal(m.r("__brindes").pop(), msg);
+    assert.equal(escritas(m), n, "nada gravado");
+    const x = m.it("x");
+    assert.deepEqual([x.titulo, x.dia, x.hoje, x.sapo, x.plano, x.prazo || null], ["x", null, null, false, null, null], "nada mudou, nem o titulo");
+  }
+  /* saindo da lista na mesma gravacao, pode */
+  const m = mundo([item("y")]);
+  m.r(`abrirEdicao("y")`);
+  m.preencher({ "e-dia": "2026-12-23" });
+  assert.equal(await m.r(`salvarItem("y", { lista: "proximas" })`), true);
+  assert.deepEqual([m.it("y").lista, m.it("y").dia, daLista(m, "y")], ["proximas", "2026-12-23", "f"]);
+});
+
 test("desfazer", () => {
   /* PV.itens sem o mudado e PV.cfg sem as chaves apagadas (gravar null apaga a chave) */
   const retrato = m => m.r(`({ itens: Object.fromEntries([...PV.itens].map(([id, i]) => { const x = copia(i); delete x.mudado; return [id, x]; })),
     cfg: Object.fromEntries(Object.entries(PV.cfg).filter(([, v]) => v !== null)) })`);
   const base = () => mundo([item("x", { coluna: "b", criado: 1 }), item("dentro", { dentroDe: "x", criado: 2 }), item("y", { criado: 3 }),
+    tarefa("tx", { dentroDe: "x", criado: 4 }), solto("txp", { pai: "tx", ordem: 0 }),
     umdia("sonho"), solto("s1", { pai: "sonho", ordem: 0 }),
     tarefa("t", { hoje: HOJE, prazo: "2026-12-24" }), solto("p1", { pai: "t", ordem: 0 }), solto("p2", { pai: "t", ordem: 1, feitoEm: ONTEM }),
     tarefa("rep", { dia: HOJE, serie: { id: "s", data: HOJE } }), solto("r-s-20261222", { dia: AMANHA, serie: { id: "s", data: AMANHA } }),
@@ -433,6 +519,7 @@ test("desfazer", () => {
     ["voltarASoItem", `voltarASoItem("t")`, mexerItem("p2")],
     ["voltarASoItem que se repete", `voltarASoItem("rep")`, `Banco.cfg({ "serie.s": Object.assign(copia(PV.cfg["serie.s"]), { ate: "2027-01-01" }) })`],
     ["jogarForaDaLista", `jogarForaDaLista("x")`, mexerItem("dentro")],
+    ["jogarForaDaLista (o passo da tarefa de dentro)", `jogarForaDaLista("x")`, mexerItem("txp")],
   ];
   for (const [nome, codigo, mexer] of acoes) {
     const m = base(), antes = retrato(m);

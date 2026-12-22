@@ -254,15 +254,17 @@ function guardarNaLista(listaId, novos) {
   return { itens: valor, rastro };
 }
 
-/* Ticar ou desticar no lugar, ja conferido. O so item ganha so o feitoEm; o de Um dia e a tarefa concluem pela funcao
-   de sempre (os passos abertos fecham junto); a tarefa ja guardada em Concluidos volta pelo Restaurar. */
-function laTicar(it, ticado, ms, tocar) {
+/* Ticar ou desticar no lugar, ja conferido. Vale a lista a que o item pertence (listaId), nao a linha: o so item ganha
+   so o feitoEm (a linha antiga "umdia" de outra lista tambem, e passa a ser a linha "colecao" dela); o de Um dia e a
+   tarefa concluem pela funcao de sempre (os passos abertos fecham junto); a tarefa ja guardada em Concluidos volta pelo
+   Restaurar. */
+function laTicar(it, ticado, ms, tocar, listaId) {
   if (!!it.feitoEm === ticado) return;
   tocar(it.id);
-  if (it.lista === "colecao") {
+  if (it.lista === "colecao" || (it.lista === LISTA_UMDIA && listaId !== LISTA_UMDIA)) {
     const x = copia(it);
     x.feitoEm = ticado ? ms : null;
-    if (!ticado && x.colecao === LISTA_UMDIA) laComoSoItem(x, LISTA_UMDIA);
+    if (x.lista !== "colecao" || (!ticado && x.colecao === LISTA_UMDIA)) laComoSoItem(x, listaId);
     Banco.item(x);
     return;
   }
@@ -271,9 +273,9 @@ function laTicar(it, ticado, ms, tocar) {
   concluirTarefa(it.id, ticado, ms);
 }
 function ticarItemDaLista(id, ticado, ms = agora()) {
-  const { it } = laItemDaLista(id), sit = situacaoNaLista(it);
+  const { it, listaId } = laItemDaLista(id), sit = situacaoNaLista(it);
   if (LA_NAO_TICA[sit]) laErro(LA_NAO_TICA[sit]);
-  const { rastro } = laComRastro(tocar => laTicar(it, !!ticado, ms, tocar));
+  const { rastro } = laComRastro(tocar => laTicar(it, !!ticado, ms, tocar, listaId));
   return { item: acharItem(id) || it, rastro };
 }
 
@@ -319,7 +321,7 @@ function moverNaLista(id, campos = {}, ms = agora()) {
     if (paiNovo !== paiAgora) { if (paiNovo) x.dentroDe = paiNovo; else delete x.dentroDe; mudou = true; }
     if (ordem != null) { x.ordemLista = ordem; mudou = true; }
     if (mudou) Banco.item(x);
-    if (ticar !== null) laTicar(acharItem(id) || x, ticar, ms, tocar);
+    if (ticar !== null) laTicar(acharItem(id) || x, ticar, ms, tocar, listaId);
   });
   return { item: acharItem(id) || it, rastro };
 }
@@ -379,22 +381,35 @@ function oQueVoltaDesfaz(id) {
     plano: plano ? { id: plano.id, destino: plano.destino } : null, processo: proc ? { id: proc.id, titulo: proc.titulo } : null };
 }
 /* Tarefa, plano, processo ou anotacao volta a ser so item da lista dele: sem datas, estrela, sapo, bloco, plano, IA e
-   prazo; a repeticao acaba; os passos abertos viram itens dentro dele; os concluidos perdem a mae e ficam como tarefas
-   concluidas. O plano e o processo continuam; so a ligacao com o item se corta. */
+   prazo; a repeticao acaba; os passos abertos viram itens dentro dele, depois dos que ja estao la (sem lugar para mais
+   um nivel, ficam logo depois dele, no mesmo nivel); os concluidos perdem a mae e ficam como tarefas concluidas. O
+   plano e o processo continuam; so a ligacao com o item se corta. */
 function voltarASoItem(id) {
   const { it, listaId } = laItemDaLista(id);
   if (situacaoNaLista(it) === "item") laErro("Ele já é só um item da lista.");
+  const arv = listaArvore(listaId), no = arv.nos.get(id), abertos = passosAbertosDe(id), paiDele = arv.pai.get(id) || null;
+  const cabe = !no || no.nivel + 1 < LISTA_NIVEIS_MAX;
+  let posicao;
+  if (cabe) {
+    const fim = laFimDe(no ? no.filhos.map(n => n.it) : []);
+    posicao = k => fim + k + 1;
+  } else {  // entre ele e o irmao seguinte
+    const irmaos = (paiDele ? arv.nos.get(paiDele).filhos : arv.raizes).map(n => n.it), j = irmaos.findIndex(i => i.id === id);
+    const de = chaveDaLista(it), ate = j >= 0 && irmaos[j + 1] ? chaveDaLista(irmaos[j + 1]) : de + abertos.length + 1;
+    posicao = k => de + (ate - de) * (k + 1) / (abertos.length + 1);
+  }
   const { rastro } = laComRastro(tocar => {
     tocar(id);
     if (serieDoItem(it)) {
       for (const o of ocorrenciasAbertas(it.serie.id)) tocar(o.id);
       mudarRepeticao(id, null);
     }
-    passosAbertosDe(id).forEach((p, k) => {
+    abertos.forEach((p, k) => {
       const x = laLimparParaSoItem(copia(p));
       delete x.pai; delete x.coluna;
       laComoSoItem(x, listaId);
-      Object.assign(x, { dentroDe: id, ordemLista: k + 1 });
+      x.ordemLista = posicao(k);
+      if (cabe) x.dentroDe = id; else if (paiDele) x.dentroDe = paiDele; else delete x.dentroDe;
       Banco.item(x);
     });
     for (const p of passosGuardadosDe(id)) if (p.feitoEm && contaComoPasso(p)) { const x = copia(p); delete x.pai; Banco.item(x); }
@@ -403,31 +418,55 @@ function voltarASoItem(id) {
   return { item: acharItem(id) || it, rastro };
 }
 
-/* Para o lixo, da lista: leva os de dentro que sao so item (e os passos abertos deles), marcados lixoCom: <ele>, para
-   voltarem juntos no Restaurar. O que ja virou tarefa, plano ou processo fica, e sobe para a raiz. */
+/* Para o lixo, da lista, com a arvore inteira de dentro, tudo marcado lixoCom: <ele> para voltar junto no Restaurar: o
+   so item (com os passos abertos dele) e a tarefa (pelo lixo de sempre, com os passos dela). O plano e o processo de
+   dentro nao vao: ficam vivos e sobem para a raiz (`ficaram`, para a confirmacao), mas os de dentro deles vao. */
 function jogarForaDaLista(id, ms = agora()) {
-  const { it, listaId } = laItemDaLista(id), arv = listaArvore(listaId), levar = [];
-  const descer = no => { for (const f of no.filhos) if (situacaoNaLista(f.it) === "item") { levar.push(f.it); descer(f); } };
+  const { it, listaId } = laItemDaLista(id), arv = listaArvore(listaId), levar = [], ficam = [];
+  const descer = no => {
+    for (const f of no.filhos) {
+      const s = situacaoNaLista(f.it);
+      (s === "plano" || s === "processo" ? ficam : levar).push(f.it);
+      descer(f);
+    }
+  };
   if (arv.nos.has(id)) descer(arv.nos.get(id));
   const { valor, rastro } = laComRastro(tocar => {
-    tocar(id);
-    const mae = maeDe(it);
-    if (mae) tocar(mae.id);
-    const r = mandarParaOLixoComRastro(id, ms), levados = r.levados.map(([x]) => x);
+    const foi = new Set([id]), levados = [];
+    const levou = x => { foi.add(x.id); levados.push(x); };
+    const pelaLixeira = alvo => {  // mandarParaOLixoComRastro muda o item e a mae no lugar
+      tocar(alvo.id);
+      const mae = maeDe(alvo);
+      if (mae) tocar(mae.id);
+      return mandarParaOLixoComRastro(alvo.id, ms);
+    };
+    const r = pelaLixeira(it);
+    for (const [x] of r.levados) levou(x);
     for (const i of levar) {
-      const x = copia(i);
-      lembrarDaLista(x);
-      Banco.item(Object.assign(x, { lista: "lixo", lixoCom: id, eraItem: true }));
-      levados.push(x);
-      for (const p of passosAbertosDe(i.id)) {
-        const y = Object.assign(copia(p), { lista: "lixo", lixoCom: id });
+      if (foi.has(i.id)) continue;
+      if (situacaoNaLista(i) === "item") {
+        const x = copia(i);
+        lembrarDaLista(x);
+        Banco.item(Object.assign(x, { lista: "lixo", lixoCom: id, eraItem: true }));
+        levou(x);
+        for (const p of passosAbertosDe(i.id)) {
+          if (foi.has(p.id)) continue;
+          const y = Object.assign(copia(p), { lista: "lixo", lixoCom: id });
+          Banco.item(y);
+          levou(y);
+        }
+        continue;
+      }
+      const ri = pelaLixeira(acharItem(i.id) || i);
+      for (const x of [ri.item, ...ri.levados.map(([p]) => p)]) {
+        const y = Object.assign(copia(x), { lixoCom: id });
         Banco.item(y);
-        levados.push(y);
+        levou(y);
       }
     }
     return { item: r.item, levados };
   });
-  return { item: valor.item, levados: valor.levados, rastro };
+  return { item: valor.item, levados: valor.levados, ficaram: ficam.map(i => copia(i)), rastro };
 }
 
 /* ---- as portas das outras telas (ficha, revisao, editarTarefa, Hoje) ---- */
@@ -446,11 +485,15 @@ function listaParaQuemVaiAUmDia(it) {
   const l = it ? listaDoItem(it) : "";
   return l && l !== LISTA_UMDIA && situacaoNaLista(it) !== "item" ? l : "";
 }
+/* A recusa de quem quer pôr data (ou, com `plano`, levar para um plano) num so item de lista. */
+function recusaDoItemDeLista(it, plano) {
+  const l = listaPorId(listaDoItem(it));
+  return `Isso é um item da lista ${l ? l.nome : "Um dia"}. Vire tarefa antes de ${plano ? "levar para um plano" : "pôr data"}.`;
+}
 /* "" ou a recusa: o so item de uma lista nao tem data, estrela, sapo, bloco, prazo, plano nem repeticao. */
 function itemDeListaComData(it) {
   if (!it || it.lista !== "colecao" || !LA_SO_DE_TAREFA.some(k => !!it[k])) return "";
-  const l = listaPorId(listaDoItem(it));
-  return `Isso é um item da lista ${l ? l.nome : "Um dia"}. Vire tarefa antes de ${it.plano ? "levar para um plano" : "pôr data"}.`;
+  return recusaDoItemDeLista(it, !!it.plano);
 }
 /* O plano vai ser apagado: o passo dele que veio de uma lista viva volta para ela como so item (muda no lugar). */
 function passoVoltaParaALista(i) {

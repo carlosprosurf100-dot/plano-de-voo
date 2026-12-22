@@ -525,9 +525,18 @@ async function salvarItem(id, extra = {}) {
     }
     return false;
   }
-  /* "Um dia" para a tarefa de outra lista: salva o resto e ela volta a ser so item da lista dela (voltarASoItem) */
+  /* "Um dia" para a tarefa de outra lista: salva o resto e ela volta a ser so item da lista dela (voltarASoItem). O so
+     item de uma lista ja esta "guardado para um dia": fica onde esta (como no aplicarCampos), sem a linha umdia + colecao */
   const pedida = extra.lista || E.lista, voltaPara = pedida === "umdia" && pedida !== A.lista ? listaParaQuemVaiAUmDia(it) : "";
-  const antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null }, lista = voltaPara ? A.lista : pedida;
+  const ficaNaDele = pedida === "umdia" && (A.lista === "colecao" || it.lista === "colecao");
+  const antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null }, lista = voltaPara || ficaNaDele ? A.lista : pedida;
+  /* o so item de uma lista nao recebe data, sapo nem plano: recusa antes de mexer em qualquer coisa (aplicarCampos) */
+  if ((lista !== A.lista ? lista : it.lista) === "colecao") {
+    const prazo = fxPrazo(E), comPlano = !!E.plano && E.plano !== A.plano;
+    const comData = (E.sapo && !A.sapo) || (E.hoje && !A.hoje) || (!!E.dia && E.dia !== A.dia) || (!!E.quando && E.quando.slice(0, 16) !== A.quando) ||
+      (!!prazo && prazo !== fxPrazo(A)) || (!!E.bloco && (E.bloco !== A.bloco || E.blocoEm !== A.blocoEm));
+    if (comData || comPlano) { brinde(recusaDoItemDeLista(it, !comData)); return false; }
+  }
   let aviso = "";
   const titulo = fxTitulo(E);
   if (titulo && titulo !== A.titulo) it.titulo = titulo;
