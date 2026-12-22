@@ -7,8 +7,9 @@
    - A fila fica em cfg.lembranca = { ultimaLista, ultimos: { <lista>: { id, caminho } } }: a ultima lista que teve a vez
      e, por lista, o ultimo item mostrado com o lugar dele (caminhoNaLista). Fica no banco: o PC e o celular seguem a
      mesma fila, um continua de onde o outro parou. A 4.9 gravava tambem dia, ids e dispensados: a leitura os ignora, e a proxima gravacao os tira.
-   - Os cartoes da vez e os Agora nao ficam na pagina (LB): cada aparelho mostra os seus, e a fila que chega de outro
-     aparelho nao troca o que esta na tela.
+   - Os cartoes da vez e os Agora nao ficam no aparelho (LB, e uma copia dos ids no localStorage): cada aparelho mostra
+     os seus, e a fila que chega de outro aparelho nao troca o que esta na tela. Abrir do zero mostra os da ultima vez
+     ate a vez nova chegar, no mesmo lugar; sem internet, eles ficam.
    - escolherLembrancas(estado): a escolha, so contas. Sem sorteio e sem relogio: dois aparelhos com os mesmos dados
      chegam ao mesmo estado. null (nada a gravar) sem nada para lembrar.
    - lembrarSePuder(agoraMs): com a vez pedida, escolhe e grava; na nuvem, so com o banco recem-lido. So o app com tela
@@ -18,8 +19,19 @@
 
 const LB_POR_VEZ = 2;
 const LB_FORA = 15 * 60000;  // fora da tela por 15 min ou mais: a volta conta como abertura
-/* O estado da pagina: a vez pedida (abrir do zero ja pede), os cartoes da vez, os do Agora nao e quando saiu da tela. */
-const LB = { pedida: true, ids: [], dispensados: [], saiuEm: 0 };
+const LB_CHAVE = "pv:lembranca";  // os cartoes da vez neste aparelho, so os ids
+const lbIds = v => (Array.isArray(v) ? v.filter(x => typeof x === "string" && x) : []);
+/* Os cartoes guardados no aparelho. Sem armazenamento (o MCP, o navegador bloqueado) ou estragado: nenhum. O lugar.js,
+   que tem o lerDoAparelho, carrega depois deste arquivo. */
+function lbDoAparelho() {
+  try { const v = JSON.parse(localStorage.getItem(LB_CHAVE) || "null") || {}; return { ids: lbIds(v.ids), dispensados: lbIds(v.dispensados) }; }
+  catch (e) { return { ids: [], dispensados: [] }; }
+}
+function lbGuardarNoAparelho() {
+  try { localStorage.setItem(LB_CHAVE, JSON.stringify({ ids: LB.ids, dispensados: LB.dispensados })); } catch (e) { /* vale so nesta pagina */ }
+}
+/* O estado do aparelho: a vez pedida (abrir do zero ja pede), os cartoes da vez, os do Agora nao e quando saiu da tela. */
+const LB = Object.assign({ pedida: true, saiuEm: 0 }, lbDoAparelho());
 const LB_DATAS = ["hoje", "dia", "quando", "prazo"];  // o item de Um dia com data ja aparece no Hoje e na Agenda
 
 /* ---- quem entra ---- */
@@ -97,6 +109,7 @@ function lembrarSePuder(agoraMs = agora()) {
   if (!novo) return false;
   if (!bancoLidoHaPouco(agoraMs)) { lnPedirLeitura(agoraMs); return false; }
   LB.pedida = false; LB.ids = novo.ids; LB.dispensados = [];
+  lbGuardarNoAparelho();
   Banco.cfg({ lembranca: { ultimaLista: novo.ultimaLista, ultimos: novo.ultimos } });
   return true;
 }
@@ -119,11 +132,13 @@ function lembrancasDaVez() {
 function dispensarLembranca(id) {
   if (!LB.ids.includes(id) || LB.dispensados.includes(id)) laErro("Essa lembrança já mudou.");
   LB.dispensados = LB.dispensados.concat(id);
+  lbGuardarNoAparelho();
   return true;
 }
 /* O Desfazer do Agora nao: o item volta para o cartao, se ainda e a mesma vez. false se a vez ja mudou. */
 function voltarLembranca(id) {
   if (!LB.ids.includes(id) || !LB.dispensados.includes(id)) return false;
   LB.dispensados = LB.dispensados.filter(x => x !== id);
+  lbGuardarNoAparelho();
   return true;
 }

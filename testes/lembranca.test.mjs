@@ -201,6 +201,31 @@ test("sem internet não troca: os cartões ficam e a troca espera a leitura", ()
   assert.deepEqual([mostrados(m), gravouLembranca(m), m.r("LB.pedida")], [["i3", "i4"], 2, false]);
 });
 
+/* Os cartoes da vez tambem ficam guardados no aparelho (so os ids): abrir do zero, antes de o banco ser lido, mostra os
+   da ultima vez no mesmo lugar, e sem internet eles ficam a sessao inteira. */
+const guardaFalsa = () => { const g = new Map(); return { getItem: k => (g.has(k) ? g.get(k) : null), setItem: (k, v) => g.set(k, String(v)) }; };
+test("abrir do zero: os cartões da última vez deste aparelho ficam até a vez nova; sem internet, a sessão inteira", () => {
+  const disco = guardaFalsa(), noDisco = (cfg) => mundo(cinco(), cfg, { globais: { localStorage: disco } });
+  const a = noDisco(FILMES);
+  assert.deepEqual(primeira(a), ["i1", "i2"]);
+  toque(a, "hj-lemb-nao", { id: "i1" });
+  // o app fecha e abre de novo, com o que estava no aparelho (o banco ainda nao foi lido) e sem internet
+  const b = noDisco(a.r("PV.cfg"));
+  b.r("var __leituras = 0; Banco.nuvem = true; Banco.atualizar = () => { __leituras++; return Promise.resolve(false); }; PV.leuEm = PV.frescoEm = 0");
+  assert.equal(b.r("lembrarSePuder(agora())"), false);
+  assert.deepEqual(mostrados(b), ["i2"], "os da última vez, menos o do Agora não");
+  assert.match(cartao(telaHoje(b)), /data-id="i2"/);
+  assert.equal(b.r('voltarLembranca("i1")'), true, "o Desfazer também fica guardado");
+  assert.deepEqual(mostrados(noDisco(a.r("PV.cfg"))), ["i1", "i2"]);
+  b.r("PV.leuEm = PV.frescoEm = agora()");  // a internet voltou e o banco foi lido
+  assert.equal(b.r("lembrarSePuder(agora())"), true);
+  assert.deepEqual(mostrados(b), ["i3", "i4"]);
+  assert.deepEqual(mostrados(noDisco(b.r("PV.cfg"))), ["i3", "i4"], "a vez nova fica guardada");
+  // a guarda estragada ou cheia: comeca vazio, sem erro
+  const d = mundo(cinco(), FILMES, { globais: { localStorage: { getItem: () => "{x", setItem: () => { throw new Error("cheio"); } } } });
+  assert.deepEqual([mostrados(d), primeira(d)], [[], ["i1", "i2"]]);
+});
+
 /* Mais de 1.000 tarefas ativas: a leitura vem cortada (frescoEm = 0, dadosFrescos nunca) mas a configuracao vem inteira,
    e a escolha so olha cfg.lembranca. Vale a hora da leitura (leuEm). */
 test("leitura cortada: a lembrança é escolhida e gravada, e o banco não é relido à toa", () => {
