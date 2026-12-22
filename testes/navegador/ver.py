@@ -224,6 +224,11 @@ CENAS = {
                             ["#folha .folha-cab h2|Virar tarefa", "#folha #vt-prazo", '#folha [data-acao="vt"]|Sem data']),
     "listas-levar": ('__lista("lista"); virarPlano(itensDaLista(lsAberta()).find(i => i.titulo === "Breaking Bad").id);',
                      ["#folha #w-levar", "#folha .as-levar|Levar o item de dentro como passo"]),
+    # a lembranca do dia no Hoje: um item de dentro (com o nome do de cima) e o nome comprido
+    "hoje-lembranca": ('__lista("lista"); var __L = itensDaLista(lsAberta()); Banco.cfg({ lembranca: { dia: diaISO(), dispensados: [], '
+                       'ids: [__L.find(i => i.titulo === "Os bastidores").id, __L.find(i => i.titulo.startsWith("Um nome")).id] } }); T.subs.hoje = "hoje"; __ir("hoje");',
+                       ['[data-secao="lembranca"] h2|Para relembrar', ".lb-cartao .de-mae|Episódio final", '.lb-cartao [data-acao="hj-lemb-hoje"]|Fazer hoje',
+                        '.lb-cartao [data-acao="hj-lemb-data"]|Marcar data', '.lb-cartao [data-acao="hj-lemb-nao"]|Agora não']),
     "acoes-umdia": ('__lista("lista"); __ir("acoes", "umdia");', ['[data-acao="acoes-sub"][aria-pressed="true"]|Um dia', ".ls-cab h2|Um dia", '[data-acao="ls-formato"]']),
     "memoria": ('__ir("memoria", "anotacoes");', ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Anotações']),
     "progresso": ('for (var k = 0; k < 6; k++) Banco.item(novoItem({ titulo: "Feita " + k, lista: "feito", feitoEm: agora() - k * 864e5 / 2, plano: k % 2 ? "ex-plano" : null, exemplo: true })); __ir("memoria", "progresso");', ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Progresso', '[data-acao="progresso-modo"][aria-pressed="true"]|Semana', ".pg-barra", ".pg-total"]),

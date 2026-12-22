@@ -168,11 +168,12 @@ function dentroNaLista(itemId) {
   const no = listaArvore(lista).nos.get(itemId);
   return no ? listaAchatada(no.filhos) : [];
 }
-/* Do de cima de todos ate o item: a `chaveDaLista` de cada um. Compare com compararCaminhos. */
-function caminhoNaLista(it) {
+/* Do de cima de todos ate o item: a `chaveDaLista` de cada um. Compare com compararCaminhos. arv: a arvore da lista dele,
+   quando quem chama ja a montou (montar de novo para cada item de uma lista de centenas leva segundos). */
+function caminhoNaLista(it, arv = null) {
   const lista = listaDoItem(it);
   if (!lista) return [];  // o item nao esta em lista nenhuma
-  const a = listaArvore(lista), cam = [];
+  const a = arv || listaArvore(lista), cam = [];
   for (let p = it.id, voltas = 0; p && voltas < 100; p = a.pai.get(p), voltas++) cam.unshift(chaveDaLista(PV.itens.get(p) || it));
   return cam.length ? cam : [chaveDaLista(it)];
 }

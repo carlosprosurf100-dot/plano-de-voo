@@ -307,6 +307,25 @@ test("dia sem grade: Vence hoje, Para hoje com a linha rápida e Feitas, sem lin
   assert.doesNotMatch(h, /Blocos do dia|tl-bloco|Qualquer hora/);
 });
 
+/* A lembranca das listas (lembranca.js): logo depois de Vence hoje e antes do resto, com e sem a grade de horarios. */
+test("a lembrança das listas fica logo depois de Vence hoje e antes do resto, com e sem grade", () => {
+  const umdia = { id: "u1", titulo: "Aprender a velejar", lista: "umdia", plano: null, escala: null };
+  const m = com([tarefa("vence", { hoje: null, prazo: HOJE }), tarefa("solta"), umdia]);
+  m.r("lembrarSePuder(agora())");
+  const ordem = (h, ...marcas) => { const p = marcas.map(k => h.indexOf(k)); assert.ok(p.every((x, k) => x >= 0 && (!k || x > p[k - 1])), marcas.join(" < ") + ": " + p); };
+  let h = tela(m);
+  ordem(h, 'data-secao="vence"', 'data-secao="lembranca"', "Blocos do dia", 'data-secao="qualquer"');
+  assert.match(trecho(h, 'data-secao="lembranca"', "</section>"), /Aprender a velejar/);
+  m.r(`PV.itens.delete("vence")`);
+  ordem(tela(m), "Montar o dia", 'data-secao="lembranca"', "Blocos do dia");
+  m.r("__agora = new Date(2026, 11, 12, 12, 0).getTime(); lembrarSePuder(agora())");  // sabado, sem grade
+  m.r(`PV.itens.set("vence2", novoItem(${J(tarefa("vence2", { hoje: null, prazo: "2026-12-12" }))}))`);
+  h = tela(m);
+  assert.equal(m.r("secoesDoHoje(Date.now())"), null);
+  ordem(h, 'data-secao="vence"', 'data-secao="lembranca"', 'data-secao="parahoje"');
+  assert.match(trecho(h, 'data-secao="lembranca"', "</section>"), /Aprender a velejar/);
+});
+
 test("Feitas fica recolhida, com quantas e as milhas do dia", () => {
   const m = com([tarefa("a"), tarefa("f1", { feitoEm: AGORA - 60000, milhas: 500 }), tarefa("f2", { feitoEm: AGORA - 120000 })]);
   const h = trecho(tela(m), 'data-secao="feitas"');

@@ -941,6 +941,13 @@ a.escolha { text-decoration: none; }  /* Abrir o site: um link com cara de escol
 .ls-col-linha > input { flex: 1; min-width: 0; margin-right: 4px; }
 .ls-col-linha > .etq { flex: none; margin-right: 2px; }
 .ls-col-linha .bt-icone[disabled] { opacity: .35; cursor: default; }
+/* a lembranca das listas no Hoje (telas-hoje.js): o texto abre o item; os tres botoes dividem a largura, ate no celular */
+.lb-cartao { display: flex; flex-direction: column; gap: 10px; border-color: color-mix(in srgb, var(--destaque) 55%, var(--borda-viva)); }
+.lb-texto { display: flex; flex-direction: column; gap: 3px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.lb-lista { color: var(--tinta-2); font-size: .85rem; overflow-wrap: anywhere; }
+.lb-texto .titulo { font-weight: 600; overflow-wrap: anywhere; }
+.lb-botoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.lb-botoes > .bt { padding: 8px 4px; text-align: center; }
 /* uma linha do Registro: a hora, quem e onde em cima; o titulo e as frases embaixo (o toque abre) */
 .ficha.log { grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .ficha.log .corpo { padding: 8px 12px; gap: 3px; overflow-wrap: anywhere; }

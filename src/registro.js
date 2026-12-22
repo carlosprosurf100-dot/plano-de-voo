@@ -290,8 +290,9 @@ function regFrasesSerie(l) {
   if (B.ate && B.ate !== A.ate) return ["Encerrou a repetição" + (nome(B) || nome(A))];
   return ["Mudou a repetição" + (nome(B) || nome(A))];
 }
-/* O avanco da geracao das repeticoes (cfg["gerada.<id>"]) anda sozinho todo dia: nao aparece no Registro. */
-const linhaDoRegistroEscondida = l => !!l && l.tabela === "config" && String(l.alvo || "").startsWith("gerada.");
+/* O avanco da geracao das repeticoes (cfg["gerada.<id>"]) e a lembranca do dia (cfg.lembranca: a escolha e o Agora nao)
+   andam sozinhos todo dia: nao aparecem no Registro. */
+const linhaDoRegistroEscondida = l => !!l && l.tabela === "config" && (String(l.alvo || "").startsWith("gerada.") || l.alvo === "lembranca");
 
 function regFrasesConfig(l) {
   const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];

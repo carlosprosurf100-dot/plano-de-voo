@@ -447,6 +447,7 @@ function hjCorpoEmBlocos(em0) {
   const tudoVazio = !em0.vence.length && !em0.qualquer.length && em0.blocos.every(g => !g.itens.length) && !em0.feitas.length;
   return [
     em.vence.length ? hjSecao("vence", "Vence hoje", "vencehoje", `<div class="fichas">${em.vence.map(i => fichaItem(i, { etqExtra: nomeDe(i) })).join("")}</div>`) : "",
+    hjLembranca(),
     `<section class="secao linha-do-tempo"><header><div class="esq"><h2>Blocos do dia</h2>${ajuda("blocohoje")}</div></header><ol class="tl">${em.blocos.map(hjBlocoNaLinha).join("")}</ol></section>`,
     hjSecao("qualquer", "Qualquer hora", "qualquerhora", (em.qualquer.length ? fichas(em.qualquer, { arrastavel: true }) : tudoVazio ? vazio(...HJ_NADA) : "") +
       linhaRapida("hoje", "Algo para fazer hoje…"), "bloco:"),
@@ -466,10 +467,42 @@ function hjCorpoSemGrade(lista) {
   const f = hjFiltroQuem, vence = hjVenceHoje(lista), resto = lista.filter(i => !i.feitoEm && !vence.includes(i));
   return [
     f(vence).length ? hjSecao("vence", "Vence hoje", "vencehoje", fichas(f(vence))) : "",
+    hjLembranca(),
     /* o convite so no dia vazio de verdade: com tudo feito, o ceu ja diz "Dia pousado" */
     hjSecao("parahoje", "Para hoje", "hoje", (f(resto).length ? fichas(f(resto)) : lista.length ? "" : vazio(...HJ_NADA)) + linhaRapida("hoje", "Algo para fazer hoje…")),
     hjFeitas(f(lista.filter(i => i.feitoEm))),
   ].filter(Boolean).join("\n");
+}
+/* A lembranca das listas (lembranca.js), logo depois de Vence hoje: um cartao por item, com o nome da lista, o de cima (se
+   houver) e o texto, que abre a folha do item, a mesma da lista. Fazer hoje vira tarefa com a estrela de hoje; Marcar
+   data abre a folha Virar tarefa; Agora nao tira do cartao ate a proxima volta. Sem nada para lembrar, nada. */
+function hjLembranca() {
+  const its = lembrancasDeHoje();
+  return its.length ? hjSecao("lembranca", "Para relembrar", "lembranca", `<div class="fichas">${its.map(hjCartaoDaLembranca).join("")}</div>`) : "";
+}
+function hjCartaoDaLembranca(it) {
+  const id = esc(it.id), listaId = listaDoItem(it), L = listaPorId(listaId), p = listaArvore(listaId).pai.get(it.id), de = p ? acharItem(p) : null;
+  const botao = (acao, nome, forte) => `<button type="button" class="bt${forte ? " forte" : ""}" data-acao="${acao}" data-id="${id}">${nome}</button>`;
+  return `<div class="cartao lb-cartao"><button type="button" class="lb-texto" data-acao="hj-lemb-abrir" data-id="${id}">` +
+    `<small class="lb-lista">${esc(L ? L.nome : "")}</small>${de ? `<span class="de-mae">↳ ${esc(de.titulo) || "(sem título)"}</span>` : ""}` +
+    `<span class="titulo">${esc(it.titulo) || '<span class="apagado">(sem título)</span>'}</span></button>` +
+    `<div class="lb-botoes">${botao("hj-lemb-hoje", "Fazer hoje", true)}${botao("hj-lemb-data", "Marcar data")}${botao("hj-lemb-nao", "Agora não")}</div></div>`;
+}
+/* Fazer hoje: vira tarefa de hoje e continua na lista (itemViraTarefa, listas-acoes.js). O cartao nao o mostra mais, e
+   outro nao entra no lugar. */
+function hjFazerHojeDaLembranca(id) {
+  const r = lsTentar(() => itemViraTarefa(id, { modo: "hoje" }));
+  botoesMudaram();
+  desenhar();
+  if (!r) return;
+  const l = listaPorId(listaDoItem(r.item));
+  lsAvisar(`Virou tarefa e entrou em Hoje. Continua em ${l ? l.nome : "Um dia"}.`, r.rastro);
+}
+function hjDispensarLembranca(id) {
+  const r = lsTentar(() => dispensarLembranca(id));
+  botoesMudaram();
+  desenhar();
+  if (r) lsAvisar("Fica para a próxima volta da lista.", r.rastro);
 }
 function hjFeitas(feitas) {
   if (!feitas.length) return "";
@@ -657,6 +690,11 @@ registrarAcoes({
   dia135() { if (!toqueRepetido()) abrirDia135(); },
   "dia-alternar"(d) { hjNoDia135(alternarHoje, d.id); },
   "dia-sapo"(d) { hjNoDia135(alternarSapo, d.id); },
+  /* a lembranca das listas */
+  "hj-lemb-abrir"(d) { if (!toqueRepetido()) abrirItemDaLista(d.id); },
+  "hj-lemb-hoje"(d) { if (!toqueRepetido()) hjFazerHojeDaLembranca(d.id); },
+  "hj-lemb-data"(d) { if (!toqueRepetido()) abrirVirarTarefa(d.id); },
+  "hj-lemb-nao"(d) { if (!toqueRepetido()) hjDispensarLembranca(d.id); },
   /* nao confirmadas */
   "hj-aviso-resp"(d) {
     if (toqueRepetido() || !["feito", "adiado", "visto"].includes(d.r) || (d.r === "adiado" && !["10", "60", "amanha"].includes(d.o))) return;
