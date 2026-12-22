@@ -117,7 +117,8 @@ test("o último mostrado saiu da lista: continua de onde estava, pelo lugar guar
   assert.deepEqual(noDia(n, 1), ["i1", "i3"], "depois do fim, recomeça");
 });
 
-/* Review Focus 1: o celular abre com os dados do aparelho; outro aparelho ja pode ter escolhido hoje. */
+/* Review Focus 1: o celular abre com os dados do aparelho; outro aparelho ja pode ter escolhido hoje. A leitura que conta
+   e a recente (PV.leuEm ha menos de 30 s, bancoLidoHaPouco). */
 test("espera a leitura fresca: com os dados velhos nada é gravado e o banco é lido de novo; lido, vale a escolha de quem chegou antes", () => {
   const m = mundo(cinco());
   m.r(`var __leituras = 0; Banco.nuvem = true; Banco.atualizar = () => { __leituras++; return Promise.resolve(true); };
@@ -150,6 +151,23 @@ test("espera a leitura fresca: com os dados velhos nada é gravado e o banco é 
   p.r("PV.leuEm = PV.frescoEm = agora(); aoMudarDados()");
   assert.deepEqual(mostrados(p), ["i1", "i2"]);
   assert.match(cartao(p.el("palco").innerHTML), /data-id="i1"[^]*data-id="i2"/, "e já desenha");
+});
+
+/* Mais de 1.000 tarefas ativas: a leitura vem cortada (frescoEm = 0, dadosFrescos nunca) mas a configuracao vem inteira,
+   e a escolha so olha cfg.lembranca. Vale a hora da leitura (leuEm). */
+test("leitura cortada: a lembrança é escolhida e gravada, e o banco não é relido à toa", () => {
+  const m = mundo(cinco());
+  m.r(`var __leituras = 0; Banco.nuvem = true; Banco.atualizar = () => { __leituras++; return Promise.resolve(true); };
+    PV.leuEm = agora(); PV.frescoEm = 0`);
+  assert.equal(m.r("Banco.dadosFrescos()"), false, "a leitura cortada nunca fica fresca");
+  assert.equal(m.r("lembrarSePuder(agora())"), true);
+  assert.deepEqual([mostrados(m), gravouLembranca(m), m.r("__leituras")], [["i1", "i2"], 1, 0]);
+  // o dia seguinte com o app aberto e a leitura de ontem: pede uma; ela volta cortada (o aoMudarDados) e escolhe
+  m.r(`__agora += ${DIA}; Banco.atualizar = () => { __leituras++; PV.leuEm = agora(); PV.frescoEm = 0; lembrarSePuder(agora()); return Promise.resolve(true); }`);
+  m.r("lembrarSePuder(agora())");
+  assert.deepEqual([m.r("__leituras"), mostrados(m)], [1, ["i3", "i4"]]);
+  for (const passo of [31000, 10 * 60000]) m.r(`__agora += ${passo}; lembrarSePuder(agora()); levarPeloNome(agora())`);
+  assert.equal(m.r("__leituras"), 1, "escolhida, nada mais lê o banco");
 });
 
 /* Review Focus 4: o app fica aberto de um dia para o outro. */

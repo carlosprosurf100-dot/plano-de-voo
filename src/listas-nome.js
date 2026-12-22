@@ -79,9 +79,12 @@ function lnItensNasFolhas() {
    O passo de outra tarefa, o processo e o que esta com a IA tambem ficam. */
 const lnPodeLevar = it => it.lista === "entrada" && !it.feitoEm && !it.porNome && !it.pai && !it.processo && !it.ia && !LA_SO_DE_TAREFA.some(k => !!it[k]);
 /* Os dados nao acabaram de vir do banco e ha o que levar: le de novo (no maximo uma vez a cada 30 s; a resposta cai no
-   aoMudarDados, que leva). Abrindo do aparelho (o banco ainda nao foi lido nesta pagina), espera a leitura do ligar. */
+   aoMudarDados, que leva). Abrindo do aparelho (o banco ainda nao foi lido nesta pagina), espera a leitura do ligar. A
+   leitura pedida que ja voltou, mas cortada (mais de 1.000 tarefas ativas: leuEm anda e frescoEm fica 0), nao se pede de
+   novo: ler outra vez traria o mesmo corte, e cada vez sao 10 consultas. A que falhou nao mexe em leuEm: tenta de novo. */
 function lnPedirLeitura(agoraMs) {
   if (!(PV.leuEm > 0) || typeof Banco.atualizar !== "function" || agoraMs - lnPediuLeituraEm < LN_ESPERA_DA_LEITURA) return;
+  if (lnPediuLeituraEm > 0 && PV.leuEm >= lnPediuLeituraEm && PV.frescoEm === 0) return;  // a pedida voltou cortada
   lnPediuLeituraEm = agoraMs;
   try { Promise.resolve(Banco.atualizar()).catch(() => {}); } catch (e) { /* a proxima mudanca tenta de novo */ }
 }

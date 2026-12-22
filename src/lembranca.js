@@ -78,15 +78,16 @@ function escolherLembrancas(estado, hojeISO) {
 }
 
 /* ---- na pagina ---- */
-/* Escolhe e grava a lembranca de hoje, se ninguem escolheu ainda. Na nuvem, so com o banco recem-lido: o celular abre com
-   o que estava no aparelho, e outro aparelho ja pode ter escolhido (gravar por cima trocaria os itens do dia). Com os
-   dados velhos, le de novo (lnPedirLeitura, listas-nome.js: no maximo uma vez a cada 30 s), e a resposta cai no
-   aoMudarDados, que chama de novo. true se gravou. */
+/* Escolhe e grava a lembranca de hoje, se ninguem escolheu ainda. Na nuvem, so com o banco lido ha pouco
+   (bancoLidoHaPouco, recorrencia.js): o celular abre com o que estava no aparelho, e outro aparelho ja pode ter escolhido
+   (gravar por cima trocaria os itens do dia). A escolha olha cfg.lembranca, que toda leitura traz inteira, mesmo a
+   cortada em 1.000 tarefas: por isso a hora da leitura, e nao dadosFrescos. Com a leitura velha, le de novo
+   (lnPedirLeitura, listas-nome.js), e a resposta cai no aoMudarDados, que chama de novo. true se gravou. */
 function lembrarSePuder(agoraMs = agora()) {
   if (!PV.pronto || PV.precisaEntrar) return false;
   const novo = escolherLembrancas(PV.cfg && PV.cfg.lembranca, diaISO(new Date(agoraMs)));
   if (!novo) return false;
-  if (Banco.nuvem && !Banco.dadosFrescos()) { lnPedirLeitura(agoraMs); return false; }
+  if (!bancoLidoHaPouco(agoraMs)) { lnPedirLeitura(agoraMs); return false; }
   Banco.cfg({ lembranca: novo });
   return true;
 }

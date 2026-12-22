@@ -99,6 +99,35 @@ test("só com leitura fresca: na nuvem, com os dados velhos nada é gravado e o 
   assert.deepEqual(levar(p), ["v"]);
 });
 
+/* Mais de 1.000 tarefas ativas: a leitura vem cortada (frescoEm = 0) e nunca fica fresca. Ler de novo traria o mesmo
+   corte, e cada leitura sao 10 consultas: a pedida que voltou cortada nao se pede de novo. A que falhou (leuEm parado),
+   sim. */
+test("leitura cortada: a leitura pedida voltou cortada, não pede outra; a que falhou tenta de novo depois de 30 s", () => {
+  const m = mundo([entrada("v", "lista filmes Interestelar")]);
+  m.r(`var __leituras = 0; Banco.nuvem = true; Banco.atualizar = () => { __leituras++; return Promise.resolve(true); };
+    PV.leuEm = agora() - 60000; PV.frescoEm = 0`);
+  assert.deepEqual(levar(m), []);
+  assert.equal(m.r("__leituras"), 1, "nunca pediu: pede uma");
+  m.r("__agora += 2000; PV.leuEm = agora(); PV.frescoEm = 0");  // a pedida voltou, cortada
+  for (const passo of [31000, 10 * 60000]) { m.r(`__agora += ${passo}`); assert.deepEqual(levar(m), []); }
+  assert.equal(m.r("__leituras"), 1, "nenhuma leitura à toa");
+  assert.equal(m.it("v").lista, "entrada", "com a lista cortada, nada é levado");
+  m.r("PV.leuEm = PV.frescoEm = agora(); __agora += 60000");  // depois veio uma leitura inteira, e os dados envelheceram
+  levar(m);
+  assert.equal(m.r("__leituras"), 2, "a cortada era a de antes: pede de novo");
+
+  const f = mundo([entrada("v", "lista filmes Interestelar")]);
+  f.r(`var __leituras = 0; Banco.nuvem = true; Banco.atualizar = () => { __leituras++; return Promise.resolve(true); };
+    PV.leuEm = PV.frescoEm = agora() - 60000`);
+  levar(f);
+  f.r("PV.frescoEm = 0; __agora += 10000");  // a pedida falhou: frescoEm zera e leuEm nao anda
+  levar(f);
+  assert.equal(f.r("__leituras"), 1, "dentro dos 30 s, espera");
+  f.r("__agora += 21000");
+  levar(f);
+  assert.equal(f.r("__leituras"), 2, "passados 30 s, tenta de novo");
+});
+
 /* Review Focus 2: o Android e o Ditado so leem as cinco listas de sempre; levado, o lembrete calaria. */
 test("item com data não sai da Entrada: hoje, dia, quando e prazo (e o resto do que é de tarefa)", () => {
   const casos = [["hoje", "2026-12-21"], ["dia", "2026-12-22"], ["quando", "2026-12-22T09:00"], ["prazo", "2026-12-23"],
