@@ -156,6 +156,7 @@ function mandarParaOLixoComRastro(id, ms = agora()) {
   const eraDeHoje = fechaAMae && [it, mae].some(ehDeHoje);
   const m = fechaAMae ? acharItem(mae.id) || mae : null;
   if (m) { m.feitoEm = ms; Banco.item(m); }
+  if (it.lista === "colecao" || (it.lista === "umdia" && !it.pai)) { lembrarDaLista(it); it.eraItem = true; }  // volta como so item
   it.lista = "lixo";
   Banco.item(it);
   const levados = passosParaOLixo(it);
@@ -167,12 +168,13 @@ const mandarParaOLixo = (id, ms = agora()) => mandarParaOLixoComRastro(id, ms).i
    o passo traz a mae de volta, aberta. Devolve tambem quantos passos voltaram do lixo, para o brinde da tela. */
 function tirarDoLixoComPassos(id) {
   const it = opAcharViva(id);
-  Object.assign(it, { lista: "proximas", feitoEm: null }, it.lixoCom ? { lixoCom: null } : {});
+  const paraLista = devolverAoLugarDoLixo(it);  // "so item" com lista viva volta para ela; o resto, para Proximas acoes
+  Object.assign(it, paraLista ? {} : { lista: "proximas", feitoEm: null }, it.lixoCom ? { lixoCom: null } : {});
   Banco.item(it);
   PV.arquivo = PV.arquivo.filter(i => i.id !== it.id);
   const doLixo = restaurarPassosDaMae(it.id);
   restaurarMaeDoPasso(it);
-  return { item: acharItem(id) || it, doLixo };
+  return { item: acharItem(id) || it, doLixo, paraLista };
 }
 const tirarDoLixo = id => tirarDoLixoComPassos(id).item;
 

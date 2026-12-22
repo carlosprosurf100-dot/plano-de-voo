@@ -11,7 +11,7 @@
 
 const MAPA_LISTAS = [["proximas", "Próximas ações"], ["referencia", "Anotações"], ["entrada", "Caixa de entrada"], ["aguardando", "Aguardando"], ["umdia", "Um dia"]];
 const mapaNoAr = p => !!p && p.estado === "em_voo";
-const mapaAberto = i => !!i && !i.feitoEm && i.lista !== "lixo" && i.lista !== "origem" && i.lista !== "feito";
+const mapaAberto = i => !!i && !i.feitoEm && i.lista !== "colecao" && i.lista !== "lixo" && i.lista !== "origem" && i.lista !== "feito";
 const mapaPorOrdem = (a, b) => (chaveDeOrdem(a) - chaveDeOrdem(b)) || ((a.criado || 0) - (b.criado || 0));
 
 /* A mae esta no mapa? Aberta, e fora de plano numa lista do Patio, dentro de um plano no ar, ou no "Plano apagado" do

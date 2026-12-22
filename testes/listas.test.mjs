@@ -211,3 +211,10 @@ test("endereço", () => {
   assert.equal(end({ titulo: "nada" }), "");
   assert.equal(end({}), "");
 });
+
+test("item que esta em lista nenhuma: dentroNaLista e caminhoNaLista respondem vazio", () => {
+  const m = mundo([item("solto", { lista: "proximas", colecao: undefined })]);
+  assert.deepEqual(m.r(`dentroNaLista("solto")`), []);
+  assert.deepEqual(m.r(`caminhoNaLista(PV.itens.get("solto"))`), []);
+  assert.deepEqual(m.r(`dentroNaLista("nao-existe")`), []);
+});

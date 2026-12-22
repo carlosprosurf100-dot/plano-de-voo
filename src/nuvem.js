@@ -287,7 +287,7 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   async function recarregar() {
     const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
-    const [a, b, pr, c, t, resp, dosPlanos, feitas] = await Promise.all([
+    const [a, b, pr, c, t, resp, dosPlanos, feitas, dasListas, feitasDasListas] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("processos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
@@ -297,6 +297,9 @@ function criarBanco(cliente, guarda, opcoes) {
       // separadas da primeira: frescoEm depende de a leitura das listas ativas vir inteira
       cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).order("mudado", { ascending: false }).limit(1000),
       cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).order("mudado", { ascending: false }).limit(1000),
+      // listas (filmes, ideias...): o item de lista e o ticado que ficou nela; a falha deles e tolerada, como a dos processos
+      cliente.from("itens").select("id,dados").eq("lista", "colecao").order("mudado", { ascending: false }).limit(1000),
+      cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>colecao", "is", null).order("mudado", { ascending: false }).limit(1000),
     ]);
     /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
     if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
@@ -308,7 +311,13 @@ function criarBanco(cliente, guarda, opcoes) {
     }
     const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
     PV.itens = new Map();
-    for (const l of [...a.data, ...dosPlanos.data, ...feitas.data]) {
+    /* as duas leituras das listas ficam fora da conta do erro: se falham, ficam as linhas que ja estavam na tela */
+    for (const [leitura, e] of [[dasListas, it => it.lista === "colecao"], [feitasDasListas, it => it.lista === "feito" && !!it.colecao]]) {
+      if (!leitura.error) continue;
+      console.warn("Plano de Voo: nao consegui ler os itens das listas; ficam os que ja estavam na tela.", leitura.error.message || leitura.error);
+      for (const [id, it] of aqui) if (e(it)) PV.itens.set(id, it);
+    }
+    for (const l of [...a.data, ...dosPlanos.data, ...feitas.data, ...(dasListas.error ? [] : dasListas.data), ...(feitasDasListas.error ? [] : feitasDasListas.data)]) {
       const x = copia(l.dados);
       // mudou de lista entre uma leitura e outra: veio duas vezes
       if (!mexeu("i:" + l.id)) adotar(PV.itens.has(l.id) ? juntarItem(PV.itens.get(l.id), x) : x);

@@ -1422,3 +1422,71 @@ test("quem: o dono que esta na conta, null depois de sair; sair nao toca no Inde
   await B.sair();
   assert.deepEqual([B.quem(), tocou], [null, 0]);
 });
+
+/* ---------- listas: duas leituras a mais (lista = colecao; feito com colecao), cada uma com limite de 1000 ---------- */
+const linhasDeLista = sb => {
+  sb.tabelas.itens.set("c1", linhaItem("c1", { lista: "colecao", colecao: "f" }));
+  sb.tabelas.itens.set("f1", linhaItem("f1", { lista: "feito", feitoEm: 5, colecao: "umdia", eraItem: true }));
+  sb.tabelas.itens.set("f2", linhaItem("f2", { lista: "feito", feitoEm: 5 }));
+};
+test("as duas leituras novas", async () => {
+  const sb = supabaseFalso();
+  linhasDeLista(sb);
+  const pedidos = [], original = sb.from;
+  sb.from = nome => {
+    const q = original.call(sb, nome);
+    if (nome === "itens") for (const m of ["eq", "limit"]) { const f = q[m]; q[m] = (...a) => { pedidos.push([m, ...a]); return f.apply(q, a); }; }
+    return q;
+  };
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.deepEqual([...PV.itens.keys()].sort(), ["c1", "f1"]);
+  assert.ok(pedidos.some(p => p[0] === "eq" && p[2] === "colecao"));
+  assert.equal(pedidos.filter(p => p[0] === "limit" && p[1] === 1000).length, 5, "cinco leituras de itens, todas com limite de 1000");
+  assert.equal(PV.erro, "");
+  assert.doesNotThrow(() => { PV.itens.get("c1").titulo = "da para mexer"; });
+});
+
+test("falha das leituras novas não é falta de internet", async () => {
+  const sb = supabaseFalso();
+  linhasDeLista(sb);
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.deepEqual([...PV.itens.keys()].sort(), ["c1", "f1"]);
+  /* so as duas leituras novas falham (a de lista = colecao e a de feito com colecao); as outras seguem */
+  const falha = { select: () => falha, in: () => falha, eq: () => falha, not: () => falha, order: () => falha, limit: () => falha,
+    then: (ok, erro) => Promise.resolve({ data: null, error: { message: "tabela sem rede" } }).then(ok, erro) };
+  const original = sb.from;
+  sb.from = nome => {
+    const q = original.call(sb, nome);
+    if (nome !== "itens") return q;
+    const eq = q.eq;
+    q.eq = (campo, valor) => {
+      if (valor === "colecao") return falha;
+      const x = eq.call(q, campo, valor), nao = x.not;
+      x.not = (c, ...resto) => (String(c).includes("colecao") ? falha : nao.call(x, c, ...resto));
+      return x;
+    };
+    return q;
+  };
+  const avisos = [], avisoOriginal = console.warn;
+  console.warn = (...a) => avisos.push(a);
+  let ok;
+  try { ok = await B.atualizar(); } finally { console.warn = avisoOriginal; }
+  assert.equal(ok, true);
+  assert.equal(PV.erro, "");
+  assert.ok(PV.frescoEm > 0);
+  assert.deepEqual([...PV.itens.keys()].sort(), ["c1", "f1"], "o que estava na tela continua");
+  assert.equal(avisos.length, 2, "so avisa no console, uma vez por leitura");
+});
+
+test("guardado no aparelho: o cache traz o item de lista e o ticado de volta, sem internet", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  linhasDeLista(sb);
+  const um = carregar(sb, guarda);
+  await um.B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  const dois = carregar(sb, guarda);
+  await dois.B.ligar(() => {});
+  assert.deepEqual([...dois.PV.itens.keys()].sort(), ["c1", "f1"]);
+});

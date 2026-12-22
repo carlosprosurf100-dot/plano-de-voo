@@ -957,9 +957,10 @@ registrarAcoes({
     botoesMudaram();
     fxSairDoMenu(d.id);
     fxFecharFicha(d.id);
-    const { doLixo } = tirarDoLixoComPassos(d.id);  // a parte dos dados mora em operacoes.js
+    const { doLixo, paraLista } = tirarDoLixoComPassos(d.id);  // a parte dos dados mora em operacoes.js
     desenhar();
-    brinde(doLixo ? `Voltou para as próximas ações, com ${plural(doLixo, "passo", "passos")}.` : "Voltou para as próximas ações.");
+    const onde = paraLista ? `para a lista ${listaPorId(paraLista).nome}` : "para as próximas ações";  // o brinde escreve texto puro: sem esc
+    brinde(doLixo ? `Voltou ${onde}, com ${(paraLista ? plural(doLixo, "item", "itens") : plural(doLixo, "passo", "passos"))}.` : `Voltou ${onde}.`);
   },
 });
 registrarForms({

@@ -55,6 +55,22 @@ function listaDoItemEm(it, vivas) {
   return "";
 }
 const listaDoItem = it => listaDoItemEm(it, new Set(listasCompletas().map(l => l.id)));
+/* Chamada logo antes de o item sair de "umdia" (concluir, varrer, virar tarefa, mudar de lista, lixo): sem de cima e sem
+   lista viva, grava `colecao = "umdia"` para ele continuar na lista dele depois. Passo de tarefa (`pai`) nao e item de lista. */
+function lembrarDaLista(it) {
+  if (it && it.lista === LISTA_UMDIA && !it.pai && listaDoItem(it) === LISTA_UMDIA) it.colecao = LISTA_UMDIA;
+}
+/* A lista viva para onde o item volta do lixo como "so item" ("" = nao volta para lista: vai para Proximas acoes). */
+const listaDeVoltaDoLixo = it => (it && it.eraItem && typeof it.colecao === "string" && listaPorId(it.colecao) ? it.colecao : "");
+/* Do lixo: se o item era so item e a lista dele vive, volta para ela, aberto ("umdia" volta para Um dia). Tira a marca
+   `eraItem` de qualquer jeito. Muda o item no lugar (quem chama grava) e devolve o id da lista, ou "" quando nao
+   voltou para lista nenhuma: ai quem chama o manda para Proximas acoes, como sempre. */
+function devolverAoLugarDoLixo(it) {
+  const para = listaDeVoltaDoLixo(it);
+  delete it.eraItem;
+  if (para) Object.assign(it, { lista: para === LISTA_UMDIA ? LISTA_UMDIA : "colecao", feitoEm: null });
+  return para;
+}
 
 /* ---- em que situacao o item esta (a primeira regra que servir vale) ---- */
 /* O plano que nasceu do item, se o elo esta vivo dos dois lados: plano que nao e rascunho, origem, o `plano` e o `antes`
@@ -146,12 +162,16 @@ const arvoreDaLista = id => listaArvore(id).raizes;
 const itensDaLista = id => listaAchatada(listaArvore(id).raizes);
 /* Tudo o que esta dentro do item, em qualquer nivel. */
 function dentroNaLista(itemId) {
-  const it = PV.itens.get(itemId), a = it && listaArvore(listaDoItem(it)), no = a && a.nos.get(itemId);
+  const it = PV.itens.get(itemId), lista = it ? listaDoItem(it) : "";
+  if (!lista) return [];  // o item nao esta em lista nenhuma
+  const no = listaArvore(lista).nos.get(itemId);
   return no ? listaAchatada(no.filhos) : [];
 }
 /* Do de cima de todos ate o item: a `chaveDaLista` de cada um. Compare com compararCaminhos. */
 function caminhoNaLista(it) {
-  const a = listaArvore(listaDoItem(it)), cam = [];
+  const lista = listaDoItem(it);
+  if (!lista) return [];  // o item nao esta em lista nenhuma
+  const a = listaArvore(lista), cam = [];
   for (let p = it.id, voltas = 0; p && voltas < 100; p = a.pai.get(p), voltas++) cam.unshift(chaveDaLista(PV.itens.get(p) || it));
   return cam.length ? cam : [chaveDaLista(it)];
 }

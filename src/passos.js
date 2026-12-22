@@ -280,7 +280,10 @@ function passosDoLixo(maeId) {
     vistos.add(i.id);
     if (i.lista === "lixo" && i.lixoCom === maeId) voltam.push(i);
   }
-  for (const p of voltam) Banco.item(Object.assign(copia(p), { lista: "proximas", lixoCom: null }));
+  for (const p of voltam) {
+    const x = copia(p), paraLista = devolverAoLugarDoLixo(x);  // o que era so item de lista volta para a lista
+    Banco.item(Object.assign(x, paraLista ? {} : { lista: "proximas" }, { lixoCom: null }));
+  }
   const ids = voltam.map(p => p.id);
   PV.arquivo = PV.arquivo.filter(i => !ids.includes(i.id));
   return ids;

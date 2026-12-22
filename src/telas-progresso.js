@@ -38,7 +38,7 @@ function progressoDoPeriodo(itens, inicioISO, fimISO) {
   for (const i of lista) {
     if (!i || vistos.has(i.id)) continue;
     vistos.add(i.id);
-    if (!i.feitoEm || i.lista === "lixo") continue;
+    if (!contaComoFeita(i) || i.lista === "lixo") continue;
     const k = indice.get(diaISO(new Date(Number(i.feitoEm))));
     if (k === undefined) continue;
     const milhas = milhasVoadas(i, maes);
@@ -74,7 +74,7 @@ function pgFeitas() {
   for (const i of [...PV.itens.values(), ...PV.arquivo]) {
     if (!i || vistos.has(i.id)) continue;
     vistos.add(i.id);
-    if (i.feitoEm && i.lista !== "lixo") out.push(i);
+    if (contaComoFeita(i) && i.lista !== "lixo") out.push(i);
   }
   return out;
 }

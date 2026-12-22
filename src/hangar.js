@@ -96,7 +96,7 @@ function equilibrioDasRotas(agoraMs = agora()) {
   for (const i of todos) {
     if (vistos.has(i.id)) continue;
     vistos.add(i.id);
-    if (!i.feitoEm || i.feitoEm < corte || i.lista === "lixo") continue;
+    if (!contaComoFeita(i) || i.feitoEm < corte || i.lista === "lixo") continue;
     const rota = rotaDoItem(i);
     soma.set(rota, (soma.get(rota) || 0) + milhasVoadas(i, maes));
   }

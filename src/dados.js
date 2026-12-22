@@ -9,6 +9,10 @@ const PV = { itens: new Map(), planos: new Map(), processos: new Map(), cfg: {},
   tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0 };  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
 const ATIVAS = ["entrada", "proximas", "aguardando", "umdia", "referencia"];
 
+/* Concluida para as contas do app (milhas, sequencia de dias, balanco, revisao, progresso): o item ticado de uma lista
+   (lista = "colecao") tem feitoEm, mas nao e uma conquista. */
+const contaComoFeita = i => !!i.feitoEm && i.lista !== "colecao";
+
 const agora = () => Date.now();
 const novoId = () => agora().toString(36) + Math.random().toString(36).slice(2, 7);
 const dois = n => String(n).padStart(2, "0");
@@ -107,8 +111,11 @@ const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_v
    antes, e guardada ela deixaria os passos abertos soltos. */
 function guardarConcluidas() {
   const corte = inicioDoDia(), comPassoAberto = maesComPassoAberto();
-  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia" && !esperaAMae(i) && !comPassoAberto.has(i.id)) {
-    Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false });
+  for (const i of [...PV.itens.values()]) if (contaComoFeita(i) && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia" && !esperaAMae(i) && !comPassoAberto.has(i.id)) {
+    /* o item de Um dia (sem de cima) conclui e continua na lista dele, ticado: lembra de onde veio e que era so item */
+    const eraItem = i.lista === "umdia" && !i.pai;
+    lembrarDaLista(i);
+    Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false }, eraItem ? { eraItem: true } : {});
     Banco.item(i);
   }
 }

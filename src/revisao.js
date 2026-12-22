@@ -72,7 +72,7 @@ function revFeitasDaSemana(agoraMs) {
   for (const i of [...PV.itens.values(), ...PV.arquivo]) {
     if (!i || vistos.has(i.id)) continue;
     vistos.add(i.id);
-    if (i.feitoEm && i.feitoEm >= corte && i.lista !== "lixo") saida.push(i);
+    if (contaComoFeita(i) && i.feitoEm >= corte && i.lista !== "lixo") saida.push(i);
   }
   return saida.sort((a, b) => b.feitoEm - a.feitoEm);
 }

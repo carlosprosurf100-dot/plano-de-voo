@@ -44,8 +44,10 @@ function ordemAoSoltar(lista, id, antesDeId) {
 const passosAbertos = (planoId, escalaId) => acoesDoPlano(planoId, escalaId).filter(i => i.lista === "passo" && !i.feitoEm);
 
 /* O que a pagina guarda na memoria e no cache: as listas ativas, os passos, os itens guardados nos
-   planos e as tarefas concluidas de um plano (sem elas, o aviao andaria para tras no dia seguinte). */
-const ficaNaMemoria = it => ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "origem" || (it.lista === "feito" && !!it.plano);
+   planos, as tarefas concluidas de um plano (sem elas, o aviao andaria para tras no dia seguinte) e o que e de uma
+   lista de itens (filmes, ideias...): o item dela e o que foi concluido e continua nela. */
+const ficaNaMemoria = it => ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "origem" || it.lista === "colecao" ||
+  (it.lista === "feito" && (!!it.plano || !!it.colecao));
 
 /* ---- ligacoes entre planos ---- */
 function ondeChega(p) {
