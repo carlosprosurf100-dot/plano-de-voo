@@ -1,5 +1,6 @@
 // O roteiro ao vivo do MCP: usa as ferramentas no banco de verdade, como a IA as usaria, confere cada resposta e o
 // registro, e no fim apaga tudo o que criou (limpar-teste.mjs). Tudo o que ele cria comeca com "[teste MCP]".
+// Cria e apaga tambem uma lista de teste, com dois itens (passo 8); o relembrar dela fica desligado.
 // Roda-se depois de mcp\entrar.cmd: node mcp/teste-ao-vivo.mjs. Cada linha diz "OK <passo>" ou "FALHOU <passo>: <motivo>";
 // a saida e 0 so se todas forem OK. O registro (historico) guarda o que ele fez: isso nao se apaga.
 // Os imports estaticos seriam rodados antes da primeira linha: o fuso vem antes de qualquer Date (como em servidor.mjs).
@@ -12,6 +13,7 @@ const { pastaDoMcp } = await import("./sessao.mjs");
 const { conferir, escreverLinha, falarLimpeza, limpar, MARCA, protegerSaidas, relator, sair } = await import("./limpar-teste.mjs");
 
 const TAREFA = `${MARCA} tarefa`, NOTA = `${MARCA} nota`, PLANO = `${MARCA} plano`, ESCALA = `${MARCA} escala`, DO_PLANO = `${MARCA} tarefa do plano`;
+const LISTA = `${MARCA} lista`, ITEM_1 = `${MARCA} item 1`, ITEM_2 = `${MARCA} item 2`;
 const LEMBRETE = "amanhã 9h";
 const PERDIDA = "Atenção: uma mudança de um pedido anterior não foi salva";
 
@@ -28,7 +30,7 @@ async function usar(app, nome, args, esperado) {
   if (perdida) throw new Error(`${nome}: ${perdida}`);
   return resposta;
 }
-// O id que a resposta da a uma tarefa ou a um plano: `"<titulo>" · id <id>`.
+// O id que a resposta da a uma tarefa, a um plano, a uma lista ou a um item dela: `"<titulo>" · id <id>`.
 function idDe(resposta, titulo) {
   const m = new RegExp(`"${escapar(titulo)}" · id ([^\\s·]+)`).exec(resposta);
   if (!m) throw new Error(`a resposta não trouxe o id de "${titulo}"`);
@@ -36,8 +38,15 @@ function idDe(resposta, titulo) {
 }
 const linhaDe = (resposta, id) => resposta.split("\n").find((l) => l.split(" · ").includes(`id ${id}`)) || "";
 const exigir = (certo, motivo) => { if (!certo) throw new Error(motivo); };
+// O registro da ultima hora, so o da origem ia-mcp (o que a arrumacao do dia fez nao entra), mostra cada um de `vistos`.
+async function conferirRegistro(app, vistos) {
+  const linhas = (await usar(app, "o_que_a_ia_mudou", { de: isoDe(Date.now() - 3600e3) }, /^De .* até /)).split("\n");
+  const faltam = vistos.filter(([, id, frase]) => !linhas.some((l) => l.split(" · ").includes(`id ${id}`) && l.includes(frase)));
+  exigir(!faltam.length, `o registro (origem ia-mcp) não mostra: ${faltam.map(([feito]) => feito).join(", ")}`);
+}
 
-// Os passos 1 a 7. `vistos`: o que o registro precisa mostrar no fim ([o que foi feito, id, frase do registro]).
+// Os passos 1 a 8. `vistos`: o que o registro precisa mostrar ([o que foi feito, id, frase do registro]); o passo 7
+// confere os dos passos 1 a 6, e o passo 8 confere os dele.
 async function roteiro(app, passo, meus) {
   const vistos = [];
   let tarefa;
@@ -81,11 +90,36 @@ async function roteiro(app, passo, meus) {
     await usar(app, "concluir_escala", { plano, escala: escala[1] }, "Escala concluída.");
     vistos.push(["concluir_escala", plano, "Mudou as escalas"]);
   });
-  await passo("7 o_que_a_ia_mudou", async () => {
-    // a ferramenta so le a origem ia-mcp: o que a arrumacao do dia fez nao entra
-    const linhas = (await usar(app, "o_que_a_ia_mudou", { de: isoDe(Date.now() - 3600e3) }, /^De .* até /)).split("\n");
-    const faltam = vistos.filter(([, id, frase]) => !linhas.some((l) => l.split(" · ").includes(`id ${id}`) && l.includes(frase)));
-    exigir(!faltam.length, `o registro (origem ia-mcp) não mostra: ${faltam.map(([feito]) => feito).join(", ")}`);
+  await passo("7 o_que_a_ia_mudou", () => conferirRegistro(app, vistos));
+  await passo("8 listas", async () => {
+    const desde = vistos.length;
+    // a lista nasce como o app a cria: tick, relembrar desligado
+    let r = await usar(app, "criar_lista", { nome: LISTA }, "Lista criada.");
+    const lista = idDe(r, LISTA);
+    exigir(linhaDe(r, lista).includes(" · relembrar desligado · "), "a resposta não diz o relembrar desligado");
+    vistos.push(["criar_lista", `lista.${lista}`, `Criou a lista ${LISTA}`]);
+    // o item 2 vai dentro do 1: dentro_de so aceita um item que ja esta na lista, entao sao dois pedidos
+    const guardei = `Guardei 1 item em "${LISTA}".`;
+    const item1 = idDe(await usar(app, "guardar_na_lista", { lista, itens: [{ titulo: ITEM_1 }] }, guardei), ITEM_1);
+    meus.add(item1);
+    r = await usar(app, "guardar_na_lista", { lista, itens: [{ titulo: ITEM_2, dentro_de: item1 }] }, guardei);
+    const item2 = idDe(r, ITEM_2);
+    meus.add(item2);
+    exigir(linhaDe(r, item2).includes(` · dentro de "${ITEM_1}" (id ${item1})`), "a resposta não diz que o item 2 está dentro do 1");
+    vistos.push(["guardar_na_lista do item 1", item1, `Guardou em ${LISTA}`], ["guardar_na_lista do item 2", item2, `Guardou em ${LISTA}`]);
+    // os dois, cada um com o id, e o 2 recuado logo abaixo do 1
+    const ver = (await usar(app, "ver_lista", { lista }, new RegExp(`^Lista ${escapar(`"${LISTA}" · id ${lista} · `)}`))).split("\n");
+    const k = ver.findIndex((l) => l.startsWith(`- "${ITEM_1}" · id ${item1} · `));
+    exigir(k >= 0, "o ver_lista não mostra o item 1 com o id");
+    exigir((ver[k + 1] || "").startsWith(`  - "${ITEM_2}" · id ${item2} · `), "o ver_lista não mostra o item 2, com o id, dentro do 1");
+    r = await usar(app, "mudar_item_da_lista", { id: item2, ticado: true }, `Item mudado na lista "${LISTA}".`);
+    exigir(linhaDe(r, item2).includes(" · ticado "), "a resposta do mudar_item_da_lista não diz ticado");
+    vistos.push(["mudar_item_da_lista", item2, `Ticou em ${LISTA}`]);
+    r = await usar(app, "item_vira_tarefa", { id: item1, hoje: true }, `"${ITEM_1}" virou tarefa em Próximas ações e continua na lista "${LISTA}", com a marca.`);
+    exigir(linhaDe(r, item1).includes(" · Próximas ações · "), "a resposta do item_vira_tarefa não diz Próximas ações");
+    exigir(linhaDe(r, item1).includes(" · estrela de hoje"), "a resposta do item_vira_tarefa não diz a estrela de hoje");
+    vistos.push(["item_vira_tarefa", item1, "Virou tarefa"]);
+    await conferirRegistro(app, vistos.slice(desde));
   });
 }
 

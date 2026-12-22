@@ -18,10 +18,10 @@ const SEM_SESSAO = pastaTemp();
 process.env.PV_MCP_PASTA = SEM_SESSAO;
 process.env.LOCALAPPDATA = SEM_SESSAO;
 const { rodar } = await import("../teste-ao-vivo.mjs");
-const { conferir, limpar, limparEConferir, semSegredos } = await import("../limpar-teste.mjs");
+const { acharDeTeste, conferir, limpar, limparEConferir, semSegredos } = await import("../limpar-teste.mjs");
 
 const PASSOS = ["limpar sobras", "1 criar_tarefa", "2 editar_tarefa", "3 concluir e reabrir", "4 adiar", "5 mandar_para_o_lixo e tirar_do_lixo",
-  "6 criar_plano e concluir_escala", "7 o_que_a_ia_mudou", "limpar no fim", "conferir"];
+  "6 criar_plano e concluir_escala", "7 o_que_a_ia_mudou", "8 listas", "limpar no fim", "conferir"];
 const TABELAS = ["itens", "planos", "config", "respostas", "tipos_aviso", "processos"];
 
 const semear = (sb, id, mais = {}) => {
@@ -42,8 +42,23 @@ function semearDoDono(sb) {
   semearPlano(sb, "real-p1");
   sb.tabelas.config.set("u1", { dono: "u1", dados: { sequencia: { dias: 3, ultimo: "2026-12-20" }, tema: "noite" } });
 }
+const COLS = [{ id: "ideia", nome: "Ideia" }, { id: "andamento", nome: "Em andamento" }, { id: "feito", nome: "Feito" }];
+const umaLista = (nome, mais = {}) => ({ nome, ordem: 1, ver: "tick", relembrar: false, colunas: COLS, criada: 1, ...mais });
+// Poe chaves na configuracao do dono, sem tirar as que ja estao.
+const semearCfg = (sb, chaves) => {
+  const antes = sb.tabelas.config.get("u1");
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { ...(antes ? antes.dados : {}), ...chaves } });
+};
+// Uma lista apagada fica no banco como a chave com null (o banco junta a configuracao chave por chave): o retrato nao a
+// conta, e cada teste diz quais chaves viraram null.
+const semListasApagadas = (dados) => Object.fromEntries(Object.entries(dados).filter(([k, v]) => !(k.startsWith("lista.") && v === null)));
+const cfgSemApagadas = (linha) => (linha ? { ...linha, dados: semListasApagadas(linha.dados) } : linha);
 // Tudo menos o registro (historico), que nao se apaga.
-const retrato = (sb) => JSON.stringify(Object.fromEntries(TABELAS.map((t) => [t, [...sb.tabelas[t].entries()].sort(([a], [b]) => (a < b ? -1 : 1))])));
+const retrato = (sb) => JSON.stringify(Object.fromEntries(TABELAS.map((t) => [t, [...sb.tabelas[t].entries()].map(([k, v]) => [k, t === "config" ? cfgSemApagadas(v) : v])
+  .sort(([a], [b]) => (a < b ? -1 : 1))])));
+const cfgDe = (sb) => (sb.tabelas.config.get("u1") || {}).dados || {};
+// O nome que a linha do registro guarda: o titulo da tarefa, o destino do plano ou o nome da lista (antes ou depois).
+const nomeNoRegistro = (h) => (h.tabela !== "config" ? h.titulo : ((h.campos[h.alvo] || []).find((v) => v && typeof v === "object") || {}).nome);
 
 async function comApp(sb, fn) {
   const pasta = pastaTemp();
@@ -78,25 +93,37 @@ test("os roteiros poem o fuso antes de tudo e nao usam nada dos testes", () => {
 test("rodar passa no banco falso e limpa no fim", async () => {
   const sb = bancoFalsoDoMcp();
   semearDoDono(sb);
-  const antes = retrato(sb), configAntes = JSON.stringify(sb.tabelas.config.get("u1"));
-  semear(sb, "sobra-1", { titulo: "[teste MCP] tarefa", lista: "lixo" });  // de uma rodada que parou no meio
+  const antes = retrato(sb), configAntes = cfgDe(sb);
+  // de uma rodada que parou no meio: uma tarefa no lixo, e a lista de teste com um item dentro (o nome dela se repete)
+  semear(sb, "sobra-1", { titulo: "[teste MCP] tarefa", lista: "lixo" });
+  semearCfg(sb, { "lista.sobra-l": umaLista("[teste MCP] lista") });
+  semear(sb, "sobra-2", { titulo: "[teste MCP] item 1", lista: "colecao", colecao: "sobra-l" });
   const { ok, linhas, saida, pasta } = await rodarNoFalso(sb);
 
   assert.equal(ok, true, saida);
   assert.deepEqual(linhas.map(passoDe), PASSOS, saida);
   assert.ok(linhas.every((l) => l.startsWith("OK ")), saida);
-  assert.match(linhaDo(linhas, "limpar sobras"), /1 tarefa e 0 planos/);
-  assert.match(linhaDo(linhas, "limpar no fim"), /2 tarefas e 1 plano\b/);
-  assert.match(linhaDo(linhas, "conferir"), /: 0 linhas de teste/);
+  assert.match(linhaDo(linhas, "limpar sobras"), /apagou 2 tarefas, 0 planos e 1 lista de teste$/);
+  assert.match(linhaDo(linhas, "limpar no fim"), /apagou 4 tarefas, 1 plano e 1 lista de teste$/, "as duas tarefas, os dois itens, o plano e a lista");
+  assert.match(linhaDo(linhas, "conferir"), /: 0 linhas de teste e 0 listas de teste no banco$/);
 
-  assert.equal(retrato(sb), antes, "o banco ficou como estava, fora o registro");
-  assert.equal(JSON.stringify(sb.tabelas.config.get("u1")), configAntes, "nenhuma chave da configuracao mudou");
-  assert.equal(sb.historico.filter((h) => h.tabela === "config").length, 0);
+  assert.equal(retrato(sb), antes, "o banco ficou como estava, fora o registro e as listas de teste apagadas");
+  const cfg = cfgDe(sb), novas = Object.keys(cfg).filter((k) => !(k in configAntes));
+  for (const [k, v] of Object.entries(configAntes)) assert.deepEqual(cfg[k], v, `a chave ${k} da configuracao nao mudou`);
+  assert.equal(novas.length, 2, JSON.stringify(cfg));
+  assert.ok(novas.every((k) => k.startsWith("lista.") && cfg[k] === null), "so as duas listas de teste, apagadas");
+  const daConfig = sb.historico.filter((h) => h.tabela === "config");
+  assert.deepEqual(daConfig.map((h) => h.acao), ["apagou", "criou", "apagou"], "apagou a sobra, criou a lista do passo 8 e a apagou");
+  assert.ok(daConfig.every((h) => h.alvo.startsWith("lista.") && nomeNoRegistro(h) === "[teste MCP] lista"), JSON.stringify(daConfig));
+  const lista = daConfig[1].campos[daConfig[1].alvo][1];
+  assert.equal(lista.relembrar, false, "a lista de teste nasce com o relembrar desligado");
   const criadas = sb.historico.filter((h) => h.acao === "criou");
-  assert.deepEqual(criadas.map((h) => h.tabela).sort(), ["itens", "itens", "planos"], "criou a tarefa, a do plano e o plano");
-  assert.ok(criadas.every((h) => h.titulo.startsWith("[teste MCP] ")), JSON.stringify(criadas.map((h) => h.titulo)));
+  assert.deepEqual(criadas.map((h) => h.tabela).sort(), ["config", "itens", "itens", "itens", "itens", "planos"], "criou a tarefa, a do plano, o plano, a lista e os dois itens");
+  assert.ok(criadas.every((h) => nomeNoRegistro(h).startsWith("[teste MCP] ")), JSON.stringify(criadas.map(nomeNoRegistro)));
+  const itensDaLista = criadas.filter((h) => h.tabela === "itens" && h.campos.lista[1] === "colecao");
+  assert.deepEqual(itensDaLista.map((h) => [h.titulo, h.campos.colecao[1]]), [["[teste MCP] item 1", daConfig[1].alvo.slice(6)], ["[teste MCP] item 2", daConfig[1].alvo.slice(6)]]);
   assert.ok(sb.historico.every((h) => h.origem === "ia-mcp"), "tudo pelo Banco, com a origem do MCP");
-  assert.ok(sb.historico.filter((h) => h.acao === "apagou").every((h) => h.titulo.startsWith("[teste MCP] ")));
+  assert.ok(sb.historico.filter((h) => h.acao === "apagou").every((h) => nomeNoRegistro(h).startsWith("[teste MCP] ")));
   semNadaDoDono(saida, pasta);
 });
 
@@ -125,8 +152,8 @@ test("limpar so apaga o que comeca com [teste MCP]", async () => {
     assert.equal(acabou, false, "limpar espera o banco confirmar");
     assert.ok(sb.estado.chamadas.some((c) => c[0] === "delete"), "as exclusoes ja foram pedidas");
     sb.estado.gravacoes.abrir();
-    assert.deepEqual(await limpando, { tarefas: 4, planos: 1 });
-    assert.deepEqual(await limpar(app), { tarefas: 0, planos: 0 }, "na segunda vez nao ha nada");
+    assert.deepEqual(await limpando, { tarefas: 4, planos: 1, listas: 0 });
+    assert.deepEqual(await limpar(app), { tarefas: 0, planos: 0, listas: 0 }, "na segunda vez nao ha nada");
   });
 
   assert.equal(retrato(sb), antes, "so as de teste saíram");
@@ -151,7 +178,7 @@ test("conferir nao diz 0 linhas enquanto as exclusoes estao na fila", async () =
       assert.ok(deTeste().length, "ainda ha linha de teste no banco");
       await assert.rejects(conferir(app, { espera: 200 }), /a fila do app ainda não subiu/);
     } finally { sb.estado.gravacoes.abrir(); }
-    assert.equal(await conferir(app), "0 linhas de teste no banco", "com a fila confirmada, confere");
+    assert.equal(await conferir(app), "0 linhas de teste e 0 listas de teste no banco", "com a fila confirmada, confere");
   });
   assert.deepEqual(deTeste(), []);
 });
@@ -182,10 +209,10 @@ test("conferir procura pelo id as linhas desta rodada que a leitura do app nao a
   for (let k = 0; k < 500; k++) semear(sb, `velha-${k}`, { titulo: "Caixa velha", lista: "lixo" });
   semear(sb, "s9", { titulo: "[teste MCP] longe", lista: "lixo" });
   await comApp(sb, async (app) => {
-    assert.equal(await conferir(app), "0 linhas de teste no banco", "a leitura do app nao a ve");
+    assert.equal(await conferir(app), "0 linhas de teste e 0 listas de teste no banco", "a leitura do app nao a ve");
     await assert.rejects(conferir(app, { ids: ["s9", "e-qualquer"] }), /sobrou 1 linha de teste no banco/);
     sb.tabelas.itens.delete("s9");
-    assert.equal(await conferir(app, { ids: ["s9"] }), "0 linhas de teste no banco");
+    assert.equal(await conferir(app, { ids: ["s9"] }), "0 linhas de teste e 0 listas de teste no banco");
   });
 });
 
@@ -212,7 +239,8 @@ test("rodar limpa no fim mesmo quando um passo estoura", async () => {
   assert.deepEqual(linhas.map(passoDe), PASSOS, saida);
   assert.equal(linhaDo(linhas, "6 criar_plano e concluir_escala"), 'FALHOU 6 criar_plano e concluir_escala: estourou com "…" (id …) e (e-mail)');
   assert.match(linhaDo(linhas, "7 o_que_a_ia_mudou"), /^FALHOU .*não rodou/);
-  assert.match(linhaDo(linhas, "limpar no fim"), /^OK .*1 tarefa e 0 planos/);
+  assert.match(linhaDo(linhas, "8 listas"), /^FALHOU .*não rodou/);
+  assert.match(linhaDo(linhas, "limpar no fim"), /^OK .*1 tarefa, 0 planos e 0 listas de teste$/);
   assert.match(linhaDo(linhas, "conferir"), /^OK .*: 0 linhas de teste/);
   assert.equal(retrato(sb), antes);
   semNadaDoDono(saida, pasta);
@@ -226,7 +254,7 @@ test("rodar limpa no fim quando o banco recusa um passo, e o que sobrou dele sai
   const { ok, linhas, saida, pasta } = await rodarNoFalso(sb);
   assert.equal(ok, false);
   assert.match(linhaDo(linhas, "6 criar_plano e concluir_escala"), /^FALHOU .*Não deu: Uma mudança não foi salva: "\[teste MCP\] plano" \(recusado pelo teste\)/);
-  assert.match(linhaDo(linhas, "limpar no fim"), /^OK .*2 tarefas e 0 planos/, "a tarefa do plano foi salva sem o plano");
+  assert.match(linhaDo(linhas, "limpar no fim"), /^OK .*2 tarefas, 0 planos e 0 listas de teste$/, "a tarefa do plano foi salva sem o plano");
   assert.match(linhaDo(linhas, "conferir"), /^OK .*: 0 linhas de teste/);
   assert.equal(retrato(sb), antes);
   semNadaDoDono(saida, pasta);
@@ -256,9 +284,113 @@ test("o passo 7 so vale com a origem ia-mcp: a arrumacao nao conta", async () =>
   const { ok, linhas, saida } = await rodarNoFalso(sb);
   assert.equal(ok, false);
   assert.match(linhaDo(linhas, "7 o_que_a_ia_mudou"), /^FALHOU 7 o_que_a_ia_mudou: .*não mostra: concluir$/, saida);
-  assert.ok(linhas.filter((l) => l.startsWith("FALHOU")).length === 1, saida);
+  assert.deepEqual(linhas.filter((l) => l.startsWith("FALHOU")).map(passoDe), ["7 o_que_a_ia_mudou", "8 listas"], saida);
+  assert.match(linhaDo(linhas, "8 listas"), /^FALHOU .*não rodou/);
   assert.match(linhaDo(linhas, "conferir"), /^OK .*: 0 linhas de teste/);
   assert.equal(retrato(sb), antes);
+});
+
+/* ---------- as listas de teste (passo 8) ---------- */
+test("rodar limpa a lista do passo 8 quando ele para no meio", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearDoDono(sb);
+  const antes = retrato(sb);
+  const f = FERRAMENTAS.find((x) => x.nome === "item_vira_tarefa"), original = f.executar;
+  f.executar = async () => { throw new Error("estourou no item_vira_tarefa"); };
+  let r;
+  try { r = await rodarNoFalso(sb); } finally { f.executar = original; }
+  const { ok, linhas, saida, pasta } = r;
+  assert.equal(ok, false);
+  assert.deepEqual(linhas.map(passoDe), PASSOS, saida);
+  assert.deepEqual(linhas.filter((l) => l.startsWith("FALHOU")).map(passoDe), ["8 listas"], saida);
+  assert.equal(linhaDo(linhas, "8 listas"), "FALHOU 8 listas: estourou no item_vira_tarefa");
+  assert.match(linhaDo(linhas, "limpar no fim"), /^OK .*4 tarefas, 1 plano e 1 lista de teste$/, "a lista e os dois itens saem com o resto");
+  assert.match(linhaDo(linhas, "conferir"), /^OK .*: 0 linhas de teste e 0 listas de teste/);
+  assert.equal(retrato(sb), antes);
+  assert.deepEqual(Object.entries(cfgDe(sb)).filter(([k]) => k.startsWith("lista.")).map(([, v]) => v), [null]);
+  semNadaDoDono(saida, pasta);
+});
+
+test("limpar acha os itens da lista de teste (os da lista, o ticado e o que virou tarefa) e apaga a lista pela chave", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearDoDono(sb);
+  const antes = retrato(sb);
+  semearCfg(sb, { "lista.t1": umaLista("[teste MCP] lista") });
+  semear(sb, "i1", { titulo: "[teste MCP] item 1", lista: "proximas", colecao: "t1", hoje: "2026-12-22" });  // virou tarefa, para hoje
+  semear(sb, "i2", { titulo: "[teste MCP] item 2", lista: "colecao", colecao: "t1", dentroDe: "i1", feitoEm: Date.now() });  // ticado
+  semear(sb, "i3", { titulo: "[teste MCP] item 3", lista: "colecao", colecao: "t1" });
+  semear(sb, "i4", { titulo: "[teste MCP] item 4", lista: "feito", colecao: "t1", feitoEm: Date.now() - 864e5 });  // tarefa da lista, concluida
+  await comApp(sb, async (app) => {
+    const achou = await acharDeTeste(app);
+    assert.deepEqual([...achou.itens].sort(), ["i1", "i2", "i3", "i4"], "a busca acha as linhas da lista e a tarefa que o item virou");
+    assert.deepEqual(achou.listas, ["lista.t1"]);
+    assert.deepEqual(await limpar(app), { tarefas: 4, planos: 0, listas: 1 });
+    assert.equal(await conferir(app), "0 linhas de teste e 0 listas de teste no banco");
+  });
+  assert.equal(retrato(sb), antes, "so a lista de teste e os itens dela saíram");
+  assert.equal(cfgDe(sb)["lista.t1"], null, "a chave da lista virou null, como o app apaga uma lista");
+  const apagadas = sb.historico.filter((h) => h.acao === "apagou");
+  assert.deepEqual(apagadas.map((h) => h.alvo).sort(), ["i1", "i2", "i3", "i4", "lista.t1"]);
+  assert.ok(apagadas.every((h) => h.origem === "ia-mcp" && h.aparelho), "pelo Banco do app, que leva a origem e o aparelho");
+  assert.equal(sb.historico.length, apagadas.length, "nada alem das exclusoes");
+});
+
+test("limpar so apaga a lista cujo nome comeca com [teste MCP]: Um dia, Filmes [teste MCP] e as outras ficam", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearDoDono(sb);
+  semearCfg(sb, {
+    "lista.umdia": { ordem: 0, ver: "tick", relembrar: true, colunas: COLS },
+    "lista.f": umaLista("Filmes [teste MCP]"),
+    "lista.g": umaLista("Filmes"),
+    "lista.q1": umaLista("[Teste MCP] lista"),
+    "lista.q2": umaLista(" [teste MCP] com espaço antes"),
+    "lista.q3": umaLista("[teste MCP"),
+    "lista.q4": { nome: ["[teste MCP] lista"], ordem: 5 },
+    "lista.q5": "[teste MCP] lista",
+    "lista.q6": null,
+    "rota.r1": { nome: "[teste MCP] rota" },
+    "[teste MCP] solta": { nome: "[teste MCP] solta" },
+  });
+  semear(sb, "f1", { titulo: "Interestelar", lista: "colecao", colecao: "f" });
+  semear(sb, "f2", { titulo: "Duna", lista: "colecao", colecao: "f", dentroDe: "f1", feitoEm: Date.now() });
+  semear(sb, "u1-a", { titulo: "Aprender a velejar", lista: "umdia" });
+  semear(sb, "g1", { titulo: "Alien", lista: "proximas", colecao: "g" });
+  const antes = retrato(sb), cfgAntes = JSON.stringify(cfgDe(sb));
+  semearCfg(sb, { "lista.t1": umaLista("[teste MCP] lista") });
+  semear(sb, "s1", { titulo: "[teste MCP] item 1", lista: "colecao", colecao: "t1" });
+  await comApp(sb, async (app) => {
+    assert.deepEqual((await acharDeTeste(app)).listas, ["lista.t1"]);
+    assert.deepEqual(await limpar(app), { tarefas: 1, planos: 0, listas: 1 });
+    assert.deepEqual(await limpar(app), { tarefas: 0, planos: 0, listas: 0 }, "na segunda vez nao ha nada");
+  });
+  assert.equal(retrato(sb), antes, "so a lista de teste e o item dela saíram");
+  const { "lista.t1": apagada, ...resto } = cfgDe(sb);
+  assert.equal(apagada, null);
+  assert.equal(JSON.stringify(resto), cfgAntes, "nenhuma outra chave da configuracao mudou");
+  assert.deepEqual(sb.historico.filter((h) => h.tabela === "config").map((h) => [h.alvo, h.acao]), [["lista.t1", "apagou"]]);
+
+  // "Um dia" nunca se apaga, nem com a marca no nome guardado
+  const sb2 = bancoFalsoDoMcp();
+  semearCfg(sb2, { "lista.umdia": { nome: "[teste MCP] Um dia", ordem: 0, ver: "tick", relembrar: true, colunas: COLS } });
+  const antes2 = retrato(sb2);
+  await comApp(sb2, async (app) => { assert.deepEqual(await limpar(app), { tarefas: 0, planos: 0, listas: 0 }); });
+  assert.equal(retrato(sb2), antes2);
+});
+
+test("conferir acusa a lista de teste ou o item dela que sobrou no banco", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearDoDono(sb);
+  semearCfg(sb, { "lista.f": umaLista("Filmes [teste MCP]"), "lista.t1": umaLista("[teste MCP] lista") });
+  await comApp(sb, async (app) => {
+    await assert.rejects(conferir(app), /^Error: sobrou 1 lista de teste no banco$/);
+    semear(sb, "s1", { titulo: "[teste MCP] item 1", lista: "colecao", colecao: "t1" });
+    semearCfg(sb, { "lista.t2": umaLista("[teste MCP] outra") });
+    await assert.rejects(conferir(app), /^Error: sobraram 1 linha de teste e 2 listas de teste no banco$/);
+    semearCfg(sb, { "lista.t1": null, "lista.t2": null });
+    await assert.rejects(conferir(app), /^Error: sobrou 1 linha de teste no banco$/, "o item da lista apagada ainda esta la");
+    sb.tabelas.itens.delete("s1");
+    assert.equal(await conferir(app), "0 linhas de teste e 0 listas de teste no banco");
+  });
 });
 
 test("semSegredos so deixa o que e de teste", () => {
