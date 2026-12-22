@@ -6,7 +6,10 @@ import { lerNuvem } from "./cliente.mjs";
 
 const SEM_BANCO = "O banco não respondeu agora; tente de novo em instantes.";
 
-function frasePorStatus(status, aoPedir) {
+const SEM_CONTA = "Esse e-mail não tem conta no Plano de Voo. Use o e-mail com que você entra no app.";
+
+function frasePorStatus(status, aoPedir, corpo) {
+  if (aoPedir && corpo?.error_code === "otp_disabled") return SEM_CONTA;  // o MCP nunca cria conta
   if (status === 429) return "Muitos pedidos. Espere um minuto e tente de novo.";
   if (status >= 500) return SEM_BANCO;
   return aoPedir ? "Não consegui pedir o código. Confira o e-mail e tente de novo." : "Código recusado. Peça outro e tente de novo.";
@@ -20,7 +23,7 @@ export async function entrar({ perguntar, escrever, pasta, nuvem }) {
     const pedido = await chamarAuth(nuvem, "otp", {
       email, data: {}, create_user: false, gotrue_meta_security: {}, code_challenge: null, code_challenge_method: null,
     });
-    if (pedido.status !== 200) { escrever(frasePorStatus(pedido.status, true)); return 1; }
+    if (pedido.status !== 200) { escrever(frasePorStatus(pedido.status, true, pedido.corpo)); return 1; }
     const token = String((await perguntar("Código de 6 números:")) ?? "").replace(/\s+/g, "");
     if (!/^\d{6,10}$/.test(token)) { escrever("O código tem de 6 a 10 números."); return 1; }
     const recebido = await comTrava(pasta, async () => {
@@ -53,5 +56,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       nuvem: lerNuvem(),
     });
   } finally { rl.close(); }
-  process.exit(codigo);
+  // process.exit aqui derruba o Node no console do Windows (UV_HANDLE_CLOSING); o processo termina sozinho
+  process.exitCode = codigo;
 }

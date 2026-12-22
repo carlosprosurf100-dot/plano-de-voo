@@ -49,7 +49,7 @@ async function subirBanco() {
         if (estado.token.corpo) return json(200, estado.token.corpo);
         return json(200, { access_token: `acesso-${n}`, refresh_token: `refresh-${n}`, expires_in: 3600, token_type: "bearer", user: { id: "u1", email: "ana@exemplo.com" } });
       }
-      if (req.url.startsWith("/auth/v1/otp")) return json(estado.otp.status, {});
+      if (req.url.startsWith("/auth/v1/otp")) return json(estado.otp.status, estado.otp.corpo ?? {});
       if (req.url.startsWith("/auth/v1/verify")) {
         return json(estado.verify.status, estado.verify.corpo ?? { access_token: "acesso-do-login", refresh_token: "refresh-do-login", expires_in: 3600, token_type: "bearer", user: { id: "u1", email: "ana@exemplo.com" } });
       }
@@ -364,6 +364,26 @@ test("entrar: codigo recusado, e-mail errado, limite e rede fora, cada um com a 
   assert.equal(await entrar({ ...r, pasta: pastaTemp(), nuvem: fora }), 1);
   assert.match(r.saida.join("\n"), /banco não respondeu/);
 }));
+
+// O banco responde 422 otp_disabled quando o e-mail nao tem conta (o MCP nunca cria conta): a frase diz isso.
+test("entrar: e-mail sem conta no Plano de Voo diz que nao tem conta e nao pede codigo", () => comBanco(async ({ nuvem, estado }) => {
+  estado.otp.status = 422;
+  estado.otp.corpo = { code: 422, error_code: "otp_disabled", msg: "Signups not allowed for otp" };
+  const r = roteiro(["ana@exemplo.com", "123456"]);
+  assert.equal(await entrar({ ...r, pasta: pastaTemp(), nuvem }), 1);
+  const t = r.saida.join("\n");
+  assert.match(t, /Esse e-mail não tem conta no Plano de Voo\. Use o e-mail com que você entra no app\./);
+  assert.doesNotMatch(t, /Signups|otp_disabled/);
+  assert.equal(estado.pedidos.filter((q) => q.url.includes("verify")).length, 0);
+}));
+
+// No console do Windows, process.exit logo depois de fechar o readline derruba o Node com
+// "Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)". O entrar so marca o codigo de saida.
+test("entrar nao chama process.exit", () => {
+  const fonte = readFileSync(new URL("../entrar.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(fonte, /process\.exit\(/);
+  assert.match(fonte, /process\.exitCode = codigo/);
+});
 
 test("entrar: codigo fora de 6 a 10 numeros nem chega ao banco", () => comBanco(async ({ nuvem, estado }) => {
   const r = roteiro(["ana@exemplo.com", "12ab"]);
