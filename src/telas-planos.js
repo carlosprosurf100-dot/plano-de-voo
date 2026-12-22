@@ -184,7 +184,8 @@ function abrirOutroPlano(planoId, escalaId, { volta = [], tela = null } = {}) {
 function apagarPlanoInteiro(id) {
   const p = PV.planos.get(id);
   if (!p) return;
-  for (const i of acoesDoPlano(id)) if (i.lista === "passo") { i.lista = "lixo"; Banco.item(i); }
+  /* o passo que veio de uma lista volta para ela; o resto vai para o lixo */
+  for (const i of acoesDoPlano(id)) if (i.lista === "passo") { if (!passoVoltaParaALista(i)) i.lista = "lixo"; Banco.item(i); }
   const origem = p.origem && acharItem(p.origem);
   if (origem && devolverDoPlano(origem, id)) Banco.item(origem);
   Banco.apagarPlano(id);

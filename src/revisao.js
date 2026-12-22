@@ -278,7 +278,9 @@ function revMexer(d, campos, texto) {
   if (!it || it.feitoEm) return;
   const mudou = campos(it);
   if (!mudou) return;
-  Banco.item(Object.assign(copia(it), mudou));
+  const x = copia(it);
+  if ("lista" in mudou) itemAoTrocarDeLista(x, mudou.lista);  // sai de Um dia lembrando dela (listas-acoes.js)
+  Banco.item(Object.assign(x, mudou));
   botoesMudaram();  // a linha sai da lista: o segundo toque cairia na de baixo
   revRefazer();
   brinde(texto);
@@ -302,7 +304,15 @@ registrarAcoes({
   },
   /* Resgate: fica (so o toque: sai do resgate por mais 30 dias), Um dia, lixo (com Desfazer, o da ficha) */
   "rev-fica"(d) { revMexer(d, () => ({}), "Continua valendo."); },
-  "rev-umdia"(d) { revMexer(d, it => (it.lista === "proximas" ? { lista: "umdia" } : null), "Foi para Um dia."); },
+  "rev-umdia"(d) {
+    const it = d && d.id ? acharItem(d.id) : null, volta = it && it.lista === "proximas" && !it.feitoEm ? listaParaQuemVaiAUmDia(it) : "";
+    if (!volta) return revMexer(d, i => (i.lista === "proximas" ? { lista: "umdia" } : null), "Foi para Um dia.");
+    if (!revFolha() || toqueRepetido()) return;
+    const { rastro } = voltarASoItem(it.id);  // a tarefa de outra lista volta a ser so item dela, e nao vai para Um dia
+    botoesMudaram();
+    revRefazer();
+    fxVoltouParaALista(volta, rastro);
+  },
   "rev-lixo"(d) {
     if (!revFolha() || toqueRepetido() || !d || !acharItem(d.id)) return;
     fxMandarParaOLixo(d.id);

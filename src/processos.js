@@ -78,6 +78,7 @@ function procDoItem(it, p, agoraMs = agora()) {
   const texto = [it.titulo, it.nota].map(s => String(s || "").trim()).filter(Boolean).join("\n\n");
   const anexos = (it.fotos || []).filter(Boolean).map(caminho => ({ caminho, tipo: "image/*", nome: "foto" })).concat((it.anexos || []).filter(a => a && a.caminho));
   const ev = procAdicionarEvento(p, { texto, anexos, t: it.criado || agoraMs });
+  if (typeof lembrarDaLista === "function") lembrarDaLista(it);  // o item de Um dia continua nela, como processo
   if (it.lista !== "origem") it.antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
   it.lista = "origem";
   it.processo = p.id;

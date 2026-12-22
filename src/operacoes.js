@@ -44,7 +44,10 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
   if ("lugares" in c) porLugares(it, c.lugares);
   if ("lista" in c) {
     if (!OP_LISTAS.includes(c.lista)) throw new Error("lista invalida: " + c.lista);
-    it.lista = c.lista;
+    if (!(it.lista === "colecao" && c.lista === "umdia")) {  // o so item de uma lista ja esta "guardado para um dia"
+      if (c.lista !== it.lista) itemAoTrocarDeLista(it, c.lista);  // sai de Um dia lembrando dela; para a Caixa, sai da lista
+      it.lista = c.lista;
+    }
   }
   if ("plano" in c || "escala" in c) {
     if ("plano" in c) it.plano = c.plano || null;
@@ -91,6 +94,8 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
   if (it.lista === "passo") voltarAPasso(it);
   if (it.lista !== antes.lista || (it.plano || null) !== antes.plano || (it.escala || null) !== antes.escala) delete it.depois;
   if (it.lista === "referencia") paraAnotacao(it);
+  const recusa = itemDeListaComData(it);  // o item de uma lista nao tem data nem plano: vira tarefa antes
+  if (recusa) throw new Error(recusa);
   return it;
 }
 
@@ -110,7 +115,15 @@ function criarTarefa(campos) {
 }
 
 function editarTarefa(id, campos) {
-  const it = aplicarCampos(copia(opAcharViva(id)), campos);
+  const vivo = opAcharViva(id);
+  /* "para Um dia" a tarefa de outra lista: ela volta a ser so item da lista dela (listas-acoes.js) */
+  if (campos && campos.lista === "umdia" && listaParaQuemVaiAUmDia(vivo)) {
+    const resto = Object.assign({}, campos);
+    delete resto.lista;
+    if (Object.keys(resto).length) editarTarefa(id, resto);
+    return voltarASoItem(id).item;
+  }
+  const it = aplicarCampos(copia(vivo), campos);
   opTirarOutroSapo(it);
   Banco.item(it);
   /* a tarefa concluida mora em PV.arquivo: a copia nova toma o lugar dela (como o salvarItem) */

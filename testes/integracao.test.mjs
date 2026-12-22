@@ -220,3 +220,29 @@ test("no Android o token pode falhar sem a marca de sem sessao (540): a sonda ta
   await assentar(10);
   assert.match(m.r("PV.erro"), PAUSADO);
 });
+
+/* ---- listas sem internet ---- */
+test("sem internet: guardar, ticar e virar tarefa esperam na fila, e o banco recebe as mesmas linhas quando a rede volta", async () => {
+  const J = JSON.stringify;
+  const m = carregar();
+  await m.r("Banco.ligar(aoMudarDados)");
+  await assentar();
+  m.sb.estado.foraDoAr = true;
+  const lista = m.r(`criarLista({ nome: "Filmes" }).lista`);
+  const ids = m.r(`guardarNaLista(${J(lista.id)}, [{ titulo: "Duna" }, { titulo: "Matrix" }, { titulo: "Alien" }]).itens`).map(i => i.id);
+  m.r(`ticarItemDaLista(${J(ids[0])}, true)`);
+  m.r(`itemViraTarefa(${J(ids[1])}, { modo: "hoje" })`);
+  await assentar(10);
+  assert.ok(JSON.parse(m.guarda.getItem("pv:fila")).length > 0, "esperando na fila");
+  assert.equal(m.sb.tabelas.itens.size, 0, "nada chegou ao banco");
+  const local = ids.map(id => m.it(id));
+  assert.deepEqual(local.map(i => [i.lista, !!i.feitoEm, i.colecao]), [["colecao", true, lista.id], ["proximas", false, lista.id], ["colecao", false, lista.id]]);
+  const cfgLocal = m.r(`PV.cfg[${J("lista." + lista.id)}]`);
+  m.sb.estado.foraDoAr = false;
+  await m.r("Banco.voltouRede()");
+  await assentar(12);
+  assert.deepEqual(JSON.parse(m.guarda.getItem("pv:fila")), [], "a fila subiu inteira");
+  for (const x of local) assert.deepEqual(m.sb.tabelas.itens.get(x.id).dados, x, x.titulo);
+  assert.deepEqual(m.sb.tabelas.config.get("u1").dados["lista." + lista.id], cfgLocal);
+  assert.deepEqual(ids.map(id => m.it(id)), local, "e a tela continua igual");
+});

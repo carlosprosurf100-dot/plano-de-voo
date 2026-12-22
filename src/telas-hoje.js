@@ -562,7 +562,9 @@ function hjMexerNoCongestionamento(id, mudou) {
   if (toqueRepetido()) return false;
   const it = hjAbertaNoCongestionamento(id);
   if (!it) return false;
-  Banco.item(Object.assign(copia(it), mudou));
+  const x = copia(it);
+  if ("lista" in mudou) itemAoTrocarDeLista(x, mudou.lista);  // sai de Um dia lembrando dela (listas-acoes.js)
+  Banco.item(Object.assign(x, mudou));
   return true;
 }
 
@@ -681,7 +683,14 @@ registrarAcoes({
     if (!quem) return brinde("Escreva de quem você espera.");
     if (hjMexerNoCongestionamento(d.id, { lista: "aguardando", quem })) hjRefazerCongestionamento();
   },
-  "hj-cg-umdia"(d) { if (hjMexerNoCongestionamento(d.id, { lista: "umdia" })) hjRefazerCongestionamento(); },
+  "hj-cg-umdia"(d) {
+    const volta = listaParaQuemVaiAUmDia(acharItem(d.id));
+    if (!volta) { if (hjMexerNoCongestionamento(d.id, { lista: "umdia" })) hjRefazerCongestionamento(); return; }
+    if (toqueRepetido() || !hjAbertaNoCongestionamento(d.id)) return;
+    const { rastro } = voltarASoItem(d.id);  // a tarefa de outra lista volta a ser so item dela, e nao vai para Um dia
+    hjRefazerCongestionamento();
+    fxVoltouParaALista(volta, rastro);
+  },
   "hj-cg-lixo"(d) { if (toqueRepetido() || !hjAbertaNoCongestionamento(d.id)) return; fxMandarParaOLixo(d.id); hjRefazerCongestionamento(); },
   /* revisao */
   revisao() { if (!toqueRepetido()) abrirRevisao(); },

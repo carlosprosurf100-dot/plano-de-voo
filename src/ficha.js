@@ -525,7 +525,9 @@ async function salvarItem(id, extra = {}) {
     }
     return false;
   }
-  const antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null }, lista = extra.lista || E.lista;
+  /* "Um dia" para a tarefa de outra lista: salva o resto e ela volta a ser so item da lista dela (voltarASoItem) */
+  const pedida = extra.lista || E.lista, voltaPara = pedida === "umdia" && pedida !== A.lista ? listaParaQuemVaiAUmDia(it) : "";
+  const antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null }, lista = voltaPara ? A.lista : pedida;
   let aviso = "";
   const titulo = fxTitulo(E);
   if (titulo && titulo !== A.titulo) it.titulo = titulo;
@@ -538,8 +540,8 @@ async function salvarItem(id, extra = {}) {
   const fotosTiradas = A.fotos.filter(x => !E.fotos.includes(x)), anexosTirados = A.anexos.filter(a => !E.anexos.some(b => b.caminho === a.caminho)).map(a => a.caminho);
   if (fotosTiradas.length) it.fotos = (it.fotos || []).filter(x => !fotosTiradas.includes(x));
   if (anexosTirados.length) it.anexos = (it.anexos || []).filter(a => !a || !anexosTirados.includes(a.caminho));
-  if (lista !== A.lista) it.lista = lista;
-  if (A.lista !== "passo" && A.lista !== "referencia") {  // o passo e a anotacao nao tem datas
+  if (lista !== A.lista) { itemAoTrocarDeLista(it, lista); it.lista = lista; }
+  if (A.lista !== "passo" && A.lista !== "referencia" && it.lista !== "colecao") {  // o passo, a anotacao e o item de lista nao tem datas
     if (E.sapo !== A.sapo) it.sapo = E.sapo;
     const base = E.abertaEm, quando = E.quando;  // o dia em que a ficha abriu: salvar depois da meia-noite nao troca o bloco
     const bFut = !!E.bloco && E.blocoEm > base, bFutura = bFut && !quando;  // com horario, o horario manda
@@ -569,7 +571,7 @@ async function salvarItem(id, extra = {}) {
   if (E.rota !== A.rota) it.rota = E.rota || null;
   if (E.sub !== A.sub) it.sub = E.sub || null;
   if (E.milhas !== A.milhas) it.milhas = E.milhas;
-  if (A.lista !== "origem" && A.lista !== "referencia" && (E.plano !== A.plano || E.escala !== A.escala)) {
+  if (A.lista !== "origem" && A.lista !== "referencia" && it.lista !== "colecao" && (E.plano !== A.plano || E.escala !== A.escala)) {
     const p = PV.planos.get(E.plano);
     Object.assign(it, { plano: E.plano, escala: p ? escalaValida(p, E.escala) : null });
   }
@@ -588,7 +590,18 @@ async function salvarItem(id, extra = {}) {
   if (depois) depois();
   fxFecharFicha(id);
   if (aviso) brinde(aviso);
+  if (voltaPara) {
+    try { fxVoltouParaALista(voltaPara, voltarASoItem(id).rastro); } catch (e) { brinde(e.message); }
+  }
   return true;
+}
+/* O aviso de quem voltou a ser so item da lista, com o Desfazer (que nao desfaz o que mudou depois). */
+function fxVoltouParaALista(listaId, rastro) {
+  const l = listaPorId(listaId);
+  brinde(`Voltou para ${l ? l.nome : "a lista"}.`, () => {
+    if (!desfazerLista(rastro)) brinde("Este item já mudou. Nada foi desfeito.");
+    desenhar();
+  });
 }
 /* Fecha a ficha deste item e o que estiver em cima dela. */
 function fxFecharFicha(id) {
@@ -763,7 +776,7 @@ function fxExcluirDaSerie(id, modo) {
 }
 
 /* ---------- o ⋯ da ficha ---------- */
-const fxPodeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo") && it.lista !== "referencia" &&
+const fxPodeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "colecao") && it.lista !== "referencia" &&
   (typeof virarPlano === "function" || typeof abrirAssistente === "function");
 /* O plano em voo que nasceu deste item (do 3.0): no lugar de Virar plano, o ⋯ o abre. O item pode estar guardado no
    plano (origem) ou ter ficado na lista dele (espera alguem, data no futuro, anotacao). Rascunho continua em Virar plano. */

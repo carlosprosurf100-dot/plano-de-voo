@@ -8,6 +8,7 @@
    A rota do plano fica com ele (herda antes de soltar o plano). milhas, fotos, nota, titulo, rota, sub e feitoEm nao mudam. */
 function paraAnotacao(it) {
   if (!it) return it;
+  if (typeof lembrarDaLista === "function") lembrarDaLista(it);  // o item de Um dia continua nela, como anotacao
   const plano = it.plano ? PV.planos.get(it.plano) : null;
   if (!rotaPorId(it.rota) && plano) { const r = rotaDoPlano(plano); if (r) it.rota = r; }
   it.lista = "referencia";

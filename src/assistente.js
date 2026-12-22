@@ -137,7 +137,7 @@ function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], vol
 }
 
 /* ---------- item -> plano ---------- */
-const podeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo");
+const podeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "colecao");
 /* O item so muda quando o plano decola. Se ele ja e de um plano, o novo chega na escala dele. */
 function virarPlano(itemId) {
   const it = acharItem(itemId);

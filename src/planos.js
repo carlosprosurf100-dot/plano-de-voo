@@ -173,20 +173,26 @@ function faltaNoPlano(p) {
 }
 
 /* ---- passo <-> tarefa ---- */
-/* escolha: { modo: "sem" | "hoje" | "data", dia, hora, alarme }. So com hora a tarefa toca.
-   Devolve "" ou a mensagem de erro; com erro, nada muda. */
+/* As datas de "virar tarefa" (do passo, aqui; do item de lista, em listas-acoes.js). escolha: { modo: "sem" | "hoje" |
+   "data", dia, hora }. Devolve { erro: "" ou a mensagem, datas: { hoje, dia, quando } }. So com hora a tarefa toca. */
+function datasDaEscolha(escolha, agoraMs = agora()) {
+  const e = escolha || {}, hoje = diaISO(new Date(agoraMs)), datas = { hoje: null, dia: null, quando: null };
+  if (e.modo === "hoje") datas.hoje = hoje;
+  if (e.modo === "data") {
+    if (!e.dia) return { erro: "Escolha o dia.", datas };
+    if (e.dia < hoje) return { erro: "Escolha um dia que ainda não passou.", datas };
+    if (e.hora) {
+      datas.quando = `${e.dia}T${e.hora}`;
+      if (msDoQuando(datas.quando) <= agoraMs) return { erro: "Escolha um horário que ainda não passou.", datas };
+    } else datas.dia = e.dia;
+  }
+  return { erro: "", datas };
+}
+/* escolha: { modo, dia, hora, alarme }. Devolve "" ou a mensagem de erro; com erro, nada muda. */
 function virarTarefa(it, escolha, agoraMs = agora()) {
   if (!it || it.lista !== "passo" || it.feitoEm) return PASSO_MUDOU;
-  const hoje = diaISO(new Date(agoraMs)), datas = { hoje: null, dia: null, quando: null };
-  if (escolha.modo === "hoje") datas.hoje = hoje;
-  if (escolha.modo === "data") {
-    if (!escolha.dia) return "Escolha o dia.";
-    if (escolha.dia < hoje) return "Escolha um dia que ainda não passou.";
-    if (escolha.hora) {
-      datas.quando = `${escolha.dia}T${escolha.hora}`;
-      if (msDoQuando(datas.quando) <= agoraMs) return "Escolha um horário que ainda não passou.";
-    } else datas.dia = escolha.dia;
-  }
+  const { erro, datas } = datasDaEscolha(escolha, agoraMs);
+  if (erro) return erro;
   Object.assign(it, datas, { lista: "proximas" });
   if (datas.quando) it.alarme = escolha.alarme || "lembrete"; else delete it.alarme;
   delete it.depois;
@@ -206,6 +212,7 @@ function ficaNaLista(it, agoraMs = agora()) {
   return msDoQuando(it.quando) > agoraMs || !!(it.dia && it.dia > diaISO(new Date(agoraMs)));
 }
 function levarParaOPlano(it, planoId, agoraMs = agora()) {
+  if (typeof lembrarDaLista === "function") lembrarDaLista(it);  // o item de Um dia continua nela, com a marca do plano
   const fica = ficaNaLista(it, agoraMs);
   it.antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
   if (!fica) it.lista = "origem";
