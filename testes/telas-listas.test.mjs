@@ -320,6 +320,36 @@ test("ticar uma tarefa ou um item de Um dia conclui pelo app; o resto tica na li
   assert.deepEqual(m.r("__conc"), ["x6", "u1", "x6"]);
 });
 
+test("a vez feita de uma repetição: nem a caixa, nem o botão do cartão, nem soltar no Feito a reabrem (o concluir de verdade)", () => {
+  const SERIE = { "serie.s1": { regra: { tipo: "dia" }, modelo: {}, datas: {}, inicio: "2026-12-01", ate: null, geradaAte: "2026-12-21" } };
+  const m = mundo([...SETE, item("rv", { titulo: "Regar as plantas", lista: "feito", feitoEm: AGORA - 1000, coluna: "a", serie: { id: "s1", data: "2026-12-21" } })],
+    { cfg: Object.assign({}, CFG, SERIE) });
+  assert.equal(m.r('ticadoNaLista(PV.itens.get("rv"))'), false, "a repeticao segue: a vez feita nao conta como ticada");
+  assert.ok(coluna(ver(m, "quadro"), "a").includes('data-id="rv"'));
+  assert.equal(m.r("ACOES.concluir === hjConcluir"), true, "sem substituto: o concluir de verdade");
+  const intacta = (como) => {
+    assert.equal(m.it("rv").feitoEm, AGORA - 1000, como + ": a vez feita continua feita");
+    assert.equal(m.it("rv").lista, "feito", como);
+    assert.equal(m.r("__brindes").at(-1), "Esta vez já foi feita. A repetição segue.", como);
+  };
+  const antes = m.r("__gravou.length");
+  toque(m, "ls-coluna", { lista: "f", id: "rv", col: "c" });
+  intacta("o botão do cartão");
+  m.r("__brindes.length = 0");
+  ver(m, "quadro");
+  m.semTrava();
+  m.r('aoSoltar("lista-coluna:c", "rv", null)');
+  intacta("soltar no Feito");
+  m.r("__brindes.length = 0");
+  toque(m, "ls-ticar", { lista: "f", id: "rv" });
+  intacta("a caixa do tick");
+  assert.equal(m.r("__gravou.length"), antes, "nada gravado");
+  /* levar para uma coluna do meio continua valendo: nao conclui nem reabre */
+  toque(m, "ls-coluna", { lista: "f", id: "rv", col: "b" });
+  assert.equal(m.it("rv").coluna, "b");
+  assert.equal(m.it("rv").feitoEm, AGORA - 1000);
+});
+
 test("arrastar: as zonas lista-ordem e lista-coluna, só com itens da lista aberta; setas e botões do cartão dão o mesmo que arrastar", () => {
   const m = mundo([...SETE, item("y1", { colecao: "g" })]);
   let h = ver(m, "lista");

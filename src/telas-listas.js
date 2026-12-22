@@ -214,23 +214,33 @@ function lsColou(ev) {
 }
 
 /* ---------- ticar, mudar de coluna, mudar de lugar ---------- */
+/* A vez feita de uma repeticao que segue: tem feitoEm, mas nao conta como ticada. Ticar de novo (a caixa, o botao do
+   cartao ou soltar no Feito) nao a conclui outra vez, e o concluir do app a reabriria: so avisa, e nada muda. */
+function lsVezFeita(it) {
+  if (!it || !it.feitoEm || ticadoNaLista(it)) return false;
+  brinde("Esta vez já foi feita. A repetição segue.");
+  return true;
+}
 function lsTicar(d, bt) {
   if (toqueRepetido()) return;
   const it = acharItem(d.id);
   if (!it || listaDoItem(it) !== d.lista) return desenhar();
+  if (lsVezFeita(it)) return;
   const tic = ticadoNaLista(it);
-  if (!tic && it.feitoEm) return brinde("Esta vez já foi feita. A repetição segue.");
   if (!tic && lsPeloApp(it)) return ACOES.concluir({ id: it.id }, bt);
   const r = lsTentar(() => ticarItemDaLista(it.id, !tic));
   botoesMudaram();
   if (r) lsAvisar(tic ? "Reaberto." : "Ticado.", r.rastro);
   desenhar();
 }
-/* O botao do cartao e o soltar numa coluna. A ultima coluna tica: a tarefa conclui pelo app. */
+/* O botao do cartao e o soltar numa coluna. A ultima coluna tica: a tarefa conclui pelo app (a vez feita de uma
+   repeticao, nao: lsVezFeita). */
 function lsMoverDeColuna(id, colId, listaId, bt) {
   const it = acharItem(id), L = listaPorId(listaId), k = L ? L.colunas.findIndex(c => c.id === colId) : -1;
   if (!it || k < 0 || listaDoItem(it) !== listaId || colunaMostrada(it, L) === colId) return desenhar();
-  if (k === L.colunas.length - 1 && !ticadoNaLista(it) && lsPeloApp(it)) return ACOES.concluir({ id }, bt);
+  const paraOFeito = k === L.colunas.length - 1;
+  if (paraOFeito && lsVezFeita(it)) return desenhar();
+  if (paraOFeito && !ticadoNaLista(it) && lsPeloApp(it)) return ACOES.concluir({ id }, bt);
   const r = lsTentar(() => moverNaLista(id, { coluna: colId }));
   botoesMudaram();
   if (r) lsAvisar(`Foi para ${L.colunas[k].nome}.`, r.rastro);
