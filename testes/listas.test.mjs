@@ -111,6 +111,15 @@ test("coluna mostrada", () => {
   assert.deepEqual(["t", "feito", "velha", "nova"].map(col), ["b", "c", "a", "a"]);
 });
 
+test("coluna mostrada: o aberto nunca fica na última, a dos feitos", () => {
+  const m = mundo([item("na-ultima", { coluna: "c" }), item("no-meio", { coluna: "b" }), item("feito", { coluna: "a", feitoEm: 1, lista: "feito" })]);
+  const col = id => m.r(`colunaMostrada(PV.itens.get("${id}"), listaPorId("f"))`);
+  assert.deepEqual(["na-ultima", "no-meio", "feito"].map(col), ["a", "b", "c"], "aberto guardado na coluna dos feitos aparece na primeira");
+  /* as colunas mudaram de ordem: a "b" virou a ultima */
+  m.r(`PV.cfg["lista.f"] = Object.assign({}, PV.cfg["lista.f"], { colunas: [{ id: "a", nome: "Ideia" }, { id: "c", nome: "Visto" }, { id: "b", nome: "Vendo" }] })`);
+  assert.deepEqual(["na-ultima", "no-meio", "feito"].map(col), ["c", "a", "b"]);
+});
+
 test("nada some da árvore", () => {
   const m = mundo([
     item("raiz", { ordemLista: 1 }), item("filho", { dentroDe: "raiz", ordemLista: 2 }), item("neto", { dentroDe: "filho", ordemLista: 3 }),

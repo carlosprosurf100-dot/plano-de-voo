@@ -1,6 +1,7 @@
 "use strict";
-/* telas-memoria.js: a aba Memoria, com Anotacoes · Concluidos · Lixo · Registro (a escolha mora em T.subs.memoria), e a
-   busca local da aba (T.busca). O Registro (telaRegistro, carregarRegistro, Como era) mora em telas-registro.js.
+/* telas-memoria.js: a aba Memoria, com Listas · Anotacoes · Concluidos · Lixo · Registro (a escolha mora em
+   T.subs.memoria), e a busca local da aba (T.busca). O Registro (telaRegistro, carregarRegistro, Como era) mora em
+   telas-registro.js; as Listas (telaListas, a fileira e a lista aberta), em telas-listas.js.
    Todo texto do usuario passa por esc().
 
    - Anotacoes: a arvore de pastas (rota › subcategoria, arvoreDeAnotacoes do anotacoes.js) em dobras. Quem diz o que
@@ -19,8 +20,8 @@
      nao perde a palavra que esta compondo).
    Os nomes do 3.0 ficam (telaAnotacoes, ACOES_ANOTACOES e os anot-*); o resto leva mem. */
 
-const MEM_SUBS = [["anotacoes", "Anotações"], ["concluidos", "Concluídos"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
-const MEM_DICA = { anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
+const MEM_SUBS = [["listas", "Listas"], ["anotacoes", "Anotações"], ["concluidos", "Concluídos"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
+const MEM_DICA = { listas: "Procurar na lista…", anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
 /* o arquivo (concluidos e lixo): "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok"; memPedido: o pedido no ar */
 let memArquivo = "nao", memPedido = null;
 /* id da anotacao -> quando ele a abriu por aqui. So na tela: nunca vai para o banco */
@@ -32,7 +33,7 @@ registrarAjuda({
 });
 
 /* ---------- pequenas pecas ---------- */
-const memSubAtual = () => (MEM_SUBS.some(([v]) => v === T.subs.memoria) ? T.subs.memoria : "anotacoes");
+const memSubAtual = () => (MEM_SUBS.some(([v]) => v === T.subs.memoria) ? T.subs.memoria : "listas");
 const memTermo = () => semAcento(T.busca);
 const memCasa = (i, termo) => !termo || semAcento(`${i.titulo || ""} ${i.nota || ""}`).includes(termo);
 /* Os itens de uma lista que nao fica toda na memoria (feito ou lixo): os de PV.itens, que valem mais (a copia do
@@ -161,7 +162,7 @@ function memLixo() {
 
 /* ---------- a tela ---------- */
 function memCorpo(sub = memSubAtual()) {
-  return sub === "concluidos" ? memConcluidos() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : memAnotacoes();
+  return sub === "concluidos" ? memConcluidos() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : sub === "listas" ? telaListas() : memAnotacoes();
 }
 function telaMemoria() {
   const sub = memSubAtual();
@@ -179,6 +180,7 @@ function memDigitou(ev) {
   if (!corpo || T.rota !== "memoria") return desenhar();
   corpo.innerHTML = memCorpo();
   preencherFotos(corpo);
+  if (typeof ligarArrastar === "function") ligarArrastar();
 }
 
 /* ---------- os toques ---------- */
@@ -222,7 +224,7 @@ registrarAcoes(ACOES_ANOTACOES);
 registrarAcoes({
   /* a pilula (de novo na mesma, recarrega) */
   "memoria-sub"(d) {
-    T.subs.memoria = MEM_SUBS.some(([v]) => v === d.v) ? d.v : "anotacoes";
+    T.subs.memoria = MEM_SUBS.some(([v]) => v === d.v) ? d.v : "listas";
     memAoEntrar();
     desenhar();
   },

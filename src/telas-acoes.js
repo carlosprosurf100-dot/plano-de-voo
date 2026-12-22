@@ -5,7 +5,7 @@
    Todas junta as tres listas em secoes; Todas e Proximas tem o Filtrar (horario, data, categoria, lugar, quem faz e, so em
    Todas, a lista). O estado dos filtros e o do nucleo (T.fHora, T.fData, T.fRota, T.fLista, T.ctx, T.quem) e nao e
    guardado: ao abrir o app, tudo volta para Tudo. T.quem e o mesmo "Quem faz" do Hoje e da torre. Proximas, Aguardando e
-   Um dia tem a linha rapida; as fichas deslizam (concluir e menu rapido, do gestos.js; quem conclui e o ACOES.concluir).
+   Um dia tem a linha rapida (Um dia e a tela de lista, telas-listas.js); as fichas deslizam (concluir e menu rapido, do gestos.js; quem conclui e o ACOES.concluir).
    Com IA veio do agente-ia.js (so a parte de tela; as regras ficaram la). A matriz e a do 3.0: o quadrante vem das milhas
    e do prazo (quadranteDe, fila.js) e soltar noutro quadrante e do arrastar.js (zonas q1..q4). "Com data" nao existe mais:
    virou a Semana do Hoje.
@@ -177,12 +177,9 @@ function acAguardando() {
   return secao("Aguardando", "aguardando", (lista.length ? fichas(lista) : vazio("Ninguém te deve nada", "O que você delegar ou pedir aparece aqui.")) +
     linhaRapida("aguardando", "Estou esperando… (de quem?)"));
 }
-/* Um dia nao leva a estrela: a estrela poe em hoje, e o que esta aqui ainda nao tem hora. */
-function acUmDia() {
-  const lista = acSemMaes(abertos("umdia"));
-  return secao("Um dia, talvez", "umdia", (lista.length ? fichas(lista, { modo: "simples" }) : vazio("Lista vazia", "Guarde aqui as vontades que ainda não têm hora.")) +
-    linhaRapida("umdia", "Um dia eu quero…"));
-}
+/* Um dia e uma lista como as da Memoria (telas-listas.js): os quatro formatos, item dentro de item, o Relembrar. Os
+   passos de um item ficam com ele (a contagem ao lado do titulo), nao soltos na lista. */
+function acUmDia() { return telaDaLista(LISTA_UMDIA); }
 
 /* ---------- a matriz ---------- */
 /* O quadrante vem das milhas e do prazo (fila.js); dentro dele, a ordem dos pontos. Cada quadrante e uma zona do
@@ -242,5 +239,6 @@ registrarForms({
   /* grava o lugar filtrado: a tarefa nova ja nasce dentro do filtro de lugar */
   proximas(form) { escondidaPelosFiltros(acNovoDaLinha(form, porLugares({ lista: "proximas" }, [ctxVivo(T.ctx)]))); },
   aguardando(form) { acNovoDaLinha(form, { lista: "aguardando" }); },
-  umdia(form) { acNovoDaLinha(form, { lista: "umdia" }); },
+  /* o nome antigo da linha de Um dia: hoje ela e a linha da lista (ls-guardar) */
+  umdia(form) { lsGuardarDaLinha(form, LISTA_UMDIA); },
 });

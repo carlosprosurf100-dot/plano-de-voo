@@ -1,6 +1,7 @@
 "use strict";
 /* Arrastar com o dedo e com o mouse, sem biblioteca: eventos de ponteiro e setPointerCapture.
-   Serve a matriz (mudar de quadrante muda milhas ou prazo) e o "Mudar ordem" do plano.
+   Serve a matriz (mudar de quadrante muda milhas ou prazo), o "Mudar ordem" do plano e as listas (a ordem, o de
+   dentro e as colunas do kanban: telas-listas.js).
 
    - Mouse: o arrasto comeca depois de 6 px de movimento.
    - Dedo: depois de segurar 300 ms sem mexer mais de 6 px. Mexeu antes disso: e rolagem, e a pagina rola.
@@ -22,7 +23,11 @@ const ehQuadrante = z => /^q[1-4]$/.test(z);
 /* Onde pode soltar: um quadrante aceita outro; a lista do plano so aceita ela mesma. */
 /* "bloco:<id>" = o dia de hoje; "blocodia:<dia>:<id>" = um bloco de outro dia (Amanha, semTelaAmanha) */
 const ehBloco = z => z.startsWith("bloco:") || z.startsWith("blocodia:");
-const zonaAceita = (origem, alvo) => (ehQuadrante(origem) ? ehQuadrante(alvo) : ehBloco(origem) ? ehBloco(alvo) : alvo === origem);
+/* "lista-ordem:<de cima>" = um grupo de irmaos de uma lista (soltar em outro grupo poe dentro de outro item);
+   "lista-coluna:<coluna>" = uma coluna do kanban. Cada familia aceita so ela mesma. */
+const ehListaOrdem = z => z.startsWith("lista-ordem:"), ehListaColuna = z => z.startsWith("lista-coluna:");
+const zonaAceita = (origem, alvo) => (ehQuadrante(origem) ? ehQuadrante(alvo) : ehBloco(origem) ? ehBloco(alvo)
+  : ehListaOrdem(origem) ? ehListaOrdem(alvo) : ehListaColuna(origem) ? ehListaColuna(alvo) : alvo === origem);
 
 /* true = arrastando agora: quem ia desenhar desiste, e a tela e refeita quando ele soltar. */
 function adiarDesenho() {
@@ -113,7 +118,7 @@ function moverArrasto() {
   }
   /* na lista do plano, uma linha mostra onde ele vai cair; na matriz a ordem e a dos pontos */
   let marca = null;
-  if (alvo && !ehQuadrante(gesto.origem) && !ehBloco(gesto.origem)) {
+  if (alvo && !ehQuadrante(gesto.origem) && !ehBloco(gesto.origem) && !ehListaColuna(gesto.origem)) {
     const antes = itemAntesDe(alvo, gesto.y, gesto.el), outros = [...alvo.querySelectorAll("[data-arrasta]")].filter(o => o !== gesto.el);
     marca = antes ? { el: antes, cls: "antes-daqui" } : outros.length ? { el: outros[outros.length - 1], cls: "depois-daqui" } : null;
   }
@@ -195,6 +200,7 @@ function aoSoltar(zona, id, antesDeId) {
   else if (zona.startsWith("passos:")) soltarPasso(zona, id, antesDeId);
   else if (zona.startsWith("blocodia:")) { const [, dia, bloco] = zona.split(":"); semSoltarNoBloco(id, dia, bloco || ""); }
   else if (ehBloco(zona)) soltarNoBloco(id, zona.slice(6));
+  else if (ehListaOrdem(zona) || ehListaColuna(zona)) lsSoltar(zona, id, antesDeId);
 }
 
 /* ---------- a matriz ---------- */

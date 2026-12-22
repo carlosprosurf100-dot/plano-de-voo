@@ -1,8 +1,9 @@
 """Abre dist/previa.html (rode montar.py antes) no Edge escondido, percorre as telas e confere/fotografa.
 Usa so os exemplos, num perfil separado do navegador: nao toca em dados de verdade.
 
-    python ver.py conferir [dark] [cena1,cena2,...]   -> erros, rolagem lateral, botoes cortados, alvos pequenos e
-                                                        contraste, em 360, 390 e 880 px (com dark: no tema escuro)
+    python ver.py conferir [dark] [w1280] [cena1,cena2,...]   -> erros, rolagem lateral, botoes cortados, alvos pequenos
+                                                        e contraste, em 360, 390 e 880 px (com dark: no tema escuro;
+                                                        com w1280: so nessa largura; pode repetir)
     python ver.py contraste                           -> os textos em --ambar e os do ceu do Hoje, nos dois temas
     python ver.py fotos 390 [dark] [h844] cena1,cena2,...   -> uma foto por cena e todas.png lado a lado
 
@@ -85,6 +86,22 @@ function __agendaCheia() {
   it({ titulo: "Renovar o seguro do carro", prazo: hoje }); it({ titulo: "Comprar presente", feitoEm: agora() });
   it({ titulo: "Marcar o dentista para a semana que vem, de preferência de manhã" }); it({ titulo: "Arrumar a mesa" });
   T.agenda = null;
+}
+/* Memoria › Listas: uma lista com item dentro de item (4 niveis), ticados, uma tarefa, um nome comprido e um link, no
+   formato pedido; ela fica aberta. Um dia ganha um item com o mesmo nome comprido. */
+function __lista(ver) {
+  const L = criarLista({ nome: "Filmes e séries para ver com calma" }).lista, g = (t, mais) => guardarNaLista(L.id, [Object.assign({ titulo: t }, mais || {})]).itens[0];
+  const a = g("Interestelar"), b = g("Breaking Bad"), b1 = g("Temporada 1", { dentroDe: b.id }), b2 = g("Temporada 2", { dentroDe: b.id });
+  const b3 = g("Episódio final, o mais comentado", { dentroDe: b2.id }); g("Os bastidores", { dentroDe: b3.id });
+  g("Um nome bem comprido, com palavras grandes e umapalavragiganteseminterrupcaonenhumaquenaocabe", { nota: "Ver em https://exemplo.com/um-endereco-bem-comprido-para-testar" });
+  const c = g("A Chegada"), t = g("Comprar o ingresso do cinema");
+  ticarItemDaLista(c.id, true); ticarItemDaLista(b1.id, true);
+  moverNaLista(a.id, { coluna: L.colunas[1].id });
+  itemViraTarefa(t.id, { modo: "sem" });
+  guardarNaLista(LISTA_UMDIA, [{ titulo: "Um nome bem comprido, com palavras grandes e umapalavragiganteseminterrupcaonenhumaquenaocabe" }]);
+  editarLista(L.id, { ver, relembrar: true });
+  lsAbrir(L.id);
+  __ir("memoria", "listas");
 }
 function __processos() {
   const dia = n => diaISO(new Date(agora() + n * 864e5)), antes = horas => agora() - horas * 36e5;
@@ -184,6 +201,14 @@ CENAS = {
     "processo": ('__processos(); T.processoAberto = "pr-1"; __ir("planos", "processos");', ['#abas [data-ir="planos"][aria-current="page"]', ".proc-protocolos .proc-protocolo", ".proc-novo-ev"]),
     "processo-guardada": ('__processos(); __guardadas(); T.processoAberto = "pr-1"; __ir("planos", "processos");', [".proc-guardada|Gravação não enviada", '[data-acao="proc-reenviar"]|Tentar enviar de novo']),
     "processos-sem-processo": ('__processos(); __guardadas(); __ir("planos", "processos");', [".secao h2|Gravações sem processo", '[data-acao="proc-guardada-entrada"]|Mandar para a Caixa de entrada']),
+    "listas-lista": ('__lista("lista");', ['[data-acao="memoria-sub"][aria-pressed="true"]|Listas', '.ls-cab h2|Filmes e séries', '[data-acao="ls-formato"][aria-pressed="true"]|Lista', ".ls-dentro .ficha"]),
+    "listas-tick": ('__lista("tick"); ACOES["ls-ticados"]({ lista: lsAberta() });', ['[data-acao="ls-formato"][aria-pressed="true"]|Com tick', '.ficha [data-acao="ls-ticar"]', ".ls-ticados[open]"]),
+    "listas-quadro": ('__lista("quadro");', ['[data-acao="ls-formato"][aria-pressed="true"]|Kanban', ".ls-quadro .ls-col", ".ls-cartao .de-mae"]),
+    "listas-arvore": ('__lista("arvore");', ['[data-acao="ls-formato"][aria-pressed="true"]|Organograma', ".ls-arvore .ls-no", '.ls-ramo[aria-expanded="true"]']),
+    "listas-ordem": ('__lista("lista"); ACOES["ls-ordenar"]({ lista: lsAberta() });', ['[data-acao="ls-ordenar"]|Pronto', '[data-acao="ls-ordem"]']),
+    "listas-colunas": ('__lista("quadro"); ACOES["ls-colunas"]({ lista: lsAberta() });', ["#folha .folha-cab h2|Colunas do kanban", "#ls-col-0"]),
+    "listas-menu": ('__lista("lista"); ACOES["ls-menu"]({ lista: lsAberta() });', ['#folha [data-acao="ls-fileira"]', '#folha [data-acao="ls-apagar"]']),
+    "acoes-umdia": ('__lista("lista"); __ir("acoes", "umdia");', ['[data-acao="acoes-sub"][aria-pressed="true"]|Um dia', ".ls-cab h2|Um dia", '[data-acao="ls-formato"]']),
     "memoria": ('__ir("memoria", "anotacoes");', ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Anotações']),
     "progresso": ('for (var k = 0; k < 6; k++) Banco.item(novoItem({ titulo: "Feita " + k, lista: "feito", feitoEm: agora() - k * 864e5 / 2, plano: k % 2 ? "ex-plano" : null, exemplo: true })); __ir("memoria", "progresso");', ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Progresso', '[data-acao="progresso-modo"][aria-pressed="true"]|Semana', ".pg-barra", ".pg-total"]),
     "registro": ('T.rota = "memoria"; T.subs.memoria = "registro"; desenhoAnterior = null; Promise.resolve(carregarRegistro()).then(() => { R.estado = "ok"; R.fim = true; var ago = m => new Date(Date.now() - m * 60000).toISOString(); '
@@ -344,7 +369,7 @@ function __conferir(nome, espera) {
   for (const el of raiz.querySelectorAll("button, input, select, textarea, h1, h2, .titulo, .nome, .linha-voo, .voo, .ficha, .elo")) {
     if (!__visivel(el)) continue;
     const r = el.getBoundingClientRect();
-    if ((r.right > L + 1 || r.left < -1) && !el.closest(".trilho, .arvore, .av-grafico, .ag-rolo")) ruins.push("sai da tela: " + __quem(el));
+    if ((r.right > L + 1 || r.left < -1) && !el.closest(".trilho, .arvore, .av-grafico, .ag-rolo, .ls-quadro, .ls-arvore")) ruins.push("sai da tela: " + __quem(el));
     if (el.tagName === "BUTTON" && __cortado(el)) ruins.push("texto cortado: " + __quem(el));
   }
   /* alvo de toque >= 44 px nas duas medidas (o que esta atras da folha aberta nao conta) */
@@ -396,14 +421,15 @@ def em_fila(paginas, largura, tempo):
 
 if sys.argv[1] == "conferir":
     tema = "dark" if "dark" in sys.argv[2:] else "light"
-    so = next((a.split(",") for a in sys.argv[2:] if a != "dark"), None)
+    larguras = [int(a[1:]) for a in sys.argv[2:] if re.fullmatch(r"w\d+", a)] or [360, 390, 880]
+    so = next((a.split(",") for a in sys.argv[2:] if a != "dark" and not re.fullmatch(r"w\d+", a)), None)
     nomes = [n for n in CENAS if not so or n in so]
     for nome in nomes:
         codigo, espera = CENAS[nome]
         pagina(f"c-{nome}.html", f"__transicoes = 0; try {{ {codigo} }} catch (e) {{ __erros.push('cena: ' + e.message); }} "
                f"setTimeout(() => parent.postMessage({{ ruins: __conferir('{nome}', {json.dumps(espera)}), erros: __erros }}, '*'), 600);", tema)
     total = 0
-    for largura in (360, 390, 880):
+    for largura in larguras:
         saida = em_fila([f"c-{n}.html" for n in nomes], largura, 2500 * len(nomes) + 5000)
         for nome in nomes:
             d = saida.get(f"c-{nome}.html")
@@ -414,7 +440,7 @@ if sys.argv[1] == "conferir":
             for x in d["erros"] + d["ruins"]:
                 print(largura, tema, nome, "->", x)
                 total += 1
-    print("problemas:", total, "em", len(nomes) * 3, "telas", "(" + tema + ")")
+    print("problemas:", total, "em", len(nomes) * len(larguras), "telas", "(" + tema + ")")
     sys.exit(1 if total else 0)
 elif sys.argv[1] == "contraste":
     # (rotulo, o que montar, os textos a medir). Cada caso desenha a tela dele; a medida e a pior razao entre os elementos.

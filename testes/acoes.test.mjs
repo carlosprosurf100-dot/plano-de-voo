@@ -518,7 +518,7 @@ test("as fichas das listas deslizam (concluir e menu rapido); as Concluidas hoje
   const p = tela(m);
   assert.ok(desliza(p, "p") && p.includes("Concluídas hoje") && tem(p, "pf") && !desliza(p, "pf"), "a feita nao desliza (deslizar reabriria sem aviso)");
   sub(m, "aguardando"); assert.ok(desliza(tela(m), "a"));
-  sub(m, "umdia"); assert.ok(desliza(tela(m), "u"));
+  sub(m, "umdia"); assert.ok(tem(tela(m), "u") && !desliza(tela(m), "u"), "Um dia e a tela de lista (telas-listas.js): o toque abre o item, sem deslizar");
   sub(m, "comia"); assert.ok(desliza(tela(m), "ia"));
 });
 
@@ -532,12 +532,15 @@ test("Um dia nao leva a estrela de hoje; Proximas e Aguardando levam", () => {
 
 test("linha rapida: Proximas, Aguardando e Um dia criam na lista certa; Todas, Com IA e Matriz nao tem", () => {
   const m = com([]);
-  for (const [s, form] of [["proximas", "proximas"], ["aguardando", "aguardando"], ["umdia", "umdia"]]) {
+  for (const [s, form] of [["proximas", "proximas"], ["aguardando", "aguardando"]]) {
     sub(m, s);
     const h = tela(m);
     assert.ok(h.includes(`data-form="${form}"`), s);
     assert.ok(h.includes(`id="rapido-${form}"`) && h.includes(`aria-label="`), s + ": o campo tem nome");
   }
+  sub(m, "umdia");
+  const u = tela(m);
+  assert.ok(u.includes('data-form="ls-guardar" data-lista="umdia"') && /id="ls-novo"[^>]*aria-label="Novo item em Um dia"/.test(u), "Um dia: a linha da tela de lista");
   assert.ok(m.r('(T.subs.acoes = "aguardando", telaAcoes())').includes("de quem?"), "Aguardando pede de quem se espera");
   for (const s of ["todas", "comia", "matriz"]) { sub(m, s); assert.ok(!/data-form="/.test(tela(m)), s); }
   linha(m, "aguardando", "  Resposta do contador  ");
@@ -545,7 +548,7 @@ test("linha rapida: Proximas, Aguardando e Um dia criam na lista certa; Todas, C
   linha(m, "umdia", "   ");
   const novos = m.r("[...PV.itens.values()].map(i => [i.titulo, i.lista])");
   assert.deepEqual(novos, [["Resposta do contador", "aguardando"], ["Aprender a velejar", "umdia"]]);
-  assert.deepEqual(m.r("__brindes"), [], "Aguardando e Um dia nao tem filtro: nada fica escondido");
+  assert.deepEqual(m.r("__brindes"), ["Guardado em Um dia."], "Aguardando e Um dia nao tem filtro: nada fica escondido (o aviso de Um dia e o da lista, com Desfazer)");
 });
 
 test("Aguardando e Um dia: o vazio de cada uma; o titulo passa por esc", () => {
@@ -733,7 +736,8 @@ test("Aguardando, Um dia e a Matriz também tiram a mãe com passo aberto; o pas
   sub(m, "aguardando");
   assert.ok(!tela(m).includes('data-id="esperando"'));
   sub(m, "umdia");
-  assert.ok(!tela(m).includes('data-id="talvez"'));
+  const u = tela(m);
+  assert.ok(u.includes('data-id="talvez"') && !u.includes('data-id="ft"') && u.includes('<span class="etq">1 passo</span>'), "em Um dia (a tela de lista) a mae fica, com a conta dos passos");
   sub(m, "matriz");
   const h = tela(m);
   assert.ok(!h.includes('data-id="mae"') && h.includes('data-id="fm"'));

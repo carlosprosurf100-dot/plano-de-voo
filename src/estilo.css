@@ -857,6 +857,79 @@ button.ceu-n:hover { background: var(--folha); }
 .mem-data { align-self: center; padding: 0 12px 0 4px; font-size: max(12px, .8rem); color: var(--tinta-2); white-space: nowrap; }
 .mem-restaurar { align-self: center; margin-right: 4px; padding: 8px 10px; }
 .mem-dia-conta { font-size: max(12px, .8rem); color: var(--tinta-2); white-space: nowrap; }
+
+/* ---------- Memoria › Listas e Acoes › Um dia (telas-listas.js) ----------
+   No celular a pagina nunca rola de lado: so o trilho das listas, o kanban e o organograma rolam, cada um na sua caixa. */
+.ls-fileira { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ls-fileira > .trilho { flex: 1; min-width: 0; }
+.ls-fileira > .bt { flex: none; padding: 8px 10px; }
+.ls-tela { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ls-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-width: 0; }
+.ls-cab .esq { flex: 1 1 9rem; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.ls-cab h2 { min-width: 0; overflow-wrap: anywhere; }
+.ls-cab-botoes { flex: none; display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.ls-relembrar { padding: 8px 12px; font-size: .9rem; }
+.ls-relembrar[aria-pressed="true"] { border-color: var(--destaque); color: var(--destaque); box-shadow: 0 0 14px -6px var(--brilho); }
+.ls-formatos { grid-template-columns: 3fr 4fr 4fr 5fr; }
+.ls-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; }
+.ls-barra-fim { margin-left: auto; display: flex; }
+.ls-barra .bt { padding: 8px 12px; }
+.ls-linha { margin-top: 4px; }
+/* Lista e Com tick: os de dentro logo abaixo do de cima, recuados, com um fio que mostra de quem sao */
+.ls-grupo { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ls-dentro { margin-left: 14px; padding-left: 10px; border-left: 2px solid var(--linha); }
+@media (max-width: 439px) { .ls-dentro .ls-dentro .ls-dentro { margin-left: 4px; padding-left: 6px; } }  /* fundo demais: o recuo para de crescer */
+.ficha.ls-sem-caixa { grid-template-columns: minmax(0, 1fr) auto; }
+.ficha.ls-sem-caixa .corpo { padding-left: 12px; }
+.ls-lado { display: flex; align-items: center; padding-right: 2px; }
+.ls-link { color: var(--ceu); }
+.ls-ticados > .dobra-corpo { gap: 8px; }
+.ls-ticados .ficha { box-shadow: none; border: 1px solid var(--linha); }
+/* Kanban: as colunas lado a lado, rolando de lado so dentro do quadro */
+.ls-quadro { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(232px, 1fr); gap: 10px; min-width: 0; overflow-x: auto; padding: 2px 2px 8px;
+  overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
+.ls-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 8px; border: 1px solid var(--borda-viva); border-radius: var(--raio); background: var(--folha-2); scroll-snap-align: start; }
+.ls-col > header { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px; }
+.ls-col h3 { flex: 1; min-width: 0; overflow-wrap: anywhere; font: 600 .95rem/1.2 var(--titulo); letter-spacing: .06em; text-transform: uppercase; }
+.ls-col .conta { flex: none; color: var(--tinta-2); font-size: .85rem; }
+.ls-feitos { flex: none; display: grid; color: var(--verde); }
+.ls-feitos svg { width: 18px; height: 18px; }
+.ls-col-itens { display: flex; flex-direction: column; gap: 8px; min-height: 64px; }
+.ls-col-itens > .sub { padding: 8px 4px; font-size: .85rem; }
+.ls-cartao { display: flex; flex-direction: column; min-width: 0; border-radius: var(--raio); background: var(--folha); box-shadow: var(--sombra-leve); }
+.ls-cartao .corpo, .ls-no .corpo { min-width: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; display: flex; flex-direction: column; gap: 5px; }
+.ls-cartao .corpo { min-height: 44px; padding: 10px 12px 4px; }
+.ls-cartao .titulo, .ls-no .titulo { overflow-wrap: anywhere; }
+.ls-cartao.feita .titulo, .ls-no.feita .titulo { text-decoration: line-through; color: var(--tinta-2); }
+.ls-cartao .meta, .ls-no .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ls-mover { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 4px 4px; }
+.ls-mover > .bt { max-width: 46%; padding: 6px 8px; font-size: .85rem; overflow-wrap: anywhere; text-align: center; }
+/* Organograma: de cima para baixo, cada ramo ligado ao de cima por um fio; a arvore larga rola de lado na propria caixa */
+.ls-arvore { min-width: 0; overflow-x: auto; padding: 2px 2px 8px; overscroll-behavior-x: contain; }
+.ls-arvore ul { list-style: none; margin: 0; padding: 0; }
+.ls-arvore li { padding-top: 8px; }
+.ls-arvore > ul > li:first-child { padding-top: 0; }
+.ls-arvore ul ul { margin-left: 21px; }
+.ls-arvore ul ul > li { position: relative; padding-left: 16px; border-left: 2px solid var(--linha); }
+.ls-arvore ul ul > li:last-child { border-left-color: transparent; }
+.ls-arvore ul ul > li::before { content: ""; position: absolute; left: -2px; top: 0; width: 14px; height: 30px; border-left: 2px solid var(--linha); border-bottom: 2px solid var(--linha); border-bottom-left-radius: 8px; }
+.ls-no { display: flex; align-items: center; min-width: 220px; max-width: 440px; min-height: 44px; border: 1px solid var(--borda-viva); border-radius: var(--raio); background: var(--folha); box-shadow: var(--sombra-leve); }
+.ls-no.ls-raiz { border-color: color-mix(in srgb, var(--destaque) 55%, var(--borda-viva)); }
+.ls-no .corpo { flex: 1; padding: 8px 10px; min-height: 44px; justify-content: center; }
+.ls-no > .ls-ramo + .corpo { padding-left: 0; }
+.ls-ramo { flex: none; }
+.ls-ramo::after { content: ""; width: 8px; height: 8px; margin-top: -4px; border-right: 2px solid var(--tinta-2); border-bottom: 2px solid var(--tinta-2); transform: rotate(45deg); }
+.ls-ramo[aria-expanded="false"]::after { margin: 0 0 0 -4px; transform: rotate(-45deg); }
+/* as folhas da lista: o menu, as colunas, apagar, o item */
+.ls-menu { display: flex; flex-direction: column; gap: 8px; }
+.ls-menu > .bt { justify-content: flex-start; text-align: left; overflow-wrap: anywhere; }
+.ls-dois { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ls-dois > .bt { padding: 8px 10px; }
+.ls-col-linhas { display: flex; flex-direction: column; gap: 6px; }
+.ls-col-linha { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.ls-col-linha > input { flex: 1; min-width: 0; margin-right: 4px; }
+.ls-col-linha > .etq { flex: none; margin-right: 2px; }
+.ls-col-linha .bt-icone[disabled] { opacity: .35; cursor: default; }
 /* uma linha do Registro: a hora, quem e onde em cima; o titulo e as frases embaixo (o toque abre) */
 .ficha.log { grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .ficha.log .corpo { padding: 8px 12px; gap: 3px; overflow-wrap: anywhere; }

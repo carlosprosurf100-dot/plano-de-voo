@@ -97,11 +97,12 @@ function ticadoNaLista(it) {
   const plano = listaPlanoDoItem(it), proc = listaProcessoDoItem(it);
   return (!!it.feitoEm && !listaSeRepete(it)) || (!!plano && plano.estado === "pousou") || (!!proc && proc.estado === "resolvido");
 }
-/* A coluna do quadro: a ultima se esta ticado; senao a guardada; se ela nao existe mais, a primeira. */
+/* A coluna do quadro: a ultima se esta ticado; senao a guardada; se ela nao existe mais, a primeira. O aberto nunca
+   aparece na ultima, a dos feitos: guardado nela (as colunas mudaram de ordem), vale como coluna apagada. */
 function colunaMostrada(it, lista) {
-  const cols = lista.colunas;
-  if (ticadoNaLista(it)) return cols[cols.length - 1].id;
-  return cols.some(c => c.id === it.coluna) ? it.coluna : cols[0].id;
+  const cols = lista.colunas, ultima = cols[cols.length - 1].id;
+  if (ticadoNaLista(it)) return ultima;
+  return it.coluna !== ultima && cols.some(c => c.id === it.coluna) ? it.coluna : cols[0].id;
 }
 
 /* "sex, 25/12", com ", 15:00" se ha hora; "hoje" e "amanhã"; o ano (2 letras) so quando nao e o de hoje. Sem fuso: so contas de calendario. */

@@ -12,7 +12,7 @@
    que marcou o historico, volta uma entrada (history.back), cujo eco o popstate ignora. */
 
 /* subs: a sub de cada aba (o segmento Agora/Hoje/Amanha/Semana/Agenda mora em subs.hoje) */
-const T = { rota: "hoje", subs: { hoje: "hoje", acoes: "todas", planos: "voos", memoria: "anotacoes" }, ctx: "", quem: "", fHora: "", fData: "", fRota: "", fLista: "",
+const T = { rota: "hoje", subs: { hoje: "hoje", acoes: "todas", planos: "voos", memoria: "listas" }, ctx: "", quem: "", fHora: "", fData: "", fRota: "", fLista: "",
   busca: "", planoAberto: null, processoAberto: null, ordenar: null, hangarFechado: new Set(), anotFechado: new Set(), torre: { ctx: "", min: 0 } };
 const subAtual = () => T.subs[T.rota];
 const Agenda = { estado: "indisponivel" };  // a Google Agenda saiu da pagina na 4.0; o nativo.js ainda pergunta por ela

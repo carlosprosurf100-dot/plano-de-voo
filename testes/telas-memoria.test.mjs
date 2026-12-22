@@ -37,7 +37,7 @@ test("a aba Memoria: quinta na barra, com Anotacoes · Concluidos · Lixo · Reg
   assert.match(h, /<div id="mem-corpo" class="mem-corpo">/);
   assert.equal(m.r("TELAS.memoria === telaMemoria"), true);
   m.r('T.subs.memoria = "nada disso"');
-  assert.match(tela(m), /data-v="anotacoes" aria-pressed="true"/, "sub desconhecida vale como Anotacoes");
+  assert.match(tela(m), /data-v="listas" aria-pressed="true"/, "sub desconhecida vale como Listas, a primeira");
   for (const k of ["membusca", "lixo", "memoria", "referencia", "concluidos", "registro"]) assert.ok(m.r(`AJUDA[${J(k)}][1].length > 20`), k);
 });
 
@@ -48,7 +48,7 @@ test("trocar de parte guarda a escolha; a busca continua a mesma", () => {
   assert.equal(m.r("T.subs.memoria"), "lixo");
   assert.equal(m.r("T.busca"), "abc");
   toque(m, "memoria-sub", { v: "zzz" });
-  assert.equal(m.r("T.subs.memoria"), "anotacoes");
+  assert.equal(m.r("T.subs.memoria"), "listas");
 });
 
 /* ---------- Anotacoes (do 3.0) ---------- */
