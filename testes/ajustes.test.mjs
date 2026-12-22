@@ -179,3 +179,16 @@ test("conta: o e-mail e Sair deste aparelho (confirma e avisa o que se perde); n
   assert.ok(!h.includes('data-acao="sair"'));
   assert.match(h, /Modo local: os dados estão só neste navegador\./);
 });
+
+test("exemplos: a lista de exemplo (dados de fabrica do modo local) sai junto com os itens dela; a lista do usuario fica", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r(`{ const X = EXEMPLOS(); for (const i of X.itens) PV.itens.set(i.id, i); PV.cfg = Object.assign({}, X.cfg, { "lista.minha": { nome: "Filmes", ordem: 2, ver: "tick", relembrar: false } }); }`);
+  const L = m.r(`listasCompletas().map(l => l.nome)`);
+  assert.deepEqual(L, ["Um dia", "Exemplo: filmes", "Filmes"], "a lista de exemplo existe e e valida");
+  assert.ok(m.r(`[...PV.itens.values()].some(i => i.lista === "colecao" && i.colecao === "ex-filmes" && i.exemplo)`), "com itens de exemplo");
+  abrir(m);
+  toque(m, "limpar-exemplos");
+  toque(m, "confirmar-ok");
+  assert.deepEqual(m.r("__cfg"), [{ "lista.ex-filmes": null }]);
+  assert.deepEqual(m.r(`listasCompletas().map(l => l.nome)`), ["Um dia", "Filmes"]);
+});

@@ -26,7 +26,8 @@ registrarAjuda({
 const ajTema = () => { const t = (PV.cfg || {}).tema; return AJ_ATRIBUTO[t] ? t : "auto"; };
 /* { vibrar, som }: vibrar vale ate ser desligado; o som so quando ligado */
 const ajCelebracao = () => { const c = (PV.cfg || {}).celebracao || {}; return { vibrar: c.vibrar !== false && c.vibra !== false, som: c.som === true }; };
-const ajTemExemplos = () => [...PV.itens.values(), ...PV.arquivo].some(i => i && i.exemplo) || [...PV.planos.values()].some(p => p && p.exemplo);
+const ajListasDeExemplo = () => Object.keys(PV.cfg || {}).filter(k => k.startsWith("lista.") && PV.cfg[k] && PV.cfg[k].exemplo);
+const ajTemExemplos = () => [...PV.itens.values(), ...PV.arquivo].some(i => i && i.exemplo) || [...PV.planos.values()].some(p => p && p.exemplo) || ajListasDeExemplo().length > 0;
 
 function ajAplicarTema() {
   const tema = ajTema(), raiz = typeof document !== "undefined" ? document.documentElement : null;
@@ -136,6 +137,7 @@ registrarAcoes({
       for (const id of fora) Banco.apagarItem(id);
       PV.arquivo = PV.arquivo.filter(i => !fora.has(i.id));
       for (const p of [...PV.planos.values()]) if (p.exemplo) Banco.apagarPlano(p.id);
+      for (const k of ajListasDeExemplo()) Banco.cfg({ [k]: null });  // a lista de exemplo sai junto com os itens dela
       ajRefazer();
       brinde("Exemplos apagados. Agora é tudo seu.");
     });

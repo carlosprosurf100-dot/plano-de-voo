@@ -88,7 +88,7 @@ test("a folha: um campo com rotulo e ?, a dica antes de digitar; digitar refaz s
   assert.match(h, /<label class="rotulo" for="bus-termo">Procurar em tudo<\/label><button type="button" class="ajuda" data-ajuda="busca"/);
   assert.match(h, /<input type="search" id="bus-termo"[^>]*data-foco/);
   assert.match(h, /<div id="bus-resultados" class="bus-resultados">/);
-  assert.match(h, /Procure em tarefas, passos, anotações, planos e processos/);
+  assert.match(h, /Procure em tarefas, passos, anotações, listas, planos e processos/);
   const desenhos = m.r("__desenhou");
   digitar(m, "lisboa");
   assert.equal(m.html(), h, "a folha nao e refeita: o campo (e o teclado) continuam");
@@ -198,4 +198,56 @@ test("a lupa e a tecla /: BUS_ACOES entra no registro pelo acoes.js (a busca car
   bus(m, "busca");
   assert.equal(m.r("pilhaDeFolhas.length"), 1, "de novo com ela aberta: a mesma folha");
   assert.ok(m.r("AJUDA.busca[1].length") > 40);
+});
+
+/* ---------- as listas (Plano de Voo: Listas) ---------- */
+const mundoDeListas = () => {
+  const m = carregar({ agoraEm: AGORA, itens: [
+    item("f1", { titulo: "Dune no cinema", lista: "colecao", colecao: "filmes" }),
+    item("f2", { titulo: "Dune em casa", lista: "colecao", colecao: "filmes", feitoEm: AGORA - 5000 }),
+    item("u1", { titulo: "Dune: ler o livro", lista: "umdia" }),
+    item("f3", { titulo: "Dune: marcar a sessao", lista: "proximas", colecao: "filmes" }),
+    item("f4", { titulo: "Dune antiga", lista: "lixo", colecao: "filmes", eraItem: true }),
+    item("p1", { titulo: "Dune: passo de tarefa", lista: "umdia", pai: "f3" }),
+  ] });
+  m.r(`PV.cfg = ${J({ "lista.filmes": { nome: "Filmes", ordem: 1, ver: "tick", relembrar: false } })}`);
+  return m;
+};
+
+test("busca nas listas: o so item (ticado ou nao, de Um dia ou de outra) vai para Listas com o nome da lista; virou tarefa, Tarefas; no lixo, Lixo", () => {
+  const m = mundoDeListas();
+  const r = Object.fromEntries(buscar(m, "dune").map(x => [x.id, x.tipo]));
+  assert.deepEqual(r, { f1: "lista", f2: "lista", u1: "lista", f3: "tarefa", f4: "lixo", p1: "tarefa" });
+  bus(m, "busca");
+  digitar(m, "dune");
+  const l = lista(m);
+  emOrdem(l, [">Tarefas<", ">Listas<", ">Lixo<"]);
+  assert.match(l, /data-tipo="lista" data-id="f1">/);
+  assert.match(l, /data-tipo="lista" data-id="f2">/);
+  assert.match(l, /data-tipo="lista" data-id="u1">/);
+  assert.match(l, /<small>Filmes<\/small>/, "a lista do item");
+  assert.match(l, /<small>Um dia<\/small>/);
+  assert.ok(!/data-tipo="concluido" data-id="f2"/.test(l), "ticado na lista nao e concluido");
+});
+
+test("busca nas listas: o nome da lista passa por esc", () => {
+  const m = mundoDeListas();
+  m.r(`PV.cfg["lista.filmes"].nome = ${J(RUIM)}`);
+  bus(m, "busca");
+  digitar(m, "cinema");
+  assert.ok(!lista(m).includes("<img"));
+  assert.ok(lista(m).includes("&lt;img"), lista(m));
+});
+
+test("busca nas listas: o toque abre a folha do item da lista, e o item que sumiu avisa", () => {
+  const m = mundoDeListas();
+  bus(m, "busca");
+  digitar(m, "dune");
+  bus(m, "bus-abrir", { tipo: "lista", id: "f1" });
+  assert.equal(m.r("folhaAtual.lsItem"), "f1");
+  assert.equal(m.r("pilhaDeFolhas.length"), 2, "a busca continua embaixo");
+  m.r("fecharFolha()");
+  assert.equal(m.r("folhaAtual.B.termo"), "dune");
+  bus(m, "bus-abrir", { tipo: "lista", id: "sumiu" });
+  assert.equal(m.r("__brindes").pop(), "Este item não está mais aqui.");
 });

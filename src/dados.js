@@ -127,7 +127,9 @@ function EXEMPLOS() {
   return {
     cfg: { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "ex-sub", nome: "Exames" }] },
       /* a grade de hoje existe mesmo no fim de semana, para a previa mostrar o Hoje em blocos */
-      ["grade." + new Date(agora()).getDay()]: GRADE_DE_FABRICA.map(b => Object.assign({}, b)) },
+      ["grade." + new Date(agora()).getDay()]: GRADE_DE_FABRICA.map(b => Object.assign({}, b)),
+      /* uma lista de exemplo, em kanban: some junto com os exemplos (ajustes.js) */
+      "lista.ex-filmes": { nome: "Exemplo: filmes", ordem: 1, ver: "quadro", relembrar: false, exemplo: true, criada: agora() } },  // sem `colunas`: valem as de fabrica (Ideia, Em andamento, Feito)
     itens: [
       it({ id: "ex-1", titulo: "Exemplo: ideia de vitrine nova para o site", lista: "entrada" }),
       it({ id: "ex-2", titulo: "Exemplo: print do concorrente que vi no Instagram", lista: "entrada" }),
@@ -145,6 +147,9 @@ function EXEMPLOS() {
       it({ id: "ex-13", titulo: "Exemplo: arrumar a gaveta de cabos", lista: "proximas", contexto: "casa", minutos: 20, hoje, bloco: { dia: hoje, id: "h1430" } }),
       it({ id: "ex-6", titulo: "Exemplo: resposta do contador sobre o DAS", lista: "aguardando", quem: "Contador" }),
       it({ id: "ex-7", titulo: "Exemplo: curso de fotografia de produto", lista: "umdia" }),
+      it({ id: "ex-l1", titulo: "Exemplo: Interestelar", lista: "colecao", colecao: "ex-filmes", coluna: "ideia", ordemLista: 1 }),
+      it({ id: "ex-l2", titulo: "Exemplo: ver um clássico do cinema mudo", lista: "colecao", colecao: "ex-filmes", coluna: "andamento", ordemLista: 2 }),
+      it({ id: "ex-l3", titulo: "Exemplo: trilha sonora", lista: "colecao", colecao: "ex-filmes", dentroDe: "ex-l1", ordemLista: 3 }),
       it({ id: "ex-anot", titulo: "Exemplo: resultado do colesterol", lista: "referencia", rota: "saude", sub: "ex-sub", nota: "Pedir 2ª via no laboratório" }),
     ],
     planos: [novoPlano({

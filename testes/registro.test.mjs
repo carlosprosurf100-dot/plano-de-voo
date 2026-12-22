@@ -318,3 +318,67 @@ test("frase do registro: primeiro nome novo de um local de fabrica e mudanca, na
   assert.deepEqual(f("local.pc", null, { nome: "No computador", ordem: 1 }, "criou"), ["Mudou o local: No PC → No computador"]);
   assert.deepEqual(f("local.zzz", null, { nome: "No sítio", ordem: 7 }, "criou"), ["Criou o local No sítio"]);
 });
+
+/* ---------- as listas (Plano de Voo: Listas) ---------- */
+const LISTAS_CFG = { "lista.filmes": { nome: "Filmes", ordem: 1, ver: "tick", relembrar: false }, "lista.ideias": { nome: "Ideias", ordem: 2, ver: "tick", relembrar: false } };
+const comListas = () => novo(LISTAS_CFG);
+
+test("registro do item: guardar numa lista, virar tarefa, voltar a ser so item, mudar de lista, ticar e o nome falado", () => {
+  const t = comListas();
+  const f = (campos, op, acao = "mudou") => um(t, item(campos, acao), op);
+  assert.deepEqual(f({ lista: [null, "colecao"], colecao: [null, "filmes"] }, {}, "criou"), ["Guardou em Filmes"]);
+  assert.deepEqual(f({ lista: [null, "umdia"] }, {}, "criou"), ["Criou em Um dia, talvez"], "Um dia segue como sempre");
+  assert.deepEqual(f({ lista: ["colecao", "proximas"] }, { atual: { colecao: "filmes" } }), ["Virou tarefa"]);
+  assert.deepEqual(f({ lista: ["colecao", "proximas"], hoje: [null, "2026-12-05"] }, { atual: { colecao: "filmes" } }), ["Virou tarefa", "Pôs em Hoje"]);
+  assert.deepEqual(f({ lista: ["umdia", "proximas"], colecao: [null, "umdia"] }), ["Virou tarefa"], "o colecao que se grava junto nao vira frase");
+  assert.deepEqual(f({ lista: ["proximas", "colecao"], colecao: [null, "filmes"] }), ["Voltou a ser só item de Filmes"]);
+  assert.deepEqual(f({ lista: ["proximas", "colecao"] }, { atual: { colecao: "filmes" } }), ["Voltou a ser só item de Filmes"]);
+  assert.deepEqual(f({ colecao: ["filmes", "ideias"] }), ["Mudou de lista: Filmes → Ideias"]);
+  assert.deepEqual(f({ lista: ["umdia", "colecao"], colecao: [null, "ideias"] }), ["Mudou de lista: Um dia → Ideias"]);
+  assert.deepEqual(f({ feitoEm: [null, 1] }, { atual: { lista: "colecao", colecao: "filmes" } }), ["Ticou em Filmes"]);
+  assert.deepEqual(f({ feitoEm: [null, 1], lista: ["umdia", "colecao"], colecao: [null, "umdia"] }), ["Ticou em Um dia"]);
+  assert.deepEqual(f({ feitoEm: [null, 1] }, { atual: { lista: "proximas" } }), ["Concluiu"], "tarefa segue concluindo");
+  assert.deepEqual(f({ feitoEm: [1, null] }, { atual: { lista: "colecao", colecao: "filmes" } }), ["Tirou o tique em Filmes"]);
+  assert.deepEqual(f({ lista: ["lixo", "colecao"], eraItem: [true, null] }, { atual: { colecao: "filmes" } }), ["Saiu do lixo para Filmes"]);
+  assert.deepEqual(f({ lista: ["colecao", "lixo"], eraItem: [null, true] }), ["Foi para o lixo"]);
+  assert.deepEqual(f({ lista: ["entrada", "colecao"], colecao: [null, "filmes"], porNome: [null, { texto: "lista filmes Interestelar", em: 1 }] }),
+    ["Foi direto para Filmes, pelo nome"]);
+  assert.deepEqual(f({ lista: ["entrada", "umdia"], porNome: [null, { texto: "lista um dia viajar", em: 1 }] }), ["Foi direto para Um dia, pelo nome"]);
+  assert.deepEqual(f({ lista: ["entrada", "colecao"], colecao: [null, "filmes"] }), ["Guardou em Filmes"], "pela triagem");
+  assert.deepEqual(f({ lista: ["colecao", "entrada"], titulo: ["Interestelar", "lista filmes Interestelar"], porNome: [{ texto: "x", em: 1 }, { texto: "x", em: 1, voltou: true }], colecao: ["filmes", null] }),
+    ["Foi para Caixa de entrada", "Mudou o título: Interestelar → lista filmes Interestelar"], "o porNome nao tem frase");
+});
+
+test("registro do item: lista apagada nao mostra id cru; coluna, posicao e lugar na lista tem frase; eraItem e porNome calam", () => {
+  const t = comListas();
+  const f = campos => um(t, item(campos));
+  assert.deepEqual(f({ colecao: ["filmes", "sumiu"] }), ["Mudou de lista: Filmes → uma lista apagada"]);
+  assert.deepEqual(f({ coluna: [null, "andamento"] }), ["Mudou a coluna"]);
+  assert.deepEqual(f({ ordemLista: [1, 2] }), ["Mudou de posição"]);
+  assert.deepEqual(f({ dentroDe: [null, "x"] }), ["Mudou de lugar na lista"]);
+  assert.deepEqual(f({ coluna: ["a", "b"], ordemLista: [1, 2], dentroDe: ["x", null] }), ["Mudou a coluna", "Mudou de posição", "Mudou de lugar na lista"]);
+  assert.deepEqual(f({ eraItem: [null, true] }), []);
+  assert.deepEqual(f({ porNome: [null, { texto: "a", em: 1 }] }), []);
+  assert.deepEqual(f({ coluna: [null, "b"], eraItem: [null, true] }), ["Mudou a coluna"], "nada de outros detalhes");
+  assert.deepEqual(f({ colecao: [null, "umdia"] }), [], "so a marca de Um dia, sem mudar nada");
+  assert.ok(!f({ coluna: ["a", "b"], ordemLista: [1, 2], dentroDe: [null, "x"] }).includes("Mudou outros detalhes"));
+});
+
+test("registro da lista: criou, mudou o nome, o relembrar, as colunas, o formato e apagou; a lista que sumiu mantem o nome da propria linha", () => {
+  const t = comListas();
+  const L = (mais = {}) => Object.assign({ nome: "Filmes", ordem: 1, ver: "tick", relembrar: false, colunas: [{ id: "a", nome: "Ideia" }, { id: "b", nome: "Feito" }], criada: 1 }, mais);
+  const cf = (alvo, antes, depois) => um(t, { tabela: "config", alvo, acao: antes == null ? "criou" : depois == null ? "apagou" : "mudou", campos: { [alvo]: [antes, depois] } });
+  assert.deepEqual(cf("lista.x", null, L()), ["Criou a lista Filmes"]);
+  assert.deepEqual(cf("lista.x", L(), L({ nome: "Cinema" })), ["Mudou a lista: Filmes → Cinema"]);
+  assert.deepEqual(cf("lista.x", L(), L({ relembrar: true })), ["Ligou o relembrar de Filmes"]);
+  assert.deepEqual(cf("lista.x", L({ relembrar: true }), L()), ["Desligou o relembrar de Filmes"]);
+  assert.deepEqual(cf("lista.x", L(), L({ colunas: [{ id: "a", nome: "Quero ver" }, { id: "b", nome: "Feito" }] })), ["Mudou as colunas de Filmes"]);
+  assert.deepEqual(cf("lista.x", L(), L({ ver: "quadro" })), ["Mudou o formato de Filmes"]);
+  assert.deepEqual(cf("lista.x", L(), L({ nome: "Cinema", ver: "arvore" })), ["Mudou a lista: Filmes → Cinema", "Mudou o formato de Cinema"]);
+  assert.deepEqual(cf("lista.x", L(), L({ ordem: 3 })), ["Mudou a posição de Filmes na fileira"]);
+  assert.deepEqual(cf("lista.x", L({ nome: "Cinema" }), null), ["Apagou a lista Cinema"], "o nome vem da linha, a lista nao existe mais");
+  assert.deepEqual(cf("lista.x", "lixo", null), ["Apagou a lista"], "valor estranho nao quebra");
+  assert.deepEqual(cf("lista.umdia", null, { ordem: 0, ver: "quadro", relembrar: true }), ["Mudou o formato de Um dia"], "Um dia existe de fabrica: gravar a primeira vez nao e criar");
+  assert.deepEqual(cf("lista.umdia", { ordem: 0, relembrar: true }, { ordem: 0, relembrar: false }), ["Desligou o relembrar de Um dia"]);
+  assert.ok(!t.r('linhaDoRegistroEscondida({ tabela: "config", alvo: "lista.x" })'));
+});

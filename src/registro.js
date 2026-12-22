@@ -81,6 +81,10 @@ const regRota = id => (id ? ((rotaPorId(id) || {}).nome || "uma rota apagada") :
 const regSub = (rota, id) => (id ? ((subDaRota(rota, id) || {}).nome || "uma subcategoria apagada") : "—");
 const regOuTraco = v => (regVazio(v) ? "—" : String(v));
 const regListaNome = l => REG_LISTAS[l] || String(l || "");
+/* O nome de uma lista de itens (Filmes, Ideias...) pelo id; a que sumiu nao deixa o id cru. */
+const regNomeDaLista = id => (id ? (listaPorId(id) || {}).nome || "uma lista apagada" : "");
+/* "colecao" e "umdia" sao as duas linhas do item que ainda nao virou nada (so item de uma lista). */
+const regSoItem = l => l === "colecao" || l === "umdia";
 const regTemPasta = c => ("rota" in c) || ("sub" in c);
 
 function regPasta(campos, atual) {
@@ -117,6 +121,7 @@ function regFrasesItem(l, atual, agoraMs) {
   if (l.acao === "criou") {
     const lista = c.lista && c.lista[1];
     if (lista === "referencia") out.push("Criou como anotação em " + (regPasta(c, atual) || "Sem pasta"));
+    else if (lista === "colecao") out.push("Guardou em " + (regNomeDaLista((c.colecao && c.colecao[1]) || (atual && atual.colecao)) || "uma lista"));
     else out.push(REG_CRIOU[lista] || "Criou");
     return out;
   }
@@ -124,23 +129,37 @@ function regFrasesItem(l, atual, agoraMs) {
   const chaves = regChavesQueMudaram(c);
   let virouAnotacao = false, outros = false;
   const par = k => c[k] || [null, null];
+  /* a lista do item, depois e antes da mudanca ("" = nenhuma; sem `colecao` na linha, ela nao mudou) */
+  const colecaoDepois = c.colecao ? c.colecao[1] : (atual && atual.colecao) || "", colecaoAntes = c.colecao ? c.colecao[0] : colecaoDepois;
+  const porNome = !!(c.porNome && c.porNome[1] && !c.porNome[1].voltou);
   for (const k of chaves) {
     const [a, b] = par(k);
     if (k === "lista") {
       if (b === "referencia") { virouAnotacao = true; const p = regPasta(c, atual); out.push(p ? "Virou anotação em " + p : "Virou anotação"); }
       else if (a === "referencia" && b === "proximas") out.push("Virou tarefa em Próximas ações");
       else if (b === "lixo") out.push("Foi para o lixo");  // antes do "passo": apagar um plano manda os passos ao lixo
-      else if (a === "lixo") out.push("Saiu do lixo para " + regListaNome(b));
+      else if (a === "lixo") out.push("Saiu do lixo para " + (b === "colecao" ? regNomeDaLista(colecaoDepois) || "uma lista" : regListaNome(b)));
       else if (c.ia && (a === "proximas" || a === "aguardando") && (b === "proximas" || b === "aguardando")) continue;  // a frase do agente ja diz
       else if (b === "feito") out.push("Foi para Concluídos");
       else if (a === "passo") out.push("Virou tarefa");
+      else if (regSoItem(a) && regSoItem(b)) {  // so item de uma lista para so item de outra (ou da mesma: ticar troca a linha)
+        const de = (a === "umdia" ? colecaoAntes || "umdia" : colecaoAntes) || "umdia", para = b === "umdia" ? "umdia" : colecaoDepois || "umdia";
+        if (de !== para) out.push(`Mudou de lista: ${regNomeDaLista(de)} → ${regNomeDaLista(para)}`);
+      }
+      else if (regSoItem(b) && (b === "colecao" || porNome)) {  // chegou numa lista
+        const para = regNomeDaLista(b === "umdia" ? "umdia" : colecaoDepois || "umdia");
+        out.push(a === "entrada" ? (porNome ? `Foi direto para ${para}, pelo nome` : "Guardou em " + para) : "Voltou a ser só item de " + para);
+      }
+      else if (regSoItem(a) && b !== "entrada") out.push("Virou tarefa");
       else out.push("Foi para " + regListaNome(b));
     } else if (k === "titulo") out.push(`Mudou o título: ${regCorta(a, 60)} → ${regCorta(b, 60)}`);
     else if (k === "nota") out.push("Mudou os detalhes");
     else if (k === "feitoEm") {
       const lista = c.lista && c.lista[1], antes = c.lista && c.lista[0];
-      if (a == null && b != null) { if (lista !== "feito" && !(c.ia && c.ia[1] && c.ia[1].aprovadoEm)) out.push("Concluiu"); }
-      else if (a != null && b == null) { if (antes !== "feito") out.push("Reabriu"); }
+      const naLista = c.lista ? c.lista[1] : atual && atual.lista;  // o so item se tica na lista dele: nao conclui
+      const ondeTica = regSoItem(naLista) ? regNomeDaLista(naLista === "umdia" ? "umdia" : colecaoDepois || "umdia") : "";
+      if (a == null && b != null) { if (lista !== "feito" && !(c.ia && c.ia[1] && c.ia[1].aprovadoEm)) out.push(ondeTica ? "Ticou em " + ondeTica : "Concluiu"); }
+      else if (a != null && b == null) { if (antes !== "feito") out.push(ondeTica ? "Tirou o tique em " + ondeTica : "Reabriu"); }
       else outros = true;
     } else if (REG_LIMPEZA_ANOTACAO.includes(k) && c.lista && c.lista[1] === "referencia") continue;
     else if (k === "hoje") out.push(regVazio(a) && !regVazio(b) ? "Pôs em Hoje" : !regVazio(a) && regVazio(b) ? "Tirou de Hoje" : "Mudou o dia de Hoje");
@@ -184,7 +203,17 @@ function regFrasesItem(l, atual, agoraMs) {
     else if (k === "quem" && c.ia) continue;
     else if (k === "quem") out.push(`Mudou de quem espera: ${regOuTraco(a)} → ${regOuTraco(b)}`);
     else if (k === "agenda") out.push("Pôs na Google Agenda");
-    else if (k === "ordem") out.push("Mudou de posição");
+    else if (k === "ordem" || k === "ordemLista") out.push("Mudou de posição");
+    else if (k === "coluna") out.push("Mudou a coluna");
+    else if (k === "dentroDe") out.push("Mudou de lugar na lista");
+    else if (k === "eraItem" || k === "porNome") continue;  // marcas de dentro: a frase de lista ja diz o que houve
+    else if (k === "colecao") {
+      if (chaves.includes("lista")) continue;  // a frase de `lista` ja diz
+      const de = a || (atual && atual.lista === "umdia" ? "umdia" : "");
+      if (de && b && de !== b) out.push(`Mudou de lista: ${regNomeDaLista(de)} → ${regNomeDaLista(b)}`);
+      else if (!de && b && b !== "umdia") out.push("Guardou em " + regNomeDaLista(b));
+      else if (a && !b) out.push("Saiu da lista " + regNomeDaLista(a));
+    }
     else outros = true;
   }
   if (outros) out.push("Mudou outros detalhes");
@@ -294,12 +323,31 @@ function regFrasesSerie(l) {
    andam sozinhos todo dia: nao aparecem no Registro. */
 const linhaDoRegistroEscondida = l => !!l && l.tabela === "config" && (String(l.alvo || "").startsWith("gerada.") || l.alvo === "lembranca");
 
+/* Uma lista: o cfg["lista.<id>"] guarda { nome, ordem, ver, relembrar, colunas, criada }. A lista que sumiu leva o
+   nome da propria linha (o antes). "Um dia" existe de fabrica: gravar nela a primeira vez e mudar, nao criar. */
+function regFrasesLista(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  const umdia = l.alvo === "lista.umdia", solto = x => (x && typeof x === "object" && !Array.isArray(x) ? x : null);
+  const A = solto(a), B = solto(b), nome = x => (umdia ? "Um dia" : x && typeof x.nome === "string" ? x.nome : "");
+  if (!B) return ["Apagou a lista" + (nome(A) ? " " + nome(A) : "")];
+  if (!A && !umdia) return ["Criou a lista " + nome(B)];
+  const base = umdia ? { ver: "tick", relembrar: true } : {}, X = Object.assign({}, base, A), Y = Object.assign({}, base, B), n = nome(Y), out = [];
+  const cols = x => JSON.stringify(listaColunasValidas(x.colunas));
+  if (!umdia && X.nome !== Y.nome) out.push(`Mudou a lista: ${X.nome || ""} → ${Y.nome || ""}`);
+  if (!!X.relembrar !== !!Y.relembrar) out.push(`${Y.relembrar ? "Ligou" : "Desligou"} o relembrar de ${n}`);
+  if (cols(X) !== cols(Y)) out.push("Mudou as colunas de " + n);
+  if ((X.ver || "tick") !== (Y.ver || "tick")) out.push("Mudou o formato de " + n);
+  if (Number.isFinite(X.ordem) && Number.isFinite(Y.ordem) && X.ordem !== Y.ordem) out.push(`Mudou a posição de ${n} na fileira`);
+  return out.length ? out : ["Mudou a lista " + n];
+}
+
 function regFrasesConfig(l) {
   const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
   if (k.startsWith("rota.")) return regFrasesRota(l);
   if (k.startsWith("local.")) return regFrasesLocal(l);
   if (k.startsWith("rotina.")) return regFrasesRotina(l);
   if (k.startsWith("serie.")) return regFrasesSerie(l);
+  if (k.startsWith("lista.")) return regFrasesLista(l);
   if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];

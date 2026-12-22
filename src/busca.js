@@ -1,7 +1,7 @@
 "use strict";
 /* busca.js: Buscar em tudo (a lupa do cabecalho e a tecla /), o remedio para "deixei num lugar que nunca verei".
    - busBuscar(termo, { itens, planos, processos, arquivo }) e puro: procura nas tarefas abertas, nos passos, nas
-     anotacoes, nos planos, nos processos e no arquivo (concluidos e lixo) e devolve [{ tipo, id, titulo, trecho, pontos }],
+     anotacoes, nos itens das listas (o grupo "Listas": so item, ticado ou nao, com o nome da lista), nos planos, nos processos e no arquivo (concluidos e lixo) e devolve [{ tipo, id, titulo, trecho, pontos }],
      do mais forte para o mais fraco: o titulo que comeca com o termo (3), o titulo que contem (2), o resto (1: a nota e os
      passos da tarefa, o porque e as escalas do plano, com quem, os protocolos e os acontecimentos do processo), com o
      trecho onde achou. No empate, o que mudou por ultimo. Acento e maiuscula nao contam (semAcento, rotas.js). O item que
@@ -14,7 +14,7 @@
    Carrega antes do nucleo: ao carregar, so declara e ouve o "input" do campo (pelo id). As acoes (BUS_ACOES) entram no
    registro pelo acoes.js, como as do agente-ia.js. */
 
-const BUS_TIPOS = [["tarefa", "Tarefas"], ["passo", "Passos"], ["anotacao", "Anotações"], ["plano", "Planos"], ["processo", "Processos"], ["concluido", "Concluídos"], ["lixo", "Lixo"]];
+const BUS_TIPOS = [["tarefa", "Tarefas"], ["passo", "Passos"], ["anotacao", "Anotações"], ["lista", "Listas"], ["plano", "Planos"], ["processo", "Processos"], ["concluido", "Concluídos"], ["lixo", "Lixo"]];
 const BUS_ABERTAS = ["entrada", "proximas", "aguardando", "umdia"];
 const BUS_POR_GRUPO = 20;
 const BUS_ANTES = 30, BUS_DEPOIS = 60;  // o trecho: letras antes e depois do achado
@@ -68,6 +68,7 @@ function busTipoDoItem(i) {
   if (!i || !i.id) return "";
   if (i.lista === "lixo") return "lixo";
   if (i.lista === "referencia") return "anotacao";
+  if (listaDoItem(i) && situacaoNaLista(i) === "item") return "lista";  // so item de uma lista, ticado ou nao
   if (i.lista === "feito" || i.feitoEm) return "concluido";
   if (i.lista === "passo") return "passo";
   return BUS_ABERTAS.includes(i.lista) ? "tarefa" : "";
@@ -107,7 +108,8 @@ function busBuscar(termo, { itens, planos, processos, arquivo } = {}) {
 }
 
 /* ---------- a folha ---------- */
-const busIcone = tipo => ({ tarefa: ICO.acoes, passo: ICO.bandeira, anotacao: ICO.lapis, plano: ICO.planos, processo: ICO.processo, concluido: ICO.check, lixo: ICO.lixo }[tipo] || "");
+const busIcone = tipo => ({ tarefa: ICO.acoes, passo: ICO.bandeira, anotacao: ICO.lapis, lista: ICO.lista, plano: ICO.planos, processo: ICO.processo, concluido: ICO.check, lixo: ICO.lixo }[tipo] || "");
+const busNomeDaLista = i => (listaPorId(listaDoItem(i)) || {}).nome || "Lista";
 /* A linha de baixo quando o achado foi no titulo: onde o resultado mora. */
 function busMeta(a) {
   if (a.tipo === "plano") { const p = PV.planos.get(a.id); return p ? BUS_ESTADO_DO_PLANO[p.estado] || "" : ""; }
@@ -118,6 +120,7 @@ function busMeta(a) {
   const i = acharItem(a.id);
   if (!i) return "";
   if (a.tipo === "tarefa") return REG_LISTAS[i.lista] + (i.lista === "aguardando" && i.quem ? " · de " + i.quem : "");
+  if (a.tipo === "lista") return busNomeDaLista(i);
   if (a.tipo === "passo") { const p = PV.planos.get(i.plano); return p ? `Passo de “${p.destino}”` : "Passo de um plano"; }
   if (a.tipo === "anotacao") { const r = rotaPorId(rotaDoItem(i)), s = subDoItem(i); return r ? r.nome + (s ? " › " + s.nome : "") : "Anotações"; }
   if (a.tipo === "concluido") return i.feitoEm ? "Feito " + dataCurta(diaISO(new Date(i.feitoEm))) : "Concluído";
@@ -132,7 +135,7 @@ function busLinha(a, termo) {
 function busPartes(B) {
   const aviso = B.arquivo === "pedindo" ? '<p class="sub bus-aviso">Buscando os concluídos e o lixo…</p>'
     : B.arquivo === "nao" ? '<p class="sub bus-aviso">Sem conexão: concluídos e lixo mostram só o que está neste aparelho.</p>' : "";
-  if (!busPlano(B.termo)) return { conta: "", lista: aviso + '<p class="sub">Procure em tarefas, passos, anotações, planos e processos. Com internet, também nos concluídos e no lixo.</p>' };
+  if (!busPlano(B.termo)) return { conta: "", lista: aviso + '<p class="sub">Procure em tarefas, passos, anotações, listas, planos e processos. Com internet, também nos concluídos e no lixo.</p>' };
   const achados = busBuscar(B.termo, { itens: PV.itens, planos: PV.planos, processos: PV.processos, arquivo: PV.arquivo });
   if (!achados.length) return { conta: "Nenhum resultado", lista: aviso + vazio("Nada encontrado", "Nenhum item com esse texto. Tente outra palavra.") };
   const grupos = BUS_TIPOS.map(([tipo, nome]) => [nome, achados.filter(a => a.tipo === tipo)]).filter(([, l]) => l.length);
@@ -192,6 +195,7 @@ const BUS_ACOES = {
     }
     if (d.tipo === "processo") return abrirProcesso(d.id);
     if (!acharItem(d.id)) return brinde("Este item não está mais aqui.");
+    if (d.tipo === "lista") return abrirItemDaLista(d.id);
     abrirEdicao(d.id);
   },
 };
