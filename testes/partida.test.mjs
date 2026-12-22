@@ -87,6 +87,23 @@ test("partida no endereco de uma aba (#memoria): o gancho da aba roda uma vez, q
   assert.equal(m.r("__entrou"), 1, "os dados que chegam depois nao entram de novo na aba");
 });
 
+/* O nome da lista na frente (listas-nome.js): a arrumacao do aoMudarDados leva o item, antes do desenho; quem esta com o
+   app aberto ve o aviso de sempre. Na nuvem, so com o banco recem-lido (o cache do aparelho pode estar velho). */
+test("aoMudarDados leva pelo nome antes de desenhar: Foi para Filmes., e a faixa da Entrada já mostra; com o cache, espera o banco", () => {
+  const m = partida({ hash: "#entrada", itens: [{ id: "v", titulo: "lista filmes Interestelar", lista: "entrada", plano: null, escala: null, criado: AGORA }] });
+  m.r('PV.cfg = { "lista.f": { nome: "Filmes", ordem: 1, criada: 1 } }');
+  m.r("Banco.nuvem = true; PV.leuEm = PV.frescoEm = 0");  // abriu com o que estava no aparelho
+  chegaram(m);
+  assert.equal(m.it("v").lista, "entrada", "com o cache, nada muda");
+  m.r("PV.leuEm = PV.frescoEm = agora(); __ligou()");  // a leitura do banco chegou
+  assert.deepEqual([m.it("v").lista, m.it("v").colecao, m.it("v").titulo], ["colecao", "f", "Interestelar"]);
+  assert.equal(m.r("__brindes.at(-1)"), "Foi para Filmes.");
+  assert.match(palco(m), /Foram direto para as listas[^]*Interestelar/, "o desenho ja vem com o item levado");
+  const n = m.r("__brindes.length");
+  m.r("__ligou()");
+  assert.equal(m.r("__brindes.length"), n, "nada novo, nada dito");
+});
+
 test("o atalho TIPOS saiu: o link de captura do app le TIPOS_DE_CAPTURA; nada do programa do PC do 3.0 (window.claude)", () => {
   const m = carregar();
   assert.equal(m.r("typeof TIPOS"), "undefined");

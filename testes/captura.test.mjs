@@ -2,6 +2,7 @@
 // (varias linhas: N itens ou 1?), os anexos que sobem para C.fotos / C.anexos e a tela com o campo grande.
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { carregar, RUIM } from "./apoio-telas.mjs";
 
 const J = JSON.stringify;
@@ -10,14 +11,14 @@ const gravados = m => m.r("__gravou.filter(g => g[0] === 'item').map(g => g[1])"
 
 test("C nasce com o formato combinado; abrirCaptura volta a ele e abre a folha do tipo pedido", () => {
   const m = carregar();
-  assert.deepEqual(m.r("C"), { tipo: "entrada", texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "" });
+  assert.deepEqual(m.r("C"), { tipo: "entrada", texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "", lista: "" });
   m.r('C.texto = "sobra"; C.fotos.push("x.png"); abrirCaptura("tarefa")');
   assert.deepEqual([m.r("C.tipo"), m.r("C.texto"), m.r("C.fotos")], ["tarefa", "", []]);
   assert.match(m.html(), /id="c-texto"/);
   assert.match(m.html(), /data-acao="cap-tipo" data-v="tarefa" aria-pressed="true"/);
-  for (const t of ["entrada", "tarefa", "hoje", "lembrete", "timer", "plano", "torre", "despejo"]) assert.match(m.html(), new RegExp(`data-v="${t}"`), t);
+  for (const t of ["entrada", "lista", "tarefa", "hoje", "lembrete", "timer", "plano", "torre", "despejo"]) assert.match(m.html(), new RegExp(`data-v="${t}"`), t);
   assert.ok(!/\p{Extended_Pictographic}/u.test(m.html()), "icones so em SVG");
-  assert.deepEqual(m.r("TIPOS_DE_CAPTURA.map(t => t[0])"), ["entrada", "tarefa", "hoje", "lembrete", "timer", "plano", "torre", "despejo"]);
+  assert.deepEqual(m.r("TIPOS_DE_CAPTURA.map(t => t[0])"), ["entrada", "lista", "tarefa", "hoje", "lembrete", "timer", "plano", "torre", "despejo"]);
 });
 
 test("capturar com 3 linhas na entrada pergunta N itens ou 1, sem gravar nada ainda", () => {
@@ -276,8 +277,110 @@ test("toda ajuda usada pela captura e pela Entrada existe em AJUDA", () => {
   m.r('Cap.fotos = { upload: async () => ({ id: "x" }) }; window.webkitSpeechRecognition = function () {}; window.matchMedia = () => ({ matches: true }); navegar("entrada")');
   const chaves = h => [...h.matchAll(/data-ajuda="([^"]+)"/g)].map(x => x[1]);
   const usadas = chaves(m.el("palco").innerHTML);
-  for (const t of ["entrada", "tarefa", "hoje", "lembrete", "timer", "plano", "despejo"]) { m.r(`abrirCaptura(${J(t)})`); usadas.push(...chaves(m.html())); m.r("fecharFolha()"); }
+  for (const t of ["entrada", "lista", "tarefa", "hoje", "lembrete", "timer", "plano", "despejo"]) { m.r(`abrirCaptura(${J(t)})`); usadas.push(...chaves(m.html())); m.r("fecharFolha()"); }
   m.r('C.tipo = "entrada"; C.texto = "a\\nb"; capturar()'); usadas.push(...chaves(m.html()));
+  m.r('fecharTodasAsFolhas(); abrirCaptura("lista"); C.texto = "a\\nb"; capturar()'); usadas.push(...chaves(m.html()));
   for (const k of new Set(usadas)) assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}])`), k);
   assert.ok(usadas.includes("ditar") && usadas.includes("anexar"));
+  assert.ok(usadas.includes("listamais") && usadas.includes("qualista") && usadas.includes("variaslista"));
+});
+
+/* ---------- guardar numa lista: o tipo Lista e o nome da lista na frente ---------- */
+const AGORA = new Date(2026, 11, 21, 12, 0).getTime();
+const LISTAS = { "lista.f": { nome: "Filmes", ordem: 1, criada: 1 }, "lista.i": { nome: "Ideias", ordem: 2, criada: 1 } };
+const comListas = (mais = {}) => { const m = carregar(Object.assign({ agoraEm: AGORA }, mais)); m.r(`PV.cfg = ${J(LISTAS)}`); return m; };
+const guarda = () => { const g = new Map(); return { g, localStorage: { getItem: k => (g.has(k) ? g.get(k) : null), setItem: (k, v) => { g.set(k, String(v)); }, removeItem: k => { g.delete(k); } } }; };
+
+test('"+" com nome: "lista filmes Interestelar" escrito na Entrada vai direto para a lista, mesmo sem internet, com Desfazer', () => {
+  const m = comListas();
+  m.r("Banco.nuvem = true; PV.leuEm = PV.frescoEm = 0");  // sem internet: o banco nao foi lido; o item vai para a fila
+  m.r('navegar("entrada")');
+  m.preencher({ "entrada-texto": "lista filmes, Interestelar" });
+  m.r('C.fotos.push("dono/f.png")');
+  m.r('FORMS["ent-capturar"]()');
+  const g = gravados(m);
+  assert.equal(g.length, 1);
+  assert.deepEqual([g[0].titulo, g[0].lista, g[0].colecao, g[0].fotos], ["Interestelar", "colecao", "f", ["dono/f.png"]]);
+  assert.deepEqual(m.r('itensDaLista("f").map(i => i.titulo)'), ["Interestelar"]);
+  assert.equal(m.r("__brindes.at(-1)"), "Foi para Filmes.");
+  assert.equal(m.r('document.getElementById("entrada-texto").value'), "", "o campo fica limpo");
+  m.r("__desfazer()");
+  assert.deepEqual(m.r('itensDaLista("f")'), [], "o Desfazer tira o item");
+  // a folha do +, do tipo Entrada: o mesmo
+  m.semTrava();
+  m.r('abrirCaptura("entrada"); C.texto = "Lista Ideias: loja de bairro"; capturar()');
+  assert.deepEqual(m.r('itensDaLista("i").map(i => i.titulo)'), ["loja de bairro"]);
+  assert.equal(m.r("folhaAtual"), null);
+  // nome desconhecido, ou nada depois dele: fica na Caixa de entrada, intacto
+  for (const t of ["lista compras leite", "lista filmes"]) {
+    m.semTrava();
+    m.r(`abrirCaptura("entrada"); C.texto = ${J(t)}; capturar()`);
+    assert.deepEqual([gravados(m).at(-1).titulo, gravados(m).at(-1).lista], [t, "entrada"], t);
+  }
+});
+
+test('tipo Lista no "+": a fileira das listas, a última usada marcada (no aparelho); 3 linhas perguntam e dão 3 itens em ordem; a foto e o anexo vão junto', () => {
+  const { g, localStorage } = guarda();
+  const m = comListas({ globais: { localStorage } });
+  m.r('abrirCaptura("lista")');
+  let h = m.html();
+  assert.match(h, /data-acao="cap-tipo" data-v="lista" aria-pressed="true"/);
+  assert.match(h, /data-acao="cap-lista" data-v="umdia" aria-pressed="true">Um dia</, "sem uso ainda: Um dia");
+  assert.match(h, /data-acao="cap-lista" data-v="f" aria-pressed="false">Filmes</);
+  assert.ok(h.indexOf('data-acao="cap-lista"') < h.indexOf('id="c-texto"'), "a fileira vem antes do campo");
+  m.preencher({ "c-texto": "Interestelar\nDuna\n\nTenet" });
+  m.r('ACOES["cap-lista"]({ v: "f" })');
+  assert.match(m.html(), /data-acao="cap-lista" data-v="f" aria-pressed="true"/);
+  assert.equal(m.r("C.texto"), "Interestelar\nDuna\n\nTenet", "trocar de lista nao perde o que estava escrito");
+  const anexo = { caminho: "dono/a.pdf", tipo: "application/pdf", nome: "a.pdf" };
+  m.r(`C.fotos.push("dono/f.png"); C.anexos.push(${J(anexo)})`);
+  m.r("capturar()");
+  assert.equal(gravados(m).length, 0, "pergunta antes");
+  h = m.html();
+  assert.match(h, /3 itens ou 1\?/);
+  assert.match(h, /Cada linha pode virar um item da lista/);
+  assert.match(h, /data-ajuda="variaslista"/);
+  m.semTrava();
+  m.r('ACOES["despejo-n"]({})');
+  const its = m.r('itensDaLista("f")');
+  assert.deepEqual(its.map(i => i.titulo), ["Interestelar", "Duna", "Tenet"]);
+  assert.deepEqual([its[0].fotos, its[0].anexos, its[1].fotos], [["dono/f.png"], [anexo], []]);
+  assert.equal(m.r("pilhaDeFolhas.length"), 0, "a pergunta e a folha do + fecham");
+  assert.equal(m.r("__brindes.at(-1)"), "3 itens guardados em Filmes.");
+  assert.equal(g.get("pv:lista-do-mais"), "f");
+  m.r("__desfazer()");
+  assert.deepEqual(m.r('itensDaLista("f")'), []);
+  // 1 item com nota
+  m.semTrava();
+  m.r('abrirCaptura("lista")');
+  m.preencher({ "c-texto": "Séries\nThe Bear\nSeverance" });
+  m.r("capturar()");
+  m.semTrava();
+  m.r('ACOES["despejo-1"]({})');
+  assert.deepEqual(m.r('itensDaLista("f").map(i => [i.titulo, i.nota])'), [["Séries", "The Bear\nSeverance"]]);
+  // uma linha: guarda direto; a pagina aberta de novo lembra da ultima usada; se ela sumiu, Um dia
+  const n = comListas({ globais: { localStorage } });
+  n.r('abrirCaptura("lista")');
+  assert.match(n.html(), /data-acao="cap-lista" data-v="f" aria-pressed="true"/);
+  n.r('C.texto = "A Chegada"; capturar()');
+  assert.equal(n.r("__brindes.at(-1)"), "Guardado em Filmes.");
+  n.r('PV.cfg = Object.assign({}, PV.cfg, { "lista.f": null }); abrirCaptura("lista")');
+  assert.match(n.html(), /data-acao="cap-lista" data-v="umdia" aria-pressed="true"/);
+  n.semTrava();
+  n.r('C.texto = "Velejar"; capturar()');
+  assert.deepEqual([gravados(n).at(-1).titulo, gravados(n).at(-1).lista], ["Velejar", "umdia"]);
+  assert.equal(n.r("__brindes.at(-1)"), "Guardado em Um dia.");
+  // so a foto, sem texto: o titulo e "Foto"
+  n.semTrava();
+  n.r('abrirCaptura("lista"); C.fotos.push("dono/g.png"); C.texto = ""; capturar()');
+  assert.deepEqual([gravados(n).at(-1).titulo, gravados(n).at(-1).fotos], ["Foto", ["dono/g.png"]]);
+});
+
+test("a pergunta das várias linhas é uma só: a mesma da Entrada, do tipo Lista e da linha de uma lista", () => {
+  const fonte = ["captura.js", "telas-listas.js"].map(a => readFileSync(new URL("../src/" + a, import.meta.url), "utf8")).join("\n");
+  assert.equal(fonte.split("itens ou 1?").length - 1, 1, "o texto da pergunta mora num lugar so");
+  const m = comListas();
+  m.r('C.tipo = "entrada"; C.texto = "a\\nb"; capturar()');
+  assert.match(m.html(), /Cada linha pode virar um item da caixa de entrada/);
+  assert.match(m.html(), /data-ajuda="varias"/);
 });

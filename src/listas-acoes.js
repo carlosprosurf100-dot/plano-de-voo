@@ -223,7 +223,8 @@ function apagarLista(id, { para } = {}) {
 }
 
 /* ---- os itens ---- */
-/* Guarda itens novos no fim da lista (ou no fim dos de dentro de `dentroDe`), na ordem em que vieram. */
+/* Guarda itens novos no fim da lista (ou no fim dos de dentro de `dentroDe`), na ordem em que vieram. Cada novo:
+   { titulo, nota?, dentroDe?, fotos?, anexos? } (as fotos e os anexos ja enviados, como os da captura). */
 function guardarNaLista(listaId, novos) {
   laListaViva(listaId);
   if (!Array.isArray(novos) || !novos.length) laErro("Diga o que guardar.");
@@ -236,7 +237,9 @@ function guardarNaLista(listaId, novos) {
       if (!no) laErro("Só dá para guardar dentro de um item da mesma lista.");
       if (no.nivel + 1 >= LISTA_NIVEIS_MAX) laErro(`Cabem no máximo ${LISTA_NIVEIS_MAX} níveis de item dentro de item.`);
     }
-    return { titulo, nota: String((n && n.nota) == null ? "" : n.nota).trim(), dentroDe };
+    const fotos = Array.isArray(n && n.fotos) ? n.fotos.filter(f => typeof f === "string" && f) : [];
+    const anexos = Array.isArray(n && n.anexos) ? copia(n.anexos.filter(a => a && typeof a.caminho === "string" && a.caminho)) : [];
+    return { titulo, nota: String((n && n.nota) == null ? "" : n.nota).trim(), dentroDe, fotos, anexos };
   });
   const fins = new Map();
   const fimDe = pai => {
@@ -246,12 +249,31 @@ function guardarNaLista(listaId, novos) {
   const { valor, rastro } = laComRastro(() => prontos.map(p => {
     const ordemLista = fimDe(p.dentroDe) + 1;
     fins.set(p.dentroDe, ordemLista);
-    const it = laComoSoItem(novoItem({ titulo: p.titulo, nota: p.nota, ordemLista }), listaId);
+    const it = laComoSoItem(novoItem({ titulo: p.titulo, nota: p.nota, ordemLista, fotos: p.fotos }), listaId);
+    if (p.anexos.length) it.anexos = p.anexos;
     if (p.dentroDe) it.dentroDe = p.dentroDe;
     Banco.item(it);
     return acharItem(it.id) || it;
   }));
   return { itens: valor, rastro };
+}
+/* Um item da Caixa de entrada vai para a lista, no fim dela, como so item: a triagem (Numa lista) e o nome da lista na
+   frente (levarPeloNome). titulo: o texto que fica (sem ele, o de agora); porNome: a marca da regra do nome. Fotos,
+   anexos e detalhes vao junto. A lista de itens (sem data) recusa o que tem data; Um dia aceita, como sempre. */
+function levarDaEntrada(id, listaId, { titulo, porNome } = {}) {
+  const it = acharItem(id), L = laListaViva(listaId);
+  if (!it) laErro("Esse item não existe mais.");
+  if (it.lista !== "entrada" || it.feitoEm) laErro("Este item já foi decidido em outro aparelho.");
+  if (listaId !== LISTA_UMDIA && LA_SO_DE_TAREFA.some(k => !!it[k])) laErro(`Um item de lista não tem data. Tire a data na ficha antes de guardar em ${L.nome}.`);
+  const t = titulo == null ? it.titulo : fxTitulo({ titulo });
+  if (!t) laErro("Todo item precisa de um título.");
+  const fim = laFimDe(arvoreDaLista(listaId).map(n => n.it));
+  const { rastro } = laComRastro(() => {
+    const x = laComoSoItem(laSoltarDaLista(copia(it)), listaId);
+    Object.assign(x, { titulo: t, ordemLista: fim + 1 }, porNome ? { porNome } : {});
+    Banco.item(x);
+  });
+  return { item: acharItem(id) || it, rastro };
 }
 
 /* Ticar ou desticar no lugar, ja conferido. Vale a lista a que o item pertence (listaId), nao a linha: o so item ganha

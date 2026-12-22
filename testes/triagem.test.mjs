@@ -22,8 +22,9 @@ test("abrirTriagem: cartao do mais antigo, N de M, a pergunta e as duas colunas;
   assert.match(h, /data-foto="dono\/f.png"/, "a foto grande");
   assert.match(h, /voz · há 1 dia/);
   assert.match(h, /É uma ação\?/);
-  for (const o of ["anotacao", "umdia", "lixo", "ja", "proxima", "esperar", "agendar", "importante", "plano", "ia"]) assert.match(h, new RegExp(`data-acao="tri" data-o="${o}"`), o);
+  for (const o of ["anotacao", "lista", "lixo", "ja", "proxima", "esperar", "agendar", "importante", "plano", "ia"]) assert.match(h, new RegExp(`data-acao="tri" data-o="${o}"`), o);
   assert.ok(!h.includes('data-o="processo"'), "sem a parte de processos, sem a opcao");
+  assert.ok(!h.includes('data-o="umdia"'), "Um dia mora dentro de Numa lista");
   assert.match(h, /data-acao="tri-mais"/);
   assert.match(h, /data-acao="tri-pular"/);
   assert.ok(!/\p{Extended_Pictographic}/u.test(h));
@@ -99,9 +100,10 @@ test("lixo, um dia e proxima ação (com lugares)", () => {
   m.r('triar("lixo", "a"); triar("umdia", "b")');
   assert.equal(gravado(m, "a").lista, "lixo");
   assert.equal(m.it("b").lista, "umdia");
+  assert.equal(m.r("__brindes.at(-1)"), "Guardado em Um dia.", "Um dia (o atalho de Numa lista) tambem avisa, com Desfazer");
   m.r("__desfazer()");
-  assert.equal(m.it("a").lista, "entrada", "o desfazer do lixo continua valendo depois do Um dia, que nao tem aviso");
-  assert.equal(m.it("b").lista, "umdia");
+  assert.equal(m.it("b").lista, "entrada");
+  assert.equal(gravado(m, "a").lista, "lixo", "o Desfazer de b nao mexe no a");
   m.r('triar("proxima", "c")');
   assert.match(m.html(), /data-acao="tri-ctx" data-v="pc"/);
   m.r('ACOES["tri-ctx"]({ v: "pc" }); ACOES["tri-ctx"]({ v: "rua" }); ACOES["tri-ctx"]({ v: "pc" })');
@@ -249,12 +251,75 @@ test("abrir a triagem com a caixa vazia mostra Pista livre; toda ajuda da triage
   const m2 = caixa("a", "b", "c", "d", "e", "f");
   m2.r('var procTriar = () => {}; abrirTriagem()');
   const usadas = [...m2.html().matchAll(/data-ajuda="([^"]+)"/g)].map(x => x[1]);
-  for (const [o, id] of [["esperar", "a"], ["agendar", "b"], ["anotacao", "c"], ["proxima", "d"], ["ia", "e"]]) {
+  for (const [o, id] of [["esperar", "a"], ["agendar", "b"], ["anotacao", "c"], ["proxima", "d"], ["ia", "e"], ["lista", "f"]]) {
     m2.r(`triar(${J(o)}, ${J(id)})`);
     usadas.push(...[...m2.html().matchAll(/data-ajuda="([^"]+)"/g)].map(x => x[1]));
     m2.semTrava();
     m2.r('ACOES["tri-voltar"]({})');
   }
   for (const k of new Set(usadas)) assert.ok(m2.r(`Array.isArray(AJUDA[${J(k)}])`), k);
-  assert.ok(usadas.includes("eacao") && usadas.includes("maisdetalhes"));
+  assert.ok(usadas.includes("eacao") && usadas.includes("maisdetalhes") && usadas.includes("numalista"));
+});
+
+/* ---------- Numa lista (Listas): substitui o Um dia ---------- */
+test("triagem: Numa lista substitui Um dia, abre as listas com Um dia primeiro, guarda e segue para o próximo, com Desfazer", () => {
+  const m = caixa("a", "b", "c");
+  espiar(m);
+  m.r(`PV.cfg = { "lista.f": { nome: "Filmes", ordem: 1, criada: 1 }, "lista.r": { nome: ${J(RUIM)}, ordem: 2, criada: 1 }, "lista.umdia": { ordem: 9 } }`);
+  m.r("abrirTriagem()");
+  assert.match(m.html(), /data-acao="tri" data-o="lista"><svg[^]*?<b>Numa lista<\/b>/);
+  m.r('triar("lista")');
+  const h = m.html();
+  assert.match(h, /<h3>Numa lista<\/h3>/);
+  assert.match(h, /data-ajuda="numalista"/);
+  const ordem = [...h.matchAll(/data-acao="tri-lista" data-lista="([^"]+)"/g)].map(x => x[1]);
+  assert.deepEqual(ordem, ["umdia", "f", "r"], "Um dia primeiro, mesmo depois das outras na fileira");
+  assert.ok(!h.includes("<img src=x") && h.includes("&quot;&gt;&lt;img src=x"), "o nome da lista passa por esc");
+  assert.ok(!h.includes('data-acao="tri-ok"'), "tocar na lista ja guarda: sem Confirmar");
+  assert.match(h, /data-acao="tri-voltar"/);
+  m.preencher({ "t-titulo": "Interestelar (2014)" });  // o texto do cartao, mudado ali
+  m.semTrava();
+  m.r('ACOES["tri-lista"]({ lista: "f" })');
+  const a = m.it("a");
+  assert.deepEqual([a.lista, a.colecao, a.titulo], ["colecao", "f", "Interestelar (2014)"]);
+  assert.equal(m.r("__brindes.at(-1)"), "Guardado em Filmes.");
+  assert.match(m.html(), /id="t-titulo"[^>]*>Item b<\/textarea>/, "segue para o proximo");
+  assert.match(m.html(), /É uma ação\?/);
+  m.r("__desfazer()");
+  assert.deepEqual([m.it("a").lista, m.it("a").titulo, "colecao" in m.it("a")], ["entrada", "Item a", false], "o Desfazer devolve para a caixa, com o texto de antes");
+  // Um dia pela lista
+  m.preencher({});
+  m.r('triar("lista", "b")');
+  m.semTrava();
+  m.r('ACOES["tri-lista"]({ lista: "umdia" })');
+  assert.equal(m.it("b").lista, "umdia");
+  assert.equal(m.r("__brindes.at(-1)"), "Guardado em Um dia.");
+  // a lista apagada em outro aparelho enquanto a folha estava aberta: avisa e nada muda
+  m.r('triar("lista", "c"); PV.cfg = Object.assign({}, PV.cfg, { "lista.f": null })');
+  m.semTrava();
+  m.r('ACOES["tri-lista"]({ lista: "f" })');
+  assert.equal(m.it("c").lista, "entrada");
+  assert.equal(m.r("__brindes.at(-1)"), "Essa lista não existe mais.");
+  assert.ok(!m.html().includes('data-lista="f"'), "a folha mostra as listas de agora");
+  // a ultima da caixa celebra, depois de gravar
+  m.semTrava();
+  m.r('ACOES["tri-lista"]({ lista: "umdia" })');
+  assert.equal(m.r("__celebrou").length, 0, "ainda tem o a");
+  m.r('triar("lista", "a")');
+  m.semTrava();
+  m.r('ACOES["tri-lista"]({ lista: "umdia" })');
+  assert.equal(m.r("__celebrou").length, 1);
+});
+
+test("triagem: o item com data não vai para uma lista de itens (sem data); para Um dia, vai", () => {
+  const m = carregar({ agoraEm: AGORA, itens: [entrada("a", { dia: "2026-12-20" }), entrada("b", { quando: "2026-12-20T09:00" })] });
+  m.r('PV.cfg = { "lista.f": { nome: "Filmes", ordem: 1, criada: 1 } }');
+  m.r('triar("lista", "a")');
+  m.semTrava();
+  m.r('ACOES["tri-lista"]({ lista: "f" })');
+  assert.equal(m.it("a").lista, "entrada");
+  assert.match(m.r("__brindes.at(-1)"), /Um item de lista não tem data/);
+  m.semTrava();
+  m.r('ACOES["tri-lista"]({ lista: "umdia" })');
+  assert.deepEqual([m.it("a").lista, m.it("a").dia], ["umdia", "2026-12-20"], "Um dia, como antes");
 });

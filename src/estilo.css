@@ -443,6 +443,7 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; }
 .tipos button svg { width: 22px; height: 22px; }
 .tipos button[aria-pressed="true"] { border-color: var(--destaque); color: var(--destaque); box-shadow: inset 0 0 0 1px var(--destaque); }
 .tipos.minutos button .mono { font-size: 1.3rem; color: var(--tinta); }
+.tipos.cap-tipos { grid-template-columns: repeat(3, minmax(0, 1fr)); }  /* os 9 tipos do +: tres fileiras de tres */
 .rodape.entre { justify-content: space-between; align-items: center; }
 .rodape .lado { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .midia { display: flex; align-items: center; gap: 4px; min-height: 44px; }
@@ -451,6 +452,12 @@ body.arrastando, body.arrastando * { cursor: grabbing !important; }
 .ent-captura textarea { min-height: 88px; font-size: 1.1rem; }
 .ent-linha { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ent-triar { align-self: flex-start; }
+/* a faixa "Foram direto para as listas": o texto e a lista a esquerda, o Voltar a direita (embaixo, se nao couber) */
+.ent-levados { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ent-levado { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 12px;
+  border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); }
+.ent-levado-txt { min-width: 0; flex: 1 1 12rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.ent-levado-txt .titulo { overflow-wrap: anywhere; }
 .dica-voz .mono { font-size: .88em; }  /* a letra mono e mais larga: no tamanho do texto ela salta da frase */
 .tri-conta { flex: none; font-size: .9rem; color: var(--tinta-2); }
 .tri-cartao { display: flex; flex-direction: column; gap: 10px; }
@@ -474,6 +481,7 @@ textarea.tri-titulo { min-height: 44px; resize: none; field-sizing: content; fon
 .escolha small { font-size: max(12px, .78rem); line-height: 1.25; color: var(--tinta-2); overflow-wrap: anywhere; }
 .escolha.perigo svg, .escolha.perigo b { color: var(--vermelho); }
 .tri-passo { display: flex; flex-direction: column; gap: 12px; }
+.tri-listas { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: 8px; }
 
 /* ---------- movimento reduzido: so o estado final ---------- */
 @media (prefers-reduced-motion: reduce) {

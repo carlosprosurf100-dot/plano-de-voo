@@ -171,7 +171,7 @@ function telaListas() {
 }
 
 /* ---------- a linha de baixo ---------- */
-/* Guarda e deixa o campo vazio, pronto para o proximo. Varias linhas perguntam "N itens ou 1?", como o +. O segundo
+/* Guarda e deixa o campo vazio, pronto para o proximo. Varias linhas fazem a pergunta do + (perguntarLinhas). O segundo
    Enter logo depois (o eco do teclado, ou o toque duplo no Guardar) nao guarda de novo. */
 function lsGuardarDaLinha(form, listaId) {
   if (toqueRepetido()) return;
@@ -187,11 +187,7 @@ function lsGuardar(listaId, novos) {
   return !!r;
 }
 function lsPerguntarLinhas(listaId, texto) {
-  const n = capLinhas(texto).length;
-  botoesMudaram();
-  abrirFolha({ lsLinhas: { listaId, texto }, classe: "pequena", desenhar: () => cabecalhoFolha("Várias linhas") +
-    `<p class="pergunta">${n} itens ou 1?</p><p class="sub">Cada linha pode virar um item da lista, ou tudo fica num item só, com o resto como nota.</p>` +
-    rodape(`<button type="button" class="bt" data-acao="ls-linhas-1">1 item com nota</button><button type="button" class="bt forte" data-acao="ls-linhas-n">${n} itens</button>`) });
+  perguntarLinhas(capLinhas(texto).length, { onde: "da lista", chave: "variaslista", marca: { lsLinhas: { listaId, texto } }, um: "ls-linhas-1", todos: "ls-linhas-n" });
 }
 function lsResponderLinhas(separado) {
   const P = folhaAtual && folhaAtual.lsLinhas;

@@ -1,8 +1,8 @@
 "use strict";
 /* Todas as explicacoes do "?" moram aqui, num lugar so. Mudou a regra, muda aqui. */
 const AJUDA = {
-  entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem."],
-  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Anotações. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano. Cada escolha abre só o essencial dela; Mais detalhes abre a ficha completa."],
+  entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem. Começou com o nome de uma lista, como \"lista filmes, Interestelar\", vai direto para ela."],
+  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para uma lista (Um dia ou outra) ou para Anotações. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano. Cada escolha abre só o essencial dela; Mais detalhes abre a ficha completa."],
   hoje: ["Hoje", "As ações que você escolheu fazer hoje e as que têm hoje como dia marcado. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
   sapo: ["Sapo do dia", "A tarefa mais importante ou mais chata do dia. A ideia é fazer primeiro, antes de qualquer outra, porque depois dela o dia fica leve."],
   proximas: ["Próximas ações", "Ações concretas que só dependem de você e podem ser feitas a qualquer momento. Cada uma é um passo físico: ligar, escrever, comprar."],
@@ -125,6 +125,8 @@ const AJUDA = {
   itemlista: ["Item da lista", "O que fazer com este item. Virar tarefa e Virar plano de voo levam o item para as suas ações, e ele continua aqui, com a marca; Voltar a ser só item desfaz isso. Abrir mostra a ficha, com detalhes, fotos e anexos. Novo item dentro e Colocar dentro de… montam a árvore. Mudar de lista leva junto os de dentro. Tudo tem Desfazer no aviso de baixo."],
   virartarefalista: ["Virar tarefa", "O item entra em Próximas ações e continua na lista, com a marca de tarefa. Pode ficar sem data, ir para hoje, ter só um dia (não toca) ou dia e hora (toca). O prazo é opcional e vale para qualquer escolha: não toca, só aumenta a prioridade conforme chega perto."],
   levardentro: ["Itens de dentro", "Marcada, cada item aberto logo dentro deste vira um passo do plano, na primeira escala e na ordem da lista. Eles continuam na lista, com a marca de passo do plano. Os ticados, os que já viraram tarefa e os que estão mais para dentro ficam como estão. Apagar o plano devolve todos à lista."],
+  pelonome: ["Foram direto para as listas", "O que você ditou ou escreveu começando com o nome de uma lista, como \"lista filmes, Interestelar\", vai direto para ela, só com o resto do texto. Aparece aqui por 2 dias para você conferir. Voltar para a Entrada traz de volta com o texto inteiro, para decidir na triagem, e aí ele não vai mais sozinho. Item com data ou lembrete fica na Entrada."],
+  numalista: ["Numa lista", "Guarda o item numa das suas listas, no fim dela: Um dia (o que você quer fazer algum dia) ou outra, como Filmes ou Ideias. Ele sai da Entrada sem virar tarefa: não toca e não entra em Hoje. Fotos, anexos e detalhes vão junto. Item com data só vai para Um dia; para outra lista, tire a data na ficha antes."],
   segurar: ["Segurar", "Segure uma tarefa um instante para arrastá-la: na matriz muda o quadrante, no Hoje muda o bloco, no plano muda a ordem. No PC, a tarefa que dá para arrastar se arrasta com o mouse; nas outras listas, segurar o botão do mouse abre o menu rápido."],
 };
 
@@ -133,6 +135,7 @@ const ICO = {
   mais: svg('<path d="M12 5v14M5 12h14"/>'),
   hoje: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
   entrada: svg('<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>'),
+  lista: svg('<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 2.5h6v3H9zM8.5 10.5h7M8.5 14h7M8.5 17.5h4"/>'),  // a prancheta: diferente das Acoes
   acoes: svg('<path d="M4 6h3M4 12h3M4 18h3M10 6h10M10 12h10M10 18h10"/>'),
   planos: svg('<path d="M21 4L3 11l7 2 2 7z"/><path d="M10 13l5-4"/>'),
   arquivo: svg('<path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/>'),

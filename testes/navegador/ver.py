@@ -141,6 +141,12 @@ CENAS = {
     "entrada": ('Banco.item(novoItem({ titulo: "%s", lista: "entrada", exemplo: true })); __ir("entrada");' % LONGO,
                 ['#abas [data-ir="entrada"][aria-current="page"]', ".ent-captura", ".ent-triar"]),
     "triagem": ('abrirTriagem();', ["#folha.triagem .folha-cab h2|Triagem", ".tri-colunas"]),
+    # Listas: a faixa "Foram direto para as listas" (nome comprido) e a Numa lista da triagem, com Um dia primeiro
+    "entrada-pelo-nome": ('criarLista({ nome: "Filmes" }); for (const t of ["lista filmes Interestelar", "lista filmes %s"]) Banco.item(novoItem({ titulo: t, lista: "entrada", exemplo: true })); '
+                          'levarPeloNome(agora()); __ir("entrada");' % LONGO,
+                          [".ent-pelo-nome h2|Foram direto para as listas", '.ent-levado [data-acao="ent-voltar"]|Voltar para a Entrada', ".ent-triar"]),
+    "triagem-lista": ('criarLista({ nome: "Filmes" }); criarLista({ nome: "%s" }); abrirTriagem(); triar("lista");' % LONGO[:60],
+                      ["#folha .tri-passo h3|Numa lista", '#folha [data-acao="tri-lista"][data-lista="umdia"]|Um dia', '#folha [data-acao="tri-voltar"]']),
     "acoes-todas": ('for (const [t, l] of [["Ligar para o dentista", "aguardando"], ["Ler o livro", "umdia"]]) Banco.item(novoItem({ titulo: t, lista: l, exemplo: true })); __ir("acoes", "todas");',
                     ['#abas [data-ir="acoes"][aria-current="page"]', '[data-acao="acoes-sub"][aria-pressed="true"]|Todas']),
     "filtrar": ('T.fData = "com"; T.fRota = "saude"; __ir("acoes", "proximas"); abrirFiltros();',
@@ -241,6 +247,9 @@ CENAS = {
     # tela (navegador sem reconhecimento de voz) a cena acusa, em vez de passar sem medir o branco sobre o destaque
     "captura": ('abrirCaptura("entrada"); var m = document.querySelector("#folha .bt-icone.mic"); if (m) m.classList.add("ouvindo");',
                 ['#folha .tipos button[aria-pressed="true"]', "#folha .bt-icone.mic.ouvindo"]),
+    # o tipo Lista do +: os 9 tipos em tres fileiras e a fileira das listas (uma de nome comprido), Um dia marcada
+    "captura-lista": ('criarLista({ nome: "Filmes" }); criarLista({ nome: "%s" }); abrirCaptura("lista");' % LONGO[:60],
+                      ['#folha .cap-tipos button[aria-pressed="true"]|Lista', '#folha [data-acao="cap-lista"][aria-pressed="true"]|Um dia', "#folha #c-texto"]),
     # a estrela de hoje acesa (a cor do destaque como texto)
     "estrela": ('var e = PV.itens.get("ex-12"); e.hoje = diaISO(); Banco.item(e); __ir("acoes", "todas");', ['.estrela[aria-pressed="true"]']),
     "entrar": ('PV.precisaEntrar = true; desenhoAnterior = null; desenhar();', [".entrar #entrar-email"]),

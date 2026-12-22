@@ -3,24 +3,25 @@
    o cartao com a foto grande, "N de M" e a pergunta unica "E uma acao?", com as escolhas em duas colunas (Nao | Sim).
    Escolha que nao pede mais nada grava na hora; as outras abrem o passo 2 (Tr.passo), so com o essencial dela.
    Mais detalhes guarda o que ja foi escolhido e abre a ficha (abrirEdicao); quando a ficha fecha, a triagem que
-   ficou embaixo ja esta no proximo item. A decisao que esvazia a caixa celebra, sempre depois de Banco.item.
+   ficou embaixo ja esta no proximo item. Numa lista abre as listas (Um dia primeiro): tocar numa guarda o item no fim
+   dela e segue, com Desfazer. A decisao que esvazia a caixa celebra, sempre depois de Banco.item.
 
    De outras partes, chamadas so quando existem: iniciarTimer (Faco ja), abrirEdicao (Mais detalhes), procTriar
    (Processo: a opcao so aparece com ela) e virarPlano / abrirAssistente (Virar plano; sem elas, vira proxima acao). */
 
 /* [opcao, nome, dica, icone] */
-const TRI_NAO = [["anotacao", "Anotação", "Guardar numa pasta", ICO.arquivo], ["umdia", "Um dia", "Talvez, mais tarde", ICO.caixa],
+const TRI_NAO = [["anotacao", "Anotação", "Guardar numa pasta", ICO.arquivo], ["lista", "Numa lista", "Um dia ou outra lista", ICO.lista],
   ["processo", "Processo", "Juntar a um caso", ICO.processo], ["lixo", "Jogar fora", "Vai para o lixo", ICO.lixo]];
 const TRI_SIM = [["ja", "Faço já", "Leva 2 min: liga o timer", ICO.raio], ["proxima", "Próxima ação", "Vai para a lista", ICO.acoes],
   ["esperar", "Esperar alguém", "Fica em Aguardando", ICO.pessoa], ["agendar", "Agendar", "Num dia, ou dia e hora", ICO.agenda],
   ["importante", "Importante", "500 milhas, prazo em 3 dias", ICO.estrela], ["plano", "Virar plano", "Tem vários passos", ICO.planos],
   ["ia", "Para a IA", "O Claude faz, você acompanha", ICO.nuvem]];
 /* as escolhas que abrem o passo 2, com o titulo dele */
-const TRI_PASSO2 = { esperar: "Esperar alguém", agendar: "Agendar", anotacao: "Anotação", proxima: "Próxima ação", ia: "Para um agente de IA" };
+const TRI_PASSO2 = { esperar: "Esperar alguém", agendar: "Agendar", anotacao: "Anotação", proxima: "Próxima ação", ia: "Para um agente de IA", lista: "Numa lista" };
 const TRI_DIAS_DO_IMPORTANTE = 3;
 
 registrarAjuda({
-  eacao: ["É uma ação?", "Se não pede ação: Anotação guarda numa pasta, Um dia fica para depois, Processo junta a um caso que você acompanha e Jogar fora manda para o lixo. Se pede: Faço já liga um timer de 2 minutos; Próxima ação vai para a lista; Esperar alguém fica em Aguardando; Agendar marca o dia (ou dia e hora); Importante ganha 500 milhas e prazo de 3 dias; Virar plano abre o assistente; Para a IA deixa com o Claude. Pular deixa o item para o fim da fila."],
+  eacao: ["É uma ação?", "Se não pede ação: Anotação guarda numa pasta, Numa lista guarda em Um dia ou numa das suas listas, Processo junta a um caso que você acompanha e Jogar fora manda para o lixo. Se pede: Faço já liga um timer de 2 minutos; Próxima ação vai para a lista; Esperar alguém fica em Aguardando; Agendar marca o dia (ou dia e hora); Importante ganha 500 milhas e prazo de 3 dias; Virar plano abre o assistente; Para a IA deixa com o Claude. Pular deixa o item para o fim da fila."],
 });
 
 const triEstado = () => (folhaAtual && folhaAtual.Tr) || null;
@@ -94,7 +95,7 @@ function triRaiz() {
     <div class="tri-col"><div class="rotulo">Sim</div>${TRI_SIM.map(triEscolha).join("")}</div></div>
     <div class="rodape entre"><button type="button" class="bt leve" data-acao="tri-pular">Pular</button><span class="lado">${triBotaoMais()}</span></div>`;
 }
-function triPasso2(Tr) {
+function triPasso2(Tr, it) {
   const p = Tr.passo;
   let corpo = "";
   if (p === "esperar") corpo = campo("Esperando de quem?", '<input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa" autocomplete="off" enterkeyhint="done">', "aguardando");
@@ -104,9 +105,21 @@ function triPasso2(Tr) {
   else if (p === "proxima") corpo = campo("Onde dá para fazer (opcional)", `<div class="trilho" role="group" aria-label="Onde dá para fazer">${locais().map(([id, nome]) =>
     `<button type="button" class="pilula" data-acao="tri-ctx" data-v="${esc(id)}" aria-pressed="${Tr.ctxs.includes(id)}">${esc(nome)}</button>`).join("")}</div>`, "contexto");
   else if (p === "ia") corpo = campo("O pedido para o Claude", `<textarea id="t-pedido" rows="4" data-foco>${esc(Tr.pedido)}</textarea>`, "ia");
+  else if (p === "lista") return `<section class="tri-passo"><h3>${TRI_PASSO2[p]}</h3>${triListas(it)}</section>
+    <div class="rodape entre"><button type="button" class="bt leve" data-acao="tri-voltar">${ICO.voltar}Voltar</button></div>`;
   return `<section class="tri-passo"><h3>${TRI_PASSO2[p]}</h3>${corpo}</section>
     <div class="rodape entre"><button type="button" class="bt leve" data-acao="tri-voltar">${ICO.voltar}Voltar</button>
     <span class="lado">${triBotaoMais()}<button type="button" class="bt forte" data-acao="tri-ok">Confirmar</button></span></div>`;
+}
+
+/* As listas da Numa lista, Um dia primeiro: tocar numa ja guarda (nao ha Confirmar). O item com data so vai para Um dia. */
+function triListas(it) {
+  const umdia = listaPorId(LISTA_UMDIA), todas = [umdia, ...listasCompletas().filter(l => l.id !== LISTA_UMDIA)].filter(Boolean);
+  const comData = !!it && LA_SO_DE_TAREFA.some(k => !!it[k]);
+  return campo("Em qual lista", `<div class="tri-listas" role="group" aria-label="Em qual lista">${todas.map(l =>
+    `<button type="button" class="escolha" data-acao="tri-lista" data-lista="${esc(l.id)}">${l.id === LISTA_UMDIA ? ICO.caixa : ICO.lista}<span><b>${esc(l.nome)}</b>${
+      l.id === LISTA_UMDIA ? "<small>Talvez, mais tarde</small>" : ""}</span></button>`).join("")}</div>`, "numalista") +
+    (comData ? '<p class="sub">Este item tem data: vai para Um dia como está. Para outra lista, tire a data na ficha antes.</p>' : "");
 }
 
 /* ---------- decidir ---------- */
@@ -126,7 +139,11 @@ function triAlvo(Tr, id) {
 /* Grava, passa para o proximo e, se a caixa esvaziou, celebra. Nada antes do Banco.item. */
 function triGravar(Tr, it, texto, desfazer) {
   Banco.item(it);
-  Tr.pulados.delete(it.id);
+  triSeguir(Tr, it.id, texto, desfazer);
+}
+/* Depois de gravar o item `id`: o proximo, a celebracao da caixa vazia e o aviso. */
+function triSeguir(Tr, id, texto, desfazer) {
+  Tr.pulados.delete(id);
   triZerar(Tr);
   Tr.atual = null;
   botoesMudaram();
@@ -134,6 +151,17 @@ function triGravar(Tr, it, texto, desfazer) {
   redesenharFolha("#nenhum");
   if (vazia) celebrar(NIVEIS.entrada, { texto: "Caixa vazia, mente limpa", aviao: true });
   if (texto) brinde(texto, desfazer);
+}
+/* Numa lista: o item vai para o fim da lista, com o texto do cartao. O Desfazer o devolve para a caixa com o texto de
+   antes. Recusou (a lista sumiu, o item tem data): avisa, e o item fica no cartao. */
+function triNaLista(Tr, it, listaId) {
+  let r;
+  try { r = levarDaEntrada(it.id, listaId, { titulo: triTitulo(Tr, it) }); }
+  catch (e) { brinde(e.message); botoesMudaram(); return redesenharFolha("#nenhum"); }
+  triSeguir(Tr, it.id, `Guardado em ${listaPorId(listaId).nome}.`, () => {
+    if (!desfazerLista(r.rastro)) return brinde("Isso já mudou. Nada foi desfeito.");
+    if (triEstado()) redesenharFolha("#nenhum");
+  });
 }
 /* A triagem segue sem decidir este item (ele ficou com outra parte: a ficha, o processo, o assistente). */
 function triDeixarCom(Tr, it, mudou) {
@@ -170,8 +198,8 @@ function triAplicar(it, Tr, passo, parcial) {
   } else return false;
   return true;
 }
-/* opcao: anotacao, umdia, processo, lixo, ja, proxima, esperar, agendar, importante, plano, ia. id: o item (o da vez, sem id).
-   Abre a triagem se ela nao estiver aberta. */
+/* opcao: anotacao, lista, processo, lixo, ja, proxima, esperar, agendar, importante, plano, ia (e umdia, o atalho de Numa
+   lista › Um dia). id: o item (o da vez, sem id). Abre a triagem se ela nao estiver aberta. */
 function triar(opcao, id) {
   const Tr = triEstado() || abrirTriagem(id);
   triGuardar(Tr);  // o titulo da tela e do cartao da vez: lido ANTES de trocar de item (triAlvo zera o titulo ao trocar)
@@ -183,6 +211,7 @@ function triar(opcao, id) {
     botoesMudaram();
     return redesenharFolha();
   }
+  if (opcao === "umdia") return triNaLista(Tr, it, LISTA_UMDIA);  // antes de mexer no titulo: o Desfazer volta o de antes
   const mudou = triAplicarTitulo(Tr, it);
   if (opcao === "processo") {
     if (typeof procTriar !== "function") return;
@@ -196,7 +225,6 @@ function triar(opcao, id) {
     it.lista = "proximas";
     return triGravar(Tr, it, "A tela de planos chega em breve: guardei como próxima ação.");
   }
-  if (opcao === "umdia") { it.lista = "umdia"; return triGravar(Tr, it); }
   if (opcao === "lixo") {
     it.lista = "lixo";
     return triGravar(Tr, it, "Foi para o lixo.", () => { const x = acharItem(it.id) || it; x.lista = "entrada"; Banco.item(x); if (triEstado()) redesenharFolha("#nenhum"); });
@@ -246,6 +274,14 @@ registrarAcoes({
     triar(o);
   },
   "tri-ok"() { if (!toqueRepetido()) triConfirmar(); },
+  /* Numa lista: tocar na lista guarda o item da vez */
+  "tri-lista"(d) {
+    const Tr = triEstado();
+    if (!Tr || !d || !d.lista || toqueRepetido()) return;
+    triGuardar(Tr);
+    const it = triAlvo(Tr);
+    if (it) triNaLista(Tr, it, d.lista);
+  },
   "tri-mais"() { if (!toqueRepetido()) triMais(); },
   "tri-voltar"() {
     const Tr = triEstado();

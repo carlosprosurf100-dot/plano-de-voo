@@ -1,28 +1,35 @@
 "use strict";
-/* captura.js: o "+" e o despejo mental. O estado C, a folha de captura com os 8 tipos, capturar(), a pergunta
-   "N itens ou 1?" quando a caixa de entrada recebe varias linhas, e os anexos da captura (foto, print, audio, PDF).
-   A aba Entrada (telas-entrada.js) usa o mesmo C: o campo grande dela e uma captura do tipo "entrada".
+/* captura.js: o "+" e o despejo mental. O estado C, a folha de captura com os 9 tipos, capturar(), a pergunta
+   das varias linhas (N itens ou um so) quando a caixa de entrada (ou uma lista) recebe varias linhas, e os anexos da captura (foto, print,
+   audio, PDF). A aba Entrada (telas-entrada.js) usa o mesmo C: o campo grande dela e uma captura do tipo "entrada".
+   O tipo Lista guarda direto numa lista (a ultima usada fica marcada, lembrada no aparelho); na Entrada, o texto que
+   comeca com o nome de uma lista ("lista filmes, Interestelar") vai direto para ela (a regra mora em listas-nome.js).
 
    Timer, torre e plano sao de outras partes (iniciarTimer, abrirTorre, capturarPlano): chamados so quando existem.
    Os anexos sobem por Cap.fotos.upload (o mesmo balde das fotos, ate 50 MB): imagem vai para C.fotos (caminho),
    o resto para C.anexos ({ caminho, tipo, nome }). O envio nao segura a tela; o que termina de subir depois de a
    captura ser guardada entra direto no item salvo. */
 
-const C = { tipo: "entrada", texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "" };
-const TIPOS_DE_CAPTURA = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
+const C = { tipo: "entrada", texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "", lista: "" };
+const TIPOS_DE_CAPTURA = [["entrada", "Entrada", ICO.entrada], ["lista", "Lista", ICO.lista], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
   ["timer", "Timer", ICO.relogio], ["plano", "Plano", ICO.planos], ["torre", "O que faço?", ICO.torre], ["despejo", "Despejo mental", ICO.despejo]];
 const LIMITE_DO_ANEXO = 50 * 1024 * 1024;  // o balde "fotos" aceita ate 50 MB por arquivo
 /* como cada tipo de texto se apresenta: [rotulo, chave do "?", dica do campo] */
-const CAMPO_DA_CAPTURA = { entrada: ["Caixa de entrada", "entrada", "O que está na sua cabeça? Sem organizar."], tarefa: ["Próxima ação", "proximas", "Qual é a ação? Um passo concreto."],
+const CAMPO_DA_CAPTURA = { entrada: ["Caixa de entrada", "entrada", "O que está na sua cabeça? Sem organizar."],
+  lista: ["O que guardar", "listamais", "Um filme, um livro, uma ideia, um link."], tarefa: ["Próxima ação", "proximas", "Qual é a ação? Um passo concreto."],
   hoje: ["Entra na lista de hoje", "hoje", "O que você vai fazer hoje?"], plano: ["Plano de voo", "planos", "Aonde você quer chegar?"], despejo: ["Despejo mental", "despejo", "Uma coisa por linha."] };
 const GUARDADO_NA_CAPTURA = { entrada: "Guardado na caixa de entrada.", tarefa: "Próxima ação criada.", hoje: "Entrou na lista de hoje.", lembrete: "Lembrete criado.",
   plano: "A tela de planos chega em breve: guardei como próxima ação." };
+const CAP_CHAVE_LISTA = "pv:lista-do-mais";  // a ultima lista usada no tipo Lista, so neste aparelho
 /* de onde o item veio, como a Entrada mostra: o Ditado do PC, o Compartilhar do celular, um agente, esta pagina */
 const NOMES_DA_ORIGEM = { voz: "voz", compartilhado: "compartilhado", agente: "agente", pagina: "digitado" };
 
 registrarAjuda({
-  novo: ["O que criar", "Entrada guarda sem decidir nada. Tarefa vira próxima ação. Para hoje entra na lista de hoje. Lembrete toca no dia e na hora. Timer liga um relógio de foco. Plano abre o assistente. O que faço? mostra a próxima missão. Despejo mental guarda várias linhas de uma vez."],
+  novo: ["O que criar", "Entrada guarda sem decidir nada. Lista guarda direto numa das suas listas. Tarefa vira próxima ação. Para hoje entra na lista de hoje. Lembrete toca no dia e na hora. Timer liga um relógio de foco. Plano abre o assistente. O que faço? mostra a próxima missão. Despejo mental guarda várias linhas de uma vez."],
   varias: ["Várias linhas", "Cada linha pode virar um item separado da caixa de entrada, para você decidir um por um na triagem. Ou tudo vira um item só: a primeira linha é o título e o resto fica como nota."],
+  variaslista: ["Várias linhas", "Cada linha pode virar um item separado da lista, na ordem em que você escreveu. Ou tudo vira um item só: a primeira linha é o título e o resto fica como nota. A foto e o anexo vão com o primeiro."],
+  qualista: ["Em qual lista", "A lista que recebe o que você escrever. A última que você usou aqui vem marcada (vale para este aparelho). Para criar uma lista nova, vá em Memória › Listas."],
+  listamais: ["Guardar numa lista", "O que não é tarefa: um filme para ver, um livro, uma ideia, um link. Vai direto para a lista escolhida, sem passar pela triagem, e não toca nem entra em Hoje. Na Entrada também dá: comece com o nome da lista, como \"lista filmes, Interestelar\"."],
   ditar: ["Ditar", "Toque, fale e o texto aparece no campo. Toque de novo para parar. Funciona no Chrome e no Edge; no celular, use o microfone do teclado."],
   anexar: ["Anexar", "Foto, print, áudio, PDF ou outro arquivo, até 50 MB cada. As imagens viram fotos do item; o resto fica como anexo. No PC, Ctrl+V cola um print."],
 });
@@ -144,14 +151,14 @@ function capGuardar() {
   if (temCampo("#c-alarme")) C.alarme = valor("#c-alarme");
 }
 function capLimpar() {
-  Object.assign(C, { texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "" });
+  Object.assign(C, { texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "", lista: "" });
   const el = document.getElementById("entrada-texto");  // o campo da aba Entrada mostra o mesmo C
   if (el) el.value = "";
 }
 const capNoPC = () => { try { return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: fine)").matches; } catch (e) { return false; } };
 function capDesenhar() {
   const t = C.tipo;
-  const tipos = `<div class="tipos" role="group" aria-label="O que você quer criar">${TIPOS_DE_CAPTURA.map(([k, nome, ico]) =>
+  const tipos = `<div class="tipos cap-tipos" role="group" aria-label="O que você quer criar">${TIPOS_DE_CAPTURA.map(([k, nome, ico]) =>
     `<button type="button" data-acao="cap-tipo" data-v="${k}" aria-pressed="${t === k}">${ico}<span>${nome}</span></button>`).join("")}</div>`;
   const guardar = rotulo => `<div class="rodape entre">${botoesDaCaptura("c-texto")}<button type="button" class="bt forte" data-acao="capturar">${rotulo}</button></div>` +
     (capNoPC() ? `<p class="sub">No PC, Ctrl+Enter guarda${Cap.fotos ? " e Ctrl+V cola um print" : ""}.</p>` : "");
@@ -168,7 +175,8 @@ function capDesenhar() {
       blocoAnexosDaCaptura() + guardar("Criar lembrete");
   } else {
     const [rotulo, chave, dica] = CAMPO_DA_CAPTURA[t] || CAMPO_DA_CAPTURA.entrada, despejo = t === "despejo";
-    corpo = campo(rotulo, `<textarea id="c-texto" data-foco rows="${despejo ? 8 : 3}" placeholder="${dica}">${esc(C.texto)}</textarea>`, chave) +
+    corpo = (t === "lista" ? campo("Em qual lista", pilulas(listasCompletas().map(l => [l.id, l.nome]), capListaEscolhida(), "cap-lista"), "qualista") : "") +
+      campo(rotulo, `<textarea id="c-texto" data-foco rows="${despejo ? 8 : 3}" placeholder="${dica}">${esc(C.texto)}</textarea>`, chave) +
       (despejo ? campo("Cada linha vira", pilulas([["entrada", "Item da caixa de entrada"], ["anotacao", "Anotação"]], C.vira, "despejo-vira"), "cadalinha") +
         (C.vira === "anotacao" ? campo("Onde guardar", pilulasDePasta(C.pasta, "cap-pasta"), "ondeguardar") : "") : "") +
       (t === "plano" && typeof capturarPlano !== "function" ? '<p class="sub">A tela de planos chega em breve: por enquanto, o que você escrever vira uma próxima ação.</p>' : "") +
@@ -219,7 +227,12 @@ function capturar() {
   if (t === "plano" && typeof capturarPlano === "function") return capturarPlano();
   if (t === "despejo") return capGravarDespejo(linhas);
   if (!texto && !capTemAnexo()) return brinde("Escreva alguma coisa primeiro.");
-  if (t === "entrada" && linhas.length >= 2) return abrirDespejo(linhas.length);
+  if ((t === "entrada" || t === "lista") && linhas.length >= 2) return abrirDespejo(linhas.length, t === "lista");
+  if (t === "lista") return capNaLista(capListaEscolhida(), [{ titulo: linhas[0] || capTituloSemTexto() }], true);
+  if (t === "entrada") {  // "lista filmes, Interestelar": vai direto, mesmo sem internet (vai para a fila como qualquer item)
+    const achou = listaPeloNome(texto, listasCompletas());
+    if (achou) return capNaLista(achou.id, [{ titulo: achou.resto }], false, `Foi para ${listaPorId(achou.id).nome}.`);
+  }
   if (t === "lembrete" && !C.lembrete) return brinde("Escolha o dia e a hora do lembrete.");
   const [titulo, ...resto] = texto.split("\n");
   const it = capNovoItem({ titulo: titulo.trim() || capTituloSemTexto(), nota: resto.join("\n").trim() }, true);
@@ -242,16 +255,42 @@ function capGravarDespejo(linhas) {
   capDepoisDeGravar(itens, anot ? `${plural(itens.length, "anotação guardada", "anotações guardadas")} em ${nomeDaPasta(rota, sub)}.`
     : `${plural(itens.length, "item", "itens")} na caixa de entrada.`);
 }
-/* Varias linhas na caixa de entrada: N itens separados ou 1 item com nota? */
-function abrirDespejo(n) {
+/* Guarda na lista (o tipo Lista e o nome da lista na Entrada): as fotos e os anexos da captura vao com o primeiro. O
+   Desfazer tira o que nasceu. lembrar: a lista vira a marcada do tipo Lista neste aparelho. */
+function capNaLista(listaId, novos, lembrar, texto) {
+  novos[0] = Object.assign({}, novos[0], { fotos: C.fotos.slice(), anexos: C.anexos.slice() });
+  let r;
+  try { r = guardarNaLista(listaId, novos); } catch (e) { return brinde(e.message); }
+  if (lembrar) gravarNoAparelho(CAP_CHAVE_LISTA, listaId);
+  const L = listaPorId(listaId);
+  capDepoisDeGravar(r.itens, texto || (r.itens.length === 1 ? `Guardado em ${L.nome}.` : `${r.itens.length} itens guardados em ${L.nome}.`));
+}
+/* A lista marcada no tipo Lista: a que ele tocou agora, senao a ultima usada neste aparelho, senao Um dia. */
+function capListaEscolhida() {
+  for (const id of [C.lista, lerDoAparelho(CAP_CHAVE_LISTA)]) if (id && listaPorId(id)) return id;
+  return LISTA_UMDIA;
+}
+/* A pergunta das varias linhas, a mesma na Entrada, no tipo Lista e na linha de baixo de uma lista: N itens ou um so?
+   onde: "da caixa de entrada" ou "da lista"; marca: o que a folha leva (quem responde a acha por ela); um e todos: as
+   acoes dos dois botoes. */
+function perguntarLinhas(n, { onde, chave, marca, um, todos }) {
   botoesMudaram();  // a pergunta abre onde estava o botao de guardar
-  abrirFolha({ despejo: true, classe: "pequena", desenhar: () => cabecalhoFolha("Várias linhas", "varias") +
-    `<p class="pergunta">${n} itens ou 1?</p><p class="sub">Cada linha pode virar um item da caixa de entrada, ou tudo fica num item só, com o resto como nota.</p>` +
-    rodape(`<button type="button" class="bt" data-acao="despejo-1">1 item com nota</button><button type="button" class="bt forte" data-acao="despejo-n">${n} itens</button>`) });
+  abrirFolha(Object.assign({ classe: "pequena", desenhar: () => cabecalhoFolha("Várias linhas", chave) +
+    `<p class="pergunta">${n} itens ou 1?</p><p class="sub">Cada linha pode virar um item ${onde}, ou tudo fica num item só, com o resto como nota.</p>` +
+    rodape(`<button type="button" class="bt" data-acao="${um}">1 item com nota</button><button type="button" class="bt forte" data-acao="${todos}">${n} itens</button>`) }, marca));
+}
+/* Varias linhas na caixa de entrada (ou no tipo Lista): N itens separados ou 1 item com nota? */
+function abrirDespejo(n, naLista) {
+  perguntarLinhas(n, naLista ? { onde: "da lista", chave: "variaslista", marca: { despejo: true }, um: "despejo-1", todos: "despejo-n" }
+    : { onde: "da caixa de entrada", chave: "varias", marca: { despejo: true }, um: "despejo-1", todos: "despejo-n" });
 }
 function capDespejar(separado) {
   const texto = String(C.texto || "").trim(), linhas = capLinhas(texto);
   if (!linhas.length) return fecharFolha();
+  if (C.tipo === "lista") {
+    const [titulo, ...resto] = texto.split("\n");
+    return capNaLista(capListaEscolhida(), separado ? linhas.map(l => ({ titulo: l })) : [{ titulo: titulo.trim(), nota: resto.join("\n").trim() }], true);
+  }
   let itens;
   if (separado) itens = linhas.map((l, k) => capNovoItem({ titulo: l, criado: agora() + k }, k === 0));
   else { const [titulo, ...resto] = texto.split("\n"); itens = [capNovoItem({ titulo: titulo.trim(), nota: resto.join("\n").trim() }, true)]; }
@@ -302,6 +341,13 @@ registrarAcoes({
     redesenharFolha("#nenhum");
   },
   /* cada linha do despejo vira anotacao ou item da Caixa de entrada (no 3.0, morava em ACOES_ANOTACOES) */
+  /* o tipo Lista: qual lista recebe (o que estava escrito fica) */
+  "cap-lista"(d) {
+    capGuardar();
+    if (listaPorId(d.v)) C.lista = d.v;
+    botoesMudaram();
+    redesenharFolha("#c-texto");
+  },
   "despejo-vira"(d) { C.vira = d.v === "entrada" ? "entrada" : "anotacao"; guardarDigitado(); botoesMudaram(); redesenharFolha("#c-texto"); },
   "despejo-n"() { if (!toqueRepetido()) capDespejar(true); },
   "despejo-1"() { if (!toqueRepetido()) capDespejar(false); },

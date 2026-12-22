@@ -15,6 +15,10 @@ function aoMudarDados() {
   varrer();
   gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir e quando chegam dados (na nuvem, so logo depois de ler o banco)
   acertarPassos();  // os passos (passos.js): a conversao dos antigos e o acerto das maes, tambem so logo depois de ler o banco
+  /* o nome da lista na frente (listas-nome.js): "lista filmes, Interestelar" que chegou na caixa vai para Filmes, na
+     nuvem so com o banco recem-lido, e quem esta com o app aberto ve o aviso. So aqui: o MCP nao carrega este arquivo. */
+  const levados = levarPeloNome(agora());
+  if (levados.length) entAvisarLevados(levados);
   if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
   /* a aba aberta pelo endereco (#memoria, #planos) busca o que precisa, como se ele tivesse entrado nela: uma vez,
      com os dados e a conta prontos, e antes do desenho (a primeira tela ja mostra o "buscando") */
