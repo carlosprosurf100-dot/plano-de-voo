@@ -389,11 +389,13 @@ function lsQueFica(ficam) {
   const virou = planos === ficam.length ? "plano de voo" : planos ? "plano de voo ou processo" : "processo";
   return ficam.length === 1 ? `${lsNomes(ficam)} fica na lista: virou ${virou}.` : `${lsNomes(ficam)} ficam na lista: viraram ${virou}.`;
 }
-function lsLixo(id) {
+/* antes: o que fecha logo antes de jogar fora (a ficha, quando o Lixo vem dela; a pergunta abre por cima dela). */
+function lsLixo(id, antes) {
   const it = acharItem(id);
   if (!it) return;
   const dentro = dentroNaLista(id), ficam = dentro.filter(i => ["plano", "processo"].includes(situacaoNaLista(i))), vao = dentro.length - ficam.length;
   const fazer = () => {
+    if (antes) antes();
     const r = lsTentar(() => jogarForaDaLista(id));
     botoesMudaram();
     if (r) lsAvisar(r.ficaram.length ? "Foi para o lixo. O que virou plano ou processo ficou na lista." : "Foi para o lixo.", r.rastro);

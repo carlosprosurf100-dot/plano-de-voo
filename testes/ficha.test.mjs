@@ -945,3 +945,43 @@ test("mandar para Um dia pela Lista da ficha uma tarefa que veio de Filmes: volt
   assert.deepEqual([m.it("t").lista, m.it("t").colecao, m.it("t").hoje], ["colecao", "f", null]);
   assert.equal(m.r("__brindes").pop(), "Voltou para Filmes.");
 });
+
+test("Lixo da ficha de um item de lista com itens dentro: a mesma pergunta e o mesmo resultado da folha do item; Cancelar volta para a ficha", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [{ id: "pm", destino: "Maratona", estado: "em_voo", origem: "pl", escalas: [] }], itens: [
+    doFilme("s", { titulo: "Breaking Bad" }),
+    doFilme("t1", { titulo: "Temporada 1", dentroDe: "s", ordemLista: 1 }),
+    doFilme("t2", { titulo: "Temporada 2", dentroDe: "s", ordemLista: 2 }),
+    doFilme("e1", { titulo: "Episódio final", dentroDe: "t2", ordemLista: 1 }),
+    doFilme("pl", { titulo: "Maratona", dentroDe: "s", ordemLista: 3, lista: "origem", plano: "pm", antes: { lista: "colecao", plano: null, escala: null } }),
+    doFilme("u", { titulo: "Velejar", lista: "umdia", colecao: undefined, ordemLista: 1 }),
+    doFilme("u1", { titulo: "Comprar o barco", lista: "umdia", colecao: undefined, dentroDe: "u", ordemLista: 1 }),
+    doFilme("tf", { titulo: "Ver no cinema", lista: "proximas", ordemLista: 4 }),
+    doFilme("tf1", { titulo: "Pipoca", dentroDe: "tf", ordemLista: 1 })] });
+  m.r(`PV.cfg = ${J(FILMES)}`);
+  const ach = id => ultimo(m, id);  // o que vai para o lixo sai de PV.itens: vale a ultima gravacao
+  const lixo = id => { m.r(`fecharTodasAsFolhas(); abrirEdicao(${J(id)})`); m.semTrava(); m.r(`ACOES["ficha-mais"]({ id: ${J(id)} })`); m.semTrava(); m.r(`ACOES["lixo-ficha"]({ id: ${J(id)} })`); };
+  lixo("s");
+  assert.match(m.html(), /Mandar para o lixo “Breaking Bad” e 3 itens de dentro\? “Maratona” fica na lista: virou plano de voo\./);
+  assert.equal(m.it("s").lista, "colecao", "só pergunta");
+  m.r("fecharFolha()");
+  assert.equal(m.r("folhaAtual.id"), "s", "Cancelar volta para a ficha");
+  lixo("s");
+  m.semTrava(); m.r('ACOES["confirmar-ok"]({})');
+  assert.deepEqual(["s", "t1", "t2", "e1"].map(id => ach(id).lista), ["lixo", "lixo", "lixo", "lixo"], "o item e os de dentro, em todos os níveis");
+  assert.deepEqual(["t1", "t2", "e1"].map(id => ach(id).lixoCom), ["s", "s", "s"]);
+  assert.deepEqual([m.it("pl").lista, m.r('listaArvore("f").pai.has("pl")'), m.r('itensDaLista("f").map(i => i.id)').includes("pl")], ["origem", false, true], "o plano fica na lista, na raiz");
+  assert.equal(m.r("folhaAtual"), null);
+  assert.equal(m.r("__brindes").at(-1), "Foi para o lixo. O que virou plano ou processo ficou na lista.");
+  m.r("__desfazer()");
+  assert.deepEqual(m.r('dentroNaLista("s").map(i => i.id)'), ["t1", "t2", "e1", "pl"], "o Desfazer devolve a árvore");
+  assert.equal(m.it("s").lista, "colecao");
+  /* o item de Um dia com um item dentro: a mesma pergunta */
+  lixo("u");
+  assert.match(m.html(), /Mandar para o lixo “Velejar” e 1 item de dentro\?/);
+  m.semTrava(); m.r('ACOES["confirmar-ok"]({})');
+  assert.deepEqual([ach("u").lista, ach("u1").lista, ach("u1").lixoCom], ["lixo", "lixo", "u"]);
+  /* a tarefa que veio da lista continua como sempre: só ela vai, sem pergunta, e o de dentro sobe para a raiz */
+  lixo("tf");
+  assert.equal(m.r("folhaAtual"), null, "sem pergunta");
+  assert.deepEqual([ach("tf").lista, m.it("tf1").lista, m.r('listaArvore("f").pai.has("tf1")')], ["lixo", "colecao", false]);
+});

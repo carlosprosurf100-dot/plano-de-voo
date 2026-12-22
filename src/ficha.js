@@ -733,12 +733,15 @@ function fxMandarParaOLixo(id, bt) {
   }
   brinde(levados.length ? `Foi para o lixo, com ${plural(levados.length, "passo aberto", "passos abertos")}.` : "Foi para o lixo.", voltar);
 }
-/* O Lixo da ficha: na lixeira, apaga de vez; numa ocorrencia, pergunta o que excluir; o resto vai direto para o lixo. */
+/* O Lixo da ficha: na lixeira, apaga de vez; numa ocorrencia, pergunta o que excluir; o resto vai direto para o lixo.
+   O so item de uma lista com itens dentro vai como na folha do item (lsLixo): com os de dentro, depois da pergunta com
+   a contagem; Cancelar volta para a ficha. A tarefa que veio de uma lista vai sozinha, como sempre. */
 function fxLixo(id) {
   const it = acharItem(id);
   if (!it) return;
   if (it.lista === "lixo") { Banco.apagarItem(it.id); fxFecharFicha(id); desenhar(); return brinde("Apagado de vez."); }
   if (serieDoItem(it)) return fxAbrirExcluirSerie(id);
+  if (typeof lsLixo === "function" && situacaoNaLista(it) === "item" && dentroNaLista(id).length) return lsLixo(id, () => fxFecharFicha(id));
   fxFecharFicha(id);
   fxMandarParaOLixo(id);
   desenhar();
