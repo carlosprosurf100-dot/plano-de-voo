@@ -182,6 +182,10 @@ const PV = { itens: new Map(), planos: new Map(), processos: new Map(), cfg: {},
   tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0 };  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
 const ATIVAS = ["entrada", "proximas", "aguardando", "umdia", "referencia"];
 
+/* Concluida para as contas do app (milhas, sequencia de dias, balanco, revisao, progresso): o item ticado de uma lista
+   (lista = "colecao") tem feitoEm, mas nao e uma conquista. */
+const contaComoFeita = i => !!i.feitoEm && i.lista !== "colecao";
+
 const agora = () => Date.now();
 const novoId = () => agora().toString(36) + Math.random().toString(36).slice(2, 7);
 const dois = n => String(n).padStart(2, "0");
@@ -280,8 +284,13 @@ const planosVivos = () => [...PV.planos.values()].filter(p => p.estado === "em_v
    antes, e guardada ela deixaria os passos abertos soltos. */
 function guardarConcluidas() {
   const corte = inicioDoDia(), comPassoAberto = maesComPassoAberto();
-  for (const i of [...PV.itens.values()]) if (i.feitoEm && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia" && !esperaAMae(i) && !comPassoAberto.has(i.id)) {
-    Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false });
+  for (const i of [...PV.itens.values()]) if (contaComoFeita(i) && i.feitoEm < corte && ATIVAS.includes(i.lista) && i.lista !== "referencia" && !esperaAMae(i) && !comPassoAberto.has(i.id)) {
+    /* o item de Um dia (sem de cima) conclui e continua na lista dele, ticado: lembra de onde veio e que era so item. A
+       tarefa perde a marca que ficou de outra vez (ela faria a linha "feito" ser lida como so item, situacaoNaLista) */
+    const eraItem = i.lista === "umdia" && !i.pai;
+    lembrarDaLista(i);
+    Object.assign(i, { lista: "feito", hoje: null, dia: null, sapo: false }, eraItem ? { eraItem: true } : {});
+    if (!eraItem) delete i.eraItem;
     Banco.item(i);
   }
 }
@@ -293,7 +302,9 @@ function EXEMPLOS() {
   return {
     cfg: { "rota.saude": { nome: "Saúde", peso: 2, ordem: 3, subs: [{ id: "ex-sub", nome: "Exames" }] },
       /* a grade de hoje existe mesmo no fim de semana, para a previa mostrar o Hoje em blocos */
-      ["grade." + new Date(agora()).getDay()]: GRADE_DE_FABRICA.map(b => Object.assign({}, b)) },
+      ["grade." + new Date(agora()).getDay()]: GRADE_DE_FABRICA.map(b => Object.assign({}, b)),
+      /* uma lista de exemplo, em kanban: some junto com os exemplos (ajustes.js) */
+      "lista.ex-filmes": { nome: "Exemplo: filmes", ordem: 1, ver: "quadro", relembrar: false, exemplo: true, criada: agora() } },  // sem `colunas`: valem as de fabrica (Ideia, Em andamento, Feito)
     itens: [
       it({ id: "ex-1", titulo: "Exemplo: ideia de vitrine nova para o site", lista: "entrada" }),
       it({ id: "ex-2", titulo: "Exemplo: print do concorrente que vi no Instagram", lista: "entrada" }),
@@ -311,6 +322,9 @@ function EXEMPLOS() {
       it({ id: "ex-13", titulo: "Exemplo: arrumar a gaveta de cabos", lista: "proximas", contexto: "casa", minutos: 20, hoje, bloco: { dia: hoje, id: "h1430" } }),
       it({ id: "ex-6", titulo: "Exemplo: resposta do contador sobre o DAS", lista: "aguardando", quem: "Contador" }),
       it({ id: "ex-7", titulo: "Exemplo: curso de fotografia de produto", lista: "umdia" }),
+      it({ id: "ex-l1", titulo: "Exemplo: Interestelar", lista: "colecao", colecao: "ex-filmes", coluna: "ideia", ordemLista: 1 }),
+      it({ id: "ex-l2", titulo: "Exemplo: ver um clássico do cinema mudo", lista: "colecao", colecao: "ex-filmes", coluna: "andamento", ordemLista: 2 }),
+      it({ id: "ex-l3", titulo: "Exemplo: trilha sonora", lista: "colecao", colecao: "ex-filmes", dentroDe: "ex-l1", ordemLista: 3 }),
       it({ id: "ex-anot", titulo: "Exemplo: resultado do colesterol", lista: "referencia", rota: "saude", sub: "ex-sub", nota: "Pedir 2ª via no laboratório" }),
     ],
     planos: [novoPlano({
@@ -570,8 +584,10 @@ function ordemAoSoltar(lista, id, antesDeId) {
 const passosAbertos = (planoId, escalaId) => acoesDoPlano(planoId, escalaId).filter(i => i.lista === "passo" && !i.feitoEm);
 
 /* O que a pagina guarda na memoria e no cache: as listas ativas, os passos, os itens guardados nos
-   planos e as tarefas concluidas de um plano (sem elas, o aviao andaria para tras no dia seguinte). */
-const ficaNaMemoria = it => ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "origem" || (it.lista === "feito" && !!it.plano);
+   planos, as tarefas concluidas de um plano (sem elas, o aviao andaria para tras no dia seguinte) e o que e de uma
+   lista de itens (filmes, ideias...): o item dela e o que foi concluido e continua nela. */
+const ficaNaMemoria = it => ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "origem" || it.lista === "colecao" ||
+  (it.lista === "feito" && (!!it.plano || !!it.colecao));
 
 /* ---- ligacoes entre planos ---- */
 function ondeChega(p) {
@@ -697,20 +713,26 @@ function faltaNoPlano(p) {
 }
 
 /* ---- passo <-> tarefa ---- */
-/* escolha: { modo: "sem" | "hoje" | "data", dia, hora, alarme }. So com hora a tarefa toca.
-   Devolve "" ou a mensagem de erro; com erro, nada muda. */
+/* As datas de "virar tarefa" (do passo, aqui; do item de lista, em listas-acoes.js). escolha: { modo: "sem" | "hoje" |
+   "data", dia, hora }. Devolve { erro: "" ou a mensagem, datas: { hoje, dia, quando } }. So com hora a tarefa toca. */
+function datasDaEscolha(escolha, agoraMs = agora()) {
+  const e = escolha || {}, hoje = diaISO(new Date(agoraMs)), datas = { hoje: null, dia: null, quando: null };
+  if (e.modo === "hoje") datas.hoje = hoje;
+  if (e.modo === "data") {
+    if (!e.dia) return { erro: "Escolha o dia.", datas };
+    if (e.dia < hoje) return { erro: "Escolha um dia que ainda não passou.", datas };
+    if (e.hora) {
+      datas.quando = `${e.dia}T${e.hora}`;
+      if (msDoQuando(datas.quando) <= agoraMs) return { erro: "Escolha um horário que ainda não passou.", datas };
+    } else datas.dia = e.dia;
+  }
+  return { erro: "", datas };
+}
+/* escolha: { modo, dia, hora, alarme }. Devolve "" ou a mensagem de erro; com erro, nada muda. */
 function virarTarefa(it, escolha, agoraMs = agora()) {
   if (!it || it.lista !== "passo" || it.feitoEm) return PASSO_MUDOU;
-  const hoje = diaISO(new Date(agoraMs)), datas = { hoje: null, dia: null, quando: null };
-  if (escolha.modo === "hoje") datas.hoje = hoje;
-  if (escolha.modo === "data") {
-    if (!escolha.dia) return "Escolha o dia.";
-    if (escolha.dia < hoje) return "Escolha um dia que ainda não passou.";
-    if (escolha.hora) {
-      datas.quando = `${escolha.dia}T${escolha.hora}`;
-      if (msDoQuando(datas.quando) <= agoraMs) return "Escolha um horário que ainda não passou.";
-    } else datas.dia = escolha.dia;
-  }
+  const { erro, datas } = datasDaEscolha(escolha, agoraMs);
+  if (erro) return erro;
   Object.assign(it, datas, { lista: "proximas" });
   if (datas.quando) it.alarme = escolha.alarme || "lembrete"; else delete it.alarme;
   delete it.depois;
@@ -730,6 +752,7 @@ function ficaNaLista(it, agoraMs = agora()) {
   return msDoQuando(it.quando) > agoraMs || !!(it.dia && it.dia > diaISO(new Date(agoraMs)));
 }
 function levarParaOPlano(it, planoId, agoraMs = agora()) {
+  if (typeof lembrarDaLista === "function") lembrarDaLista(it);  // o item de Um dia continua nela, com a marca do plano
   const fica = ficaNaLista(it, agoraMs);
   it.antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
   if (!fica) it.lista = "origem";
@@ -1572,7 +1595,10 @@ function passosDoLixo(maeId) {
     vistos.add(i.id);
     if (i.lista === "lixo" && i.lixoCom === maeId) voltam.push(i);
   }
-  for (const p of voltam) Banco.item(Object.assign(copia(p), { lista: "proximas", lixoCom: null }));
+  for (const p of voltam) {
+    const x = copia(p), paraLista = devolverAoLugarDoLixo(x);  // o que era so item de lista volta para a lista
+    Banco.item(Object.assign(x, paraLista ? {} : { lista: "proximas" }, { lixoCom: null }));
+  }
   const ids = voltam.map(p => p.id);
   PV.arquivo = PV.arquivo.filter(i => !ids.includes(i.id));
   return ids;
@@ -1646,7 +1672,7 @@ function idDoPassoAntigo(itemId, subId) {
 
 const MAPA_LISTAS = [["proximas", "Próximas ações"], ["referencia", "Anotações"], ["entrada", "Caixa de entrada"], ["aguardando", "Aguardando"], ["umdia", "Um dia"]];
 const mapaNoAr = p => !!p && p.estado === "em_voo";
-const mapaAberto = i => !!i && !i.feitoEm && i.lista !== "lixo" && i.lista !== "origem" && i.lista !== "feito";
+const mapaAberto = i => !!i && !i.feitoEm && i.lista !== "colecao" && i.lista !== "lixo" && i.lista !== "origem" && i.lista !== "feito";
 const mapaPorOrdem = (a, b) => (chaveDeOrdem(a) - chaveDeOrdem(b)) || ((a.criado || 0) - (b.criado || 0));
 
 /* A mae esta no mapa? Aberta, e fora de plano numa lista do Patio, dentro de um plano no ar, ou no "Plano apagado" do
@@ -1966,7 +1992,10 @@ function gerarOcorrencias(agoraMs, soSerie) {
 }
 /* Na nuvem, so logo depois de ler o banco: o cache, ou um aparelho que dormiu, pode trazer uma serie velha. */
 const FRESCOR_PARA_GERAR = 30000;
-const podeGerarOcorrencias = () => !!PV.pronto && !PV.precisaEntrar && (!Banco.nuvem || (PV.leuEm > 0 && agora() - PV.leuEm < FRESCOR_PARA_GERAR));
+/* O banco foi lido nesta pagina ha menos de 30 s (sem nuvem, sempre). Vale tambem a leitura cortada (mais de 1.000
+   tarefas ativas, frescoEm = 0): a configuracao vem sempre inteira. Usam: as repeticoes e a lembranca do dia. */
+const bancoLidoHaPouco = (agoraMs = agora()) => !Banco.nuvem || (PV.leuEm > 0 && agoraMs - PV.leuEm < FRESCOR_PARA_GERAR);
+const podeGerarOcorrencias = () => !!PV.pronto && !PV.precisaEntrar && bancoLidoHaPouco();
 const gerarSePuder = agoraMs => (podeGerarOcorrencias() ? gerarOcorrencias(agoraMs) : 0);
 /* A virada do dia: na nuvem, le o banco de novo (a resposta cai no aoMudarDados, que gera); sem nuvem, gera ja. */
 function gerarNaViradaDoDia(agoraMs) {
@@ -2066,6 +2095,7 @@ function etiquetaDaSerie(i) {
    A rota do plano fica com ele (herda antes de soltar o plano). milhas, fotos, nota, titulo, rota, sub e feitoEm nao mudam. */
 function paraAnotacao(it) {
   if (!it) return it;
+  if (typeof lembrarDaLista === "function") lembrarDaLista(it);  // o item de Um dia continua nela, como anotacao
   const plano = it.plano ? PV.planos.get(it.plano) : null;
   if (!rotaPorId(it.rota) && plano) { const r = rotaDoPlano(plano); if (r) it.rota = r; }
   it.lista = "referencia";
@@ -2130,6 +2160,8 @@ function rotuloDaOrigem({ origem, agente, via } = {}) {
   else if (origem === "site") r = celular ? "Celular · site" : "PC · site";
   else if (origem === "celular-captura") r = "Celular · Caixa de entrada (ícone ou Compartilhar)";
   else if (origem === "celular-aviso") r = "Celular · botão do aviso";
+  else if (origem === "ia-mcp") r = "IA · Claude";
+  else if (origem === "ia-mcp-arrumacao") r = "IA · arrumação do dia";  // o que o app arruma sozinho quando a IA o abre
   else if (origem) r = "Outro programa";
   else if (ag.includes("Python-urllib")) r = "PC · Ditado";
   else if (ag.includes("Dalvik")) r = "Celular · app 1.6 (fora da tela)";
@@ -2192,6 +2224,10 @@ const regRota = id => (id ? ((rotaPorId(id) || {}).nome || "uma rota apagada") :
 const regSub = (rota, id) => (id ? ((subDaRota(rota, id) || {}).nome || "uma subcategoria apagada") : "—");
 const regOuTraco = v => (regVazio(v) ? "—" : String(v));
 const regListaNome = l => REG_LISTAS[l] || String(l || "");
+/* O nome de uma lista de itens (Filmes, Ideias...) pelo id; a que sumiu nao deixa o id cru. */
+const regNomeDaLista = id => (id ? (listaPorId(id) || {}).nome || "uma lista apagada" : "");
+/* "colecao" e "umdia" sao as duas linhas do item que ainda nao virou nada (so item de uma lista). */
+const regSoItem = l => l === "colecao" || l === "umdia";
 const regTemPasta = c => ("rota" in c) || ("sub" in c);
 
 function regPasta(campos, atual) {
@@ -2228,6 +2264,7 @@ function regFrasesItem(l, atual, agoraMs) {
   if (l.acao === "criou") {
     const lista = c.lista && c.lista[1];
     if (lista === "referencia") out.push("Criou como anotação em " + (regPasta(c, atual) || "Sem pasta"));
+    else if (lista === "colecao") out.push("Guardou em " + (regNomeDaLista((c.colecao && c.colecao[1]) || (atual && atual.colecao)) || "uma lista"));
     else out.push(REG_CRIOU[lista] || "Criou");
     return out;
   }
@@ -2235,23 +2272,37 @@ function regFrasesItem(l, atual, agoraMs) {
   const chaves = regChavesQueMudaram(c);
   let virouAnotacao = false, outros = false;
   const par = k => c[k] || [null, null];
+  /* a lista do item, depois e antes da mudanca ("" = nenhuma; sem `colecao` na linha, ela nao mudou) */
+  const colecaoDepois = c.colecao ? c.colecao[1] : (atual && atual.colecao) || "", colecaoAntes = c.colecao ? c.colecao[0] : colecaoDepois;
+  const porNome = !!(c.porNome && c.porNome[1] && !c.porNome[1].voltou);
   for (const k of chaves) {
     const [a, b] = par(k);
     if (k === "lista") {
       if (b === "referencia") { virouAnotacao = true; const p = regPasta(c, atual); out.push(p ? "Virou anotação em " + p : "Virou anotação"); }
       else if (a === "referencia" && b === "proximas") out.push("Virou tarefa em Próximas ações");
       else if (b === "lixo") out.push("Foi para o lixo");  // antes do "passo": apagar um plano manda os passos ao lixo
-      else if (a === "lixo") out.push("Saiu do lixo para " + regListaNome(b));
+      else if (a === "lixo") out.push("Saiu do lixo para " + (b === "colecao" ? regNomeDaLista(colecaoDepois) || "uma lista" : regListaNome(b)));
       else if (c.ia && (a === "proximas" || a === "aguardando") && (b === "proximas" || b === "aguardando")) continue;  // a frase do agente ja diz
       else if (b === "feito") out.push("Foi para Concluídos");
       else if (a === "passo") out.push("Virou tarefa");
+      else if (regSoItem(a) && regSoItem(b)) {  // so item de uma lista para so item de outra (ou da mesma: ticar troca a linha)
+        const de = (a === "umdia" ? colecaoAntes || "umdia" : colecaoAntes) || "umdia", para = b === "umdia" ? "umdia" : colecaoDepois || "umdia";
+        if (de !== para) out.push(`Mudou de lista: ${regNomeDaLista(de)} → ${regNomeDaLista(para)}`);
+      }
+      else if (regSoItem(b) && (b === "colecao" || porNome)) {  // chegou numa lista
+        const para = regNomeDaLista(b === "umdia" ? "umdia" : colecaoDepois || "umdia");
+        out.push(a === "entrada" ? (porNome ? `Foi direto para ${para}, pelo nome` : "Guardou em " + para) : "Voltou a ser só item de " + para);
+      }
+      else if (regSoItem(a) && b !== "entrada") out.push("Virou tarefa");
       else out.push("Foi para " + regListaNome(b));
     } else if (k === "titulo") out.push(`Mudou o título: ${regCorta(a, 60)} → ${regCorta(b, 60)}`);
     else if (k === "nota") out.push("Mudou os detalhes");
     else if (k === "feitoEm") {
       const lista = c.lista && c.lista[1], antes = c.lista && c.lista[0];
-      if (a == null && b != null) { if (lista !== "feito" && !(c.ia && c.ia[1] && c.ia[1].aprovadoEm)) out.push("Concluiu"); }
-      else if (a != null && b == null) { if (antes !== "feito") out.push("Reabriu"); }
+      const naLista = c.lista ? c.lista[1] : atual && atual.lista;  // o so item se tica na lista dele: nao conclui
+      const ondeTica = regSoItem(naLista) ? regNomeDaLista(naLista === "umdia" ? "umdia" : colecaoDepois || "umdia") : "";
+      if (a == null && b != null) { if (lista !== "feito" && !(c.ia && c.ia[1] && c.ia[1].aprovadoEm)) out.push(ondeTica ? "Ticou em " + ondeTica : "Concluiu"); }
+      else if (a != null && b == null) { if (antes !== "feito") out.push(ondeTica ? "Tirou o tique em " + ondeTica : "Reabriu"); }
       else outros = true;
     } else if (REG_LIMPEZA_ANOTACAO.includes(k) && c.lista && c.lista[1] === "referencia") continue;
     else if (k === "hoje") out.push(regVazio(a) && !regVazio(b) ? "Pôs em Hoje" : !regVazio(a) && regVazio(b) ? "Tirou de Hoje" : "Mudou o dia de Hoje");
@@ -2295,7 +2346,17 @@ function regFrasesItem(l, atual, agoraMs) {
     else if (k === "quem" && c.ia) continue;
     else if (k === "quem") out.push(`Mudou de quem espera: ${regOuTraco(a)} → ${regOuTraco(b)}`);
     else if (k === "agenda") out.push("Pôs na Google Agenda");
-    else if (k === "ordem") out.push("Mudou de posição");
+    else if (k === "ordem" || k === "ordemLista") out.push("Mudou de posição");
+    else if (k === "coluna") out.push("Mudou a coluna");
+    else if (k === "dentroDe") out.push("Mudou de lugar na lista");
+    else if (k === "eraItem" || k === "porNome") continue;  // marcas de dentro: a frase de lista ja diz o que houve
+    else if (k === "colecao") {
+      if (chaves.includes("lista")) continue;  // a frase de `lista` ja diz
+      const de = a || (atual && atual.lista === "umdia" ? "umdia" : "");
+      if (de && b && de !== b) out.push(`Mudou de lista: ${regNomeDaLista(de)} → ${regNomeDaLista(b)}`);
+      else if (!de && b && b !== "umdia") out.push("Guardou em " + regNomeDaLista(b));
+      else if (a && !b) out.push("Saiu da lista " + regNomeDaLista(a));
+    }
     else outros = true;
   }
   if (outros) out.push("Mudou outros detalhes");
@@ -2401,8 +2462,27 @@ function regFrasesSerie(l) {
   if (B.ate && B.ate !== A.ate) return ["Encerrou a repetição" + (nome(B) || nome(A))];
   return ["Mudou a repetição" + (nome(B) || nome(A))];
 }
-/* O avanco da geracao das repeticoes (cfg["gerada.<id>"]) anda sozinho todo dia: nao aparece no Registro. */
-const linhaDoRegistroEscondida = l => !!l && l.tabela === "config" && String(l.alvo || "").startsWith("gerada.");
+/* O avanco da geracao das repeticoes (cfg["gerada.<id>"]) e a lembranca do dia (cfg.lembranca: a escolha e o Agora nao)
+   andam sozinhos todo dia: nao aparecem no Registro. */
+const linhaDoRegistroEscondida = l => !!l && l.tabela === "config" && (String(l.alvo || "").startsWith("gerada.") || l.alvo === "lembranca");
+
+/* Uma lista: o cfg["lista.<id>"] guarda { nome, ordem, ver, relembrar, colunas, criada }. A lista que sumiu leva o
+   nome da propria linha (o antes). "Um dia" existe de fabrica: gravar nela a primeira vez e mudar, nao criar. */
+function regFrasesLista(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  const umdia = l.alvo === "lista.umdia", solto = x => (x && typeof x === "object" && !Array.isArray(x) ? x : null);
+  const A = solto(a), B = solto(b), nome = x => (umdia ? "Um dia" : x && typeof x.nome === "string" ? x.nome : "");
+  if (!B) return ["Apagou a lista" + (nome(A) ? " " + nome(A) : "")];
+  if (!A && !umdia) return ["Criou a lista " + nome(B)];
+  const base = umdia ? { ver: "tick", relembrar: true } : {}, X = Object.assign({}, base, A), Y = Object.assign({}, base, B), n = nome(Y), out = [];
+  const cols = x => JSON.stringify(listaColunasValidas(x.colunas));
+  if (!umdia && X.nome !== Y.nome) out.push(`Mudou a lista: ${X.nome || ""} → ${Y.nome || ""}`);
+  if (!!X.relembrar !== !!Y.relembrar) out.push(`${Y.relembrar ? "Ligou" : "Desligou"} o relembrar de ${n}`);
+  if (cols(X) !== cols(Y)) out.push("Mudou as colunas de " + n);
+  if ((X.ver || "tick") !== (Y.ver || "tick")) out.push("Mudou o formato de " + n);
+  if (Number.isFinite(X.ordem) && Number.isFinite(Y.ordem) && X.ordem !== Y.ordem) out.push(`Mudou a posição de ${n} na fileira`);
+  return out.length ? out : ["Mudou a lista " + n];
+}
 
 function regFrasesConfig(l) {
   const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
@@ -2410,6 +2490,7 @@ function regFrasesConfig(l) {
   if (k.startsWith("local.")) return regFrasesLocal(l);
   if (k.startsWith("rotina.")) return regFrasesRotina(l);
   if (k.startsWith("serie.")) return regFrasesSerie(l);
+  if (k.startsWith("lista.")) return regFrasesLista(l);
   if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];
@@ -2652,12 +2733,12 @@ const ACOES_IA = {
     const it = iaVivo({ id: f.id }, "mandar"); if (!it) return fecharFolha();
     const agente = temCampo("#ia-agente") ? valor("#ia-agente") : it.ia.agente;
     if (!String(agente).trim()) return brinde("Diga qual agente recebeu o pedido.");
-    iaMandei(it, agente, valor("#ia-link"), agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Agora ele está com o agente.");
+    mudarIa(it.id, "mandei", { agente, link: valor("#ia-link") }); botoesMudaram(); fecharFolha(); brinde("Agora ele está com o agente.");
   },
   "ia-pronto"(d) {
     if (toqueRepetido()) return;
     const it = iaVivo(d, "com"); if (!it) return;
-    iaPronto(it, agora()); Banco.item(it); botoesMudaram(); desenhar(); brinde("Para revisar.");
+    mudarIa(it.id, "pronto"); botoesMudaram(); desenhar(); brinde("Para revisar.");
   },
   /* Aprovar conclui como o Concluir (passos.js): a mae conclui antes os passos abertos, com a mesma hora, e o ultimo passo
      aberto conclui a mae (mae feita <=> todos os passos feitos). O Desfazer reabre os passos antes dela, e a mae do passo
@@ -2665,10 +2746,11 @@ const ACOES_IA = {
   "ia-aprovar"(d) {
     if (toqueRepetido()) return;
     const it = iaVivo(d, "revisar"); if (!it) return;
-    const ms = agora(), mae = maeDe(it), maeId = mae ? mae.id : null;
-    iaAprovar(it, ms);
-    const passos = concluirComPassos(it, ms);
-    acertarMae(maeId, ms);
+    const mae = maeDe(it), maeId = mae ? mae.id : null;
+    /* aprovar e concluir (os passos abertos e a mae) sao do operacoes.js (mudarIa), que grava a tarefa uma vez so, ja com a
+       marca da aprovacao; os passos que foram junto saem do que a tarefa concluiu (o Desfazer precisa deles) */
+    const passos = passosAbertosDe(it.id).map(p => p.id);
+    mudarIa(it.id, "aprovar");
     botoesMudaram(); desenhar();
     brinde("Aprovado. Tarefa concluída.", () => {
       for (const p of passos) { const y = acharItem(p); if (y && y.feitoEm) { y.feitoEm = null; Banco.item(y); } }
@@ -2682,7 +2764,7 @@ const ACOES_IA = {
     const texto = valor("#ia-texto").trim();
     if (!texto) return brinde("Escreva o que mudar.");
     const it = iaVivo({ id: f.id }, "revisar", "com"); if (!it) return fecharFolha();
-    iaPedirAjustes(it, texto, agora()); Banco.item(it); botoesMudaram(); fecharFolha(); brinde("Ajuste pedido. Use Copiar ajustes para mandar ao agente.");
+    mudarIa(it.id, "ajustes", { texto }); botoesMudaram(); fecharFolha(); brinde("Ajuste pedido. Use Copiar ajustes para mandar ao agente.");
   },
   /* na Ficha: primeiro salva o que ele escreveu, como as outras acoes da Ficha. salvarItem ja fecha a ficha: fechar de
      novo fecharia a folha de baixo (o dia da Semana, a torre). Aqui so a tela e a folha de baixo sao refeitas. */
@@ -2691,19 +2773,1417 @@ const ACOES_IA = {
     botoesMudaram();
     if (!(await salvarItem(d.id))) return;
     const it = acharItem(d.id); if (!it || iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
-    iaMarcar(it, {}, agora()); Banco.item(it); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Marcada para um agente de IA.");
+    mudarIa(it.id, "marcar"); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Marcada para um agente de IA.");
   },
   async "ia-tirar"(d) {
     if (toqueRepetido()) return;
     botoesMudaram();
     if (!(await salvarItem(d.id))) return;
     const it = acharItem(d.id); if (!it || !iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
-    iaTirar(it); Banco.item(it); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Voltou a ser uma próxima ação.");
+    mudarIa(it.id, "tirar"); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Voltou a ser uma próxima ação.");
   },
 };
 function iaRefazerDepoisDaFicha() {
   desenhar();
   if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
+}
+
+"use strict";
+/* listas.js: as regras das listas (filmes, ideias, links...). So contas sobre os dados, sem tela e sem banco.
+
+   Uma lista e a chave cfg["lista.<id>"] = { nome, ordem, ver, relembrar, colunas: [{ id, nome }], criada }. O item da
+   lista e um item comum do app, com quatro campos soltos: `colecao` (o id da lista), `coluna` (o id da coluna do
+   quadro), `dentroDe` (o id do item que o contem) e `ordemLista` (a posicao entre os irmaos; sem ela vale `criado`).
+   Nada aqui grava: quem muda os dados e listas-acoes.js, e as telas so mostram o que estas funcoes respondem. */
+
+const LISTA_UMDIA = "umdia";
+const LISTA_NOME_MAX = 60;
+const LISTA_COLUNAS = [2, 6];  // o minimo e o maximo de colunas; a ultima e a dos feitos
+const LISTA_NIVEIS_MAX = 5;    // item dentro de item: no maximo 5 niveis
+const LISTA_FORMATOS = ["lista", "tick", "quadro", "arvore"];
+const LISTA_DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const listaColunasPadrao = () => [{ id: "ideia", nome: "Ideia" }, { id: "andamento", nome: "Em andamento" }, { id: "feito", nome: "Feito" }];
+
+const ehObjetoSolto = v => !!v && typeof v === "object" && !Array.isArray(v);
+const listaTextoOuVazio = v => (typeof v === "string" ? v.trim() : "");
+/* As colunas guardadas se valem inteiras (2 a 6, cada uma com id e nome, sem id repetido); senao, as tres de fabrica. */
+function listaColunasValidas(cols) {
+  if (!Array.isArray(cols) || cols.length < LISTA_COLUNAS[0] || cols.length > LISTA_COLUNAS[1]) return listaColunasPadrao();
+  const lidas = cols.map(c => (ehObjetoSolto(c) ? { id: listaTextoOuVazio(c.id), nome: listaTextoOuVazio(c.nome) } : { id: "", nome: "" }));
+  return lidas.every(c => c.id && c.nome) && new Set(lidas.map(c => c.id)).size === lidas.length ? lidas : listaColunasPadrao();
+}
+
+/* As listas vivas, em ordem, como { id, nome, ordem, ver, relembrar, colunas, criada }. Campo que falta ou e invalido
+   toma o padrao. Valor null (ou que nao e objeto) apaga a lista, menos "umdia": ela existe sempre e o nome nao muda. */
+function listasCompletas() {
+  const cfg = PV.cfg || {}, mapa = new Map();
+  const ler = (id, v, base) => {
+    const nome = listaTextoOuVazio(v.nome).slice(0, LISTA_NOME_MAX);
+    return { id, nome: id === LISTA_UMDIA ? "Um dia" : nome || "Sem nome", ordem: Number.isFinite(v.ordem) ? v.ordem : base.ordem,
+      ver: LISTA_FORMATOS.includes(v.ver) ? v.ver : "tick", relembrar: typeof v.relembrar === "boolean" ? v.relembrar : base.relembrar,
+      colunas: listaColunasValidas(v.colunas), criada: Number.isFinite(v.criada) ? v.criada : 0 };
+  };
+  mapa.set(LISTA_UMDIA, ler(LISTA_UMDIA, {}, { ordem: 0, relembrar: true }));
+  for (const chave of Object.keys(cfg)) {
+    if (!chave.startsWith("lista.")) continue;
+    const id = chave.slice(6), v = cfg[chave];
+    if (!id) continue;
+    if (!ehObjetoSolto(v)) { if (id !== LISTA_UMDIA) mapa.delete(id); continue; }
+    mapa.set(id, ler(id, v, { ordem: id === LISTA_UMDIA ? 0 : 99, relembrar: id === LISTA_UMDIA }));
+  }
+  return [...mapa.values()].sort((a, b) => (a.ordem - b.ordem) || String(a.nome).localeCompare(String(b.nome)));
+}
+const listaPorId = id => (id ? listasCompletas().find(l => l.id === id) || null : null);
+
+/* ---- de que lista e o item ---- */
+function listaDoItemEm(it, vivas) {
+  if (!it || it.lista === "lixo") return "";
+  const c = typeof it.colecao === "string" ? it.colecao : "";
+  if (c && vivas.has(c)) return c;
+  if (it.lista === "colecao") return LISTA_UMDIA;  // a lista dele sumiu: aparece em "Um dia", nunca some
+  if (it.lista === LISTA_UMDIA && !it.pai) return LISTA_UMDIA;  // com `pai` e passo de outra tarefa
+  return "";
+}
+const listaDoItem = it => listaDoItemEm(it, new Set(listasCompletas().map(l => l.id)));
+/* Chamada logo antes de o item sair de "umdia" (concluir, varrer, virar tarefa, mudar de lista, lixo): sem de cima e sem
+   lista viva, grava `colecao = "umdia"` para ele continuar na lista dele depois. Passo de tarefa (`pai`) nao e item de lista. */
+function lembrarDaLista(it) {
+  if (it && it.lista === LISTA_UMDIA && !it.pai && listaDoItem(it) === LISTA_UMDIA) it.colecao = LISTA_UMDIA;
+}
+/* A lista viva para onde o item volta do lixo como "so item" ("" = nao volta para lista: vai para Proximas acoes). */
+const listaDeVoltaDoLixo = it => (it && it.eraItem && typeof it.colecao === "string" && listaPorId(it.colecao) ? it.colecao : "");
+/* Do lixo: se o item era so item e a lista dele vive, volta para ela, aberto ("umdia" volta para Um dia). Tira a marca
+   `eraItem` de qualquer jeito. Muda o item no lugar (quem chama grava) e devolve o id da lista, ou "" quando nao
+   voltou para lista nenhuma: ai quem chama o manda para Proximas acoes, como sempre. */
+function devolverAoLugarDoLixo(it) {
+  const para = listaDeVoltaDoLixo(it);
+  delete it.eraItem;
+  if (para) Object.assign(it, { lista: para === LISTA_UMDIA ? LISTA_UMDIA : "colecao", feitoEm: null });
+  return para;
+}
+
+/* ---- em que situacao o item esta (a primeira regra que servir vale) ---- */
+/* O plano que nasceu do item, se o elo esta vivo dos dois lados: plano que nao e rascunho, origem, o `plano` e o `antes`
+   do item. O item que o dono ja tirou do plano deixou de ser plano. */
+function listaPlanoDoItem(it) {
+  const p = it && it.plano ? PV.planos.get(it.plano) : null;
+  return p && p.estado !== "rascunho" && p.origem === it.id && it.antes ? p : null;
+}
+const listaProcessoDoItem = it => (it && it.lista === "origem" && it.processo ? PV.processos.get(it.processo) || null : null);
+/* O item de Um dia concluido e guardado pela arrumacao (lista "feito" com a marca eraItem) continua so item, ticado. */
+function situacaoNaLista(it) {
+  if (listaPlanoDoItem(it)) return "plano";
+  if (listaProcessoDoItem(it)) return "processo";
+  if (it.lista === "colecao" || it.lista === LISTA_UMDIA || (it.lista === "feito" && it.eraItem)) return "item";
+  if (it.lista === "referencia") return "anotacao";
+  return "tarefa";
+}
+/* A tarefa e uma ocorrencia de uma serie que ainda vai ter a proxima (a mesma conta da etiqueta, em recorrencia.js). */
+function listaSeRepete(it) {
+  const s = serieDoItem(it);
+  return !!s && (!ehDataISO(s.ate) || proximasDatas(s.regra, it.serie.data, s.ate, 1).length > 0);
+}
+/* Ticado, sem gravar: feito (menos a ocorrencia de uma repeticao que segue), o plano que pousou ou o processo resolvido. */
+function ticadoNaLista(it) {
+  const plano = listaPlanoDoItem(it), proc = listaProcessoDoItem(it);
+  return (!!it.feitoEm && !listaSeRepete(it)) || (!!plano && plano.estado === "pousou") || (!!proc && proc.estado === "resolvido");
+}
+/* A coluna do quadro: a ultima se esta ticado; senao a guardada; se ela nao existe mais, a primeira. O aberto nunca
+   aparece na ultima, a dos feitos: guardado nela (as colunas mudaram de ordem), vale como coluna apagada. */
+function colunaMostrada(it, lista) {
+  const cols = lista.colunas, ultima = cols[cols.length - 1].id;
+  if (ticadoNaLista(it)) return ultima;
+  return it.coluna !== ultima && cols.some(c => c.id === it.coluna) ? it.coluna : cols[0].id;
+}
+
+/* "sex, 25/12", com ", 15:00" se ha hora; "hoje" e "amanhã"; o ano (2 letras) so quando nao e o de hoje. Sem fuso: so contas de calendario. */
+function listaDataDaMarca(texto, agoraMs) {
+  const [a, m, d] = String(texto).slice(0, 10).split("-").map(Number), h = new Date(agoraMs);
+  const hoje = Date.UTC(h.getFullYear(), h.getMonth(), h.getDate()), alvo = Date.UTC(a, m - 1, d);
+  const dif = Math.round((alvo - hoje) / 864e5), hora = String(texto).length >= 16 ? ", " + String(texto).slice(11, 16) : "";
+  if (dif === 0) return "hoje" + hora;
+  if (dif === 1) return "amanhã" + hora;
+  return `${LISTA_DIAS[new Date(alvo).getUTCDay()]}, ${dois(d)}/${dois(m)}${a !== h.getFullYear() ? "/" + String(a).slice(2) : ""}${hora}`;
+}
+/* A marca do item: o que ele virou. "" para o item que nao virou nada (so ele entra no relembrar). */
+function marcaNaLista(it, agoraMs = agora()) {
+  const sit = situacaoNaLista(it), plano = listaPlanoDoItem(it);
+  if (sit === "plano") return `plano de voo · ${Math.round(progressoDoPlano(plano) * 100)}%`;
+  if (sit === "processo") return "processo";
+  if (sit === "anotacao") return "anotação";
+  if (sit !== "tarefa") return "";
+  if (it.lista === "passo") return "passo do plano";
+  if (it.lista === "aguardando") return "aguardando";
+  if (listaSeRepete(it)) return "tarefa · se repete";
+  const quando = it.quando && /^\d{4}-\d{2}-\d{2}/.test(String(it.quando)) ? it.quando : "", dia = it.dia && /^\d{4}-\d{2}-\d{2}/.test(String(it.dia)) ? it.dia : "";
+  if (quando || dia) return "tarefa · " + listaDataDaMarca(quando || dia, agoraMs);
+  const prazo = typeof diaDoPrazo === "function" && diaDoPrazo(it) ? String(it.prazo) : "";
+  return prazo ? "tarefa · até " + listaDataDaMarca(prazo, agoraMs) : "tarefa";
+}
+
+/* ---- a ordem e a arvore ---- */
+/* A posicao entre os irmaos: `ordemLista`; sem ela, o `criado`. */
+const chaveDaLista = i => (typeof i.ordemLista === "number" && isFinite(i.ordemLista) ? i.ordemLista : i.criado || 0);
+const compararNaLista = (a, b) => (chaveDaLista(a) - chaveDaLista(b)) || ((a.criado || 0) - (b.criado || 0)) || String(a.id).localeCompare(String(b.id));
+
+/* A arvore da lista: { raizes, nos: id -> { it, nivel, filhos }, pai: id -> id do de cima }. O de cima que saiu da lista
+   (outra lista, lixo, nao existe) ou que forma um circulo nao vale: o item aparece na raiz. No circulo, o primeiro na
+   ordem vira raiz. Todo item da lista aparece uma vez so. */
+function listaArvore(listaId) {
+  const vivas = new Set(listasCompletas().map(l => l.id));
+  const membros = [...PV.itens.values()].filter(i => listaDoItemEm(i, vivas) === listaId).sort(compararNaLista);
+  const por = new Map(membros.map(i => [i.id, i])), pai = new Map();
+  for (const i of membros) if (typeof i.dentroDe === "string" && i.dentroDe !== i.id && por.has(i.dentroDe)) pai.set(i.id, i.dentroDe);
+  for (const i of membros) {  // o primeiro de um circulo (na ordem) perde o de cima
+    const visto = new Set([i.id]);
+    for (let p = pai.get(i.id); p; p = pai.get(p)) {
+      if (p === i.id) { pai.delete(i.id); break; }
+      if (visto.has(p)) break;
+      visto.add(p);
+    }
+  }
+  const nos = new Map(membros.map(i => [i.id, { it: i, nivel: 0, filhos: [] }])), raizes = [];
+  for (const i of membros) (pai.has(i.id) ? nos.get(pai.get(i.id)).filhos : raizes).push(nos.get(i.id));
+  const descer = (lista, nivel) => { for (const n of lista) { n.nivel = nivel; descer(n.filhos, nivel + 1); } };
+  descer(raizes, 0);
+  return { raizes, nos, pai };
+}
+const listaAchatada = nos => nos.flatMap(n => [n.it, ...listaAchatada(n.filhos)]);
+const arvoreDaLista = id => listaArvore(id).raizes;
+/* Os itens da lista na ordem em que aparecem: o de cima, os de dentro dele, depois o proximo. */
+const itensDaLista = id => listaAchatada(listaArvore(id).raizes);
+/* Tudo o que esta dentro do item, em qualquer nivel. */
+function dentroNaLista(itemId) {
+  const it = PV.itens.get(itemId), lista = it ? listaDoItem(it) : "";
+  if (!lista) return [];  // o item nao esta em lista nenhuma
+  const no = listaArvore(lista).nos.get(itemId);
+  return no ? listaAchatada(no.filhos) : [];
+}
+/* Do de cima de todos ate o item: a `chaveDaLista` de cada um. Compare com compararCaminhos. arv: a arvore da lista dele,
+   quando quem chama ja a montou (montar de novo para cada item de uma lista de centenas leva segundos). */
+function caminhoNaLista(it, arv = null) {
+  const lista = listaDoItem(it);
+  if (!lista) return [];  // o item nao esta em lista nenhuma
+  const a = arv || listaArvore(lista), cam = [];
+  for (let p = it.id, voltas = 0; p && voltas < 100; p = a.pai.get(p), voltas++) cam.unshift(chaveDaLista(PV.itens.get(p) || it));
+  return cam.length ? cam : [chaveDaLista(it)];
+}
+function compararCaminhos(a, b) {
+  for (let k = 0; k < Math.min(a.length, b.length); k++) if (a[k] !== b[k]) return a[k] < b[k] ? -1 : 1;
+  return a.length === b.length ? 0 : a.length < b.length ? -1 : 1;
+}
+/* A `ordemLista` nova para soltar o item logo antes de `antesDeId` (null = no fim): a regra de ordemAoSoltar (planos.js).
+   null se ficaria no mesmo lugar. */
+const ordemListaAoSoltar = (irmaos, id, antesDeId) => ordemAoSoltar(irmaos.map(i => ({ id: i.id, ordem: chaveDaLista(i) })), id, antesDeId);
+
+/* "" se o item pode ficar dentro de `deId` (vazio ou null = sair de dentro de quem estiver); senao o motivo. */
+function podeFicarDentro(id, deId) {
+  const it = PV.itens.get(id), de = deId ? PV.itens.get(deId) : null;
+  if (!it) return "Esse item não existe mais.";
+  if (!deId) return "";
+  if (deId === id) return "Um item não cabe dentro dele mesmo.";
+  if (!de) return "Esse item não existe mais.";
+  const lista = listaDoItem(it);
+  if (!lista || listaDoItem(de) !== lista) return "Só dá para guardar dentro de um item da mesma lista.";
+  const a = listaArvore(lista), meu = a.nos.get(id), dele = a.nos.get(deId);
+  if (listaAchatada(meu.filhos).some(f => f.id === deId)) return "Esse item está dentro dele: não dá para inverter.";
+  const altura = n => 1 + Math.max(0, ...n.filhos.map(altura));
+  if (dele.nivel + 1 + altura(meu) > LISTA_NIVEIS_MAX) return `Cabem no máximo ${LISTA_NIVEIS_MAX} níveis de item dentro de item.`;
+  return "";
+}
+
+/* O primeiro endereco http ou https do titulo ou da nota, sem a pontuacao do fim; "" se nao ha. Nunca javascript: ou data:. */
+function enderecoDoItem(it) {
+  for (const texto of [it && it.titulo, it && it.nota]) {
+    const achado = String(texto || "").match(/https?:\/\/[^\s<>"]+/i);
+    if (!achado) continue;
+    const url = achado[0].replace(achado[0].includes("(") ? /[.,;:!?'…]+$/ : /[.,;:!?'…)\]]+$/, "");
+    if (/^https?:\/\/[^/?#\s]+/i.test(url)) return url;
+  }
+  return "";
+}
+
+"use strict";
+/* listas-nome.js: o nome da lista na frente guarda direto ("lista filmes, Interestelar"), falado ou escrito.
+
+   - listaPeloNome(texto, listas): a regra, so contas. As palavras se comparam sem acento, maiuscula, pontuacao e um "s"
+     do fim. O texto comeca com "lista" (com "na" antes e "de", "da", "do", "das" ou "dos" depois, se quiser); das listas
+     cujo nome inteiro vem logo depois, vale a mais comprida (m palavras). Na duvida, nada: quando o nome de outra lista
+     contem, em qualquer lugar, as primeiras k palavras ditas depois de "lista", com k > m (igual nao e duvida: com "Um
+     dia" e "Fazer um dia empresa", "lista um dia, viajar" vai para Um dia). Sem nada depois do nome, nada. O resto
+     guarda os acentos e as maiusculas dele.
+   - levarPeloNome(agoraMs): a arrumacao que a pagina faz ao abrir e ao receber dados (aoMudarDados, acoes.js), antes do
+     desenho. Leva os itens novos da Caixa de entrada para a lista que ele disse. So o app com tela: o MCP nao carrega o
+     acoes.js, e a IA guarda pelo guardar_na_lista, nunca pelo nome.
+   - voltarParaEntrada(id): o Voltar para a Entrada da faixa (e o Desfazer do aviso). Devolve o texto original, e a regra
+     nao o leva mais.
+   - levadosPeloNome(agoraMs): o que a faixa da aba Entrada mostra.
+
+   O item levado guarda `porNome: { texto, em, voltou? }`: o titulo de antes, a hora em que foi levado e se voltou. Na
+   duvida, nao move: o item fica na Caixa de entrada, intacto, e a triagem decide. */
+
+const LN_DEPOIS_DE_LISTA = new Set(["de", "da", "do"]);  // "das" e "dos" perdem o "s" e viram estes
+const LN_FAIXA_MS = 2 * 864e5;  // a faixa da Entrada mostra o que foi levado nos ultimos 2 dias
+const LN_ESPERA_DA_LEITURA = 30000;  // o mesmo prazo de dados frescos do banco (VALIDADE_DOS_DADOS)
+let lnPediuLeituraEm = 0;
+
+/* ---- a regra ---- */
+/* As palavras do texto: a chave (sem acento, minuscula, sem um "s" do fim) e onde cada uma acaba no original. */
+function lnPalavras(texto) {
+  const lidas = [];
+  for (const m of String(texto == null ? "" : texto).matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
+    let chave = m[0].normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+    if (chave.length > 1 && chave.endsWith("s")) chave = chave.slice(0, -1);
+    if (chave) lidas.push({ chave, fim: m.index + m[0].length });
+  }
+  return lidas;
+}
+/* `parte` aparece inteira e seguida dentro de `todo` */
+function lnContem(todo, parte) {
+  for (let k = 0; k + parte.length <= todo.length; k++) if (parte.every((p, j) => todo[k + j] === p)) return true;
+  return false;
+}
+/* { id, resto } da lista que o texto nomeia, ou null. listas: [{ id, nome }] (listasCompletas). */
+function listaPeloNome(texto, listas) {
+  const ditas = lnPalavras(texto);
+  let p = ditas[0] && ditas[0].chave === "na" ? 1 : 0;
+  if (!ditas[p] || ditas[p].chave !== "lista") return null;
+  p++;
+  if (ditas[p] && LN_DEPOIS_DE_LISTA.has(ditas[p].chave)) p++;
+  const depois = ditas.slice(p), chaves = depois.map(d => d.chave);
+  const nomes = (Array.isArray(listas) ? listas : []).filter(l => l && l.id).map(l => ({ id: l.id, chaves: lnPalavras(l.nome).map(x => x.chave) })).filter(l => l.chaves.length);
+  const servem = nomes.filter(l => l.chaves.length <= chaves.length && l.chaves.every((c, k) => chaves[k] === c));
+  if (!servem.length) return null;
+  const m = Math.max(...servem.map(l => l.chaves.length)), maiores = servem.filter(l => l.chaves.length === m);
+  if (maiores.length > 1) return null;  // dois nomes que so diferem no acento ou no "s": na duvida, nada
+  /* quem contem as primeiras k > m palavras contem tambem as primeiras m + 1: basta olhar essas */
+  if (chaves.length > m && nomes.some(l => l !== maiores[0] && lnContem(l.chaves, chaves.slice(0, m + 1)))) return null;
+  const resto = String(texto).slice(depois[m - 1].fim).replace(/^[\s,.:;!?…\-–—]+/u, "").trim();
+  return /[\p{L}\p{N}]/u.test(resto) ? { id: maiores[0].id, resto } : null;
+}
+
+/* ---- levar ---- */
+/* Os itens que estao numa folha aberta agora: a ficha (e o menu dela), o cartao da vez da triagem, as folhas de uma
+   tarefa, o processo e o plano que vao receber o item. Ele esta mexendo neles: a regra nao os tira de baixo da mao. */
+function lnItensNasFolhas() {
+  const ids = new Set(), pegar = v => { if (typeof v === "string" && v) ids.add(v); };
+  if (typeof pilhaDeFolhas === "undefined") return ids;
+  for (const f of pilhaDeFolhas) {
+    if (!f) continue;
+    pegar(f.id); pegar(f.menuDe); pegar(f.lsItem);
+    if (f.Tr) pegar(f.Tr.atual);
+    if (f.XS) pegar(f.XS.id);
+    if (f.T0) pegar(f.T0.item);
+    if (f.PN) pegar(f.PN.itemId);
+    if (f.W && f.W.p) pegar(f.W.p.origem);
+  }
+  return ids;
+}
+/* O item da Caixa de entrada que a regra pode levar: aberto, que ainda nao passou por ela e sem nada de tarefa. Com
+   data, lembrete, estrela ou prazo ele fica: o Android e o Ditado so leem as cinco listas de sempre, e o alarme calaria.
+   O passo de outra tarefa, o processo e o que esta com a IA tambem ficam. */
+const lnPodeLevar = it => it.lista === "entrada" && !it.feitoEm && !it.porNome && !it.pai && !it.processo && !it.ia && !LA_SO_DE_TAREFA.some(k => !!it[k]);
+/* Os dados nao acabaram de vir do banco e ha o que levar: le de novo (no maximo uma vez a cada 30 s; a resposta cai no
+   aoMudarDados, que leva). Abrindo do aparelho (o banco ainda nao foi lido nesta pagina), espera a leitura do ligar. A
+   leitura pedida que ja voltou, mas cortada (mais de 1.000 tarefas ativas: leuEm anda e frescoEm fica 0), nao se pede de
+   novo: ler outra vez traria o mesmo corte, e cada vez sao 10 consultas. A que falhou nao mexe em leuEm: tenta de novo. */
+function lnPedirLeitura(agoraMs) {
+  if (!(PV.leuEm > 0) || typeof Banco.atualizar !== "function" || agoraMs - lnPediuLeituraEm < LN_ESPERA_DA_LEITURA) return;
+  if (lnPediuLeituraEm > 0 && PV.leuEm >= lnPediuLeituraEm && PV.frescoEm === 0) return;  // a pedida voltou cortada
+  lnPediuLeituraEm = agoraMs;
+  try { Promise.resolve(Banco.atualizar()).catch(() => {}); } catch (e) { /* a proxima mudanca tenta de novo */ }
+}
+/* Leva para a lista nomeada os itens da Caixa de entrada que comecam com "lista <nome>". Devolve os ids levados. Na
+   nuvem, so com o banco recem-lido: o celular abre com o que estava no aparelho, e outro aparelho ja pode ter decidido o
+   item (gravar por cima desfaria). Pula o item criado antes da lista (ele nao falava dela) e o que esta aberto. */
+function levarPeloNome(agoraMs = agora()) {
+  if (!PV.pronto || PV.precisaEntrar) return [];
+  const listas = listasCompletas(), abertos = lnItensNasFolhas(), achados = [];
+  for (const it of PV.itens.values()) {
+    if (!lnPodeLevar(it) || abertos.has(it.id)) continue;
+    const achou = listaPeloNome(it.titulo, listas), L = achou ? listas.find(l => l.id === achou.id) : null;
+    if (L && (Number(it.criado) || 0) >= L.criada) achados.push({ it, L, resto: achou.resto });
+  }
+  if (!achados.length) return [];
+  if (Banco.nuvem && !Banco.dadosFrescos()) { lnPedirLeitura(agoraMs); return []; }
+  const levados = [];
+  for (const { it, L, resto } of achados.sort((a, b) => (Number(a.it.criado) || 0) - (Number(b.it.criado) || 0))) {
+    try {
+      levarDaEntrada(it.id, L.id, { titulo: resto, porNome: { texto: it.titulo, em: agoraMs } });
+      levados.push(it.id);
+    } catch (e) { /* o item mudou no meio: fica onde esta */ }
+  }
+  return levados;
+}
+
+/* ---- voltar e a faixa ---- */
+/* Volta para a Caixa de entrada com o texto de antes, aberto, fora da lista; a marca `voltou` impede a regra de leva-lo
+   de novo. Recusa com a mensagem para a pessoa; da certo, devolve { item, rastro } (desfazerLista(rastro) o leva de volta). */
+function voltarParaEntrada(id) {
+  const it = acharItem(id), pn = it && it.porNome;
+  if (!it) laErro("Esse item não existe mais.");
+  if (!pn || typeof pn.texto !== "string") laErro("Esse item não foi para a lista pelo nome.");
+  if (pn.voltou) laErro("Ele já voltou para a Entrada.");
+  if (!listaDoItem(it)) laErro("Esse item não está em nenhuma lista.");
+  const sit = situacaoNaLista(it);
+  if (sit !== "item") laErro(`Ele já virou ${LA_VIROU[sit]}: abra pela lista para mexer nele.`);
+  const { rastro } = laComRastro(() => {
+    const x = laSoltarDaLista(copia(it));
+    Object.assign(x, { lista: "entrada", titulo: pn.texto, feitoEm: null, porNome: Object.assign({}, pn, { voltou: true }) });
+    Banco.item(x);
+  });
+  return { item: acharItem(id) || it, rastro };
+}
+/* O que foi levado pelo nome ha menos de 2 dias, nao voltou e ainda e so item de uma lista viva: o mais novo primeiro. */
+function levadosPeloNome(agoraMs = agora()) {
+  const vivas = new Set(listasCompletas().map(l => l.id));
+  return [...PV.itens.values()].filter(i => {
+    const pn = i.porNome;
+    return !!pn && !pn.voltou && Number.isFinite(pn.em) && agoraMs - pn.em < LN_FAIXA_MS && !!listaDoItemEm(i, vivas) && situacaoNaLista(i) === "item";
+  }).sort((a, b) => b.porNome.em - a.porNome.em || String(a.id).localeCompare(String(b.id)));
+}
+
+"use strict";
+/* lembranca.js: a lembranca do dia no Hoje. Ate 2 itens por dia, no total, das listas com o Relembrar ligado: cada lista
+   na ordem dela, um a um, e as listas se revezam na ordem da fileira. No dia seguinte vem os proximos, com ou sem toque;
+   no fim da lista, recomeca. So a escolha e o que ainda aparece: o cartao mora no telas-hoje.js.
+
+   - A escolha fica em cfg.lembranca = { dia, ids, dispensados, ultimaLista, ultimos: { <lista>: { id, caminho } } }: o dia
+     escolhido, os itens dele, os que levaram Agora nao, a ultima lista que teve a vez e, por lista, o ultimo item
+     mostrado com o lugar dele (caminhoNaLista). Fica no banco: os mesmos itens em todos os aparelhos.
+   - escolherLembrancas(estado, hojeISO): a escolha, so contas. Sem sorteio e sem relogio: dois aparelhos com os mesmos
+     dados chegam ao mesmo estado. null (nada a gravar) sem nada para lembrar, ou se o dia guardado e hoje ou depois.
+   - lembrarSePuder(agoraMs): o primeiro aparelho que abre no dia escolhe e grava; na nuvem, so com o banco recem-lido.
+     So o app com tela (aoMudarDados e a virada do dia, acoes.js): o MCP nao carrega o acoes.js.
+   - lembrancasDeHoje(): o que o cartao mostra. dispensarLembranca(id): o Agora nao. */
+
+const LB_POR_DIA = 2;
+const LB_DATAS = ["hoje", "dia", "quando", "prazo"];  // o item de Um dia com data ja aparece no Hoje e na Agenda
+
+/* ---- quem entra ---- */
+/* O so item aberto e sem data: nao ticado e nao virou nada. */
+const lbSoItemAberto = it => situacaoNaLista(it) === "item" && !ticadoNaLista(it) && !LB_DATAS.some(k => !!it[k]);
+/* Ha, em qualquer nivel de dentro, um item nao ticado: o de cima e so um grupo, e quem aparece sao os de dentro. */
+const lbTemAberto = dentro => dentro.some(i => !ticadoNaLista(i));
+/* A ordem da lista: o caminho de cada um (caminhoNaLista) e, no empate, o id. */
+const lbComparar = (a, b) => compararCaminhos(a.caminho, b.caminho) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/* Os que podem ser lembrados na lista, em ordem: [{ id, it, caminho }]. Uma arvore so para a lista inteira. */
+function lbCandidatos(listaId) {
+  const arv = listaArvore(listaId), lista = [];
+  for (const no of arv.nos.values())
+    if (lbSoItemAberto(no.it) && !lbTemAberto(listaAchatada(no.filhos))) lista.push({ id: no.it.id, it: no.it, caminho: caminhoNaLista(no.it, arv) });
+  return lista.sort(lbComparar);
+}
+/* O item escolhido ainda entra: a lista dele vive com o Relembrar ligado, e ele continua so item aberto, sem data e sem
+   ninguem aberto dentro. O que virou tarefa (Fazer hoje, Marcar data) sai do cartao. */
+function lbAindaEntra(it) {
+  const L = listaPorId(listaDoItem(it));
+  return !!L && L.relembrar && lbSoItemAberto(it) && !lbTemAberto(dentroNaLista(it.id));
+}
+
+/* ---- a escolha ---- */
+const lbIds = v => (Array.isArray(v) ? v.filter(x => typeof x === "string" && x) : []);
+/* cfg.lembranca lida com cuidado: o que falta ou e estranho vale como vazio. */
+function lbLer(v) {
+  const e = ehObjetoSolto(v) ? v : {}, ultimos = {};
+  if (ehObjetoSolto(e.ultimos)) for (const [lista, u] of Object.entries(e.ultimos))
+    if (ehObjetoSolto(u) && typeof u.id === "string" && Array.isArray(u.caminho) && u.caminho.every(Number.isFinite)) ultimos[lista] = { id: u.id, caminho: u.caminho.slice() };
+  return { dia: ehDataISO(e.dia) ? e.dia : "", ids: lbIds(e.ids), dispensados: lbIds(e.dispensados), ultimaLista: typeof e.ultimaLista === "string" ? e.ultimaLista : "", ultimos };
+}
+/* O primeiro candidato depois do ultimo mostrado da lista, dando a volta no fim, que ainda nao saiu hoje. O lugar do
+   ultimo: o de agora, se ele ainda esta na lista; senao o guardado (ele foi para o lixo ou para outra lista). */
+function lbProximo(listaId, cands, ultimo, ja) {
+  let depois = [];
+  if (ultimo) {
+    const it = acharItem(ultimo.id), ref = { id: ultimo.id, caminho: it && listaDoItem(it) === listaId ? caminhoNaLista(it) : ultimo.caminho };
+    depois = cands.filter(c => lbComparar(c, ref) > 0);
+  }
+  return depois.concat(cands).find(c => !ja.includes(c.id)) || null;
+}
+/* O estado novo do dia hojeISO, ou null. A vez comeca na lista depois de ultimaLista, na ordem da fileira; a lista sem
+   nada para lembrar (ou com o Relembrar desligado) perde a vez. Com uma lista so, os 2 saem dela; nunca o mesmo duas vezes. */
+function escolherLembrancas(estado, hojeISO) {
+  const e = lbLer(estado);
+  if (e.dia && e.dia >= hojeISO) return null;  // hoje ja foi escolhido (ou o dia guardado nem chegou neste relogio)
+  const fileira = listasCompletas(), vez = [];
+  for (const L of fileira) if (L.relembrar) { const cands = lbCandidatos(L.id); if (cands.length) vez.push({ L, cands }); }
+  if (!vez.length) return null;  // sem nada para lembrar nao grava: o item guardado mais tarde no mesmo dia ainda entra
+  const depoisDe = fileira.findIndex(l => l.id === e.ultimaLista);
+  const k = Math.max(0, vez.findIndex(v => fileira.indexOf(v.L) > depoisDe));  // depois da ultima da fileira, a primeira
+  const ids = [], ultimos = Object.assign({}, e.ultimos);
+  let ultimaLista = e.ultimaLista;
+  for (let t = 0; t < LB_POR_DIA * vez.length && ids.length < LB_POR_DIA; t++) {
+    const { L, cands } = vez[(k + t) % vez.length], prox = lbProximo(L.id, cands, ultimos[L.id], ids);
+    if (!prox) continue;
+    ids.push(prox.id);
+    ultimos[L.id] = { id: prox.id, caminho: prox.caminho };
+    ultimaLista = L.id;
+  }
+  return { dia: hojeISO, ids, dispensados: [], ultimaLista, ultimos };
+}
+
+/* ---- na pagina ---- */
+/* Escolhe e grava a lembranca de hoje, se ninguem escolheu ainda. Na nuvem, so com o banco lido ha pouco
+   (bancoLidoHaPouco, recorrencia.js): o celular abre com o que estava no aparelho, e outro aparelho ja pode ter escolhido
+   (gravar por cima trocaria os itens do dia). A escolha olha cfg.lembranca, que toda leitura traz inteira, mesmo a
+   cortada em 1.000 tarefas: por isso a hora da leitura, e nao dadosFrescos. Com a leitura velha, le de novo
+   (lnPedirLeitura, listas-nome.js), e a resposta cai no aoMudarDados, que chama de novo. true se gravou. */
+function lembrarSePuder(agoraMs = agora()) {
+  if (!PV.pronto || PV.precisaEntrar) return false;
+  const novo = escolherLembrancas(PV.cfg && PV.cfg.lembranca, diaISO(new Date(agoraMs)));
+  if (!novo) return false;
+  if (!bancoLidoHaPouco(agoraMs)) { lnPedirLeitura(agoraMs); return false; }
+  Banco.cfg({ lembranca: novo });
+  return true;
+}
+/* Os itens do cartao, na ordem da escolha: so os de hoje que ainda existem e ainda entram, menos os do Agora nao. Sem
+   escolha de hoje (a virada do dia, antes de escolher), nada. */
+function lembrancasDeHoje(hojeISO = diaISO()) {
+  const e = lbLer(PV.cfg && PV.cfg.lembranca);
+  if (e.dia !== hojeISO) return [];
+  return e.ids.filter(id => !e.dispensados.includes(id)).map(id => acharItem(id)).filter(it => it && lbAindaEntra(it));
+}
+/* O Agora nao: o item sai do cartao ate a proxima volta da lista dele (a vez ja passou por ele), e outro nao entra no
+   lugar. Vale em todos os aparelhos. Recusa com a mensagem para a pessoa; da certo, devolve { rastro }
+   (desfazerLista(rastro) o traz de volta). */
+function dispensarLembranca(id, hojeISO = diaISO()) {
+  const guardado = PV.cfg && PV.cfg.lembranca, e = lbLer(guardado);
+  if (e.dia !== hojeISO || !e.ids.includes(id) || e.dispensados.includes(id)) laErro("Essa lembrança já mudou.");
+  const novo = Object.assign(copia(guardado), { dispensados: e.dispensados.concat(id) });
+  const { rastro } = laComRastro(() => Banco.cfg({ lembranca: novo }));
+  return { rastro };
+}
+
+// As acoes sobre uma tarefa, so a parte dos dados: criar, editar, concluir, adiar, lixo e repetir.
+// Sem tela: nada de brinde, celebracao, desenhar nem pergunta. As telas (ficha.js, folhas-tarefa.js, agente-ia.js)
+// guardam a parte visual e chamam estas funcoes para gravar; o servidor MCP chama as mesmas, sem pagina nenhuma.
+// Tudo e sincrono, grava pelo Banco e devolve o item vivo (o que esta em PV.itens ou, concluido, em PV.arquivo).
+// A ficha (salvarItem, ficha.js) NAO passa por aqui: ela edita a partir do estado da folha (E), e reescreve-la seria
+// mexer na tela inteira. aplicarCampos chama os mesmos ajudantes que ela; uma regra que mora so dentro do salvarItem
+// pode se afastar daqui (a lista fica no relatorio da tarefa).
+
+const OP_CAMPOS = ["titulo", "nota", "lista", "hoje", "dia", "quando", "prazo", "urgente", "importante", "sapo", "minutos", "lugares", "quem", "plano", "escala"];
+const OP_LISTAS = [...ATIVAS, "passo"];
+
+function opAcharViva(id) {
+  const it = acharItem(id);
+  if (!it) throw new Error("nao achei a tarefa " + id);
+  return it;
+}
+/* AAAA-MM-DD que existe no calendario (30/02 nao existe) */
+const opDataReal = v => {
+  if (!ehDataISO(v)) return false;
+  const [a, m, d] = v.split("-").map(Number), x = new Date(Date.UTC(a, m - 1, d));
+  return x.getUTCFullYear() === a && x.getUTCMonth() === m - 1 && x.getUTCDate() === d;
+};
+/* AAAA-MM-DDTHH:MM com a data no calendario e a hora entre 00:00 e 23:59 */
+const opDataHora = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) && opDataReal(v.slice(0, 10)) && Number(v.slice(11, 13)) < 24 && Number(v.slice(14, 16)) < 60;
+const opDia = (v, nome) => {
+  if (v !== null && v !== "" && !opDataReal(v)) throw new Error(`${nome} invalido (use AAAA-MM-DD): ${v}`);
+  return v || null;
+};
+
+/* Aplica `campos` em `it` (muda o proprio `it`, nao grava nada). Campo que nao existe aqui e erro, nunca ignorado. */
+function aplicarCampos(it, campos, hojeISO = diaISO()) {
+  const c = campos || {};
+  for (const k of Object.keys(c)) if (!OP_CAMPOS.includes(k)) throw new Error("campo desconhecido: " + k);
+  const antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
+  /* como o salvarItem: na origem de um plano e na anotacao o plano e a escala nao se mexem. Aqui e erro, nao silencio */
+  if (("plano" in c || "escala" in c) && (antes.lista === "origem" || antes.lista === "referencia"))
+    throw new Error(`a tarefa em ${antes.lista === "origem" ? "Origem" : "Referencia"} nao aceita plano nem escala`);
+  if ("titulo" in c) { const t = fxTitulo({ titulo: c.titulo }); if (t) it.titulo = t; }  // titulo vazio nao apaga o que ja existe
+  if ("nota" in c) it.nota = String(c.nota == null ? "" : c.nota).trim();
+  if ("quem" in c) it.quem = String(c.quem == null ? "" : c.quem).trim();
+  if ("urgente" in c) it.urgente = !!c.urgente;
+  if ("importante" in c) it.importante = !!c.importante;
+  if ("minutos" in c) it.minutos = c.minutos == null || c.minutos === "" ? null : Math.min(600, Math.max(1, Math.round(Number(c.minutos)))) || null;
+  if ("lugares" in c) porLugares(it, c.lugares);
+  if ("lista" in c) {
+    if (!OP_LISTAS.includes(c.lista)) throw new Error("lista invalida: " + c.lista);
+    if (!(it.lista === "colecao" && c.lista === "umdia")) {  // o so item de uma lista ja esta "guardado para um dia"
+      if (c.lista !== it.lista) itemAoTrocarDeLista(it, c.lista);  // sai de Um dia lembrando dela; para a Caixa, sai da lista
+      it.lista = c.lista;
+    }
+  }
+  if ("plano" in c || "escala" in c) {
+    if ("plano" in c) it.plano = c.plano || null;
+    const p = it.plano ? PV.planos.get(it.plano) : null;
+    it.escala = p ? escalaValida(p, "escala" in c ? c.escala : it.escala) : null;
+  }
+  /* as datas, na ordem em que uma nao desfaz a outra: o dia, a estrela, o lembrete, o prazo, o sapo */
+  if ("dia" in c) {
+    it.dia = opDia(c.dia, "dia");
+    if (it.dia && it.dia > hojeISO && it.hoje) {  // um dia que ainda nao chegou tira a estrela, e o bloco dela
+      it.hoje = null;
+      if (it.bloco && it.bloco.dia !== it.dia) it.bloco = null;
+    }
+  }
+  if ("hoje" in c) {
+    if (c.hoje) {  // estrela (alternarHoje ligando): so poe a de hoje, o dia e o bloco ficam como estao
+      it.hoje = hojeISO;
+    } else {  // sem estrela (a regra do alternarHoje): o dia que ja chegou, o sapo e o bloco de hoje saem junto
+      it.hoje = null; it.sapo = false;
+      if (it.dia && it.dia <= hojeISO) it.dia = null;
+      if (it.bloco && it.bloco.dia === hojeISO) it.bloco = null;
+    }
+  }
+  if ("quando" in c) {
+    if (c.quando && !opDataHora(c.quando)) throw new Error("quando invalido (use AAAA-MM-DDTHH:MM): " + c.quando);
+    it.quando = c.quando || null;
+    if (it.quando) {
+      it.bloco = null;  // o horario manda; guardado junto, o bloco velho voltaria quando o horario saisse
+      if (it.alarme == null) it.alarme = "lembrete";
+    }
+  }
+  if ("prazo" in c) {
+    const p = fxPrazo({ prazo: c.prazo });
+    if (p && !(opDataReal(p) || opDataHora(p))) throw new Error("prazo invalido (use AAAA-MM-DD ou AAAA-MM-DDTHH:MM): " + p);
+    it.prazo = p || null;
+  }
+  if ("sapo" in c) {
+    it.sapo = !!c.sapo;
+    if (it.sapo && !marcadaParaHojeEm(it, hojeISO)) it.hoje = hojeISO;  // o sapo e de hoje (alternarSapo)
+  }
+  /* as listas que mandam sobre o resto, como no fim do salvarItem */
+  if (antes.lista === "origem" && it.lista !== "origem") delete it.antes;
+  if (it.lista === "passo" && !it.plano) it.lista = "proximas";  // passo sem plano nao existe: vira proxima acao
+  if (it.lista === "passo") voltarAPasso(it);
+  if (it.lista !== antes.lista || (it.plano || null) !== antes.plano || (it.escala || null) !== antes.escala) delete it.depois;
+  if (it.lista === "referencia") paraAnotacao(it);
+  const recusa = itemDeListaComData(it);  // o item de uma lista nao tem data nem plano: vira tarefa antes
+  if (recusa) throw new Error(recusa);
+  return it;
+}
+
+/* So um sapo aberto por vez: quem ganha o sapo tira o das outras (grava as outras; o `it` fica para quem chamou). */
+function opTirarOutroSapo(it) {
+  if (!it.sapo) return;
+  for (const o of [...PV.itens.values()]) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
+}
+
+function criarTarefa(campos) {
+  const c = Object.assign({ lista: "proximas" }, campos);
+  if (!fxTitulo({ titulo: c.titulo })) throw new Error("a tarefa precisa de um titulo");
+  const it = aplicarCampos(novoItem({ lista: "proximas" }), c);
+  opTirarOutroSapo(it);
+  Banco.item(it);
+  return acharItem(it.id) || it;
+}
+
+function editarTarefa(id, campos) {
+  const vivo = opAcharViva(id);
+  /* "para Um dia" a tarefa de outra lista: ela volta a ser so item da lista dela (listas-acoes.js) */
+  if (campos && campos.lista === "umdia" && listaParaQuemVaiAUmDia(vivo)) {
+    const resto = Object.assign({}, campos);
+    delete resto.lista;
+    if (Object.keys(resto).length) editarTarefa(id, resto);
+    return voltarASoItem(id).item;
+  }
+  const it = aplicarCampos(copia(vivo), campos);
+  opTirarOutroSapo(it);
+  Banco.item(it);
+  /* a tarefa concluida mora em PV.arquivo: a copia nova toma o lugar dela (como o salvarItem) */
+  PV.arquivo = PV.arquivo.map(i => (i.id === it.id ? it : i)).filter(i => i.id !== it.id || !ATIVAS.includes(it.lista));
+  return acharItem(id) || it;
+}
+
+/* Concluir (feita = true) ou reabrir (false). A mae leva os passos abertos junto, e o passo acerta a mae
+   (mae feita <=> todos os passos feitos, passos.js). Ja estando como pedido, nada muda. */
+function concluirTarefa(id, feita, ms = agora()) {
+  const it = opAcharViva(id);
+  if (!!it.feitoEm === !!feita) return { item: it, passos: [] };
+  const mae = maeDe(it), maeId = mae ? mae.id : null;
+  const passos = feita ? concluirComPassos(it, ms) : reabrirComPassos(it);
+  acertarMae(maeId, ms);
+  return { item: acharItem(id) || it, passos };
+}
+
+/* "amanha" (o dia de amanha; com lembrete, a mesma hora amanha, sem a estrela nem o bloco) ou 10 e 60 minutos. */
+function adiarTarefa(id, opcao, ms = agora()) {
+  const it = opAcharViva(id);
+  let campos;
+  if (opcao === "amanha") {
+    campos = it.quando ? { quando: adiarPara(it.quando, "amanha", ms), hoje: null, bloco: null } : { dia: diaMais(ms, 1), hoje: null, bloco: null };
+  } else if (Number(opcao) === 10 || Number(opcao) === 60) {
+    campos = estrelaNoDia(it, { quando: adiarPara(it.quando, Number(opcao), ms) });  // a estrela segue o dia do lembrete
+  } else throw new Error('opcao de adiamento invalida (use "amanha", 10 ou 60): ' + opcao);
+  Banco.item(Object.assign(copia(it), campos), { porAdiar: true });
+  return acharItem(id) || it;
+}
+
+/* Para o lixo. Nunca apaga de vez, nem a que ja esta no lixo (isso e da tela). Devolve tambem o que a tela precisa
+   para o brinde e o Desfazer: a lista de antes, os passos levados e a mae que fechou junto.
+   - a mae leva os passos abertos (lixoCom: <mae>);
+   - o ultimo passo aberto, com os outros feitos: a mae se conclui agora, gravada antes de o passo sair, para que outro
+     aparelho nunca veja a mae aberta sem passo aberto;
+   - sem passo nenhum depois dele, a mae volta a ser uma tarefa comum. */
+function mandarParaOLixoComRastro(id, ms = agora()) {
+  const it = opAcharViva(id);
+  const antes = it.lista, mae = maeDe(it);
+  const fechaAMae = !!mae && !mae.feitoEm && !it.feitoEm && ATIVAS.includes(mae.lista) &&
+    passosAbertosDe(mae.id).every(p => p.id === it.id) && filhosDe(mae.id).some(f => f.id !== it.id);
+  const eraDeHoje = fechaAMae && [it, mae].some(ehDeHoje);
+  const m = fechaAMae ? acharItem(mae.id) || mae : null;
+  if (m) { m.feitoEm = ms; Banco.item(m); }
+  if (it.lista === "colecao" || (it.lista === "umdia" && !it.pai)) { lembrarDaLista(it); it.eraItem = true; }  // volta como so item
+  it.lista = "lixo";
+  Banco.item(it);
+  const levados = passosParaOLixo(it);
+  return { item: acharItem(id) || it, antes, levados, maeConcluida: m, eraDeHoje };
+}
+const mandarParaOLixo = (id, ms = agora()) => mandarParaOLixoComRastro(id, ms).item;
+
+/* Do lixo (ou dos concluidos) de volta para Proximas acoes. A mae traz os passos que foram com ela e os do arquivo;
+   o passo traz a mae de volta, aberta. Devolve tambem quantos passos voltaram do lixo, para o brinde da tela. */
+function tirarDoLixoComPassos(id) {
+  const it = opAcharViva(id);
+  const paraLista = devolverAoLugarDoLixo(it);  // "so item" com lista viva volta para ela; o resto, para Proximas acoes
+  Object.assign(it, paraLista ? {} : { lista: "proximas", feitoEm: null }, it.lixoCom ? { lixoCom: null } : {});
+  Banco.item(it);
+  PV.arquivo = PV.arquivo.filter(i => i.id !== it.id);
+  const doLixo = restaurarPassosDaMae(it.id);
+  restaurarMaeDoPasso(it);
+  return { item: acharItem(id) || it, doLixo, paraLista };
+}
+const tirarDoLixo = id => tirarDoLixoComPassos(id).item;
+
+/* Faz a tarefa se repetir (so as de Proximas e Aguardando): grava a serie, a tarefa vira a primeira ocorrencia e as
+   proximas nascem na hora (o padrao do fxRepeticaoAoSalvar). */
+function repetirTarefa(id, regra) {
+  const vivo = opAcharViva(id), r = regraValida(regra);
+  if (!r) throw new Error("regra de repeticao invalida");
+  if (!["proximas", "aguardando"].includes(vivo.lista)) throw new Error("so tarefa em Proximas acoes ou Aguardando pode se repetir");
+  if (serieDoItem(vivo)) throw new Error("a tarefa ja se repete");
+  const it = copia(vivo), gerar = criarSerieDoItem(it, r);
+  Banco.item(it);
+  gerar();
+  return acharItem(id) || it;
+}
+
+/* Para (regra null) ou troca a repeticao desta em diante, como a ficha: as abertas depois dela vao para o lixo
+   (mudarRegraDaOcorrencia). A regra igual a de hoje tambem recomeca a serie: quem chama confere antes. */
+function mudarRepeticao(id, regra) {
+  const vivo = opAcharViva(id), serie = serieDoItem(vivo), r = regra == null ? null : regraValida(regra);
+  if (!serie) throw new Error("a tarefa nao se repete");
+  if (regra != null && !r) throw new Error("regra de repeticao invalida");
+  if (r && !["proximas", "aguardando"].includes(vivo.lista)) throw new Error("so tarefa em Proximas acoes ou Aguardando pode se repetir");
+  const it = copia(vivo), gerar = mudarRegraDaOcorrencia(it, serie, r, []);
+  Banco.item(it);
+  if (gerar) gerar();
+  return acharItem(id) || it;
+}
+
+/* ---------- passos ---------- */
+/* Um passo novo no fim da fila da mae. Um passo aberto reabre a mae concluida, na hora (acertarMae). */
+function criarPasso(maeId, titulo) {
+  const mae = opAcharViva(maeId), t = String(titulo == null ? "" : titulo).trim();
+  if (!t) throw new Error("o passo precisa de um titulo");
+  const p = novoPasso(mae, t);
+  Banco.criarItem(p);
+  acertarMae(mae.id);
+  return acharItem(p.id) || p;
+}
+
+/* A ordem dos passos da mae, do primeiro ao ultimo: ordem 0, 1, 2... e so grava os que mudaram (o mesmo resultado
+   do arrastar na ficha). A lista tem de ser exatamente os passos da mae, nem um a mais nem um a menos. */
+function ordenarPassos(maeId, idsNaOrdem) {
+  opAcharViva(maeId);
+  const atuais = filhosDe(maeId), ids = Array.isArray(idsNaOrdem) ? idsNaOrdem : [];
+  if (ids.length !== atuais.length || new Set(ids).size !== ids.length || !ids.every(i => atuais.some(f => f.id === i)))
+    throw new Error("a lista precisa ter exatamente os ids dos passos da tarefa " + maeId);
+  ids.forEach((id, n) => { const f = atuais.find(x => x.id === id); if (f.ordem !== n) Banco.item(Object.assign(copia(f), { ordem: n })); });
+  return ids.map(id => acharItem(id));
+}
+
+/* ---------- planos ---------- */
+function opAcharPlano(id) {
+  const p = PV.planos.get(id);
+  if (!p) throw new Error("nao achei o plano " + id);
+  return p;
+}
+/* Muda um plano a partir de uma copia dele e grava. A tela (mudarPlano) cuida do assistente aberto e de desenhar. */
+function mudarPlanoDados(planoId, fn) {
+  const p = copia(opAcharPlano(planoId));
+  fn(p);
+  Banco.plano(p);
+  return PV.planos.get(planoId) || p;
+}
+
+/* O plano de ponta a ponta, como o df-criar: em voo e final desde o primeiro gravar (o banco nao deixa um rascunho
+   cobrir um plano lancado). Antes de gravar qualquer coisa confere todas as tarefas: uma invalida nao deixa nem o plano.
+   origem: o id do item de onde o plano nasce (virar plano a partir de um item de lista); quem chama leva o item depois,
+   com levarItemParaOPlano. O plano ja e gravado com ela, numa gravacao so. */
+function criarPlanoCompleto({ destino, porque = "", data = null, escalas = [], origem = null } = {}) {
+  const d = String(destino == null ? "" : destino).trim();
+  if (!d) throw new Error("o plano precisa de destino");
+  const dia = opDia(data, "data");
+  const feitas = (escalas || []).map(e => {
+    const nome = String((e && e.nome) == null ? "" : e.nome).trim();
+    if (!nome) throw new Error("a escala precisa de um nome");
+    const esc = { id: novoId(), nome, feita: false };
+    if (e.data) esc.data = opDia(e.data, "data da escala");
+    const tarefas = (e.tarefas || []).map(c => {
+      if (!fxTitulo({ titulo: (c || {}).titulo })) throw new Error("a tarefa precisa de um titulo");
+      const { plano: _p, escala: _e, ...resto } = c;
+      aplicarCampos(novoItem({ lista: "proximas" }), Object.assign({}, resto, { lista: "proximas" }));  // so para conferir
+      return resto;
+    });
+    return { esc, tarefas };
+  });
+  const plano = novoPlano(Object.assign({ final: true, estado: "em_voo", destino: d, porque: String(porque || "").trim(), data: dia, escalas: feitas.map(f => f.esc) },
+    origem ? { origem } : {}));
+  Banco.plano(plano);
+  const tarefas = [];
+  for (const f of feitas) for (const c of f.tarefas) tarefas.push(criarTarefa(Object.assign({}, c, { lista: "proximas", plano: plano.id, escala: f.esc.id })));
+  return { plano: PV.planos.get(plano.id) || plano, tarefas };
+}
+
+/* Muda o destino, o porque, a data, acrescenta escalas (nome vazio e ignorado) e renomeia as que ja existem. */
+function editarPlano(planoId, { destino, porque, data, novasEscalas, renomear } = {}) {
+  opAcharPlano(planoId);
+  if (destino !== undefined && !String(destino == null ? "" : destino).trim()) throw new Error("o plano precisa de destino");
+  const dia = data !== undefined ? opDia(data, "data") : undefined;
+  return mudarPlanoDados(planoId, p => {
+    for (const [id, nome] of Object.entries(renomear || {})) {
+      const e = p.escalas.find(x => x.id === id);
+      if (!e) throw new Error("nao achei a escala " + id);
+      if (String(nome == null ? "" : nome).trim()) e.nome = String(nome).trim();
+    }
+    if (destino !== undefined) p.destino = String(destino).trim();
+    if (porque !== undefined) p.porque = String(porque == null ? "" : porque).trim();
+    if (dia !== undefined) p.data = dia;
+    for (const nome of novasEscalas || []) if (String(nome == null ? "" : nome).trim()) p.escalas.push({ id: novoId(), nome: String(nome).trim(), feita: false });
+  });
+}
+
+/* Reabrir uma escala: os passos abertos dela deixam de ficar "para depois" e voltam a chamar. */
+function soltarDepoisDaEscala(planoId, escalaId) {
+  for (const i of passosAbertos(planoId, escalaId)) if (i.depois) { const x = copia(i); delete x.depois; Banco.item(x); }
+}
+/* Marca a escala como feita ou reaberta (o nucleo do concluirEscala, sem confirmar nem celebrar). */
+function marcarEscala(planoId, escalaId, feita) {
+  const p = opAcharPlano(planoId);
+  if (!p.escalas.some(e => e.id === escalaId)) throw new Error("nao achei a escala " + escalaId);
+  const novo = mudarPlanoDados(planoId, x => { x.escalas.find(e => e.id === escalaId).feita = !!feita; });
+  if (!feita) soltarDepoisDaEscala(planoId, escalaId);
+  return novo;
+}
+
+/* Poe a tarefa num plano (e numa escala dele; uma escala que nao e do plano vira "sem escala"). Origem e Anotacao
+   nao aceitam (o erro vem do aplicarCampos). planoId nulo tira a tarefa do plano. */
+function porNoPlano(id, planoId, escalaId = null) {
+  if (planoId) opAcharPlano(planoId);
+  return editarTarefa(id, { plano: planoId || null, escala: planoId ? escalaId : null });
+}
+
+/* ---------- Com IA ---------- */
+/* Muda o estado "Com IA" de uma tarefa. Cada acao tem a regra do agente-ia.js; a que a regra recusa e erro. */
+function mudarIa(id, acao, dados = {}) {
+  const it = opAcharViva(id), d = dados || {}, ms = agora();
+  const recusa = () => { throw new Error("mudanca de estado invalida: " + acao); };
+  if (["mandei", "pronto", "aprovar", "ajustes"].includes(acao) && !iaAberta(it)) recusa();  // concluida, no lixo ou num plano: fora da aba
+  if (acao === "marcar") {
+    /* so a que ja esta com IA: a ficha marca uma concluida ou fora de Proximas como sempre marcou. A ferramenta do MCP
+       (mudar_estado_ia) recusa esses casos do lado dela. */
+    if (iaDe(it)) recusa();
+    iaMarcar(it, d, ms);
+  } else if (acao === "mandei") {
+    if (!iaMandei(it, d.agente, d.link, ms)) recusa();
+  } else if (acao === "pronto") {
+    if (!iaPronto(it, ms)) recusa();
+  } else if (acao === "aprovar") {
+    if (!iaAprovar(it, ms)) recusa();
+    /* concluir (os passos abertos e a mae) grava a tarefa uma vez so, ja com a marca da aprovacao; o feitoEm sai de novo
+       para o concluirTarefa nao achar que a tarefa ja estava feita */
+    it.feitoEm = null;
+    return concluirTarefa(id, true, ms).item;
+  } else if (acao === "ajustes") {
+    if (!iaPedirAjustes(it, d.texto, ms)) recusa();
+  } else if (acao === "tirar") {
+    if (!iaDe(it)) recusa();
+    iaTirar(it);
+  } else recusa();
+  Banco.item(it);
+  return acharItem(id) || it;
+}
+
+"use strict";
+/* listas-acoes.js: o que muda as listas e os itens delas, sem tela. A tela das listas e o servidor MCP chamam estas
+   funcoes; as regras (o que e cada item, a arvore, a ordem) moram em listas.js.
+
+   Cada acao confere tudo antes de gravar: com um problema, lanca um Error com a mensagem para a pessoa e nada muda.
+   Deu certo, devolve o `rastro`, que desfazerLista(rastro) usa para voltar tudo como era. O rastro guarda a copia de
+   cada linha antes e depois da acao (e os valores da configuracao); se alguma delas mudou desde entao (outro aparelho,
+   outra acao), o Desfazer nao faz nada, para nunca apagar o que veio depois.
+
+   Nas acoes de varias linhas os itens sao gravados antes da chave da lista (lista.<id>): outro aparelho nunca ve a
+   lista apagada com os itens ainda nela. Nada se apaga de vez: "apagar" e mandar para o lixo. */
+
+const LA_NAO_TICA = { plano: "Ele fica ticado quando o plano pousar.", processo: "Ele fica ticado quando o processo se resolver.",
+  anotacao: "Uma anotação não se tica." };
+const LA_VIROU = { tarefa: "tarefa", plano: "plano", processo: "processo", anotacao: "anotação" };
+/* o que um item de lista (lista "colecao") nunca tem: sao as marcas de tarefa */
+const LA_SO_DE_TAREFA = ["hoje", "dia", "quando", "prazo", "sapo", "bloco", "plano", "serie"];
+
+function laErro(msg) { throw new Error(msg); }
+function laSoCampos(c, permitidos) {
+  if (c == null) return {};
+  if (typeof c !== "object" || Array.isArray(c)) laErro("Os campos vêm num objeto.");
+  for (const k of Object.keys(c)) if (!permitidos.includes(k)) laErro(`Campo desconhecido: ${k}.`);
+  return c;
+}
+function laListaViva(id) {
+  const l = listaPorId(id);
+  if (!l) laErro("Essa lista não existe mais.");
+  return l;
+}
+function laItemDaLista(id) {
+  const it = acharItem(id);
+  if (!it) laErro("Esse item não existe mais.");
+  const listaId = listaDoItem(it);
+  if (!listaId) laErro("Esse item não está em nenhuma lista.");
+  return { it, listaId };
+}
+/* a maior posicao entre os irmaos (0 se nao ha nenhum): o proximo entra em +1 */
+const laFimDe = irmaos => (irmaos.length ? Math.max(...irmaos.map(chaveDaLista)) : 0);
+
+/* ---- o nome e as colunas ---- */
+const laNomeLimpo = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+/* dois nomes sao o mesmo sem contar acento, maiuscula e espaco */
+const laChaveDoNome = v => laNomeLimpo(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function laNomeDaLista(nome, id) {
+  const n = laNomeLimpo(nome);
+  if (!n) laErro("Dê um nome para a lista.");
+  if (n.length > LISTA_NOME_MAX) laErro(`O nome da lista cabe em até ${LISTA_NOME_MAX} letras.`);
+  const k = laChaveDoNome(n), outra = listasCompletas().find(l => l.id !== id && laChaveDoNome(l.nome) === k);
+  if (outra) laErro(`Já existe a lista “${outra.nome}”.`);
+  return n;
+}
+/* As colunas pedidas: de 2 a 6, cada uma com nome. A que ja tem id o guarda (os itens dela continuam nela); a nova
+   ganha um id. Coluna tirada nao mexe nos itens: eles aparecem na primeira (colunaMostrada). */
+function laColunas(cols) {
+  const [min, max] = LISTA_COLUNAS;
+  if (!Array.isArray(cols) || cols.length < min || cols.length > max) laErro(`Uma lista tem de ${min} a ${max} colunas; a última é a dos feitos.`);
+  const vistos = new Set();
+  return cols.map(c => {
+    const nome = laNomeLimpo(c && c.nome);
+    if (!nome) laErro("Toda coluna precisa de um nome.");
+    if (nome.length > LISTA_NOME_MAX) laErro(`O nome da coluna cabe em até ${LISTA_NOME_MAX} letras.`);
+    let id = c && typeof c.id === "string" ? c.id.trim() : "";
+    if (!id || vistos.has(id)) id = novoId();
+    vistos.add(id);
+    return { id, nome };
+  });
+}
+function laConferirJeito(c) {
+  if ("ver" in c && !LISTA_FORMATOS.includes(c.ver)) laErro("Esse formato não existe: escolha lista, tick, quadro ou árvore.");
+  if ("relembrar" in c && typeof c.relembrar !== "boolean") laErro("O relembrar é sim ou não.");
+  if ("ordem" in c && !Number.isFinite(c.ordem)) laErro("A ordem da lista é um número.");
+}
+
+/* ---- o item como so item, como tarefa, fora da lista ---- */
+/* So item da lista: o de "Um dia" aberto e a linha de sempre (lista "umdia"); o resto e lista "colecao". */
+function laComoSoItem(x, listaId) {
+  if (listaId === LISTA_UMDIA && !x.feitoEm) { x.lista = LISTA_UMDIA; delete x.colecao; }
+  else { x.lista = "colecao"; x.colecao = listaId; }
+  return x;
+}
+/* Leva para outra lista: o so item muda de linha; a tarefa, o plano, o processo e a anotacao so trocam a `colecao`. O
+   item de Um dia ja guardado em Concluidos (lista "feito") tambem: continua concluido, ticado na outra lista. */
+function laLevarPara(x, listaId) {
+  if (situacaoNaLista(x) === "item" && x.lista !== "feito") return laComoSoItem(x, listaId);
+  x.colecao = listaId;
+  return x;
+}
+/* "" ou a recusa, se alguma das linhas, como vao ficar (o item primeiro, depois os de dentro), e lista "colecao" com
+   data, estrela, sapo, bloco, prazo, plano ou repeticao: o Android e a web nao leem a lista "colecao", e o alarme
+   calaria. Um dia aceita, como sempre (a linha continua "umdia"). L: a lista para onde vao. A mesma conta vale na
+   Entrada, no mudar de lista, no apagar a lista e no MCP. */
+function laDataQueImpede(linhas, L) {
+  const x = linhas.find(i => i.lista === "colecao" && LA_SO_DE_TAREFA.some(k => !!i[k]));
+  if (!x) return "";
+  return `Um item de lista não tem data. Tire a data ${x === linhas[0] ? "" : `de “${x.titulo}” `}na ficha antes de guardar em ${L.nome}.`;
+}
+/* Tira o que faz dele tarefa: datas, estrela, sapo, bloco, plano, repeticao, IA, processo. Muda so a copia. */
+function laLimparParaSoItem(x) {
+  Object.assign(x, { hoje: null, dia: null, quando: null, prazo: null, sapo: false, bloco: null, plano: null, escala: null });
+  if (iaDe(x)) iaTirar(x); else if (x.ia) x.ia = null;
+  delete x.alarme; delete x.serie; delete x.antes; delete x.depois; delete x.processo;
+  return x;
+}
+function laSoltarDaLista(x) {
+  delete x.colecao; delete x.coluna; delete x.dentroDe; delete x.ordemLista;
+  return x;
+}
+
+/* ---- o rastro e o Desfazer ---- */
+/* Roda `fazer(tocar)` anotando cada linha e cada chave da configuracao que ele grava: a copia de antes (a de agora, na
+   primeira vez) e a de depois. `tocar(id)` anota antes uma linha que vai ser mudada no lugar (o item vivo), porque ai o
+   Banco ja recebe o item mudado. Uma linha viva gravada sem tocar, ou um plano ou processo gravado, deixa o rastro
+   incompleto: o Desfazer recusa. */
+function laComRastro(fazer) {
+  const B = Banco, linhas = new Map(), chaves = new Map(), velhos = {}, proprios = {};
+  let incompleto = false;
+  const tocar = id => {
+    if (!linhas.has(id)) { const v = acharItem(id); linhas.set(id, { antes: v ? copia(v) : null, ultimo: null }); }
+  };
+  const trocar = (nome, f) => { proprios[nome] = Object.prototype.hasOwnProperty.call(B, nome); velhos[nome] = B[nome]; B[nome] = f; };
+  trocar("item", function (it) {
+    if (it && it.id && !linhas.has(it.id)) {
+      const v = acharItem(it.id);
+      if (v && v === it) incompleto = true;  // ja chegou mudado: nao ha copia de antes
+      linhas.set(it.id, { antes: v && v !== it ? copia(v) : null, ultimo: null });
+    }
+    const r = velhos.item.apply(B, arguments);
+    if (it && it.id) linhas.get(it.id).ultimo = it;
+    return r;
+  });
+  trocar("cfg", function (parcial) {
+    const cfg = PV.cfg || {};
+    for (const k of Object.keys(parcial || {})) if (!chaves.has(k)) chaves.set(k, k in cfg && cfg[k] != null ? copia(cfg[k]) : null);
+    return velhos.cfg.apply(B, arguments);
+  });
+  for (const nome of ["apagarItem", "plano", "apagarPlano", "processo", "apagarProcesso"])
+    if (typeof B[nome] === "function") trocar(nome, function () { incompleto = true; return velhos[nome].apply(B, arguments); });
+  let valor;
+  try { valor = fazer(tocar); } finally {
+    for (const nome of Object.keys(velhos)) { if (proprios[nome]) B[nome] = velhos[nome]; else delete B[nome]; }
+  }
+  const rastro = { itens: [], cfg: [], incompleto };
+  for (const [id, l] of linhas) if (l.ultimo) rastro.itens.push({ id, antes: l.antes, depois: copia(l.ultimo) });
+  for (const [chave, antes] of chaves) { const v = (PV.cfg || {})[chave]; rastro.cfg.push({ chave, antes, depois: v == null ? null : copia(v) }); }
+  return { valor, rastro };
+}
+/* A mesma linha, sem contar a ordem dos campos nem campo vazio (null e ausente sao o mesmo) */
+function laAssinatura(v) {
+  if (Array.isArray(v)) return "[" + v.map(laAssinatura).join(",") + "]";
+  if (v && typeof v === "object") return "{" + Object.keys(v).filter(k => v[k] != null).sort().map(k => JSON.stringify(k) + ":" + laAssinatura(v[k])).join(",") + "}";
+  return JSON.stringify(v == null ? null : v);
+}
+function laLinhaMudou(l) {
+  const v = PV.itens.get(l.id) || (PV.arquivo || []).find(i => i && i.id === l.id) || null;
+  if (!v) return ficaNaMemoria(l.depois);  // fora da memoria: so mudou se devia estar nela
+  return laAssinatura(v) !== laAssinatura(l.depois);
+}
+/* Volta tudo o que a acao gravou. false, sem gravar nada, se o rastro nao serve ou se alguma linha mudou desde entao. */
+function desfazerLista(rastro) {
+  if (!rastro || rastro.incompleto) return false;
+  const itens = Array.isArray(rastro.itens) ? rastro.itens : [], cfg = Array.isArray(rastro.cfg) ? rastro.cfg : [];
+  if (itens.some(laLinhaMudou)) return false;
+  if (cfg.some(c => laAssinatura((PV.cfg || {})[c.chave]) !== laAssinatura(c.depois))) return false;
+  /* a lista volta antes dos itens dela; a lista criada sai depois dos itens */
+  const volta = {}, sai = {};
+  for (const c of cfg) { if (c.antes != null) volta[c.chave] = copia(c.antes); else sai[c.chave] = null; }
+  if (Object.keys(volta).length) Banco.cfg(volta);
+  for (const l of itens) {
+    if (!l.antes) { Banco.apagarItem(l.id); continue; }  // nasceu nesta acao (como o Desfazer da captura)
+    const x = copia(l.antes);
+    x.mudado = Math.max(Number(l.antes.mudado) || 0, Number(l.depois && l.depois.mudado) || 0);
+    Banco.item(x);
+    if (ATIVAS.includes(x.lista)) PV.arquivo = (PV.arquivo || []).filter(i => !i || i.id !== x.id);  // como o editarTarefa
+  }
+  if (Object.keys(sai).length) Banco.cfg(sai);
+  return true;
+}
+
+/* ---- as listas ---- */
+function criarLista(campos = {}) {
+  const c = laSoCampos(campos, ["nome", "ver", "relembrar", "colunas"]);
+  const nome = laNomeDaLista(c.nome, null);
+  laConferirJeito(c);
+  const colunas = "colunas" in c ? laColunas(c.colunas) : listaColunasPadrao();
+  const id = novoId(), ordem = Math.max(0, ...listasCompletas().map(l => l.ordem)) + 1;
+  const lista = { nome, ordem, ver: "ver" in c ? c.ver : "tick", relembrar: "relembrar" in c ? c.relembrar : false, colunas, criada: agora() };
+  const { rastro } = laComRastro(() => Banco.cfg({ ["lista." + id]: lista }));
+  return { lista: listaPorId(id), rastro };
+}
+function editarLista(id, campos = {}) {
+  const c = laSoCampos(campos, ["nome", "ver", "relembrar", "colunas", "ordem"]), atual = laListaViva(id);
+  const nova = { nome: atual.nome, ordem: atual.ordem, ver: atual.ver, relembrar: atual.relembrar, colunas: atual.colunas, criada: atual.criada };
+  if ("nome" in c) {
+    if (id !== LISTA_UMDIA) nova.nome = laNomeDaLista(c.nome, id);
+    else if (laChaveDoNome(c.nome) !== laChaveDoNome(atual.nome)) laErro("A lista Um dia não muda de nome.");
+  }
+  laConferirJeito(c);
+  for (const k of ["ver", "relembrar", "ordem"]) if (k in c) nova[k] = c[k];
+  if ("colunas" in c) nova.colunas = laColunas(c.colunas);
+  if (id === LISTA_UMDIA) delete nova.nome;  // o nome dela e sempre "Um dia"
+  const { rastro } = laComRastro(() => Banco.cfg({ ["lista." + id]: nova }));
+  return { lista: listaPorId(id), rastro };
+}
+/* para: "lixo" (o so item vai para o lixo; tarefa, plano, processo e anotacao so saem da lista) ou o id de outra lista
+   (tudo vai para ela, na mesma arvore, depois dos itens dela). Devolve os itens gravados. */
+function apagarLista(id, { para } = {}) {
+  if (id === LISTA_UMDIA) laErro("A lista Um dia não se apaga.");
+  laListaViva(id);
+  if (para !== "lixo" && (para === id || !listaPorId(para))) laErro("Diga para onde vão os itens: o lixo ou outra lista.");
+  const membros = itensDaLista(id), arv = listaArvore(id);
+  /* as linhas como vao ficar, conferidas antes de gravar qualquer uma */
+  let k = 0;
+  const fim = para === "lixo" ? 0 : laFimDe(arvoreDaLista(para).map(n => n.it));
+  const linhas = membros.map(i => {
+    const x = copia(i);
+    if (para === "lixo") {
+      if (situacaoNaLista(i) === "item") Object.assign(x, { lista: "lixo", eraItem: true });
+      else laSoltarDaLista(x);
+    } else {
+      laLevarPara(x, para);
+      delete x.coluna;
+      if (!arv.pai.has(i.id)) { delete x.dentroDe; x.ordemLista = fim + (++k); }
+    }
+    return x;
+  });
+  const recusa = para === "lixo" ? "" : laDataQueImpede(linhas, listaPorId(para));
+  if (recusa) laErro(recusa);
+  const { valor, rastro } = laComRastro(() => {
+    const gravados = [];
+    for (const x of linhas) {
+      Banco.item(x);
+      gravados.push(acharItem(x.id) || x);
+    }
+    Banco.cfg({ ["lista." + id]: null });
+    return gravados;
+  });
+  return { itens: valor, rastro };
+}
+
+/* ---- os itens ---- */
+/* Guarda itens novos no fim da lista (ou no fim dos de dentro de `dentroDe`), na ordem em que vieram. Cada novo:
+   { titulo, nota?, dentroDe?, fotos?, anexos? } (as fotos e os anexos ja enviados, como os da captura). */
+function guardarNaLista(listaId, novos) {
+  laListaViva(listaId);
+  if (!Array.isArray(novos) || !novos.length) laErro("Diga o que guardar.");
+  const arv = listaArvore(listaId);
+  const prontos = novos.map(n => {
+    const titulo = fxTitulo({ titulo: n && n.titulo }), dentroDe = (n && n.dentroDe) || null;
+    if (!titulo) laErro("Todo item precisa de um título.");
+    if (dentroDe) {
+      const no = arv.nos.get(dentroDe);
+      if (!no) laErro("Só dá para guardar dentro de um item da mesma lista.");
+      if (no.nivel + 1 >= LISTA_NIVEIS_MAX) laErro(`Cabem no máximo ${LISTA_NIVEIS_MAX} níveis de item dentro de item.`);
+    }
+    const fotos = Array.isArray(n && n.fotos) ? n.fotos.filter(f => typeof f === "string" && f) : [];
+    const anexos = Array.isArray(n && n.anexos) ? copia(n.anexos.filter(a => a && typeof a.caminho === "string" && a.caminho)) : [];
+    return { titulo, nota: String((n && n.nota) == null ? "" : n.nota).trim(), dentroDe, fotos, anexos };
+  });
+  const fins = new Map();
+  const fimDe = pai => {
+    if (!fins.has(pai)) fins.set(pai, laFimDe((pai ? arv.nos.get(pai).filhos : arv.raizes).map(no => no.it)));
+    return fins.get(pai);
+  };
+  const { valor, rastro } = laComRastro(() => prontos.map(p => {
+    const ordemLista = fimDe(p.dentroDe) + 1;
+    fins.set(p.dentroDe, ordemLista);
+    const it = laComoSoItem(novoItem({ titulo: p.titulo, nota: p.nota, ordemLista, fotos: p.fotos }), listaId);
+    if (p.anexos.length) it.anexos = p.anexos;
+    if (p.dentroDe) it.dentroDe = p.dentroDe;
+    Banco.item(it);
+    return acharItem(it.id) || it;
+  }));
+  return { itens: valor, rastro };
+}
+/* Um item da Caixa de entrada vai para a lista, no fim dela, como so item: a triagem (Numa lista) e o nome da lista na
+   frente (levarPeloNome). titulo: o texto que fica (sem ele, o de agora); porNome: a marca da regra do nome. Fotos,
+   anexos e detalhes vao junto. A lista de itens (sem data) recusa o que tem data; Um dia aceita, como sempre. */
+function levarDaEntrada(id, listaId, { titulo, porNome } = {}) {
+  const it = acharItem(id), L = laListaViva(listaId);
+  if (!it) laErro("Esse item não existe mais.");
+  if (it.lista !== "entrada" || it.feitoEm) laErro("Este item já foi decidido em outro aparelho.");
+  const x = laComoSoItem(laSoltarDaLista(copia(it)), listaId), recusa = laDataQueImpede([x], L);
+  if (recusa) laErro(recusa);
+  const t = titulo == null ? it.titulo : fxTitulo({ titulo });
+  if (!t) laErro("Todo item precisa de um título.");
+  const fim = laFimDe(arvoreDaLista(listaId).map(n => n.it));
+  const { rastro } = laComRastro(() => {
+    Object.assign(x, { titulo: t, ordemLista: fim + 1 }, porNome ? { porNome } : {});
+    Banco.item(x);
+  });
+  return { item: acharItem(id) || it, rastro };
+}
+
+/* Ticar ou desticar no lugar, ja conferido. Vale a lista a que o item pertence (listaId), nao a linha: o so item ganha
+   so o feitoEm (a linha antiga "umdia" de outra lista tambem, e passa a ser a linha "colecao" dela); o de Um dia e a
+   tarefa concluem pela funcao de sempre (os passos abertos fecham junto); a tarefa ja guardada em Concluidos volta pelo
+   Restaurar. */
+function laTicar(it, ticado, ms, tocar, listaId) {
+  if (!!it.feitoEm === ticado) return;
+  tocar(it.id);
+  if (it.lista === "colecao" || (it.lista === LISTA_UMDIA && listaId !== LISTA_UMDIA)) {
+    const x = copia(it);
+    x.feitoEm = ticado ? ms : null;
+    if (x.lista !== "colecao" || (!ticado && x.colecao === LISTA_UMDIA)) laComoSoItem(x, listaId);
+    Banco.item(x);
+    return;
+  }
+  if (!ticado && it.lista === "feito") { tirarDoLixoComPassos(it.id); return; }
+  if (ticado) lembrarDaLista(it);
+  concluirTarefa(it.id, ticado, ms);
+}
+function ticarItemDaLista(id, ticado, ms = agora()) {
+  const { it, listaId } = laItemDaLista(id), sit = situacaoNaLista(it);
+  if (LA_NAO_TICA[sit]) laErro(LA_NAO_TICA[sit]);
+  const { rastro } = laComRastro(tocar => laTicar(it, !!ticado, ms, tocar, listaId));
+  return { item: acharItem(id) || it, rastro };
+}
+
+/* A posicao entre os irmaos (`irmaos` sem o item) para ficar antes de `antesDe`, ou no fim. */
+function laOrdemNoGrupo(irmaos, id, antesDe) {
+  const fora = irmaos.filter(i => i.id !== id);
+  if (!antesDe) return laFimDe(fora) + 1;
+  return ordemListaAoSoltar(fora.concat([{ id, criado: 0 }]), id, antesDe);
+}
+/* coluna: a ultima tica, sair dela destica (a coluna guardada continua a de antes, para o item voltar a ela).
+   dentroDe: o item de cima (null = a raiz). antesDe: o irmao que fica logo depois dele (null = o fim). */
+function moverNaLista(id, campos = {}, ms = agora()) {
+  const c = laSoCampos(campos, ["coluna", "dentroDe", "antesDe"]);
+  const { it, listaId } = laItemDaLista(id), lista = listaPorId(listaId), sit = situacaoNaLista(it);
+  let ticar = null, coluna = null;
+  if ("coluna" in c) {
+    const k = lista.colunas.findIndex(col => col.id === c.coluna);
+    if (k < 0) laErro("Essa coluna não existe mais.");
+    if (k === lista.colunas.length - 1) {
+      if (LA_NAO_TICA[sit]) laErro(LA_NAO_TICA[sit]);
+      ticar = true;
+    } else {
+      coluna = c.coluna;
+      if (ticadoNaLista(it)) {
+        if (LA_NAO_TICA[sit]) laErro(LA_NAO_TICA[sit]);
+        ticar = false;
+      }
+    }
+  }
+  const arv = listaArvore(listaId), paiAgora = arv.pai.get(id) || null;
+  const paiNovo = "dentroDe" in c ? c.dentroDe || null : paiAgora;
+  if (paiNovo !== paiAgora) { const e = podeFicarDentro(id, paiNovo); if (e) laErro(e); }
+  const irmaos = (paiNovo ? arv.nos.get(paiNovo).filhos : arv.raizes).map(n => n.it);
+  const antesDe = c.antesDe || null;
+  if (antesDe && antesDe !== id && !irmaos.some(i => i.id === antesDe)) laErro("Só dá para pôr antes de um item do mesmo nível.");
+  let ordem = null;
+  if (paiNovo !== paiAgora) ordem = laOrdemNoGrupo(irmaos, id, antesDe === id ? null : antesDe);
+  else if ("antesDe" in c && antesDe !== id) ordem = ordemListaAoSoltar(irmaos, id, antesDe);
+  const { rastro } = laComRastro(tocar => {
+    const x = copia(it);
+    let mudou = false;
+    if (coluna && x.coluna !== coluna) { x.coluna = coluna; mudou = true; }
+    if (paiNovo !== paiAgora) { if (paiNovo) x.dentroDe = paiNovo; else delete x.dentroDe; mudou = true; }
+    if (ordem != null) { x.ordemLista = ordem; mudou = true; }
+    if (mudou) Banco.item(x);
+    if (ticar !== null) laTicar(acharItem(id) || x, ticar, ms, tocar, listaId);
+  });
+  return { item: acharItem(id) || it, rastro };
+}
+
+/* Para outra lista, com os de dentro. O de cima perde a coluna e o item de cima dele, e vai para o fim da raiz; os de
+   dentro perdem a coluna e continuam dentro dele. laComoFicamEm confere tudo e devolve as linhas como vao ficar, sem
+   gravar (o MCP a usa para recusar antes); a primeira e a do item. */
+function laComoFicamEm(id, listaId) {
+  const { it, listaId: de } = laItemDaLista(id), L = laListaViva(listaId);
+  if (listaId === de) laErro("Ele já está nessa lista.");
+  const x = laLevarPara(copia(it), listaId);
+  delete x.coluna; delete x.dentroDe;
+  x.ordemLista = laFimDe(arvoreDaLista(listaId).map(n => n.it)) + 1;
+  const linhas = [x, ...dentroNaLista(id).map(i => { const y = laLevarPara(copia(i), listaId); delete y.coluna; return y; })];
+  const recusa = laDataQueImpede(linhas, L);
+  if (recusa) laErro(recusa);
+  return { it, linhas };
+}
+function mudarDeLista(id, listaId) {
+  const { it, linhas } = laComoFicamEm(id, listaId);
+  const { valor, rastro } = laComRastro(() => linhas.map(x => { Banco.item(x); return acharItem(x.id) || x; }).slice(1));
+  return { item: acharItem(id) || it, levados: valor, rastro };
+}
+
+/* escolha: { modo: "sem" | "hoje" | "data", dia, hora, alarme, prazo }, as mesmas regras e mensagens da folha dos passos
+   (datasDaEscolha). A tarefa continua na lista, na mesma coluna e dentro do mesmo item, com a marca "tarefa". */
+function itemViraTarefa(id, escolha = {}, ms = agora()) {
+  const { it } = laItemDaLista(id), sit = situacaoNaLista(it), e = escolha || {};
+  if (sit !== "item") laErro(`Ele já virou ${LA_VIROU[sit]}.`);
+  if (!["sem", "hoje", "data"].includes(e.modo)) laErro("Escolha sem data, hoje ou um dia.");
+  if (e.modo === "data" && e.dia && !opDataReal(e.dia)) laErro("Escolha o dia.");
+  if (e.modo === "data" && e.hora && !/^([01]\d|2[0-3]):[0-5]\d$/.test(e.hora)) laErro("Escolha a hora, como 15:00.");
+  const { erro, datas } = datasDaEscolha(e, ms);
+  if (erro) laErro(erro);
+  const prazo = e.prazo == null || e.prazo === "" ? null : String(e.prazo);
+  if (prazo && !(opDataReal(prazo) || opDataHora(prazo))) laErro("O prazo é uma data (AAAA-MM-DD), com hora se quiser (AAAA-MM-DDTHH:MM).");
+  const { rastro } = laComRastro(() => {
+    const x = copia(it);
+    lembrarDaLista(x);
+    Object.assign(x, datas, { lista: "proximas", feitoEm: null, prazo });
+    if (datas.quando) x.alarme = e.alarme || "lembrete"; else delete x.alarme;
+    delete x.depois; delete x.eraItem;  // o de Um dia ja guardado em Concluidos (eraItem) volta aberto, como tarefa
+    Banco.item(x);
+    PV.arquivo = (PV.arquivo || []).filter(i => !i || i.id !== id);  // e a copia de Concluidos sai (como o editarTarefa)
+  });
+  return { item: acharItem(id) || it, rastro };
+}
+
+/* O que o aviso de "voltar a ser só item" conta antes: os passos abertos (viram itens dentro dele), se a repeticao
+   acaba, o plano e o processo que perdem a ligacao (eles continuam). */
+function oQueVoltaDesfaz(id) {
+  const { it } = laItemDaLista(id);
+  const plano = listaPlanoDoItem(it) || (it.plano ? PV.planos.get(it.plano) || null : null);
+  const proc = it.processo ? PV.processos.get(it.processo) || null : null;
+  return { passos: passosAbertosDe(id).length, repete: listaSeRepete(it),
+    plano: plano ? { id: plano.id, destino: plano.destino } : null, processo: proc ? { id: proc.id, titulo: proc.titulo } : null };
+}
+/* Tarefa, plano, processo ou anotacao volta a ser so item da lista dele: sem datas, estrela, sapo, bloco, plano, IA e
+   prazo; a repeticao acaba; os passos abertos viram itens dentro dele, depois dos que ja estao la (sem lugar para mais
+   um nivel, ficam logo depois dele, no mesmo nivel); os concluidos perdem a mae e ficam como tarefas concluidas. O
+   plano e o processo continuam; so a ligacao com o item se corta. */
+function voltarASoItem(id) {
+  const { it, listaId } = laItemDaLista(id);
+  if (situacaoNaLista(it) === "item") laErro("Ele já é só um item da lista.");
+  const arv = listaArvore(listaId), no = arv.nos.get(id), abertos = passosAbertosDe(id), paiDele = arv.pai.get(id) || null;
+  const cabe = !no || no.nivel + 1 < LISTA_NIVEIS_MAX;
+  let posicao;
+  if (cabe) {
+    const fim = laFimDe(no ? no.filhos.map(n => n.it) : []);
+    posicao = k => fim + k + 1;
+  } else {  // entre ele e o irmao seguinte
+    const irmaos = (paiDele ? arv.nos.get(paiDele).filhos : arv.raizes).map(n => n.it), j = irmaos.findIndex(i => i.id === id);
+    const de = chaveDaLista(it), ate = j >= 0 && irmaos[j + 1] ? chaveDaLista(irmaos[j + 1]) : de + abertos.length + 1;
+    posicao = k => de + (ate - de) * (k + 1) / (abertos.length + 1);
+  }
+  const { rastro } = laComRastro(tocar => {
+    tocar(id);
+    if (serieDoItem(it)) {
+      for (const o of ocorrenciasAbertas(it.serie.id)) tocar(o.id);
+      mudarRepeticao(id, null);
+    }
+    abertos.forEach((p, k) => {
+      const x = laLimparParaSoItem(copia(p));
+      delete x.pai; delete x.coluna;
+      laComoSoItem(x, listaId);
+      x.ordemLista = posicao(k);
+      if (cabe) x.dentroDe = id; else if (paiDele) x.dentroDe = paiDele; else delete x.dentroDe;
+      Banco.item(x);
+    });
+    for (const p of passosGuardadosDe(id)) if (p.feitoEm && contaComoPasso(p)) { const x = copia(p); delete x.pai; Banco.item(x); }
+    Banco.item(laComoSoItem(laLimparParaSoItem(copia(acharItem(id) || it)), listaId));
+  });
+  return { item: acharItem(id) || it, rastro };
+}
+
+/* Para o lixo, da lista, com a arvore inteira de dentro, tudo marcado lixoCom: <ele> para voltar junto no Restaurar: o
+   so item (com os passos abertos dele) e a tarefa (pelo lixo de sempre, com os passos dela). O plano e o processo de
+   dentro nao vao: ficam vivos e sobem para a raiz (`ficaram`, para a confirmacao), mas os de dentro deles vao. */
+function jogarForaDaLista(id, ms = agora()) {
+  const { it, listaId } = laItemDaLista(id), arv = listaArvore(listaId), levar = [], ficam = [];
+  const descer = no => {
+    for (const f of no.filhos) {
+      const s = situacaoNaLista(f.it);
+      (s === "plano" || s === "processo" ? ficam : levar).push(f.it);
+      descer(f);
+    }
+  };
+  if (arv.nos.has(id)) descer(arv.nos.get(id));
+  const { valor, rastro } = laComRastro(tocar => {
+    const foi = new Set([id]), levados = [];
+    const levou = x => { foi.add(x.id); levados.push(x); };
+    const pelaLixeira = alvo => {  // mandarParaOLixoComRastro muda o item e a mae no lugar
+      tocar(alvo.id);
+      const mae = maeDe(alvo);
+      if (mae) tocar(mae.id);
+      return mandarParaOLixoComRastro(alvo.id, ms);
+    };
+    const r = pelaLixeira(it);
+    for (const [x] of r.levados) levou(x);
+    for (const i of levar) {
+      if (foi.has(i.id)) continue;
+      if (situacaoNaLista(i) === "item") {
+        const x = copia(i);
+        lembrarDaLista(x);
+        Banco.item(Object.assign(x, { lista: "lixo", lixoCom: id, eraItem: true }));
+        levou(x);
+        for (const p of passosAbertosDe(i.id)) {
+          if (foi.has(p.id)) continue;
+          const y = Object.assign(copia(p), { lista: "lixo", lixoCom: id });
+          Banco.item(y);
+          levou(y);
+        }
+        continue;
+      }
+      const ri = pelaLixeira(acharItem(i.id) || i);
+      for (const x of [ri.item, ...ri.levados.map(([p]) => p)]) {
+        const y = Object.assign(copia(x), { lixoCom: id });
+        Banco.item(y);
+        levou(y);
+      }
+    }
+    return { item: r.item, levados };
+  });
+  return { item: valor.item, levados: valor.levados, ficaram: ficam.map(i => copia(i)), rastro };
+}
+
+/* ---- as portas das outras telas (ficha, revisao, editarTarefa, Hoje) ---- */
+/* Antes de mudar a lista de `it` (no lugar, sem gravar): para a Caixa de entrada ele sai da lista; saindo de Um dia,
+   lembra que era dela; voltando para Um dia, a linha volta a ser a de sempre. */
+function itemAoTrocarDeLista(it, nova) {
+  if (!it || nova === it.lista) return it;
+  if (nova === "entrada") return laSoltarDaLista(it);
+  lembrarDaLista(it);
+  if (nova === LISTA_UMDIA && it.colecao === LISTA_UMDIA) delete it.colecao;
+  return it;
+}
+/* "Mandar para Um dia" a tarefa (plano, processo, anotacao) de outra lista: ela volta a ser so item da lista dela, e nao
+   vai para Um dia. Devolve o id dessa lista, ou "" quando vale o de sempre. */
+function listaParaQuemVaiAUmDia(it) {
+  const l = it ? listaDoItem(it) : "";
+  return l && l !== LISTA_UMDIA && situacaoNaLista(it) !== "item" ? l : "";
+}
+/* A recusa de quem quer pôr data (ou, com `plano`, levar para um plano) num so item de lista. */
+function recusaDoItemDeLista(it, plano) {
+  const l = listaPorId(listaDoItem(it));
+  return `Isso é um item da lista ${l ? l.nome : "Um dia"}. Vire tarefa antes de ${plano ? "levar para um plano" : "pôr data"}.`;
+}
+/* "" ou a recusa: o so item de uma lista nao tem data, estrela, sapo, bloco, prazo, plano nem repeticao. */
+function itemDeListaComData(it) {
+  if (!it || it.lista !== "colecao" || !LA_SO_DE_TAREFA.some(k => !!it[k])) return "";
+  return recusaDoItemDeLista(it, !!it.plano);
+}
+/* O passo de plano que veio de uma lista que ainda existe. */
+const passoDeLista = i => !!i && i.lista === "passo" && typeof i.colecao === "string" && !!listaPorId(i.colecao);
+/* O plano vai ser apagado: o passo dele que veio de uma lista viva volta para ela como so item (muda no lugar), sem a
+   ordem que tinha no plano. */
+function passoVoltaParaALista(i) {
+  if (!passoDeLista(i)) return false;
+  laComoSoItem(laLimparParaSoItem(i), i.colecao);
+  delete i.ordem;
+  return true;
+}
+
+/* ---- virar plano: o item e os de dentro ---- */
+/* Os itens logo dentro dele que viram passos do plano: so itens abertos que nao viraram nada, na ordem da lista. Os
+   netos ficam onde estao (continuam dentro de quem vira passo). */
+function itensQueViramPassos(itemId) {
+  const it = acharItem(itemId), listaId = it ? listaDoItem(it) : "";
+  const no = listaId ? listaArvore(listaId).nos.get(itemId) : null;
+  return no ? no.filhos.map(n => n.it).filter(i => !i.feitoEm && situacaoNaLista(i) === "item") : [];
+}
+/* O plano `p` decolou: o item de onde ele nasceu vai para o plano (levarParaOPlano) e, com `levarDentro`, os itens logo
+   dentro dele viram passos na primeira escala, na ordem da lista. Os passos continuam na lista (`colecao`, `coluna` e
+   `dentroDe` ficam), com a marca "passo do plano"; apagar o plano os devolve (passoVoltaParaALista). Nao mexe no item
+   que mudou (concluido, no lixo, ja em outro plano em voo): devolve { item: null, passos: [] }. */
+function levarItemParaOPlano(p, itemId, levarDentro) {
+  const it = p && itemId ? PV.itens.get(itemId) : null, nada = { item: null, passos: [] };
+  if (!it || it.feitoEm || !(ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "colecao")) return nada;
+  if (it.antes && it.plano === p.id) return nada;  // ja levado (decolou em outro aparelho)
+  const outro = it.antes && PV.planos.get(it.plano);
+  if (outro && outro.origem === it.id && outro.estado !== "rascunho") return nada;  // ja virou outro plano
+  const filhos = levarDentro ? itensQueViramPassos(it.id) : [];
+  levarParaOPlano(it, p.id);
+  Banco.item(it);
+  const escala = p.escalas && p.escalas[0] ? p.escalas[0].id : null;
+  const passos = filhos.map((f, k) => {
+    const x = copia(f);
+    lembrarDaLista(x);
+    voltarAPasso(x);
+    Object.assign(x, { plano: p.id, escala, ordem: k + 1 });
+    delete x.depois;
+    Banco.item(x);
+    return acharItem(x.id) || x;
+  });
+  return { item: acharItem(it.id) || it, passos };
 }
 
 // celebracao.js: regras puras das celebracoes: nivel, sequencia de dias, milhas do dia. Sem DOM e sem PV: tudo vem por argumento.
@@ -2712,7 +4192,7 @@ const NIVEIS = { passo: 1, tarefa: 2, dia: 3, escala: 3, plano: 5, processo: 4, 
 const celDiaDe = ms => { const d = new Date(ms), z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 const celDiasEntre = (a, b) => { const f = s => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((f(b) - f(a)) / 864e5); };
 const celMilhas = (i, maes) => (typeof milhasVoadas === "function" ? milhasVoadas(i, maes) : 50);
-const celFeitaHoje = (i, hojeISO) => !!i.feitoEm && celDiaDe(i.feitoEm) === hojeISO;
+const celFeitaHoje = (i, hojeISO) => !!i.feitoEm && i.lista !== "colecao" && celDiaDe(i.feitoEm) === hojeISO;
 /* Aberta e de hoje pela regra do app (ehDeHojeEm, dados.js): estrela, dia, prazo que chegou, lembrete adiado. */
 const celDeHoje = (i, hojeISO) => !i.feitoEm && ehDeHojeEm(i, hojeISO);
 
@@ -2814,6 +4294,7 @@ function procDoItem(it, p, agoraMs = agora()) {
   const texto = [it.titulo, it.nota].map(s => String(s || "").trim()).filter(Boolean).join("\n\n");
   const anexos = (it.fotos || []).filter(Boolean).map(caminho => ({ caminho, tipo: "image/*", nome: "foto" })).concat((it.anexos || []).filter(a => a && a.caminho));
   const ev = procAdicionarEvento(p, { texto, anexos, t: it.criado || agoraMs });
+  if (typeof lembrarDaLista === "function") lembrarDaLista(it);  // o item de Um dia continua nela, como processo
   if (it.lista !== "origem") it.antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null };
   it.lista = "origem";
   it.processo = p.id;
@@ -2894,7 +4375,7 @@ function semSemDia(itens, agoraMs) {
 "use strict";
 /* busca.js: Buscar em tudo (a lupa do cabecalho e a tecla /), o remedio para "deixei num lugar que nunca verei".
    - busBuscar(termo, { itens, planos, processos, arquivo }) e puro: procura nas tarefas abertas, nos passos, nas
-     anotacoes, nos planos, nos processos e no arquivo (concluidos e lixo) e devolve [{ tipo, id, titulo, trecho, pontos }],
+     anotacoes, nos itens das listas (o grupo "Listas": so item, ticado ou nao, com o nome da lista), nos planos, nos processos e no arquivo (concluidos e lixo) e devolve [{ tipo, id, titulo, trecho, pontos }],
      do mais forte para o mais fraco: o titulo que comeca com o termo (3), o titulo que contem (2), o resto (1: a nota e os
      passos da tarefa, o porque e as escalas do plano, com quem, os protocolos e os acontecimentos do processo), com o
      trecho onde achou. No empate, o que mudou por ultimo. Acento e maiuscula nao contam (semAcento, rotas.js). O item que
@@ -2907,7 +4388,7 @@ function semSemDia(itens, agoraMs) {
    Carrega antes do nucleo: ao carregar, so declara e ouve o "input" do campo (pelo id). As acoes (BUS_ACOES) entram no
    registro pelo acoes.js, como as do agente-ia.js. */
 
-const BUS_TIPOS = [["tarefa", "Tarefas"], ["passo", "Passos"], ["anotacao", "Anotações"], ["plano", "Planos"], ["processo", "Processos"], ["concluido", "Concluídos"], ["lixo", "Lixo"]];
+const BUS_TIPOS = [["tarefa", "Tarefas"], ["passo", "Passos"], ["anotacao", "Anotações"], ["lista", "Listas"], ["plano", "Planos"], ["processo", "Processos"], ["concluido", "Concluídos"], ["lixo", "Lixo"]];
 const BUS_ABERTAS = ["entrada", "proximas", "aguardando", "umdia"];
 const BUS_POR_GRUPO = 20;
 const BUS_ANTES = 30, BUS_DEPOIS = 60;  // o trecho: letras antes e depois do achado
@@ -2956,11 +4437,14 @@ function busTrecho(texto, q) {
 }
 
 /* ---------- a busca (pura) ---------- */
-/* Em que grupo o item cai ("" = fica de fora). */
-function busTipoDoItem(i) {
+/* Em que grupo o item cai ("" = fica de fora). busTipoEm recebe os ids das listas, lidos uma vez por busca: a cada letra
+   a busca roda sobre todos os itens, e ler as listas para cada um pesava no celular. */
+function busTipoDoItem(i) { return busTipoEm(i, new Set(listasCompletas().map(l => l.id))); }
+function busTipoEm(i, vivas) {
   if (!i || !i.id) return "";
   if (i.lista === "lixo") return "lixo";
   if (i.lista === "referencia") return "anotacao";
+  if (listaDoItemEm(i, vivas) && situacaoNaLista(i) === "item") return "lista";  // so item de uma lista, ticado ou nao
   if (i.lista === "feito" || i.feitoEm) return "concluido";
   if (i.lista === "passo") return "passo";
   return BUS_ABERTAS.includes(i.lista) ? "tarefa" : "";
@@ -2986,11 +4470,11 @@ function busBuscar(termo, { itens, planos, processos, arquivo } = {}) {
     }
     achados.push({ tipo, id: x.id, titulo: String(titulo == null ? "" : titulo), trecho, pontos, mudado: Number(x.mudado) || 0 });
   };
-  const vistos = new Set();
+  const vistos = new Set(), vivas = new Set(listasCompletas().map(l => l.id));
   for (const i of [...busValores(itens), ...busValores(arquivo)]) {
     if (!i || vistos.has(i.id)) continue;
     vistos.add(i.id);
-    const tipo = busTipoDoItem(i);
+    const tipo = busTipoEm(i, vivas);
     if (tipo) avaliar(tipo, i, i.titulo, busOutrosDoItem(i));
   }
   for (const p of busValores(planos)) if (p && p.id) avaliar("plano", p, p.destino, busOutrosDoPlano(p));
@@ -3000,9 +4484,12 @@ function busBuscar(termo, { itens, planos, processos, arquivo } = {}) {
 }
 
 /* ---------- a folha ---------- */
-const busIcone = tipo => ({ tarefa: ICO.acoes, passo: ICO.bandeira, anotacao: ICO.lapis, plano: ICO.planos, processo: ICO.processo, concluido: ICO.check, lixo: ICO.lixo }[tipo] || "");
+const busIcone = tipo => ({ tarefa: ICO.acoes, passo: ICO.bandeira, anotacao: ICO.lapis, lista: ICO.lista, plano: ICO.planos, processo: ICO.processo, concluido: ICO.check, lixo: ICO.lixo }[tipo] || "");
+/* listas: as listas por id, lidas uma vez por desenho da lista de resultados */
+const busListasPorId = () => new Map(listasCompletas().map(l => [l.id, l]));
+const busNomeDaLista = (i, listas = busListasPorId()) => (listas.get(listaDoItemEm(i, listas)) || {}).nome || "Lista";
 /* A linha de baixo quando o achado foi no titulo: onde o resultado mora. */
-function busMeta(a) {
+function busMeta(a, listas) {
   if (a.tipo === "plano") { const p = PV.planos.get(a.id); return p ? BUS_ESTADO_DO_PLANO[p.estado] || "" : ""; }
   if (a.tipo === "processo") {
     const p = PV.processos.get(a.id);
@@ -3011,13 +4498,14 @@ function busMeta(a) {
   const i = acharItem(a.id);
   if (!i) return "";
   if (a.tipo === "tarefa") return REG_LISTAS[i.lista] + (i.lista === "aguardando" && i.quem ? " · de " + i.quem : "");
+  if (a.tipo === "lista") return busNomeDaLista(i, listas);
   if (a.tipo === "passo") { const p = PV.planos.get(i.plano); return p ? `Passo de “${p.destino}”` : "Passo de um plano"; }
   if (a.tipo === "anotacao") { const r = rotaPorId(rotaDoItem(i)), s = subDoItem(i); return r ? r.nome + (s ? " › " + s.nome : "") : "Anotações"; }
   if (a.tipo === "concluido") return i.feitoEm ? "Feito " + dataCurta(diaISO(new Date(i.feitoEm))) : "Concluído";
   return "No lixo";
 }
-function busLinha(a, termo) {
-  const baixo = a.trecho ? busRealce(a.trecho, termo) : esc(busMeta(a));
+function busLinha(a, termo, listas) {
+  const baixo = a.trecho ? busRealce(a.trecho, termo) : esc(busMeta(a, listas));
   return `<button type="button" class="escolha bus-linha" data-acao="bus-abrir" data-tipo="${a.tipo}" data-id="${esc(a.id)}">${busIcone(a.tipo)}` +
     `<span><b>${busRealce(a.titulo, termo) || '<span class="apagado">(sem título)</span>'}</b>${baixo ? `<small>${baixo}</small>` : ""}</span></button>`;
 }
@@ -3025,12 +4513,12 @@ function busLinha(a, termo) {
 function busPartes(B) {
   const aviso = B.arquivo === "pedindo" ? '<p class="sub bus-aviso">Buscando os concluídos e o lixo…</p>'
     : B.arquivo === "nao" ? '<p class="sub bus-aviso">Sem conexão: concluídos e lixo mostram só o que está neste aparelho.</p>' : "";
-  if (!busPlano(B.termo)) return { conta: "", lista: aviso + '<p class="sub">Procure em tarefas, passos, anotações, planos e processos. Com internet, também nos concluídos e no lixo.</p>' };
+  if (!busPlano(B.termo)) return { conta: "", lista: aviso + '<p class="sub">Procure em tarefas, passos, anotações, listas, planos e processos. Com internet, também nos concluídos e no lixo.</p>' };
   const achados = busBuscar(B.termo, { itens: PV.itens, planos: PV.planos, processos: PV.processos, arquivo: PV.arquivo });
   if (!achados.length) return { conta: "Nenhum resultado", lista: aviso + vazio("Nada encontrado", "Nenhum item com esse texto. Tente outra palavra.") };
-  const grupos = BUS_TIPOS.map(([tipo, nome]) => [nome, achados.filter(a => a.tipo === tipo)]).filter(([, l]) => l.length);
+  const grupos = BUS_TIPOS.map(([tipo, nome]) => [nome, achados.filter(a => a.tipo === tipo)]).filter(([, l]) => l.length), listas = busListasPorId();
   return { conta: plural(achados.length, "resultado", "resultados"), lista: aviso + grupos.map(([nome, l]) => `<section class="bus-grupo"><h3 class="rotulo">${nome}<span class="conta">${l.length}</span></h3>` +
-    `<div class="escolhas">${l.slice(0, BUS_POR_GRUPO).map(a => busLinha(a, B.termo)).join("")}</div>${
+    `<div class="escolhas">${l.slice(0, BUS_POR_GRUPO).map(a => busLinha(a, B.termo, listas)).join("")}</div>${
       l.length > BUS_POR_GRUPO ? `<p class="sub">E mais ${l.length - BUS_POR_GRUPO}. Escreva mais para afinar.</p>` : ""}</section>`).join("") };
 }
 function busDesenhar(B) {
@@ -3085,6 +4573,7 @@ const BUS_ACOES = {
     }
     if (d.tipo === "processo") return abrirProcesso(d.id);
     if (!acharItem(d.id)) return brinde("Este item não está mais aqui.");
+    if (d.tipo === "lista") return abrirItemDaLista(d.id);
     abrirEdicao(d.id);
   },
 };
@@ -3159,14 +4648,14 @@ function gatGravar(lista) {
 "use strict";
 /* Todas as explicacoes do "?" moram aqui, num lugar so. Mudou a regra, muda aqui. */
 const AJUDA = {
-  entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem."],
-  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para Um dia ou para Anotações. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano. Cada escolha abre só o essencial dela; Mais detalhes abre a ficha completa."],
+  entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem. Começou com o nome de uma lista, como \"lista filmes, Interestelar\", vai direto para ela."],
+  triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para uma lista (Um dia ou outra) ou para Anotações. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano. Cada escolha abre só o essencial dela; Mais detalhes abre a ficha completa."],
   hoje: ["Hoje", "As ações que você escolheu fazer hoje e as que têm hoje como dia marcado. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
   sapo: ["Sapo do dia", "A tarefa mais importante ou mais chata do dia. A ideia é fazer primeiro, antes de qualquer outra, porque depois dela o dia fica leve."],
   proximas: ["Próximas ações", "Ações concretas que só dependem de você e podem ser feitas a qualquer momento. Cada uma é um passo físico: ligar, escrever, comprar."],
   aguardando: ["Aguardando", "O que você pediu ou delegou e está esperando alguém devolver. Anote de quem, para saber quem cobrar."],
   agendadas: ["Com data", "Ações e lembretes que têm dia e hora. Os que você mandar para a Google Agenda tocam no celular mesmo com esta página fechada."],
-  umdia: ["Um dia, talvez", "Vontades e ideias que você não vai tocar agora, mas não quer perder. Olhe esta lista na revisão semanal e promova o que amadureceu."],
+  umdia: ["Um dia, talvez", "Vontades e ideias que você não vai tocar agora, mas não quer perder. Olhe esta lista na revisão semanal e promova o que amadureceu. É uma lista como as da Memória: dá para ver com tick, em kanban ou em organograma, e pôr um item dentro de outro."],
   matriz: ["Matriz urgente × importante", "Separa as próximas ações em quatro caixas, a partir das milhas e do prazo de cada uma. Importante é a tarefa de 500 milhas; urgente é a de prazo em até 2 dias ou com lembrete hoje. Arraste uma ação para outra caixa (no celular, segure um instante antes) e as milhas ou o prazo mudam junto. Urgente pelo lembrete só sai dali mudando o lembrete na ficha. Em cada caixa, primeiro o que tem mais pontos, como na torre. Um toque abre a ficha."],
   quemfaz: ["Quem faz?", "Separa o que você faz sozinho do que um agente de IA faz. Tudo mostra todas as tarefas; Só eu esconde as que estão com IA; Com IA mostra só as que têm um agente. A escolha vale para a torre, o Hoje e as Próximas ações, e volta para Tudo quando o app abre. A fileira só aparece quando existe alguma tarefa com IA."],
   todas: ["Todas", "As suas ações abertas das três listas juntas: Próximas, Aguardando e Um dia, cada uma na sua seção. Use o Filtrar para ver só um pedaço, por exemplo tudo o que dá para fazer no carro. O grupo Lista, dentro do Filtrar, escolhe de qual lista mostrar. Nesta aba não há criação rápida: use o + ou entre numa das listas."],
@@ -3244,7 +4733,7 @@ const AJUDA = {
   referencia: ["Anotações", "O que você quer tirar da cabeça mas não é tarefa: um dado, um link, um print, uma ideia. Fica na pasta da rota e da subcategoria, nunca toca, não entra em Hoje e não conta em nada. Quando virar ação, abra e toque em Virar tarefa."],
   concluidos: ["Concluídos", "O que você já fez, dia a dia, com a soma das milhas de cada dia. Vai para cá sozinho no dia seguinte. Restaurar devolve o item para Próximas ações. Sem internet, aparece só o que está neste aparelho."],
   historico: ["Histórico", "Tudo o que aconteceu com este item: quando foi criado e cada mudança, com a hora, o aparelho e, se ele deixou, o lugar. O banco anota sozinho e ninguém apaga."],
-  registro: ["Registro", "Todas as criações, mudanças e exclusões, da mais nova para a mais velha: tarefas, anotações, planos, rotas, grade e tipos de aviso. Diz quando, de qual aparelho e, se ele deixou, onde. O que foi apagado fica guardado aqui, e ninguém consegue apagar o registro. Toque numa linha para abrir o item; o que foi apagado abre em Como era, só para ler. No fim da lista, um botão traz as 100 anteriores."],
+  registro: ["Registro", "Todas as criações, mudanças e exclusões, da mais nova para a mais velha: tarefas, anotações, itens e listas (guardou em Filmes, virou tarefa, ticou, criou a lista), planos, rotas, grade e tipos de aviso. Diz quando, de qual aparelho e, se ele deixou, onde. O que foi apagado fica guardado aqui, e ninguém consegue apagar o registro. Toque numa linha para abrir o item; o que foi apagado abre em Como era, só para ler. No fim da lista, um botão traz as 100 anteriores."],
   lugar: ["Lugar no registro", "Guarda a posição do aparelho em cada mudança, para você ver depois no mapa. A posição fica só no seu banco: o app não manda para ninguém. Desligado, o registro continua, sem o lugar. O Ditado, os botões do aviso do celular, o ícone Caixa de entrada e o Compartilhar não guardam lugar."],
   mic: ["Ditar", "Fale e o texto aparece. Neste navegador usa o ditado do Claude; no celular, use o microfone do teclado; no PC, o seu Ditado (Ctrl direito) também funciona."],
   programa: ["Programa no PC", "Instalado pelo aplicativo do Claude, o Plano de Voo é um programa: janela e ícone próprios, e um ícone de avião ao lado do relógio. Em segundo plano a janela some, mas ele continua recebendo o que você dita. Os dados são os mesmos do celular."],
@@ -3267,14 +4756,25 @@ const AJUDA = {
   gravar: ["Gravar", "Grava um áudio aqui mesmo, quando o aparelho deixa usar o microfone. A gravação vira um anexo do acontecimento. Se o aparelho não deixar, grave no celular e use o Compartilhar para mandar o arquivo para a Caixa de entrada."],
   proximaacao: ["Próxima ação", "O passo concreto que move o processo agora: ligar, mandar um e-mail, levar um documento. Ela vai para Próximas ações; se você está esperando a resposta de alguém, vai para Aguardando, com o nome de quem."],
   resolver: ["Resolver", "Marca o processo como resolvido: ele sai de Em andamento e fica em Resolvidos, com a data. Arquivar guarda sem dizer que deu certo. Os dois voltam com Reabrir."],
-  memoria: ["Memória", "Tudo o que você guardou e o que já fez: as anotações por pasta, os concluídos dia a dia com as milhas, o Progresso (as milhas da semana ou do mês, por dia, por rota e por plano), o lixo e o registro de cada mudança. Nada aqui toca nem entra em Hoje."],
-  busca: ["Buscar em tudo", "Procura nas tarefas abertas, nos passos, nas anotações, nos planos e nos processos. Com internet, procura também nos concluídos e no lixo. Toque num resultado para abri-lo. Acento e maiúscula não fazem diferença."],
+  memoria: ["Memória", "Tudo o que você guardou e o que já fez: as listas (filmes, ideias, links...), as anotações por pasta, os concluídos dia a dia com as milhas, o Progresso (as milhas da semana ou do mês, por dia, por rota e por plano), o lixo e o registro de cada mudança. Nada aqui toca nem entra em Hoje."],
+  busca: ["Buscar em tudo", "Procura nas tarefas abertas, nos passos, nas anotações, nos itens das listas (no grupo Listas, com o nome da lista; tocar abre o item), nos planos e nos processos. Com internet, procura também nos concluídos e no lixo. Toque num resultado para abri-lo. Acento e maiúscula não fazem diferença."],
   ajustes: ["Ajustes", "O tema da tela, as celebrações, o lugar no registro, os tipos de aviso, os ajustes do celular, a revisão semanal, os exemplos e a sua conta. A versão do app aparece no fim."],
   tema: ["Tema", "Automático segue o claro ou o escuro do aparelho. Claro e Escuro fixam um dos dois, em todos os aparelhos em que você entrou."],
   celebracoes: ["Celebrações", "O que acontece quando você conclui algo: um check desenhado, confete conforme o tamanho da conquista e uma vibração curta. O som vem desligado. Com a opção de reduzir movimento do aparelho ligada, fica só o resultado, sem animação."],
   sequencia: ["Sequência", "Quantos dias seguidos você concluiu pelo menos uma tarefa. Um dia sem nada feito faz a conta recomeçar no dia seguinte."],
   resgate: ["Resgate", "Tarefas abertas que ninguém tocou há mais de 30 dias. Para cada uma, decida: ainda vale (fica), vai para Um dia ou vai para o lixo. Assim nada fica esquecido num canto."],
   deslizar: ["Deslizar", "Na lista, deslize uma tarefa para a direita para concluir (dá para desfazer no aviso de baixo). Para a esquerda abre o menu rápido: Hoje, Amanhã, Agendar, Adiar ou Lixo. Um arrasto mais vertical que horizontal só rola a tela."],
+  listas: ["Listas", "Para guardar o que não é tarefa: filmes para ver, livros, ideias, links de estudo. Cada lista é sua: crie quantas quiser no + Lista e toque no nome para abrir. Um item pode ficar dentro de outro (a série e as temporadas). Nada daqui toca nem entra em Hoje, a não ser que você ligue o Relembrar ou transforme o item em tarefa."],
+  relembrar: ["Relembrar", "Ligado, 1 ou 2 itens desta lista aparecem no Hoje de vez em quando, sem hora e sem cobrança, para a lista não ficar esquecida. Desligado, a lista só aparece quando você abre. Vale para esta lista, em todos os aparelhos."],
+  lembranca: ["Para relembrar", "Até 2 itens por dia das listas com o Relembrar ligado, para nada ficar esquecido nelas. Cada lista vai na ordem dela, um item de cada vez, e as listas se revezam. No dia seguinte vêm os próximos e, no fim da lista, ela recomeça. Fazer hoje vira tarefa de hoje, e Marcar data, tarefa com o dia que você escolher: nos dois casos o item continua na lista, com a marca. Agora não tira o item até a próxima volta da lista, e outro não entra no lugar. Tocar no texto abre o item. Os mesmos itens aparecem em todos os aparelhos."],
+  formatos: ["Formatos", "Quatro jeitos de ver a mesma lista. Lista: um embaixo do outro. Com tick: cada item ganha uma caixa para ticar, e os ticados descem para o fim. Kanban: colunas lado a lado, como etapas (quero ver, vendo, visto). Organograma: a árvore de quem está dentro de quem. Trocar o formato não muda nenhum item."],
+  colunas: ["Colunas do kanban", "Cada coluna é uma etapa, da esquerda para a direita. Leve o item com os botões do cartão ou arrastando. A última coluna é a dos feitos: levar um item para ela o tica, e ticar em outro formato também o leva para lá. Mude os nomes, a ordem e quantas são (de 2 a 6) em ⋯ › Colunas do kanban."],
+  organograma: ["Organograma", "A lista como uma árvore: cada item com os que estão dentro dele logo abaixo, ligados por uma linha. Toque na seta para recolher ou abrir um ramo. Para pôr um item dentro de outro, arraste-o para o meio dos que já estão dentro dele, ou toque no item e use Colocar dentro de… No celular, a árvore larga rola de lado dentro da própria caixa."],
+  itemlista: ["Item da lista", "O que fazer com este item. Virar tarefa e Virar plano de voo levam o item para as suas ações, e ele continua aqui, com a marca; Voltar a ser só item desfaz isso. Abrir mostra a ficha, com detalhes, fotos e anexos. Novo item dentro e Colocar dentro de… montam a árvore. Mudar de lista leva junto os de dentro. Tudo tem Desfazer no aviso de baixo."],
+  virartarefalista: ["Virar tarefa", "O item entra em Próximas ações e continua na lista, com a marca de tarefa. Pode ficar sem data, ir para hoje, ter só um dia (não toca) ou dia e hora (toca). O prazo é opcional e vale para qualquer escolha: não toca, só aumenta a prioridade conforme chega perto."],
+  levardentro: ["Itens de dentro", "Marcada, cada item aberto logo dentro deste vira um passo do plano, na primeira escala e na ordem da lista. Eles continuam na lista, com a marca de passo do plano. Os ticados, os que já viraram tarefa e os que estão mais para dentro ficam como estão. Apagar o plano devolve todos à lista."],
+  pelonome: ["Foram direto para as listas", "O que você ditou ou escreveu começando com o nome de uma lista, como \"lista filmes, Interestelar\", vai direto para ela, só com o resto do texto. Aparece aqui por 2 dias para você conferir. Voltar para a Entrada traz de volta com o texto inteiro, para decidir na triagem, e aí ele não vai mais sozinho. Item com data ou lembrete fica na Entrada."],
+  numalista: ["Numa lista", "Guarda o item numa das suas listas, no fim dela: Um dia (o que você quer fazer algum dia) ou outra, como Filmes ou Ideias. Ele sai da Entrada sem virar tarefa: não toca e não entra em Hoje. Fotos, anexos e detalhes vão junto. Item com data só vai para Um dia; para outra lista, tire a data na ficha antes."],
   segurar: ["Segurar", "Segure uma tarefa um instante para arrastá-la: na matriz muda o quadrante, no Hoje muda o bloco, no plano muda a ordem. No PC, a tarefa que dá para arrastar se arrasta com o mouse; nas outras listas, segurar o botão do mouse abre o menu rápido."],
 };
 
@@ -3283,6 +4783,7 @@ const ICO = {
   mais: svg('<path d="M12 5v14M5 12h14"/>'),
   hoje: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>'),
   entrada: svg('<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>'),
+  lista: svg('<rect x="5" y="4" width="14" height="17" rx="1.5"/><path d="M9 2.5h6v3H9zM8.5 10.5h7M8.5 14h7M8.5 17.5h4"/>'),  // a prancheta: diferente das Acoes
   acoes: svg('<path d="M4 6h3M4 12h3M4 18h3M10 6h10M10 12h10M10 18h10"/>'),
   planos: svg('<path d="M21 4L3 11l7 2 2 7z"/><path d="M10 13l5-4"/>'),
   arquivo: svg('<path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/>'),
@@ -3315,6 +4816,7 @@ const ICO = {
   anexo: svg('<path d="M20 11.5l-7.8 7.8a5 5 0 01-7.1-7.1L13 4.4a3.3 3.3 0 014.7 4.7l-7.8 7.8a1.7 1.7 0 01-2.4-2.4L15 7.1"/>'),
   copiar: svg('<rect x="8" y="8" width="12" height="12"/><path d="M16 8V4H4v12h4"/>'),
   opcoes: svg('<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>'),
+  link: svg('<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'),
   subir: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   descer: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'),
   bandeira: svg('<path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/>'),
@@ -3336,7 +4838,7 @@ const ajuda = chave => `<button type="button" class="ajuda" data-ajuda="${chave}
    que marcou o historico, volta uma entrada (history.back), cujo eco o popstate ignora. */
 
 /* subs: a sub de cada aba (o segmento Agora/Hoje/Amanha/Semana/Agenda mora em subs.hoje) */
-const T = { rota: "hoje", subs: { hoje: "hoje", acoes: "todas", planos: "voos", memoria: "anotacoes" }, ctx: "", quem: "", fHora: "", fData: "", fRota: "", fLista: "",
+const T = { rota: "hoje", subs: { hoje: "hoje", acoes: "todas", planos: "voos", memoria: "listas" }, ctx: "", quem: "", fHora: "", fData: "", fRota: "", fLista: "",
   busca: "", planoAberto: null, processoAberto: null, ordenar: null, hangarFechado: new Set(), anotFechado: new Set(), torre: { ctx: "", min: 0 } };
 const subAtual = () => T.subs[T.rota];
 const Agenda = { estado: "indisponivel" };  // a Google Agenda saiu da pagina na 4.0; o nativo.js ainda pergunta por ela
@@ -4331,30 +5833,37 @@ function miniRota(p) {
 }
 
 "use strict";
-/* captura.js: o "+" e o despejo mental. O estado C, a folha de captura com os 8 tipos, capturar(), a pergunta
-   "N itens ou 1?" quando a caixa de entrada recebe varias linhas, e os anexos da captura (foto, print, audio, PDF).
-   A aba Entrada (telas-entrada.js) usa o mesmo C: o campo grande dela e uma captura do tipo "entrada".
+/* captura.js: o "+" e o despejo mental. O estado C, a folha de captura com os 9 tipos, capturar(), a pergunta
+   das varias linhas (N itens ou um so) quando a caixa de entrada (ou uma lista) recebe varias linhas, e os anexos da captura (foto, print,
+   audio, PDF). A aba Entrada (telas-entrada.js) usa o mesmo C: o campo grande dela e uma captura do tipo "entrada".
+   O tipo Lista guarda direto numa lista (a ultima usada fica marcada, lembrada no aparelho); na Entrada, o texto que
+   comeca com o nome de uma lista ("lista filmes, Interestelar") vai direto para ela (a regra mora em listas-nome.js).
 
    Timer, torre e plano sao de outras partes (iniciarTimer, abrirTorre, capturarPlano): chamados so quando existem.
    Os anexos sobem por Cap.fotos.upload (o mesmo balde das fotos, ate 50 MB): imagem vai para C.fotos (caminho),
    o resto para C.anexos ({ caminho, tipo, nome }). O envio nao segura a tela; o que termina de subir depois de a
    captura ser guardada entra direto no item salvo. */
 
-const C = { tipo: "entrada", texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "" };
-const TIPOS_DE_CAPTURA = [["entrada", "Entrada", ICO.entrada], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
+const C = { tipo: "entrada", texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "", lista: "" };
+const TIPOS_DE_CAPTURA = [["entrada", "Entrada", ICO.entrada], ["lista", "Lista", ICO.lista], ["tarefa", "Tarefa", ICO.acoes], ["hoje", "Para hoje", ICO.hoje], ["lembrete", "Lembrete", ICO.sino],
   ["timer", "Timer", ICO.relogio], ["plano", "Plano", ICO.planos], ["torre", "O que faço?", ICO.torre], ["despejo", "Despejo mental", ICO.despejo]];
 const LIMITE_DO_ANEXO = 50 * 1024 * 1024;  // o balde "fotos" aceita ate 50 MB por arquivo
 /* como cada tipo de texto se apresenta: [rotulo, chave do "?", dica do campo] */
-const CAMPO_DA_CAPTURA = { entrada: ["Caixa de entrada", "entrada", "O que está na sua cabeça? Sem organizar."], tarefa: ["Próxima ação", "proximas", "Qual é a ação? Um passo concreto."],
+const CAMPO_DA_CAPTURA = { entrada: ["Caixa de entrada", "entrada", "O que está na sua cabeça? Sem organizar."],
+  lista: ["O que guardar", "listamais", "Um filme, um livro, uma ideia, um link."], tarefa: ["Próxima ação", "proximas", "Qual é a ação? Um passo concreto."],
   hoje: ["Entra na lista de hoje", "hoje", "O que você vai fazer hoje?"], plano: ["Plano de voo", "planos", "Aonde você quer chegar?"], despejo: ["Despejo mental", "despejo", "Uma coisa por linha."] };
 const GUARDADO_NA_CAPTURA = { entrada: "Guardado na caixa de entrada.", tarefa: "Próxima ação criada.", hoje: "Entrou na lista de hoje.", lembrete: "Lembrete criado.",
   plano: "A tela de planos chega em breve: guardei como próxima ação." };
+const CAP_CHAVE_LISTA = "pv:lista-do-mais";  // a ultima lista usada no tipo Lista, so neste aparelho
 /* de onde o item veio, como a Entrada mostra: o Ditado do PC, o Compartilhar do celular, um agente, esta pagina */
 const NOMES_DA_ORIGEM = { voz: "voz", compartilhado: "compartilhado", agente: "agente", pagina: "digitado" };
 
 registrarAjuda({
-  novo: ["O que criar", "Entrada guarda sem decidir nada. Tarefa vira próxima ação. Para hoje entra na lista de hoje. Lembrete toca no dia e na hora. Timer liga um relógio de foco. Plano abre o assistente. O que faço? mostra a próxima missão. Despejo mental guarda várias linhas de uma vez."],
+  novo: ["O que criar", "Entrada guarda sem decidir nada. Lista guarda direto numa das suas listas. Tarefa vira próxima ação. Para hoje entra na lista de hoje. Lembrete toca no dia e na hora. Timer liga um relógio de foco. Plano abre o assistente. O que faço? mostra a próxima missão. Despejo mental guarda várias linhas de uma vez."],
   varias: ["Várias linhas", "Cada linha pode virar um item separado da caixa de entrada, para você decidir um por um na triagem. Ou tudo vira um item só: a primeira linha é o título e o resto fica como nota."],
+  variaslista: ["Várias linhas", "Cada linha pode virar um item separado da lista, na ordem em que você escreveu. Ou tudo vira um item só: a primeira linha é o título e o resto fica como nota. A foto e o anexo vão com o primeiro."],
+  qualista: ["Em qual lista", "A lista que recebe o que você escrever. A última que você usou aqui vem marcada (vale para este aparelho). Para criar uma lista nova, vá em Memória › Listas."],
+  listamais: ["Guardar numa lista", "O que não é tarefa: um filme para ver, um livro, uma ideia, um link. Vai direto para a lista escolhida, sem passar pela triagem, e não toca nem entra em Hoje. Na Entrada também dá: comece com o nome da lista, como \"lista filmes, Interestelar\"."],
   ditar: ["Ditar", "Toque, fale e o texto aparece no campo. Toque de novo para parar. Funciona no Chrome e no Edge; no celular, use o microfone do teclado."],
   anexar: ["Anexar", "Foto, print, áudio, PDF ou outro arquivo, até 50 MB cada. As imagens viram fotos do item; o resto fica como anexo. No PC, Ctrl+V cola um print."],
 });
@@ -4476,14 +5985,14 @@ function capGuardar() {
   if (temCampo("#c-alarme")) C.alarme = valor("#c-alarme");
 }
 function capLimpar() {
-  Object.assign(C, { texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "" });
+  Object.assign(C, { texto: "", fotos: [], anexos: [], vira: "entrada", pasta: { rota: "", sub: "" }, lembrete: "", alarme: "", lista: "" });
   const el = document.getElementById("entrada-texto");  // o campo da aba Entrada mostra o mesmo C
   if (el) el.value = "";
 }
 const capNoPC = () => { try { return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: fine)").matches; } catch (e) { return false; } };
 function capDesenhar() {
   const t = C.tipo;
-  const tipos = `<div class="tipos" role="group" aria-label="O que você quer criar">${TIPOS_DE_CAPTURA.map(([k, nome, ico]) =>
+  const tipos = `<div class="tipos cap-tipos" role="group" aria-label="O que você quer criar">${TIPOS_DE_CAPTURA.map(([k, nome, ico]) =>
     `<button type="button" data-acao="cap-tipo" data-v="${k}" aria-pressed="${t === k}">${ico}<span>${nome}</span></button>`).join("")}</div>`;
   const guardar = rotulo => `<div class="rodape entre">${botoesDaCaptura("c-texto")}<button type="button" class="bt forte" data-acao="capturar">${rotulo}</button></div>` +
     (capNoPC() ? `<p class="sub">No PC, Ctrl+Enter guarda${Cap.fotos ? " e Ctrl+V cola um print" : ""}.</p>` : "");
@@ -4500,7 +6009,8 @@ function capDesenhar() {
       blocoAnexosDaCaptura() + guardar("Criar lembrete");
   } else {
     const [rotulo, chave, dica] = CAMPO_DA_CAPTURA[t] || CAMPO_DA_CAPTURA.entrada, despejo = t === "despejo";
-    corpo = campo(rotulo, `<textarea id="c-texto" data-foco rows="${despejo ? 8 : 3}" placeholder="${dica}">${esc(C.texto)}</textarea>`, chave) +
+    corpo = (t === "lista" ? campo("Em qual lista", pilulas(listasCompletas().map(l => [l.id, l.nome]), capListaEscolhida(), "cap-lista"), "qualista") : "") +
+      campo(rotulo, `<textarea id="c-texto" data-foco rows="${despejo ? 8 : 3}" placeholder="${dica}">${esc(C.texto)}</textarea>`, chave) +
       (despejo ? campo("Cada linha vira", pilulas([["entrada", "Item da caixa de entrada"], ["anotacao", "Anotação"]], C.vira, "despejo-vira"), "cadalinha") +
         (C.vira === "anotacao" ? campo("Onde guardar", pilulasDePasta(C.pasta, "cap-pasta"), "ondeguardar") : "") : "") +
       (t === "plano" && typeof capturarPlano !== "function" ? '<p class="sub">A tela de planos chega em breve: por enquanto, o que você escrever vira uma próxima ação.</p>' : "") +
@@ -4551,7 +6061,12 @@ function capturar() {
   if (t === "plano" && typeof capturarPlano === "function") return capturarPlano();
   if (t === "despejo") return capGravarDespejo(linhas);
   if (!texto && !capTemAnexo()) return brinde("Escreva alguma coisa primeiro.");
-  if (t === "entrada" && linhas.length >= 2) return abrirDespejo(linhas.length);
+  if ((t === "entrada" || t === "lista") && linhas.length >= 2) return abrirDespejo(linhas.length, t === "lista");
+  if (t === "lista") return capNaLista(capListaEscolhida(), [{ titulo: linhas[0] || capTituloSemTexto() }], true);
+  if (t === "entrada") {  // "lista filmes, Interestelar": vai direto, mesmo sem internet (vai para a fila como qualquer item)
+    const achou = listaPeloNome(texto, listasCompletas());
+    if (achou) return capNaLista(achou.id, [{ titulo: achou.resto }], false, `Foi para ${listaPorId(achou.id).nome}.`);
+  }
   if (t === "lembrete" && !C.lembrete) return brinde("Escolha o dia e a hora do lembrete.");
   const [titulo, ...resto] = texto.split("\n");
   const it = capNovoItem({ titulo: titulo.trim() || capTituloSemTexto(), nota: resto.join("\n").trim() }, true);
@@ -4574,16 +6089,42 @@ function capGravarDespejo(linhas) {
   capDepoisDeGravar(itens, anot ? `${plural(itens.length, "anotação guardada", "anotações guardadas")} em ${nomeDaPasta(rota, sub)}.`
     : `${plural(itens.length, "item", "itens")} na caixa de entrada.`);
 }
-/* Varias linhas na caixa de entrada: N itens separados ou 1 item com nota? */
-function abrirDespejo(n) {
+/* Guarda na lista (o tipo Lista e o nome da lista na Entrada): as fotos e os anexos da captura vao com o primeiro. O
+   Desfazer tira o que nasceu. lembrar: a lista vira a marcada do tipo Lista neste aparelho. */
+function capNaLista(listaId, novos, lembrar, texto) {
+  novos[0] = Object.assign({}, novos[0], { fotos: C.fotos.slice(), anexos: C.anexos.slice() });
+  let r;
+  try { r = guardarNaLista(listaId, novos); } catch (e) { return brinde(e.message); }
+  if (lembrar) gravarNoAparelho(CAP_CHAVE_LISTA, listaId);
+  const L = listaPorId(listaId);
+  capDepoisDeGravar(r.itens, texto || (r.itens.length === 1 ? `Guardado em ${L.nome}.` : `${r.itens.length} itens guardados em ${L.nome}.`));
+}
+/* A lista marcada no tipo Lista: a que ele tocou agora, senao a ultima usada neste aparelho, senao Um dia. */
+function capListaEscolhida() {
+  for (const id of [C.lista, lerDoAparelho(CAP_CHAVE_LISTA)]) if (id && listaPorId(id)) return id;
+  return LISTA_UMDIA;
+}
+/* A pergunta das varias linhas, a mesma na Entrada, no tipo Lista e na linha de baixo de uma lista: N itens ou um so?
+   onde: "da caixa de entrada" ou "da lista"; marca: o que a folha leva (quem responde a acha por ela); um e todos: as
+   acoes dos dois botoes. */
+function perguntarLinhas(n, { onde, chave, marca, um, todos }) {
   botoesMudaram();  // a pergunta abre onde estava o botao de guardar
-  abrirFolha({ despejo: true, classe: "pequena", desenhar: () => cabecalhoFolha("Várias linhas", "varias") +
-    `<p class="pergunta">${n} itens ou 1?</p><p class="sub">Cada linha pode virar um item da caixa de entrada, ou tudo fica num item só, com o resto como nota.</p>` +
-    rodape(`<button type="button" class="bt" data-acao="despejo-1">1 item com nota</button><button type="button" class="bt forte" data-acao="despejo-n">${n} itens</button>`) });
+  abrirFolha(Object.assign({ classe: "pequena", desenhar: () => cabecalhoFolha("Várias linhas", chave) +
+    `<p class="pergunta">${n} itens ou 1?</p><p class="sub">Cada linha pode virar um item ${onde}, ou tudo fica num item só, com o resto como nota.</p>` +
+    rodape(`<button type="button" class="bt" data-acao="${um}">1 item com nota</button><button type="button" class="bt forte" data-acao="${todos}">${n} itens</button>`) }, marca));
+}
+/* Varias linhas na caixa de entrada (ou no tipo Lista): N itens separados ou 1 item com nota? */
+function abrirDespejo(n, naLista) {
+  perguntarLinhas(n, naLista ? { onde: "da lista", chave: "variaslista", marca: { despejo: true }, um: "despejo-1", todos: "despejo-n" }
+    : { onde: "da caixa de entrada", chave: "varias", marca: { despejo: true }, um: "despejo-1", todos: "despejo-n" });
 }
 function capDespejar(separado) {
   const texto = String(C.texto || "").trim(), linhas = capLinhas(texto);
   if (!linhas.length) return fecharFolha();
+  if (C.tipo === "lista") {
+    const [titulo, ...resto] = texto.split("\n");
+    return capNaLista(capListaEscolhida(), separado ? linhas.map(l => ({ titulo: l })) : [{ titulo: titulo.trim(), nota: resto.join("\n").trim() }], true);
+  }
   let itens;
   if (separado) itens = linhas.map((l, k) => capNovoItem({ titulo: l, criado: agora() + k }, k === 0));
   else { const [titulo, ...resto] = texto.split("\n"); itens = [capNovoItem({ titulo: titulo.trim(), nota: resto.join("\n").trim() }, true)]; }
@@ -4634,6 +6175,13 @@ registrarAcoes({
     redesenharFolha("#nenhum");
   },
   /* cada linha do despejo vira anotacao ou item da Caixa de entrada (no 3.0, morava em ACOES_ANOTACOES) */
+  /* o tipo Lista: qual lista recebe (o que estava escrito fica) */
+  "cap-lista"(d) {
+    capGuardar();
+    if (listaPorId(d.v)) C.lista = d.v;
+    botoesMudaram();
+    redesenharFolha("#c-texto");
+  },
   "despejo-vira"(d) { C.vira = d.v === "entrada" ? "entrada" : "anotacao"; guardarDigitado(); botoesMudaram(); redesenharFolha("#c-texto"); },
   "despejo-n"() { if (!toqueRepetido()) capDespejar(true); },
   "despejo-1"() { if (!toqueRepetido()) capDespejar(false); },
@@ -4673,24 +6221,25 @@ function capColou(ev) {
    o cartao com a foto grande, "N de M" e a pergunta unica "E uma acao?", com as escolhas em duas colunas (Nao | Sim).
    Escolha que nao pede mais nada grava na hora; as outras abrem o passo 2 (Tr.passo), so com o essencial dela.
    Mais detalhes guarda o que ja foi escolhido e abre a ficha (abrirEdicao); quando a ficha fecha, a triagem que
-   ficou embaixo ja esta no proximo item. A decisao que esvazia a caixa celebra, sempre depois de Banco.item.
+   ficou embaixo ja esta no proximo item. Numa lista abre as listas (Um dia primeiro): tocar numa guarda o item no fim
+   dela e segue, com Desfazer. A decisao que esvazia a caixa celebra, sempre depois de Banco.item.
 
    De outras partes, chamadas so quando existem: iniciarTimer (Faco ja), abrirEdicao (Mais detalhes), procTriar
    (Processo: a opcao so aparece com ela) e virarPlano / abrirAssistente (Virar plano; sem elas, vira proxima acao). */
 
 /* [opcao, nome, dica, icone] */
-const TRI_NAO = [["anotacao", "Anotação", "Guardar numa pasta", ICO.arquivo], ["umdia", "Um dia", "Talvez, mais tarde", ICO.caixa],
+const TRI_NAO = [["anotacao", "Anotação", "Guardar numa pasta", ICO.arquivo], ["lista", "Numa lista", "Um dia ou outra lista", ICO.lista],
   ["processo", "Processo", "Juntar a um caso", ICO.processo], ["lixo", "Jogar fora", "Vai para o lixo", ICO.lixo]];
 const TRI_SIM = [["ja", "Faço já", "Leva 2 min: liga o timer", ICO.raio], ["proxima", "Próxima ação", "Vai para a lista", ICO.acoes],
   ["esperar", "Esperar alguém", "Fica em Aguardando", ICO.pessoa], ["agendar", "Agendar", "Num dia, ou dia e hora", ICO.agenda],
   ["importante", "Importante", "500 milhas, prazo em 3 dias", ICO.estrela], ["plano", "Virar plano", "Tem vários passos", ICO.planos],
   ["ia", "Para a IA", "O Claude faz, você acompanha", ICO.nuvem]];
 /* as escolhas que abrem o passo 2, com o titulo dele */
-const TRI_PASSO2 = { esperar: "Esperar alguém", agendar: "Agendar", anotacao: "Anotação", proxima: "Próxima ação", ia: "Para um agente de IA" };
+const TRI_PASSO2 = { esperar: "Esperar alguém", agendar: "Agendar", anotacao: "Anotação", proxima: "Próxima ação", ia: "Para um agente de IA", lista: "Numa lista" };
 const TRI_DIAS_DO_IMPORTANTE = 3;
 
 registrarAjuda({
-  eacao: ["É uma ação?", "Se não pede ação: Anotação guarda numa pasta, Um dia fica para depois, Processo junta a um caso que você acompanha e Jogar fora manda para o lixo. Se pede: Faço já liga um timer de 2 minutos; Próxima ação vai para a lista; Esperar alguém fica em Aguardando; Agendar marca o dia (ou dia e hora); Importante ganha 500 milhas e prazo de 3 dias; Virar plano abre o assistente; Para a IA deixa com o Claude. Pular deixa o item para o fim da fila."],
+  eacao: ["É uma ação?", "Se não pede ação: Anotação guarda numa pasta, Numa lista guarda em Um dia ou numa das suas listas, Processo junta a um caso que você acompanha e Jogar fora manda para o lixo. Se pede: Faço já liga um timer de 2 minutos; Próxima ação vai para a lista; Esperar alguém fica em Aguardando; Agendar marca o dia (ou dia e hora); Importante ganha 500 milhas e prazo de 3 dias; Virar plano abre o assistente; Para a IA deixa com o Claude. Pular deixa o item para o fim da fila."],
 });
 
 const triEstado = () => (folhaAtual && folhaAtual.Tr) || null;
@@ -4764,7 +6313,7 @@ function triRaiz() {
     <div class="tri-col"><div class="rotulo">Sim</div>${TRI_SIM.map(triEscolha).join("")}</div></div>
     <div class="rodape entre"><button type="button" class="bt leve" data-acao="tri-pular">Pular</button><span class="lado">${triBotaoMais()}</span></div>`;
 }
-function triPasso2(Tr) {
+function triPasso2(Tr, it) {
   const p = Tr.passo;
   let corpo = "";
   if (p === "esperar") corpo = campo("Esperando de quem?", '<input type="text" id="t-quem" data-foco placeholder="Nome da pessoa ou empresa" autocomplete="off" enterkeyhint="done">', "aguardando");
@@ -4774,9 +6323,21 @@ function triPasso2(Tr) {
   else if (p === "proxima") corpo = campo("Onde dá para fazer (opcional)", `<div class="trilho" role="group" aria-label="Onde dá para fazer">${locais().map(([id, nome]) =>
     `<button type="button" class="pilula" data-acao="tri-ctx" data-v="${esc(id)}" aria-pressed="${Tr.ctxs.includes(id)}">${esc(nome)}</button>`).join("")}</div>`, "contexto");
   else if (p === "ia") corpo = campo("O pedido para o Claude", `<textarea id="t-pedido" rows="4" data-foco>${esc(Tr.pedido)}</textarea>`, "ia");
+  else if (p === "lista") return `<section class="tri-passo"><h3>${TRI_PASSO2[p]}</h3>${triListas(it)}</section>
+    <div class="rodape entre"><button type="button" class="bt leve" data-acao="tri-voltar">${ICO.voltar}Voltar</button></div>`;
   return `<section class="tri-passo"><h3>${TRI_PASSO2[p]}</h3>${corpo}</section>
     <div class="rodape entre"><button type="button" class="bt leve" data-acao="tri-voltar">${ICO.voltar}Voltar</button>
     <span class="lado">${triBotaoMais()}<button type="button" class="bt forte" data-acao="tri-ok">Confirmar</button></span></div>`;
+}
+
+/* As listas da Numa lista, Um dia primeiro: tocar numa ja guarda (nao ha Confirmar). O item com data so vai para Um dia. */
+function triListas(it) {
+  const umdia = listaPorId(LISTA_UMDIA), todas = [umdia, ...listasCompletas().filter(l => l.id !== LISTA_UMDIA)].filter(Boolean);
+  const comData = !!it && LA_SO_DE_TAREFA.some(k => !!it[k]);
+  return campo("Em qual lista", `<div class="tri-listas" role="group" aria-label="Em qual lista">${todas.map(l =>
+    `<button type="button" class="escolha" data-acao="tri-lista" data-lista="${esc(l.id)}">${l.id === LISTA_UMDIA ? ICO.caixa : ICO.lista}<span><b>${esc(l.nome)}</b>${
+      l.id === LISTA_UMDIA ? "<small>Talvez, mais tarde</small>" : ""}</span></button>`).join("")}</div>`, "numalista") +
+    (comData ? '<p class="sub">Este item tem data: vai para Um dia como está. Para outra lista, tire a data na ficha antes.</p>' : "");
 }
 
 /* ---------- decidir ---------- */
@@ -4796,7 +6357,11 @@ function triAlvo(Tr, id) {
 /* Grava, passa para o proximo e, se a caixa esvaziou, celebra. Nada antes do Banco.item. */
 function triGravar(Tr, it, texto, desfazer) {
   Banco.item(it);
-  Tr.pulados.delete(it.id);
+  triSeguir(Tr, it.id, texto, desfazer);
+}
+/* Depois de gravar o item `id`: o proximo, a celebracao da caixa vazia e o aviso. */
+function triSeguir(Tr, id, texto, desfazer) {
+  Tr.pulados.delete(id);
   triZerar(Tr);
   Tr.atual = null;
   botoesMudaram();
@@ -4804,6 +6369,17 @@ function triGravar(Tr, it, texto, desfazer) {
   redesenharFolha("#nenhum");
   if (vazia) celebrar(NIVEIS.entrada, { texto: "Caixa vazia, mente limpa", aviao: true });
   if (texto) brinde(texto, desfazer);
+}
+/* Numa lista: o item vai para o fim da lista, com o texto do cartao. O Desfazer o devolve para a caixa com o texto de
+   antes. Recusou (a lista sumiu, o item tem data): avisa, e o item fica no cartao. */
+function triNaLista(Tr, it, listaId) {
+  let r;
+  try { r = levarDaEntrada(it.id, listaId, { titulo: triTitulo(Tr, it) }); }
+  catch (e) { brinde(e.message); botoesMudaram(); return redesenharFolha("#nenhum"); }
+  triSeguir(Tr, it.id, `Guardado em ${listaPorId(listaId).nome}.`, () => {
+    if (!desfazerLista(r.rastro)) return brinde("Isso já mudou. Nada foi desfeito.");
+    if (triEstado()) redesenharFolha("#nenhum");
+  });
 }
 /* A triagem segue sem decidir este item (ele ficou com outra parte: a ficha, o processo, o assistente). */
 function triDeixarCom(Tr, it, mudou) {
@@ -4840,8 +6416,8 @@ function triAplicar(it, Tr, passo, parcial) {
   } else return false;
   return true;
 }
-/* opcao: anotacao, umdia, processo, lixo, ja, proxima, esperar, agendar, importante, plano, ia. id: o item (o da vez, sem id).
-   Abre a triagem se ela nao estiver aberta. */
+/* opcao: anotacao, lista, processo, lixo, ja, proxima, esperar, agendar, importante, plano, ia (e umdia, o atalho de Numa
+   lista › Um dia). id: o item (o da vez, sem id). Abre a triagem se ela nao estiver aberta. */
 function triar(opcao, id) {
   const Tr = triEstado() || abrirTriagem(id);
   triGuardar(Tr);  // o titulo da tela e do cartao da vez: lido ANTES de trocar de item (triAlvo zera o titulo ao trocar)
@@ -4853,6 +6429,7 @@ function triar(opcao, id) {
     botoesMudaram();
     return redesenharFolha();
   }
+  if (opcao === "umdia") return triNaLista(Tr, it, LISTA_UMDIA);  // antes de mexer no titulo: o Desfazer volta o de antes
   const mudou = triAplicarTitulo(Tr, it);
   if (opcao === "processo") {
     if (typeof procTriar !== "function") return;
@@ -4866,7 +6443,6 @@ function triar(opcao, id) {
     it.lista = "proximas";
     return triGravar(Tr, it, "A tela de planos chega em breve: guardei como próxima ação.");
   }
-  if (opcao === "umdia") { it.lista = "umdia"; return triGravar(Tr, it); }
   if (opcao === "lixo") {
     it.lista = "lixo";
     return triGravar(Tr, it, "Foi para o lixo.", () => { const x = acharItem(it.id) || it; x.lista = "entrada"; Banco.item(x); if (triEstado()) redesenharFolha("#nenhum"); });
@@ -4916,6 +6492,14 @@ registrarAcoes({
     triar(o);
   },
   "tri-ok"() { if (!toqueRepetido()) triConfirmar(); },
+  /* Numa lista: tocar na lista guarda o item da vez */
+  "tri-lista"(d) {
+    const Tr = triEstado();
+    if (!Tr || !d || !d.lista || toqueRepetido()) return;
+    triGuardar(Tr);
+    const it = triAlvo(Tr);
+    if (it) triNaLista(Tr, it, d.lista);
+  },
   "tri-mais"() { if (!toqueRepetido()) triMais(); },
   "tri-voltar"() {
     const Tr = triEstado();
@@ -4955,8 +6539,8 @@ registrarAcoes({
 /* telas-entrada.js: a aba Entrada. O campo grande "Tirar da cabeca" e uma captura do tipo entrada (o C de
    captura.js): Enter guarda, Shift+Enter quebra a linha (a dica so aparece no PC: o celular nao tem Shift), varias
    linhas perguntam "N itens ou 1?". Microfone (quando o navegador tem reconhecimento de voz) e anexo ao lado.
-   Embaixo, o que espera decisao, com a origem e a idade, e o
-   botao Fazer a triagem. No PC (ponteiro fino) o campo recebe o foco ao chegar na aba e aparece a dica do Ditado;
+   Embaixo, o que foi direto para as listas pelo nome (a faixa dos ultimos 2 dias, com Voltar para a Entrada), o que
+   espera decisao, com a origem e a idade, e o botao Fazer a triagem. No PC (ponteiro fino) o campo recebe o foco ao chegar na aba e aparece a dica do Ditado;
    no celular o foco nao e roubado (o teclado subiria sozinho). */
 
 const entNoPC = () => { try { return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(pointer: fine)").matches; } catch (e) { return false; } };
@@ -4980,7 +6564,33 @@ function telaEntrada() {
     ? `<button type="button" class="bt forte ent-triar" data-acao="triar">${ICO.seta}Fazer a triagem</button>` +
       `<div class="fichas">${lista.map(i => fichaItem(i, { modo: "triar", etqExtra: etqDeOrigem(i) })).join("")}</div>`
     : vazio("Caixa vazia, mente limpa", "Nada esperando decisão. Tire da cabeça o que aparecer, aqui em cima ou pelo +.");
-  return captura + secao(lista.length ? plural(lista.length, "item esperando decisão", "itens esperando decisão") : "Esperando decisão", "triagem", corpo);
+  return captura + faixaPeloNome() + secao(lista.length ? plural(lista.length, "item esperando decisão", "itens esperando decisão") : "Esperando decisão", "triagem", corpo);
+}
+/* "Foram direto para as listas": o que comecava com o nome de uma lista e a regra levou ha menos de 2 dias. Cada um com a
+   lista e o Voltar para a Entrada (o texto de antes, inteiro, para a triagem decidir). Nada levado, nada de faixa. */
+function faixaPeloNome() {
+  const levados = levadosPeloNome(agora());
+  if (!levados.length) return "";
+  const linhas = levados.map(i => {
+    const L = listaPorId(listaDoItem(i));
+    return `<li class="ent-levado"><span class="ent-levado-txt"><span class="titulo">${esc(i.titulo)}</span><span class="etq">${esc(L ? L.nome : "")}</span></span>` +
+      `<button type="button" class="bt leve" data-acao="ent-voltar" data-id="${esc(i.id)}">Voltar para a Entrada</button></li>`;
+  }).join("");
+  return `<section class="secao ent-pelo-nome"><header><div class="esq"><h2>Foram direto para as listas</h2>${ajuda("pelonome")}</div></header>` +
+    `<ul class="ent-levados">${linhas}</ul></section>`;
+}
+/* O aviso de quem esta com o app aberto quando a regra leva: "Foi para Filmes.", com Desfazer (volta para a Entrada). */
+function entAvisarLevados(ids) {
+  const itens = ids.map(acharItem).filter(Boolean);
+  if (!itens.length) return;
+  const nomes = [...new Set(itens.map(i => { const L = listaPorId(listaDoItem(i)); return L ? L.nome : ""; }))];
+  const texto = itens.length === 1 ? `Foi para ${nomes[0]}.`
+    : nomes.length === 1 ? `${itens.length} itens foram para ${nomes[0]}.` : `${itens.length} itens foram para as listas.`;
+  brinde(texto, () => {
+    let voltaram = 0;
+    for (const i of itens) { try { voltarParaEntrada(i.id); voltaram++; } catch (e) { /* esse ja mudou: fica */ } }
+    if (!voltaram) brinde("Isso já mudou. Nada foi desfeito.");
+  });
 }
 /* Ao chegar na aba pelo PC: o foco vai para o campo, a menos que ele esteja usando outra coisa da tela. */
 function entFocar() {
@@ -5002,6 +6612,17 @@ function entGuardar() {
 registrarTela("entrada", telaEntrada);
 registrarAba("entrada", "Entrada", ICO.entrada, 2);
 registrarForms({ "ent-capturar"() { entGuardar(); return "folha"; } });
+registrarAcoes({
+  "ent-voltar"(d) {
+    if (toqueRepetido()) return;
+    try {
+      const { rastro } = voltarParaEntrada(d.id);
+      botoesMudaram();  // a linha sai e as de baixo sobem: o segundo toque nao cai no Voltar do vizinho
+      brinde("Voltou para a Entrada.", () => { if (!desfazerLista(rastro)) brinde("Isso já mudou. Nada foi desfeito."); });
+    } catch (e) { brinde(e.message); }
+    desenhar();
+  }
+});
 
 /* Enter no campo grande guarda (Shift+Enter quebra a linha); o que ele digita fica no C, para a tela poder ser
    refeita (dados chegando) sem perder o rascunho. */
@@ -5046,7 +6667,7 @@ registrarAjuda({
   fquando: ["Quando", "A estrela de hoje, o dia marcado (não toca), o lembrete com dia e hora (toca, com o tipo de aviso), o prazo, o bloco da grade e a repetição. A seção abre sozinha quando a tarefa tem alguma data."],
   fonde: ["Onde e quanto", "Onde dá para fazer (vários lugares), quantos minutos leva, quantas milhas vale (100, 250 ou 500), a rota e a subcategoria, e se é o sapo do dia."],
   fligacoes: ["Ligações", "A que plano de voo e escala a tarefa pertence, o processo que ela acompanha, o agente de IA que a faz e de quem você está esperando algo. No alto fica a lista do que está ligado a ela (o plano, a escala, a tarefa-mãe, os passos e o processo): toque num deles para abrir."],
-  maisficha: ["Mais opções", "Virar plano abre o assistente com esta tarefa como destino; se um plano em voo já nasceu dela, Abrir o plano de voo leva até ele. Virar anotação guarda como material de consulta, sem data. Virar processo junta a um caso que você acompanha. Lixo manda para o lixo, com Desfazer; na lixeira, apaga de vez."],
+  maisficha: ["Mais opções", "Virar tarefa, no passo de um plano ou no item de uma lista, leva para Próximas ações. Virar plano abre o assistente com esta tarefa como destino; se um plano em voo já nasceu dela, Abrir o plano de voo leva até ele. Virar anotação guarda como material de consulta, sem data. Virar processo junta a um caso que você acompanha. Lixo manda para o lixo, com Desfazer; na lixeira, apaga de vez."],
 });
 
 /* ---------- o estado da tela ---------- */
@@ -5309,8 +6930,7 @@ function fxRedesenharPassos(id) {
 function fxAdicionarPasso(id) {
   const texto = String(valor("#e-sub-novo") || "").trim(), mae = id ? acharItem(id) : null;
   if (!texto || !mae) return;
-  Banco.criarItem(novoPasso(mae, texto));
-  acertarMae(mae.id);
+  criarPasso(mae.id, texto);
   const c = document.querySelector("#folha #e-sub-novo");
   if (c) { c.value = ""; if (typeof c.focus === "function") c.focus({ preventScroll: true }); }
   if (folhaAtual && folhaAtual.E) folhaAtual.E.passoNovo = "";
@@ -5320,8 +6940,11 @@ function fxAdicionarPasso(id) {
 }
 /* Grava a ordem nova dos passos (so os que mudaram) e refaz a lista. */
 function fxGravarOrdem(maeId, mudados) {
-  for (const f of mudados) Banco.item(f);
-  if (mudados.length) botoesMudaram();  // as setas mudam de lugar: o eco do toque nao vale
+  if (mudados.length) {  // o arrastar e as setas entregam so os que mudaram; a ordem inteira e a de todos, pelo numero novo
+    const novo = new Map(mudados.map(f => [f.id, f]));
+    ordenarPassos(maeId, filhosDe(maeId).map(f => novo.get(f.id) || f).sort((a, b) => a.ordem - b.ordem).map(f => f.id));
+    botoesMudaram();  // as setas mudam de lugar: o eco do toque nao vale
+  }
   fxRedesenharPassos(maeId);
 }
 /* Soltou um passo arrastado (arrastar.js): antesDeId = o passo logo abaixo de onde caiu, ou null para o fim. */
@@ -5431,14 +7054,16 @@ function fxListas(it) {
   const p = PV.planos.get(it.plano);
   if (it.lista === "passo" || (p && p.origem !== it.id && ATIVAS.includes(it.lista))) listas.push(["passo", "Passo do plano"]);
   else if (it.lista === "origem") listas.push(["origem", "Guardado no plano"]);
+  else if (it.lista === "colecao") { const l = listaPorId(listaDoItem(it)); listas.push(["colecao", l ? l.nome : "Um dia"]); }  // o so item: a lista dele, pelo nome
   else if (!ATIVAS.includes(it.lista)) listas.push([it.lista, it.lista === "feito" ? "Concluídos" : "Lixo"]);
   return listas;
 }
-const FX_NOMES = { passo: "Passo do plano", referencia: "Anotação", origem: "Guardado no plano", feito: "Concluída", lixo: "No lixo" };
+const FX_NOMES = { passo: "Passo do plano", referencia: "Anotação", origem: "Guardado no plano", feito: "Concluída", lixo: "No lixo", colecao: "Item da lista" };
 const FX_AVISOS = {
   referencia: ["Anotação: não toca, não entra em Hoje e não conta em nada.", "anotacao"],
   passo: ["Passo do plano: fica fora das listas até virar tarefa.", "passos"],
   origem: ["Guardado no plano: as datas não tocam enquanto ele estiver aqui. Escolha outra lista para devolver.", "deondeveio"],
+  colecao: ["Item de uma lista: não toca, não entra em Hoje e não conta em nada. Para pôr data, use Virar tarefa, nos três pontos.", "listas"],
 };
 const fxTemQuando = (E, it) => !!(E.hoje || E.dia || E.quando || E.prazo || E.bloco || (E.rep && E.rep.tipo) || it.hoje);
 const fxTemOnde = E => !!((E.ctxs && E.ctxs.length) || E.minutos || E.milhas || E.rota || E.sapo);
@@ -5449,6 +7074,7 @@ function fxDesenhar(f) {
   if (!it) return cabecalhoFolha("Tarefa", "ficha") + vazio("Não está mais aqui", "Este item foi apagado em outro aparelho.") +
     rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
   const L = E.ab.lista, id = esc(it.id), passo = L === "passo", origem = L === "origem", anot = L === "referencia", feita = !!it.feitoEm;
+  const soItem = L === "colecao";  // o so item de uma lista: titulo, detalhes, a lista, fotos e anexos; nada de data, milhas, plano ou concluir
   const aviso = FX_AVISOS[L] ? `<p class="sub">${FX_AVISOS[L][0]} ${ajuda(FX_AVISOS[L][1])}</p>` : "";
   /* o passo de uma tarefa (passos.js) mostra a mae; so a tarefa aberta das listas ativas se divide (o passo nao: a vez dele
      e a da mae); o que ficou dos passos antigos aparece so para ler */
@@ -5458,20 +7084,20 @@ function fxDesenhar(f) {
     : filhos.length ? `<div id="e-passos">${fxListaDePassos(it, { ordenando: E.ordenando })}</div>` : "") + fxPassosAntigos(it);
   const topo = mpCaminhoDaFicha(it) + campo("O quê", `<textarea id="e-titulo" class="ficha-titulo" rows="1">${esc(E.titulo)}</textarea>`) + (mae ? fxCampoPassoDe(it, mae) : "") +
     campo("Detalhes", `<textarea id="e-nota" rows="3" placeholder="Detalhes, links, telefone…">${esc(E.nota)}</textarea>`) + blocoLinks(it) +
-    campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${n}</option>`).join("")}</select>`, "lista") + aviso +
+    campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`, "lista") + aviso +
     mpVerNoMapaDaFicha(it);  // 4.5: no alto, sempre a vista, nunca numa secao fechada
   const n = E.fotos.length + E.anexos.length, sid = s => `fx-${s}-${it.id}`;
   const anexar = Cap.fotos ? `<div class="av-botoes"><button type="button" class="bt" data-acao="ficha-anexar" data-id="${id}">${ICO.anexo}Anexar foto ou arquivo</button>${ajuda("anexar")}</div>` : "";
   const secoes = [
-    passo || anot ? "" : secaoRecolhivel(sid("quando"), "Quando", fxCorpoQuando(it, E), fxTemQuando(E, it), "fquando"),
-    secaoRecolhivel(sid("onde"), anot ? "Pasta" : "Onde e quanto", fxCorpoOnde(E, it), fxTemOnde(E), anot ? "ondeguardar" : "fonde"),
+    passo || anot || soItem ? "" : secaoRecolhivel(sid("quando"), "Quando", fxCorpoQuando(it, E), fxTemQuando(E, it), "fquando"),
+    soItem ? "" : secaoRecolhivel(sid("onde"), anot ? "Pasta" : "Onde e quanto", fxCorpoOnde(E, it), fxTemOnde(E), anot ? "ondeguardar" : "fonde"),
     dividir || filhos.length || antigos ? secaoRecolhivel(sid("passos"), `Passos <span class="conta" id="e-passos-conta">${esc(contagemDePassos(it))}</span>`,
       corpoPassos, filhos.length > 0 || antigos, "subtarefas") : "",
-    anot ? "" : secaoRecolhivel(sid("ligacoes"), "Ligações", fxCorpoLigacoes(it, E), fxTemLigacoes(E, it), "fligacoes"),
+    anot || soItem ? "" : secaoRecolhivel(sid("ligacoes"), "Ligações", fxCorpoLigacoes(it, E), fxTemLigacoes(E, it), "fligacoes"),
     secaoRecolhivel(sid("anexos"), `Fotos e anexos${n ? ` <span class="conta">${n}</span>` : ""}`, `<div id="e-anexos">${fxBlocoAnexos(E)}</div>${anexar}`, n > 0, "anexos"),
     secaoRecolhivel(sid("hist"), "Histórico", `<div id="e-hist">${fxCorpoHistorico(it, E.hist)}</div>`, false, "historico"),
   ].join("");
-  const concluir = origem || anot ? "" : `<button type="button" class="bt" data-acao="concluir" data-id="${id}" data-para="${feita ? "aberta" : "feita"}" data-fecha="1">${feita ? "Reabrir" : "Concluir"}</button>`;
+  const concluir = origem || anot || soItem ? "" : `<button type="button" class="bt" data-acao="concluir" data-id="${id}" data-para="${feita ? "aberta" : "feita"}" data-fecha="1">${feita ? "Reabrir" : "Concluir"}</button>`;
   return cabecalhoFolha(FX_NOMES[L] || "Tarefa", "ficha") + `<div class="ficha-corpo">${topo}${secoes}${E.perguntaSerie ? fxPerguntaSerie(it.id) : ""}</div>` +
     `<div class="rodape entre"><button type="button" class="bt-icone" data-acao="ficha-mais" data-id="${id}" aria-label="Mais opções">${ICO.opcoes}</button>` +
     `<span class="lado">${concluir}<button type="button" class="bt forte" data-acao="salvar-item" data-id="${id}">Salvar</button></span></div>`;
@@ -5543,7 +7169,20 @@ async function salvarItem(id, extra = {}) {
     }
     return false;
   }
-  const antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null }, lista = extra.lista || E.lista;
+  /* "Um dia" para a tarefa de outra lista: salva o resto e ela volta a ser so item da lista dela (voltarASoItem). O so
+     item de uma lista ja esta "guardado para um dia": fica onde esta (como no aplicarCampos), sem a linha umdia + colecao */
+  const pedida = extra.lista || E.lista, voltaPara = pedida === "umdia" && pedida !== A.lista ? listaParaQuemVaiAUmDia(it) : "";
+  const ficaNaDele = pedida === "umdia" && (A.lista === "colecao" || it.lista === "colecao");
+  const antes = { lista: it.lista, plano: it.plano || null, escala: it.escala || null }, lista = voltaPara || ficaNaDele ? A.lista : pedida;
+  /* o so item de uma lista nao recebe data, sapo nem plano: recusa antes de mexer em qualquer coisa (aplicarCampos). A
+     linha antiga "umdia" de Filmes (colecao f, de uma versao antiga do app) que fica onde esta e item de Filmes: igual */
+  const naDele = lista === A.lista ? listaDoItem(it) : "";
+  if ((lista !== A.lista ? lista : it.lista) === "colecao" || (it.lista === "umdia" && naDele && naDele !== LISTA_UMDIA)) {
+    const prazo = fxPrazo(E), comPlano = !!E.plano && E.plano !== A.plano;
+    const comData = (E.sapo && !A.sapo) || (E.hoje && !A.hoje) || (!!E.dia && E.dia !== A.dia) || (!!E.quando && E.quando.slice(0, 16) !== A.quando) ||
+      (!!prazo && prazo !== fxPrazo(A)) || (!!E.bloco && (E.bloco !== A.bloco || E.blocoEm !== A.blocoEm));
+    if (comData || comPlano) { brinde(recusaDoItemDeLista(it, !comData)); return false; }
+  }
   let aviso = "";
   const titulo = fxTitulo(E);
   if (titulo && titulo !== A.titulo) it.titulo = titulo;
@@ -5556,8 +7195,8 @@ async function salvarItem(id, extra = {}) {
   const fotosTiradas = A.fotos.filter(x => !E.fotos.includes(x)), anexosTirados = A.anexos.filter(a => !E.anexos.some(b => b.caminho === a.caminho)).map(a => a.caminho);
   if (fotosTiradas.length) it.fotos = (it.fotos || []).filter(x => !fotosTiradas.includes(x));
   if (anexosTirados.length) it.anexos = (it.anexos || []).filter(a => !a || !anexosTirados.includes(a.caminho));
-  if (lista !== A.lista) it.lista = lista;
-  if (A.lista !== "passo" && A.lista !== "referencia") {  // o passo e a anotacao nao tem datas
+  if (lista !== A.lista) { itemAoTrocarDeLista(it, lista); it.lista = lista; }
+  if (A.lista !== "passo" && A.lista !== "referencia" && it.lista !== "colecao") {  // o passo, a anotacao e o item de lista nao tem datas
     if (E.sapo !== A.sapo) it.sapo = E.sapo;
     const base = E.abertaEm, quando = E.quando;  // o dia em que a ficha abriu: salvar depois da meia-noite nao troca o bloco
     const bFut = !!E.bloco && E.blocoEm > base, bFutura = bFut && !quando;  // com horario, o horario manda
@@ -5587,7 +7226,7 @@ async function salvarItem(id, extra = {}) {
   if (E.rota !== A.rota) it.rota = E.rota || null;
   if (E.sub !== A.sub) it.sub = E.sub || null;
   if (E.milhas !== A.milhas) it.milhas = E.milhas;
-  if (A.lista !== "origem" && A.lista !== "referencia" && (E.plano !== A.plano || E.escala !== A.escala)) {
+  if (A.lista !== "origem" && A.lista !== "referencia" && it.lista !== "colecao" && (E.plano !== A.plano || E.escala !== A.escala)) {
     const p = PV.planos.get(E.plano);
     Object.assign(it, { plano: E.plano, escala: p ? escalaValida(p, E.escala) : null });
   }
@@ -5606,7 +7245,18 @@ async function salvarItem(id, extra = {}) {
   if (depois) depois();
   fxFecharFicha(id);
   if (aviso) brinde(aviso);
+  if (voltaPara) {
+    try { fxVoltouParaALista(voltaPara, voltarASoItem(id).rastro); } catch (e) { brinde(e.message); }
+  }
   return true;
+}
+/* O aviso de quem voltou a ser so item da lista, com o Desfazer (que nao desfaz o que mudou depois). */
+function fxVoltouParaALista(listaId, rastro) {
+  const l = listaPorId(listaId);
+  brinde(`Voltou para ${l ? l.nome : "a lista"}.`, () => {
+    if (!desfazerLista(rastro)) brinde("Este item já mudou. Nada foi desfeito.");
+    desenhar();
+  });
 }
 /* Fecha a ficha deste item e o que estiver em cima dela. */
 function fxFecharFicha(id) {
@@ -5652,12 +7302,10 @@ async function tocouEmConcluir(d, bt) {
   const mae = maeDe(it);
   const maeId = mae ? mae.id : null;
   if (it.feitoEm) {
-    reabrirComPassos(it);
-    acertarMae(maeId);
+    concluirTarefa(id, false);  // a parte dos dados mora em operacoes.js
   } else {
     const eraDeHoje = [it, ...passosAbertosDe(it.id)].some(ehDeHoje), ms = agora();
-    const passos = concluirComPassos(it, ms);
-    acertarMae(maeId, ms);
+    const { passos } = concluirTarefa(id, true, ms);
     const milhas = passos.length ? passos.reduce((s, p) => s + milhasVoadas(acharItem(p)), 0) : milhasVoadas(it);  // a mae voa a soma dos passos que este toque concluiu
     fxDepoisDeConcluir(it, Object.assign({ milhas, eraDeHoje, desfazer: () => {
       /* os passos antes dela, como no reabrirComPassos: no meio do caminho, outro aparelho ve um passo reaberto (mais novo
@@ -5713,17 +7361,10 @@ function alternarSapo(id) {
 function fxMandarParaOLixo(id, bt) {
   const it = acharItem(id);
   if (!it) return;
-  const antes = it.lista, mae = maeDe(it), ms = agora();
-  const fechaAMae = !!mae && !mae.feitoEm && !it.feitoEm && ATIVAS.includes(mae.lista) &&
-    passosAbertosDe(mae.id).every(p => p.id === it.id) && filhosDe(mae.id).some(f => f.id !== it.id);
-  const eraDeHoje = fechaAMae && [it, mae].some(ehDeHoje);
-  /* a mae concluida agora e gravada antes de o passo ir para o lixo: outro aparelho que leia o banco no meio do caminho
-     nunca a ve aberta sem passo aberto (o acerto dele a concluiria antes, com a data do passo de antes) */
-  const m = fechaAMae ? acharItem(mae.id) || mae : null;
-  if (m) { m.feitoEm = ms; Banco.item(m); }
-  it.lista = "lixo";
-  Banco.item(it);
-  const levados = passosParaOLixo(it);
+  /* a parte dos dados mora em operacoes.js: a mae concluida agora e gravada antes de o passo ir para o lixo (outro
+     aparelho nunca a ve aberta sem passo aberto); aqui ficam o brinde, a celebracao e o Desfazer */
+  const { antes, levados, maeConcluida: m, eraDeHoje } = mandarParaOLixoComRastro(id);
+  const mae = m;
   const voltar = () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); devolverPassos(levados); };
   if (m) {
     return fxDepoisDeConcluir(m, Object.assign({ eraDeHoje, desfazer: () => {
@@ -5735,12 +7376,15 @@ function fxMandarParaOLixo(id, bt) {
   }
   brinde(levados.length ? `Foi para o lixo, com ${plural(levados.length, "passo aberto", "passos abertos")}.` : "Foi para o lixo.", voltar);
 }
-/* O Lixo da ficha: na lixeira, apaga de vez; numa ocorrencia, pergunta o que excluir; o resto vai direto para o lixo. */
+/* O Lixo da ficha: na lixeira, apaga de vez; numa ocorrencia, pergunta o que excluir; o resto vai direto para o lixo.
+   O so item de uma lista com itens dentro vai como na folha do item (lsLixo): com os de dentro, depois da pergunta com
+   a contagem; Cancelar volta para a ficha. A tarefa que veio de uma lista vai sozinha, como sempre. */
 function fxLixo(id) {
   const it = acharItem(id);
   if (!it) return;
   if (it.lista === "lixo") { Banco.apagarItem(it.id); fxFecharFicha(id); desenhar(); return brinde("Apagado de vez."); }
   if (serieDoItem(it)) return fxAbrirExcluirSerie(id);
+  if (typeof lsLixo === "function" && situacaoNaLista(it) === "item" && dentroNaLista(id).length) return lsLixo(id, () => fxFecharFicha(id));
   fxFecharFicha(id);
   fxMandarParaOLixo(id);
   desenhar();
@@ -5790,11 +7434,15 @@ function fxExcluirDaSerie(id, modo) {
 }
 
 /* ---------- o ⋯ da ficha ---------- */
-const fxPodeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo") && it.lista !== "referencia" &&
+const fxPodeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "colecao") && it.lista !== "referencia" &&
   (typeof virarPlano === "function" || typeof abrirAssistente === "function");
 /* O plano em voo que nasceu deste item (do 3.0): no lugar de Virar plano, o ⋯ o abre. O item pode estar guardado no
-   plano (origem) ou ter ficado na lista dele (espera alguem, data no futuro, anotacao). Rascunho continua em Virar plano. */
-const fxPlanoQueNasceuDe = id => [...PV.planos.values()].find(p => p.estado === "em_voo" && p.origem === id) || null;
+   plano (origem) ou ter ficado na lista dele (espera alguem, data no futuro, anotacao). Rascunho continua em Virar plano.
+   O elo vale dos dois lados: o item que voltou a ser so item (o `plano` dele saiu) pode virar plano de novo. */
+function fxPlanoQueNasceuDe(id) {
+  const it = acharItem(id);
+  return (it && it.plano && [...PV.planos.values()].find(p => p.estado === "em_voo" && p.origem === id && p.id === it.plano)) || null;
+}
 function fxAbrirMais(id) {
   if (!acharItem(id)) return;
   botoesMudaram();
@@ -5806,7 +7454,9 @@ function fxDesenharMais(id) {
   const L = it.lista, i = esc(id), op = (acao, ico, titulo, sub, perigo) =>
     `<button type="button" class="escolha${perigo ? " perigo" : ""}" data-acao="${acao}" data-id="${i}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
   const ops = [], voo = fxPlanoQueNasceuDe(id);
-  if ((L === "passo" && !it.feitoEm) || L === "referencia") ops.push(op("ficha-virar-tarefa", ICO.acoes, "Virar tarefa", L === "passo" ? "Entra nas suas listas, ligada ao plano" : "Vai para Próximas ações, na mesma pasta"));
+  const doItem = typeof ftItemQueViraTarefa === "function" && ftItemQueViraTarefa(it);  // o so item de uma lista (Um dia tambem)
+  if ((L === "passo" && !it.feitoEm) || L === "referencia" || doItem) ops.push(op("ficha-virar-tarefa", ICO.acoes, "Virar tarefa",
+    L === "passo" ? "Entra nas suas listas, ligada ao plano" : doItem ? "Entra em Próximas ações e continua na lista" : "Vai para Próximas ações, na mesma pasta"));
   if (voo) ops.push(op("ficha-abrir-plano", ICO.planos, "Abrir o plano de voo", `Nasceu daqui: ${esc(String(voo.destino || "").slice(0, 40))}`));
   else if (fxPodeVirarPlano(it)) ops.push(op("virar-plano", ICO.planos, "Virar plano", "Tem vários passos: abre o assistente"));
   if (ATIVAS.includes(L) && L !== "referencia") ops.push(op("virar-anotacao", ICO.arquivo, "Virar anotação", "Material de consulta, sem data"));
@@ -5963,7 +7613,7 @@ registrarAcoes({
     if (!processo || toqueRepetido() || typeof abrirProcesso !== "function") return;
     if (await salvarItem(d.id)) abrirProcesso(processo);
   },
-  /* o passo abre a folha Virar tarefa; a anotacao vai para Proximas acoes (anotacoes.js) */
+  /* o passo e o so item de uma lista abrem a folha Virar tarefa; a anotacao vai para Proximas acoes (anotacoes.js) */
   async "ficha-virar-tarefa"(d) {
     fxSairDoMenu(d.id);
     const it = acharItem(d.id);
@@ -5971,7 +7621,7 @@ registrarAcoes({
     if (it.lista === "referencia") return ACOES_ANOTACOES["anot-virar-tarefa"](d);
     if (!(await salvarItem(d.id))) return;
     const x = acharItem(d.id);
-    if (x && x.lista === "passo" && typeof abrirVirarTarefa === "function") abrirVirarTarefa(d.id);
+    if (typeof abrirVirarTarefa === "function" && x && (x.lista === "passo" || ftItemQueViraTarefa(x))) abrirVirarTarefa(d.id);
   },
   "lixo-ficha"(d) { if (toqueRepetido()) return; fxSairDoMenu(d.id); fxLixo(d.id); },
   /* do ⋯ da ficha e da linha de Concluidos e Lixo (telas-memoria.js): a linha some, e o eco do toque cairia na de baixo.
@@ -5984,13 +7634,10 @@ registrarAcoes({
     botoesMudaram();
     fxSairDoMenu(d.id);
     fxFecharFicha(d.id);
-    Object.assign(it, { lista: "proximas", feitoEm: null }, it.lixoCom ? { lixoCom: null } : {});
-    Banco.item(it);
-    PV.arquivo = PV.arquivo.filter(i => i.id !== it.id);
-    const doLixo = restaurarPassosDaMae(it.id);
-    restaurarMaeDoPasso(it);
+    const { doLixo, paraLista } = tirarDoLixoComPassos(d.id);  // a parte dos dados mora em operacoes.js
     desenhar();
-    brinde(doLixo ? `Voltou para as próximas ações, com ${plural(doLixo, "passo", "passos")}.` : "Voltou para as próximas ações.");
+    const onde = paraLista ? `para a lista ${listaPorId(paraLista).nome}` : "para as próximas ações";  // o brinde escreve texto puro: sem esc
+    brinde(doLixo ? `Voltou ${onde}, com ${(paraLista ? plural(doLixo, "item", "itens") : plural(doLixo, "passo", "passos"))}.` : `Voltou ${onde}.`);
   },
 });
 registrarForms({
@@ -6302,17 +7949,28 @@ function ftDoMenu(id, campos, texto) {
 }
 
 /* ---------- Virar tarefa ---------- */
+/* Vira tarefa o passo do plano e o so item de uma lista (Um dia tambem), que ainda nao foi ticado. O item de lista ganha o
+   prazo opcional e continua na lista, com a marca de tarefa (itemViraTarefa, listas-acoes.js). */
+const ftItemQueViraTarefa = it => !!it && !it.feitoEm && situacaoNaLista(it) === "item" && !!listaDoItem(it);
 function abrirVirarTarefa(id) {
-  const it = acharItem(id);
-  if (!it || it.lista !== "passo" || it.feitoEm) { brinde(PASSO_MUDOU); return desenhar(); }
+  const it = acharItem(id), daLista = ftItemQueViraTarefa(it);
+  if (!daLista && (!it || it.lista !== "passo" || it.feitoEm)) { brinde(it && listaDoItem(it) ? "Este item já mudou em outro lugar." : PASSO_MUDOU); return desenhar(); }
   botoesMudaram();
-  const VT = { id, dia: "", hora: "", alarme: "lembrete" };
+  const VT = { id, dia: "", hora: "", alarme: "lembrete", daLista, prazo: "", prazoHora: "" };
   const escolha = (modo, ico, titulo, sub) => `<button type="button" class="escolha" data-acao="vt" data-modo="${modo}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
   /* o "So nesta tarefa…" do campo nao e um tipo: a sequencia (um objeto) vem do editor, por cima desta folha */
   const lerAlarme = () => { const a = valor("#vt-alarme"); if (a !== FX_SO_NESTA) VT.alarme = a; };
-  abrirFolha({ VT, guardar() { if (temCampo("#vt-dia")) { VT.dia = valor("#vt-dia"); VT.hora = valor("#vt-hora"); if (temCampo("#vt-alarme")) lerAlarme(); } },
+  /* o prazo fica fora do formulario do dia: vale tambem para Sem data e Para hoje */
+  const prazo = () => (VT.daLista ? `<div class="linha2">${campo("Prazo (opcional)", `<input type="date" id="vt-prazo" value="${esc(VT.prazo)}">`, "prazo")}
+      ${campo("Hora do prazo", `<input type="time" id="vt-prazo-hora" value="${esc(VT.prazoHora)}">`)}</div>
+    <p class="sub">O prazo vale para qualquer escolha abaixo e não toca.</p>` : "");
+  abrirFolha({ VT,
+    guardar() {
+      if (temCampo("#vt-dia")) { VT.dia = valor("#vt-dia"); VT.hora = valor("#vt-hora"); if (temCampo("#vt-alarme")) lerAlarme(); }
+      if (temCampo("#vt-prazo")) { VT.prazo = valor("#vt-prazo"); VT.prazoHora = valor("#vt-prazo-hora"); }
+    },
     desenhar() {
-      return cabecalhoFolha("Virar tarefa", "virartarefa") + `<p class="pergunta">${esc((acharItem(id) || it).titulo)}</p>
+      return cabecalhoFolha("Virar tarefa", VT.daLista ? "virartarefalista" : "virartarefa") + `<p class="pergunta">${esc((acharItem(id) || it).titulo)}</p>${prazo()}
         <div class="escolhas">${escolha("sem", ICO.acoes, "Sem data", "Vai para Próximas ações")}${escolha("hoje", ICO.hoje, "Para hoje", "Entra em Hoje, sem tocar")}</div>
         <form class="col" data-form="vt-data" autocomplete="off"><div class="linha2">${campo("Dia", `<input type="date" id="vt-dia" min="${diaISO()}" value="${esc(VT.dia)}">`)}
           ${campo("Hora (opcional)", `<input type="time" id="vt-hora" value="${esc(VT.hora)}">`)}</div>
@@ -6334,12 +7992,26 @@ function ftFazerVirarTarefa(id, escolha) {
   });
   return true;
 }
-/* Um erro de data mantem a folha aberta; se o passo mudou em outro lugar, ela fecha. */
+/* O so item de lista vira tarefa com o prazo da folha e continua na lista. O Desfazer o devolve a so item. */
+function ftItemViraTarefa(VT, escolha) {
+  const prazo = VT.prazo ? VT.prazo + (VT.prazoHora ? "T" + VT.prazoHora : "") : null;
+  const r = lsTentar(() => itemViraTarefa(VT.id, Object.assign({}, escolha, { prazo })));
+  if (!r) return false;
+  const it = r.item, l = listaPorId(listaDoItem(it));
+  const base = it.quando ? `Virou lembrete: toca ${quandoCurto(it.quando)}.` : it.dia ? `Virou tarefa para ${dataCurta(it.dia)}. Não toca.`
+    : it.hoje ? "Virou tarefa e entrou em Hoje." : it.prazo ? `Virou tarefa, com prazo para ${dataCurta(String(it.prazo).slice(0, 10))}.` : "Virou tarefa, sem data.";
+  lsAvisar(`${base} Continua em ${l ? l.nome : "Um dia"}.`, r.rastro);
+  return true;
+}
+/* Um erro de data mantem a folha aberta; se o passo (ou o item) mudou em outro lugar, ela fecha. */
 function ftEscolherVirarTarefa(escolha) {
   const VT = folhaAtual && folhaAtual.VT;
   if (!VT || toqueRepetido()) return;
-  const it = acharItem(VT.id), mudou = !it || it.lista !== "passo" || it.feitoEm;
-  if (!ftFazerVirarTarefa(VT.id, escolha) && !mudou) return;
+  folhaAtual.guardar();
+  const it = acharItem(VT.id), mudou = VT.daLista ? !ftItemQueViraTarefa(it) : !it || it.lista !== "passo" || it.feitoEm;
+  const virou = VT.daLista ? !mudou && ftItemViraTarefa(VT, escolha) : ftFazerVirarTarefa(VT.id, escolha);
+  if (mudou && VT.daLista) brinde("Este item já mudou em outro lugar.");
+  if (!virou && !mudou) return;
   botoesMudaram();
   fecharFolha();
   desenhar();
@@ -6444,9 +8116,14 @@ registrarAcoes({
     if (toqueRepetido()) return;
     const it = acharItem(d.id);
     if (!it) return fecharFolha();
-    const dia = diaMais(agora(), 1);
-    const campos = it.quando ? { quando: adiarPara(it.quando, "amanha", agora()), hoje: null, bloco: null } : { dia, hoje: null, bloco: null };
-    ftDoMenu(d.id, campos, `Adiada para ${ftNomeDoDestino(campos)}.`);
+    /* a parte dos dados mora em operacoes.js (adiarTarefa); aqui ficam o aparelho, a folha e o Desfazer */
+    const antes = {};
+    for (const k of ["quando", "hoje", "dia", "bloco"]) antes[k] = it[k] === undefined ? null : copia(it[k]);
+    if (it.quando && typeof pararNoAparelho === "function") pararNoAparelho(chaveDoLembrete({ id: it.id, quando: it.quando }));
+    const novo = adiarTarefa(d.id, "amanha");
+    if (ftMenuAberto(d.id)) fecharFolha();
+    desenhar();
+    brinde(`Adiada para ${ftNomeDoDestino(novo)}.`, () => { const x = acharItem(d.id); if (x) { Banco.item(Object.assign(x, antes)); } });
   },
   "rapido-agendar"(d) { const f = ftMenuAberto(d.id); if (!f) return; f.R.vista = "agendar"; botoesMudaram(); redesenharFolha(); },
   "rapido-voltar"() { const f = folhaAtual && folhaAtual.R ? folhaAtual : null; if (!f) return; f.guardar(); f.R.vista = "menu"; botoesMudaram(); redesenharFolha("#nenhum"); },
@@ -6499,7 +8176,7 @@ registrarForms({
   "vt-data"() {
     const VT = folhaAtual && folhaAtual.VT;
     if (!VT) return "folha";
-    folhaAtual.guardar();
+    folhaAtual.guardar();  // antes de ler o dia: ftEscolherVirarTarefa guarda de novo, sem mudar nada
     ftEscolherVirarTarefa({ modo: "data", dia: VT.dia, hora: VT.hora, alarme: VT.alarme });
     return "folha";
   },
@@ -6960,6 +8637,7 @@ function hjCorpoEmBlocos(em0) {
   const tudoVazio = !em0.vence.length && !em0.qualquer.length && em0.blocos.every(g => !g.itens.length) && !em0.feitas.length;
   return [
     em.vence.length ? hjSecao("vence", "Vence hoje", "vencehoje", `<div class="fichas">${em.vence.map(i => fichaItem(i, { etqExtra: nomeDe(i) })).join("")}</div>`) : "",
+    hjLembranca(),
     `<section class="secao linha-do-tempo"><header><div class="esq"><h2>Blocos do dia</h2>${ajuda("blocohoje")}</div></header><ol class="tl">${em.blocos.map(hjBlocoNaLinha).join("")}</ol></section>`,
     hjSecao("qualquer", "Qualquer hora", "qualquerhora", (em.qualquer.length ? fichas(em.qualquer, { arrastavel: true }) : tudoVazio ? vazio(...HJ_NADA) : "") +
       linhaRapida("hoje", "Algo para fazer hoje…"), "bloco:"),
@@ -6979,10 +8657,42 @@ function hjCorpoSemGrade(lista) {
   const f = hjFiltroQuem, vence = hjVenceHoje(lista), resto = lista.filter(i => !i.feitoEm && !vence.includes(i));
   return [
     f(vence).length ? hjSecao("vence", "Vence hoje", "vencehoje", fichas(f(vence))) : "",
+    hjLembranca(),
     /* o convite so no dia vazio de verdade: com tudo feito, o ceu ja diz "Dia pousado" */
     hjSecao("parahoje", "Para hoje", "hoje", (f(resto).length ? fichas(f(resto)) : lista.length ? "" : vazio(...HJ_NADA)) + linhaRapida("hoje", "Algo para fazer hoje…")),
     hjFeitas(f(lista.filter(i => i.feitoEm))),
   ].filter(Boolean).join("\n");
+}
+/* A lembranca das listas (lembranca.js), logo depois de Vence hoje: um cartao por item, com o nome da lista, o de cima (se
+   houver) e o texto, que abre a folha do item, a mesma da lista. Fazer hoje vira tarefa com a estrela de hoje; Marcar
+   data abre a folha Virar tarefa; Agora nao tira do cartao ate a proxima volta. Sem nada para lembrar, nada. */
+function hjLembranca() {
+  const its = lembrancasDeHoje();
+  return its.length ? hjSecao("lembranca", "Para relembrar", "lembranca", `<div class="fichas">${its.map(hjCartaoDaLembranca).join("")}</div>`) : "";
+}
+function hjCartaoDaLembranca(it) {
+  const id = esc(it.id), listaId = listaDoItem(it), L = listaPorId(listaId), p = listaArvore(listaId).pai.get(it.id), de = p ? acharItem(p) : null;
+  const botao = (acao, nome, forte) => `<button type="button" class="bt${forte ? " forte" : ""}" data-acao="${acao}" data-id="${id}">${nome}</button>`;
+  return `<div class="cartao lb-cartao"><button type="button" class="lb-texto" data-acao="hj-lemb-abrir" data-id="${id}">` +
+    `<small class="lb-lista">${esc(L ? L.nome : "")}</small>${de ? `<span class="de-mae">↳ ${esc(de.titulo) || "(sem título)"}</span>` : ""}` +
+    `<span class="titulo">${esc(it.titulo) || '<span class="apagado">(sem título)</span>'}</span></button>` +
+    `<div class="lb-botoes">${botao("hj-lemb-hoje", "Fazer hoje", true)}${botao("hj-lemb-data", "Marcar data")}${botao("hj-lemb-nao", "Agora não")}</div></div>`;
+}
+/* Fazer hoje: vira tarefa de hoje e continua na lista (itemViraTarefa, listas-acoes.js). O cartao nao o mostra mais, e
+   outro nao entra no lugar. */
+function hjFazerHojeDaLembranca(id) {
+  const r = lsTentar(() => itemViraTarefa(id, { modo: "hoje" }));
+  botoesMudaram();
+  desenhar();
+  if (!r) return;
+  const l = listaPorId(listaDoItem(r.item));
+  lsAvisar(`Virou tarefa e entrou em Hoje. Continua em ${l ? l.nome : "Um dia"}.`, r.rastro);
+}
+function hjDispensarLembranca(id) {
+  const r = lsTentar(() => dispensarLembranca(id));
+  botoesMudaram();
+  desenhar();
+  if (r) lsAvisar("Fica para a próxima volta da lista.", r.rastro);
 }
 function hjFeitas(feitas) {
   if (!feitas.length) return "";
@@ -7075,7 +8785,9 @@ function hjMexerNoCongestionamento(id, mudou) {
   if (toqueRepetido()) return false;
   const it = hjAbertaNoCongestionamento(id);
   if (!it) return false;
-  Banco.item(Object.assign(copia(it), mudou));
+  const x = copia(it);
+  if ("lista" in mudou) itemAoTrocarDeLista(x, mudou.lista);  // sai de Um dia lembrando dela (listas-acoes.js)
+  Banco.item(Object.assign(x, mudou));
   return true;
 }
 
@@ -7168,6 +8880,11 @@ registrarAcoes({
   dia135() { if (!toqueRepetido()) abrirDia135(); },
   "dia-alternar"(d) { hjNoDia135(alternarHoje, d.id); },
   "dia-sapo"(d) { hjNoDia135(alternarSapo, d.id); },
+  /* a lembranca das listas */
+  "hj-lemb-abrir"(d) { if (!toqueRepetido()) abrirItemDaLista(d.id); },
+  "hj-lemb-hoje"(d) { if (!toqueRepetido()) hjFazerHojeDaLembranca(d.id); },
+  "hj-lemb-data"(d) { if (!toqueRepetido()) abrirVirarTarefa(d.id); },
+  "hj-lemb-nao"(d) { if (!toqueRepetido()) hjDispensarLembranca(d.id); },
   /* nao confirmadas */
   "hj-aviso-resp"(d) {
     if (toqueRepetido() || !["feito", "adiado", "visto"].includes(d.r) || (d.r === "adiado" && !["10", "60", "amanha"].includes(d.o))) return;
@@ -7194,7 +8911,14 @@ registrarAcoes({
     if (!quem) return brinde("Escreva de quem você espera.");
     if (hjMexerNoCongestionamento(d.id, { lista: "aguardando", quem })) hjRefazerCongestionamento();
   },
-  "hj-cg-umdia"(d) { if (hjMexerNoCongestionamento(d.id, { lista: "umdia" })) hjRefazerCongestionamento(); },
+  "hj-cg-umdia"(d) {
+    const volta = listaParaQuemVaiAUmDia(acharItem(d.id));
+    if (!volta) { if (hjMexerNoCongestionamento(d.id, { lista: "umdia" })) hjRefazerCongestionamento(); return; }
+    if (toqueRepetido() || !hjAbertaNoCongestionamento(d.id)) return;
+    const { rastro } = voltarASoItem(d.id);  // a tarefa de outra lista volta a ser so item dela, e nao vai para Um dia
+    hjRefazerCongestionamento();
+    fxVoltouParaALista(volta, rastro);
+  },
   "hj-cg-lixo"(d) { if (toqueRepetido() || !hjAbertaNoCongestionamento(d.id)) return; fxMandarParaOLixo(d.id); hjRefazerCongestionamento(); },
   /* revisao */
   revisao() { if (!toqueRepetido()) abrirRevisao(); },
@@ -7687,7 +9411,7 @@ registrarAcoes({
    Todas junta as tres listas em secoes; Todas e Proximas tem o Filtrar (horario, data, categoria, lugar, quem faz e, so em
    Todas, a lista). O estado dos filtros e o do nucleo (T.fHora, T.fData, T.fRota, T.fLista, T.ctx, T.quem) e nao e
    guardado: ao abrir o app, tudo volta para Tudo. T.quem e o mesmo "Quem faz" do Hoje e da torre. Proximas, Aguardando e
-   Um dia tem a linha rapida; as fichas deslizam (concluir e menu rapido, do gestos.js; quem conclui e o ACOES.concluir).
+   Um dia tem a linha rapida (Um dia e a tela de lista, telas-listas.js); as fichas deslizam (concluir e menu rapido, do gestos.js; quem conclui e o ACOES.concluir).
    Com IA veio do agente-ia.js (so a parte de tela; as regras ficaram la). A matriz e a do 3.0: o quadrante vem das milhas
    e do prazo (quadranteDe, fila.js) e soltar noutro quadrante e do arrastar.js (zonas q1..q4). "Com data" nao existe mais:
    virou a Semana do Hoje.
@@ -7859,12 +9583,9 @@ function acAguardando() {
   return secao("Aguardando", "aguardando", (lista.length ? fichas(lista) : vazio("Ninguém te deve nada", "O que você delegar ou pedir aparece aqui.")) +
     linhaRapida("aguardando", "Estou esperando… (de quem?)"));
 }
-/* Um dia nao leva a estrela: a estrela poe em hoje, e o que esta aqui ainda nao tem hora. */
-function acUmDia() {
-  const lista = acSemMaes(abertos("umdia"));
-  return secao("Um dia, talvez", "umdia", (lista.length ? fichas(lista, { modo: "simples" }) : vazio("Lista vazia", "Guarde aqui as vontades que ainda não têm hora.")) +
-    linhaRapida("umdia", "Um dia eu quero…"));
-}
+/* Um dia e uma lista como as da Memoria (telas-listas.js): os quatro formatos, item dentro de item, o Relembrar. Os
+   passos de um item ficam com ele (a contagem ao lado do titulo), nao soltos na lista. */
+function acUmDia() { return telaDaLista(LISTA_UMDIA); }
 
 /* ---------- a matriz ---------- */
 /* O quadrante vem das milhas e do prazo (fila.js); dentro dele, a ordem dos pontos. Cada quadrante e uma zona do
@@ -7924,7 +9645,8 @@ registrarForms({
   /* grava o lugar filtrado: a tarefa nova ja nasce dentro do filtro de lugar */
   proximas(form) { escondidaPelosFiltros(acNovoDaLinha(form, porLugares({ lista: "proximas" }, [ctxVivo(T.ctx)]))); },
   aguardando(form) { acNovoDaLinha(form, { lista: "aguardando" }); },
-  umdia(form) { acNovoDaLinha(form, { lista: "umdia" }); },
+  /* o nome antigo da linha de Um dia: hoje ela e a linha da lista (ls-guardar) */
+  umdia(form) { lsGuardarDaLinha(form, LISTA_UMDIA); },
 });
 
 "use strict";
@@ -7969,9 +9691,7 @@ function mudarPlano(id, fn) {
   }
   const atual = PV.planos.get(id);
   if (!atual) { brinde("Este plano não existe mais."); return false; }
-  const p = copia(atual);
-  fn(p);
-  Banco.plano(p);
+  mudarPlanoDados(id, fn);
   desenhar();
   if (W && !W.saiu) { lerCamposDoAssistente(W); redesenharFolha("#nenhum"); }  // o assistente mostra os planos que chegam
   return true;
@@ -8115,7 +9835,8 @@ function abrirOutroPlano(planoId, escalaId, { volta = [], tela = null } = {}) {
 function apagarPlanoInteiro(id) {
   const p = PV.planos.get(id);
   if (!p) return;
-  for (const i of acoesDoPlano(id)) if (i.lista === "passo") { i.lista = "lixo"; Banco.item(i); }
+  /* o passo que veio de uma lista volta para ela; o resto vai para o lixo */
+  for (const i of acoesDoPlano(id)) if (i.lista === "passo") { if (!passoVoltaParaALista(i)) i.lista = "lixo"; Banco.item(i); }
   const origem = p.origem && acharItem(p.origem);
   if (origem && devolverDoPlano(origem, id)) Banco.item(origem);
   Banco.apagarPlano(id);
@@ -8124,10 +9845,14 @@ function apagarPlanoInteiro(id) {
 function pedirParaApagarPlano(id) {
   const p = PV.planos.get(id);
   if (!p) return;
-  const passos = acoesDoPlano(id).filter(i => i.lista === "passo").length, chegam = planosQueChegam(id).length;
-  const origem = p.origem && acharItem(p.origem);
+  const todos = acoesDoPlano(id).filter(i => i.lista === "passo"), daLista = todos.filter(passoDeLista), chegam = planosQueChegam(id).length;
+  const passos = todos.length - daLista.length, origem = p.origem && acharItem(p.origem);
+  /* o passo que veio de uma lista volta para ela (apagarPlanoInteiro): a pergunta diz para qual */
+  const listasDeVolta = [...new Set(daLista.map(i => i.colecao))].map(listaPorId);
+  const ondeVoltam = listasDeVolta.length === 1 ? `a lista ${listasDeVolta[0].nome}` : "as listas de onde vieram";
   confirmar(["Apagar este plano de voo?",
     passos ? `${plural(passos, "passo vai", "passos vão")} para o Lixo.` : "",
+    daLista.length ? `${plural(daLista.length, "passo volta", "passos voltam")} para ${ondeVoltam}.` : "",
     "As tarefas continuam nas suas listas.",
     origem && origem.plano === id && origem.antes ? `“${origem.titulo}” volta para onde estava.` : "",
     chegam ? `${plural(chegam, "plano que chega aqui continua, separado", "planos que chegam aqui continuam, separados")}.` : "",
@@ -8298,7 +10023,7 @@ function concluirEscala(planoId, escalaId) {
   botoesMudaram();
   if (e.feita) {  // reabrir: os passos dela voltam a chamar
     marcar(false);
-    for (const i of passosAbertos(planoId, escalaId)) if (i.depois) { const x = copia(i); delete x.depois; Banco.item(x); }
+    soltarDepoisDaEscala(planoId, escalaId);
     return desenhar();
   }
   return seNadaFaltar(faltaNaEscala(p, escalaId), "Concluir a escala mesmo assim?", "Concluir", () => {
@@ -9010,6 +10735,7 @@ function lerCamposDoAssistente(W) {
   ler("w-temp-b", v => { t.desvio = v; });
   ler("w-primeira", v => { p.rasc.primeira = v; });
   ler("w-hoje", (v, el) => { p.rasc.hoje = !!el.checked; });
+  ler("w-levar", (v, el) => { p.rasc.levarDentro = !!el.checked; });
   const e = p.escalas.find(x => x.id === aberta);
   if (!e) return;
   ler("w-nome", v => { if (v.trim()) e.nome = v.trim(); });
@@ -9068,8 +10794,9 @@ function conferirAssistente() {
    chega: onde o plano novo chega. volta: ids dos assistentes de cima. tela: o plano em cuja tela se abriu.
    guardar: cria o rascunho ja (o destino foi digitado por ele, no "+").
    final: um destino final (sem escalas, sem tempestades); porque, rota e data vem da folha "Novo destino final".
+   levarDentro: o item de lista tem itens dentro; a caixa que os leva como passos nasce marcada.
    Com um assistente ja no topo, este toma o lugar dele na mesma folha (o de antes e guardado). */
-function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], volta = [], tela = null, guardar = false, final = false, porque = "", rota = "", data = null } = {}) {
+function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], volta = [], tela = null, guardar = false, final = false, porque = "", rota = "", data = null, levarDentro = false } = {}) {
   const existente = planoId ? PV.planos.get(planoId) : deItem ? rascunhoDoItem(deItem) : null;
   if (planoId && (!existente || existente.estado !== "rascunho")) {
     fecharTodasAsFolhas();
@@ -9081,7 +10808,8 @@ function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], vol
   const pai = chega.length && PV.planos.get(chega[0].plano);
   /* o plano que chega leva a rota do pai, ate o "" de Sem rota (como criarVoo) */
   const p = comoRascunho(existente || novoPlano(Object.assign({ estado: "rascunho", destino, chega, rumo: pai ? pai.rumo || "" : "" }, pai && pai.rota != null ? { rota: pai.rota } : {},
-    deItem ? { origem: deItem } : {}, final ? { final: true } : {}, porque ? { porque } : {}, rota ? { rota } : {}, data ? { data } : {})));
+    deItem ? { origem: deItem } : {}, final ? { final: true } : {}, porque ? { porque } : {}, rota ? { rota } : {}, data ? { data } : {},
+    levarDentro ? { rasc: { levarDentro: true } } : {})));
   const inicial = retratoDoPlano(p), W = { p, base: existente ? inicial : null, inicial, volta, tela, aberta: "", saiu: false, pensando: false };
   const anterior = assistenteAberto();
   if (anterior && !anterior.saiu) { guardarAssistente({ criar: true }); anterior.saiu = true; }
@@ -9100,14 +10828,15 @@ function abrirAssistente({ planoId, destino = "", deItem = null, chega = [], vol
 }
 
 /* ---------- item -> plano ---------- */
-const podeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo");
-/* O item so muda quando o plano decola. Se ele ja e de um plano, o novo chega na escala dele. */
+const podeVirarPlano = it => !!it && !it.feitoEm && (ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "colecao");
+/* O item so muda quando o plano decola. Se ele ja e de um plano, o novo chega na escala dele. O item de lista com itens
+   dentro abre com a caixa "Levar os itens de dentro como passos" marcada (rasc.levarDentro). */
 function virarPlano(itemId) {
   const it = acharItem(itemId);
   if (!podeVirarPlano(it)) { brinde("Este item já mudou em outro lugar."); return desenhar(); }
   const pai = PV.planos.get(it.plano);
   abrirAssistente({ destino: it.titulo, deItem: it.id, tela: T.rota === "planos" ? T.planoAberto : null,
-    chega: pai && pai.origem !== it.id ? [{ plano: pai.id, escala: escalaValida(pai, it.escala) }] : [] });
+    chega: pai && pai.origem !== it.id ? [{ plano: pai.id, escala: escalaValida(pai, it.escala) }] : [], levarDentro: itensQueViramPassos(it.id).length > 0 });
 }
 /* Do "+": se ha mais do que uma linha de texto, anexo ou lembrete, o que foi capturado vira um item ANTES de abrir o
    assistente, e fica mesmo que ele desista do plano. O anexo que ainda sobe vai para esse item. Devolve o item ou null. */
@@ -9149,9 +10878,17 @@ function desenharAssistente(W) {
   if (passo === 3) return topo("Tempestades", "tempestades") + passoTempestades(p) + fim(p.tempestades.length ? "Seguir" : "Sem riscos, seguir");
   return topo("Decolagem", "decolar") + passoDecolagem(p, cima) + (cima ? fim("Guardar e voltar", "w-subir") : fim("Decolar", "w-decolar"));
 }
+/* O item de lista com itens abertos logo dentro: a caixa que os leva como passos do plano (marcada, se ele nao a tirou).
+   Aparece no destino e na decolagem. */
+function caixaLevarDentro(p) {
+  const n = p.origem ? itensQueViramPassos(p.origem).length : 0;
+  if (!n) return "";
+  return `<div class="as-levar"><label class="as-hoje"><input type="checkbox" id="w-levar"${p.rasc.levarDentro !== false ? " checked" : ""}><span>${n === 1 ? "Levar o item de dentro como passo" : `Levar os ${n} itens de dentro como passos`}</span></label>${ajuda("levardentro")}</div>
+    <p class="sub">${n === 1 ? "Ele continua" : "Eles continuam"} na lista, com a marca de passo do plano.</p>`;
+}
 function passoDestino(p) {
   const rota = rotaPorId(p.rota), pil = (v, rot, on) => `<button type="button" class="pilula" data-acao="w-rota" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
-  return campo(p.final ? "O que é chegar lá?" : "Aonde você quer chegar?", `<input type="text" id="w-destino" data-foco value="${esc(p.destino)}" placeholder="Ex.: loja própria vendendo sozinha" autocomplete="off">`)
+  return caixaLevarDentro(p) + campo(p.final ? "O que é chegar lá?" : "Aonde você quer chegar?", `<input type="text" id="w-destino" data-foco value="${esc(p.destino)}" placeholder="Ex.: loja própria vendendo sozinha" autocomplete="off">`)
     + campo("Por que isso importa?", `<input type="text" id="w-porque" value="${esc(p.porque || "")}" placeholder="O motivo é o combustível" autocomplete="off">`)
     + campo("Pouso estimado (opcional)", `<input type="date" id="w-data" value="${esc(p.data || "")}">`, "estimativa")
     + campo("Rota", `<div class="trilho" role="group" aria-label="Rota">${pil("", "Sem rota", !rota) + rotas().map(r => pil(r.id, r.nome, !!rota && rota.id === r.id)).join("")}</div>` +
@@ -9201,7 +10938,8 @@ function passoDecolagem(p, cima) {
     ${vao.length ? `<h3 class="rotulo">Decolam junto</h3>${linhas(vao)}` : ""}
     ${ficam.length ? `<h3 class="rotulo">Continuam em rascunho</h3><p class="sub">Ainda sem escala nem outro plano pronto chegando.</p>${linhas(ficam)}` : ""}
     ${campo("Primeira ação, que dá para fazer já (opcional)", `<input type="text" id="w-primeira" data-foco value="${esc(p.rasc.primeira)}" placeholder="Ligar, escrever, pesquisar…" autocomplete="off">`)}
-    <label class="as-hoje"><input type="checkbox" id="w-hoje"${p.rasc.hoje ? " checked" : ""}><span>Pôr essa ação na lista de hoje</span></label>`;
+    <label class="as-hoje"><input type="checkbox" id="w-hoje"${p.rasc.hoje ? " checked" : ""}><span>Pôr essa ação na lista de hoje</span></label>
+    ${caixaLevarDentro(p)}`;  // de novo aqui: o rascunho retomado pode pular o passo 1, e o item pode ter ganho itens dentro
 }
 
 /* ---------- mexer ---------- */
@@ -9241,7 +10979,7 @@ function decolar() {
   lerCamposDoAssistente(W);
   gravarAssistente(W, true);
   const subiram = [W.p, ...decolamJunto(W.p).vao].map(x => levantarVoo(x));
-  for (const { p } of subiram) levarOrigem(p);
+  for (const { p, rasc } of subiram) levarOrigem(p, rasc);
   for (const { p, rasc } of subiram) criarDoRascunho(p, rasc);
   W.saiu = true;
   botoesMudaram();
@@ -9264,13 +11002,9 @@ function levantarVoo(rascunho) {
   Banco.plano(p);
   return { p, rasc };
 }
-function levarOrigem(p) {
-  const it = p.origem && PV.itens.get(p.origem);
-  if (!podeVirarPlano(it) || (it.antes && it.plano === p.id)) return;
-  const outro = it.antes && PV.planos.get(it.plano);
-  if (outro && outro.origem === it.id && outro.estado !== "rascunho") return;  // ja virou outro plano
-  levarParaOPlano(it, p.id);
-  Banco.item(it);
+/* O item de origem vai para o plano e, se a caixa ficou marcada (o padrao), os itens de dentro viram passos. */
+function levarOrigem(p, rasc) {
+  if (p.origem) levarItemParaOPlano(p, p.origem, !rasc || rasc.levarDentro !== false);
 }
 function criarDoRascunho(p, { primeira, hoje, textos }) {
   const criar = (id, titulo, campos) => { if (titulo.trim()) Banco.criarItem(novoItem(Object.assign({ id, titulo: titulo.trim(), plano: p.id }, campos))); };
@@ -9558,7 +11292,7 @@ function equilibrioDasRotas(agoraMs = agora()) {
   for (const i of todos) {
     if (vistos.has(i.id)) continue;
     vistos.add(i.id);
-    if (!i.feitoEm || i.feitoEm < corte || i.lista === "lixo") continue;
+    if (!contaComoFeita(i) || i.feitoEm < corte || i.lista === "lixo") continue;
     const rota = rotaDoItem(i);
     soma.set(rota, (soma.get(rota) || 0) + milhasVoadas(i, maes));
   }
@@ -11295,8 +13029,9 @@ if (typeof document !== "undefined" && document.addEventListener)
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") procEnviarGuardadas({ calado: true, porTempo: true }); });
 
 "use strict";
-/* telas-memoria.js: a aba Memoria, com Anotacoes · Concluidos · Lixo · Registro (a escolha mora em T.subs.memoria), e a
-   busca local da aba (T.busca). O Registro (telaRegistro, carregarRegistro, Como era) mora em telas-registro.js.
+/* telas-memoria.js: a aba Memoria, com Listas · Anotacoes · Concluidos · Lixo · Registro (a escolha mora em
+   T.subs.memoria), e a busca local da aba (T.busca). O Registro (telaRegistro, carregarRegistro, Como era) mora em
+   telas-registro.js; as Listas (telaListas, a fileira e a lista aberta), em telas-listas.js.
    Todo texto do usuario passa por esc().
 
    - Anotacoes: a arvore de pastas (rota › subcategoria, arvoreDeAnotacoes do anotacoes.js) em dobras. Quem diz o que
@@ -11315,20 +13050,20 @@ if (typeof document !== "undefined" && document.addEventListener)
      nao perde a palavra que esta compondo).
    Os nomes do 3.0 ficam (telaAnotacoes, ACOES_ANOTACOES e os anot-*); o resto leva mem. */
 
-const MEM_SUBS = [["anotacoes", "Anotações"], ["concluidos", "Concluídos"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
-const MEM_DICA = { anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
+const MEM_SUBS = [["listas", "Listas"], ["anotacoes", "Anotações"], ["concluidos", "Concluídos"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
+const MEM_DICA = { listas: "Procurar na lista…", anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
 /* o arquivo (concluidos e lixo): "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok"; memPedido: o pedido no ar */
 let memArquivo = "nao", memPedido = null;
 /* id da anotacao -> quando ele a abriu por aqui. So na tela: nunca vai para o banco */
 const memVistas = new Map();
 
 registrarAjuda({
-  membusca: ["Procurar", "Filtra a parte aberta da Memória enquanto você digita: as anotações, os concluídos e o lixo pelo título e pelos detalhes; o registro pelo título. Acento e maiúscula não fazem diferença. Para procurar em todo o app, use a lupa lá em cima."],
+  membusca: ["Procurar", "Filtra a parte aberta da Memória enquanto você digita: os itens da lista aberta (com os de cima deles), as anotações, os concluídos e o lixo pelo título e pelos detalhes; o registro pelo título. Acento e maiúscula não fazem diferença. Para procurar em todo o app, use a lupa lá em cima."],
   lixo: ["Lixo", "O que você jogou fora, o mais recente primeiro. Restaurar devolve o item para Próximas ações. Esvaziar lixo apaga de vez tudo o que está aqui: não dá para desfazer, mas o Registro guarda como cada item era. Sem internet, aparece só o que está neste aparelho."],
 });
 
 /* ---------- pequenas pecas ---------- */
-const memSubAtual = () => (MEM_SUBS.some(([v]) => v === T.subs.memoria) ? T.subs.memoria : "anotacoes");
+const memSubAtual = () => (MEM_SUBS.some(([v]) => v === T.subs.memoria) ? T.subs.memoria : "listas");
 const memTermo = () => semAcento(T.busca);
 const memCasa = (i, termo) => !termo || semAcento(`${i.titulo || ""} ${i.nota || ""}`).includes(termo);
 /* Os itens de uma lista que nao fica toda na memoria (feito ou lixo): os de PV.itens, que valem mais (a copia do
@@ -11457,7 +13192,7 @@ function memLixo() {
 
 /* ---------- a tela ---------- */
 function memCorpo(sub = memSubAtual()) {
-  return sub === "concluidos" ? memConcluidos() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : memAnotacoes();
+  return sub === "concluidos" ? memConcluidos() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : sub === "listas" ? telaListas() : memAnotacoes();
 }
 function telaMemoria() {
   const sub = memSubAtual();
@@ -11475,6 +13210,7 @@ function memDigitou(ev) {
   if (!corpo || T.rota !== "memoria") return desenhar();
   corpo.innerHTML = memCorpo();
   preencherFotos(corpo);
+  if (typeof ligarArrastar === "function") ligarArrastar();
 }
 
 /* ---------- os toques ---------- */
@@ -11518,7 +13254,7 @@ registrarAcoes(ACOES_ANOTACOES);
 registrarAcoes({
   /* a pilula (de novo na mesma, recarrega) */
   "memoria-sub"(d) {
-    T.subs.memoria = MEM_SUBS.some(([v]) => v === d.v) ? d.v : "anotacoes";
+    T.subs.memoria = MEM_SUBS.some(([v]) => v === d.v) ? d.v : "listas";
     memAoEntrar();
     desenhar();
   },
@@ -11538,6 +13274,669 @@ registrarAcoes({
   },
 });
 if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("input", memDigitou);
+
+"use strict";
+/* telas-listas.js: a tela de uma lista (filmes, ideias, links...), a mesma em Memoria › Listas (a primeira parte da aba,
+   com a fileira das listas e a busca da Memoria) e em Acoes › Um dia (telaDaLista("umdia")). As regras moram em
+   listas.js e o que grava, em listas-acoes.js: aqui so o desenho e os toques. Todo texto do usuario passa por esc().
+
+   - A fileira mostra as listas e "+ Lista". A ultima aberta fica lembrada no aparelho (lsAberta); se ela sumiu (apagada
+     em outro aparelho), abre Um dia.
+   - Cabecalho: o nome, o Relembrar e o menu (renomear, colunas, mover na fileira, apagar; Um dia nao muda de nome nem se
+     apaga). Os quatro formatos sao so jeitos de ver: trocar grava so o `ver` da lista, nenhum item.
+   - A arvore da lista e montada uma vez por desenho (listaArvore) e cada formato anda nela.
+   - Ticar a tarefa (ou o item de Um dia) e concluir pelo app (ACOES.concluir: milhas, sequencia, animacao); o resto tica
+     na lista (ticarItemDaLista). Levar para a ultima coluna do kanban e o mesmo que ticar.
+   - Arrastar (arrastar.js): as zonas "lista-ordem:<de cima|raiz>" (a ordem entre os irmaos; soltar no grupo de dentro de
+     um item poe dentro dele) e "lista-coluna:<coluna>". So valem para item da lista que esta na tela. As setas do Mudar
+     ordem e os botoes do cartao fazem a mesma chamada que o soltar.
+   - O que e so da tela (ramo recolhido, ticados abertos, Mudar ordem, o rascunho da linha) nunca vai para o banco.
+   - Toda acao que grava avisa com Desfazer (desfazerLista). Trocar de formato nao: e so um jeito de ver.
+   - A folha do item (abrirItemDaLista, lsAcoesDoItem) e a porta de tudo o que se faz com ele: virar tarefa ou plano (as
+     folhas de sempre, folhas-tarefa.js e assistente.js), voltar a ser so item, abrir, novo item dentro, colocar dentro
+     de outro, mudar de lista e o lixo. As folhas de escolha abrem por cima dela; escolher fecha as duas. */
+
+const LS_FORMATOS = [["lista", "Lista"], ["tick", "Com tick"], ["quadro", "Kanban"], ["arvore", "Organograma"]];
+const LS_CHAVE = "pv:lista-aberta";
+const LS_CHECK = '<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>';
+/* a lista aberta neste aparelho (null: ainda nao lida), a desenhada agora e a com o Mudar ordem ligado */
+let lsAbertaAqui = null, lsNaTela = "", lsOrdenando = "";
+/* so na tela: os ramos recolhidos do organograma, as listas com os ticados abertos e o que esta escrito na linha */
+const lsRamosFechados = new Set(), lsTicadosAbertos = new Set(), lsRascunho = new Map();
+
+/* ---------- a lista aberta ---------- */
+function lsAberta() {
+  if (lsAbertaAqui === null) lsAbertaAqui = (typeof lerDoAparelho === "function" && lerDoAparelho(LS_CHAVE)) || "";
+  return lsAbertaAqui && listaPorId(lsAbertaAqui) ? lsAbertaAqui : LISTA_UMDIA;
+}
+function lsAbrir(id) {
+  lsAbertaAqui = id;
+  if (typeof gravarNoAparelho === "function") gravarNoAparelho(LS_CHAVE, id);
+}
+
+/* ---------- pequenas pecas ---------- */
+/* O aviso com Desfazer: nada volta se o que a acao gravou ja mudou depois. */
+function lsAvisar(texto, rastro) {
+  brinde(texto, () => { if (!desfazerLista(rastro)) brinde("Isso já mudou. Nada foi desfeito."); });
+}
+/* Uma acao de listas-acoes.js: a recusa vira o aviso, e nada muda. */
+function lsTentar(fn) {
+  try { return fn(); } catch (e) { brinde(e && e.message ? e.message : "Não deu certo."); return null; }
+}
+/* A tarefa e o item de Um dia concluem pelo app; o resto tica na lista. Vale a lista a que o item pertence, como no
+   laTicar: a linha antiga "umdia" de Filmes (colecao f) e so item de Filmes e tica na lista. */
+const lsPeloApp = it => { const s = situacaoNaLista(it); return s === "tarefa" || (s === "item" && it.lista === LISTA_UMDIA && listaDoItem(it) === LISTA_UMDIA); };
+const lsTitulo = it => esc(it.titulo) || '<span class="apagado">(sem título)</span>';
+function lsMeta(it, ctx) {
+  const marca = marcaNaLista(it, ctx.ms), n = ctx.passos.get(it.id) || 0;
+  const m = (marca ? `<span class="etq ${marca.startsWith("plano") ? "mag" : "ceu"}">${esc(marca)}</span>` : "") + (n ? `<span class="etq">${plural(n, "passo", "passos")}</span>` : "");
+  return m ? `<span class="meta">${m}</span>` : "";
+}
+/* So http e https viram link (enderecoDoItem). */
+function lsLink(it) {
+  const url = enderecoDoItem(it);
+  return url ? `<a class="bt-icone ls-link" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Abrir o site de “${esc(it.titulo)}”">${ICO.link}</a>` : "";
+}
+const lsCorpo = (it, ctx, deMae = "") => `<button type="button" class="corpo" data-acao="ls-item" data-id="${esc(it.id)}">${deMae}<span class="titulo">${lsTitulo(it)}</span>${lsMeta(it, ctx)}</button>`;
+const lsDeMae = (it, ctx) => { const p = ctx.arv.pai.get(it.id), de = p ? ctx.arv.nos.get(p).it : null; return de ? `<span class="de-mae">↳ ${lsTitulo(de)}</span>` : ""; };
+/* As setas do Mudar ordem: cada uma ja leva o irmao (visivel) que fica logo depois, como o soltar do arrastar. */
+function lsSetas(it, irmaos, k, ctx) {
+  if (!ctx.ordenar) return "";
+  const seta = (antes, rotulo, ico, ponta) => `<button type="button" class="bt-icone" data-acao="ls-ordem" data-lista="${esc(ctx.L.id)}" data-id="${esc(it.id)}" data-antes="${esc(antes)}" aria-label="${rotulo} “${esc(it.titulo)}”"${ponta ? " disabled" : ""}>${ico}</button>`;
+  return `<span class="setas">${seta(k > 0 ? irmaos[k - 1].it.id : "", "Subir", ICO.subir, k === 0)}${seta(irmaos[k + 2] ? irmaos[k + 2].it.id : "", "Descer", ICO.descer, k === irmaos.length - 1)}</span>`;
+}
+
+/* ---------- o que o desenho precisa, uma vez por tela ---------- */
+/* ticados: os ids ticados; fim (Com tick): o de cima de cada ramo todo ticado, que desce para o fim; casam e vis (com
+   busca): os que casam e, com eles, os de cima (o contexto); passos: quantos passos abertos cada item tem. */
+function lsContexto(L, arv, termo) {
+  const passos = new Map(), ticados = new Set(), fim = new Set();
+  for (const i of PV.itens.values()) if (contaComoPasso(i) && !i.feitoEm) passos.set(i.pai, (passos.get(i.pai) || 0) + 1);
+  for (const [id, no] of arv.nos) if (ticadoNaLista(no.it)) ticados.add(id);
+  const ctx = { L, arv, ms: agora(), passos, ticados, fim, casam: null, vis: null, ordenar: !termo && lsOrdenando === L.id && L.ver !== "quadro" };
+  if (termo) {
+    ctx.casam = new Set(); ctx.vis = new Set();
+    for (const [id, no] of arv.nos) {
+      if (!semAcento(`${no.it.titulo || ""} ${no.it.nota || ""}`).includes(termo)) continue;
+      ctx.casam.add(id);
+      for (let p = id, voltas = 0; p && !ctx.vis.has(p) && voltas < 100; p = arv.pai.get(p), voltas++) ctx.vis.add(p);
+    }
+  }
+  const todoTicado = nos => nos.reduce((tudo, n) => { const t = todoTicado(n.filhos) && ticados.has(n.it.id); if (t) fim.add(n.it.id); return tudo && t; }, true);
+  if (L.ver === "tick") todoTicado(arv.raizes);
+  return ctx;
+}
+const lsMostra = (nos, ctx) => nos.filter(n => !ctx.vis || ctx.vis.has(n.it.id));
+
+/* ---------- Lista e Com tick ---------- */
+function lsLinha(it, irmaos, k, ctx, caixa, extra = "") {
+  const id = esc(it.id), tic = ctx.ticados.has(it.id), lado = lsLink(it) + (irmaos ? lsSetas(it, irmaos, k, ctx) : "");
+  const tica = caixa ? `<button type="button" class="caixa" data-acao="ls-ticar" data-lista="${esc(ctx.L.id)}" data-id="${id}" aria-pressed="${tic}" aria-label="${tic ? "Desticar" : "Ticar"} “${esc(it.titulo)}”">${LS_CHECK}</button>` : "";
+  return `<div class="ficha ls-item${caixa ? "" : " ls-sem-caixa"}${tic ? " feita" : ""}" data-id="${id}"${irmaos ? ` data-arrasta="${id}"` : ""}>${tica}${lsCorpo(it, ctx, extra)}${lado ? `<span class="ls-lado">${lado}</span>` : ""}</div>`;
+}
+/* Cada grupo de irmaos e uma zona de arrastar; os de dentro vem logo depois do de cima, recuados. No tick, o ramo todo
+   ticado fica para o fim (o ticado com algum de dentro aberto fica no lugar). */
+function lsGrupo(nos, pai, ctx, caixa) {
+  const mostra = lsMostra(nos, ctx).filter(n => !ctx.fim.has(n.it.id));
+  if (!mostra.length) return "";
+  return `<div class="ls-grupo${pai ? " ls-dentro" : ""}" data-solta="lista-ordem:${esc(pai || "raiz")}">${mostra.map((n, k) =>
+    lsLinha(n.it, mostra, k, ctx, caixa) + lsGrupo(n.filhos, n.it.id, ctx, caixa)).join("")}</div>`;
+}
+function lsTicados(ctx) {
+  const lista = [];
+  const andar = nos => { for (const n of nos) { if (ctx.fim.has(n.it.id)) lista.push(n.it, ...listaAchatada(n.filhos)); else andar(n.filhos); } };
+  andar(ctx.arv.raizes);
+  const vis = ctx.vis ? lista.filter(i => ctx.vis.has(i.id)) : lista;
+  if (!vis.length) return "";
+  return `<details class="dobra ls-ticados"${lsTicadosAbertos.has(ctx.L.id) ? " open" : ""}><summary data-acao="ls-ticados" data-lista="${esc(ctx.L.id)}"><span class="dobra-titulo">Ticados<span class="conta">${vis.length}</span></span></summary>` +
+    `<div class="dobra-corpo ls-grupo">${vis.map(i => lsLinha(i, null, 0, ctx, true, lsDeMae(i, ctx))).join("")}</div></details>`;
+}
+
+/* ---------- Kanban: uma coluna por etapa, rolando de lado na propria caixa ---------- */
+function lsCartao(it, k, ctx) {
+  const cols = ctx.L.colunas, id = esc(it.id);
+  const ir = (c, texto) => `<button type="button" class="bt leve" data-acao="ls-coluna" data-lista="${esc(ctx.L.id)}" data-id="${id}" data-col="${esc(c.id)}" aria-label="Levar para ${esc(c.nome)}">${texto}</button>`;
+  const mover = (k > 0 ? ir(cols[k - 1], `‹ ${esc(cols[k - 1].nome)}`) : "<span></span>") + lsLink(it) + (k < cols.length - 1 ? ir(cols[k + 1], `${esc(cols[k + 1].nome)} ›`) : "");
+  return `<div class="ls-cartao${ctx.ticados.has(it.id) ? " feita" : ""}" data-id="${id}" data-arrasta="${id}">${lsCorpo(it, ctx, lsDeMae(it, ctx))}<div class="ls-mover">${mover}</div></div>`;
+}
+function lsQuadro(ctx) {
+  const cols = ctx.L.colunas, por = new Map(cols.map(c => [c.id, []]));
+  for (const it of listaAchatada(ctx.arv.raizes)) if (!ctx.casam || ctx.casam.has(it.id)) por.get(colunaMostrada(it, ctx.L)).push(it);
+  return `<div class="ls-quadro">${cols.map((c, k) => {
+    const d = por.get(c.id), feitos = k === cols.length - 1 ? `<span class="ls-feitos" aria-label="a coluna dos feitos">${ICO.check}</span>` : "";
+    return `<section class="ls-col" data-coluna="${esc(c.id)}" data-solta="lista-coluna:${esc(c.id)}"><header><h3>${esc(c.nome)}</h3><span class="conta mono">${d.length}</span>${feitos}</header>` +
+      `<div class="ls-col-itens">${d.map(it => lsCartao(it, k, ctx)).join("") || '<p class="sub">Nada aqui.</p>'}</div></section>`;
+  }).join("")}</div>`;
+}
+
+/* ---------- Organograma: de cima para baixo, com as linhas de ligacao e cada ramo recolhivel ---------- */
+function lsRamo(nos, pai, ctx) {
+  const mostra = lsMostra(nos, ctx);
+  if (!mostra.length) return "";
+  return `<ul class="ls-ramos" data-solta="lista-ordem:${esc(pai || "raiz")}">${mostra.map((n, k) => {
+    const it = n.it, id = esc(it.id), fechado = !ctx.vis && lsRamosFechados.has(it.id), lado = lsLink(it) + lsSetas(it, mostra, k, ctx);
+    const seta = lsMostra(n.filhos, ctx).length ? `<button type="button" class="bt-icone ls-ramo" data-acao="ls-ramo" data-id="${id}" aria-expanded="${!fechado}" aria-label="${fechado ? "Abrir" : "Recolher"} o ramo “${esc(it.titulo)}”"></button>` : "";
+    return `<li><div class="ls-no${pai ? "" : " ls-raiz"}${ctx.ticados.has(it.id) ? " feita" : ""}" data-id="${id}" data-arrasta="${id}">${seta}${lsCorpo(it, ctx)}${lado}</div>${fechado ? "" : lsRamo(n.filhos, it.id, ctx)}</li>`;
+  }).join("")}</ul>`;
+}
+
+/* ---------- a tela ---------- */
+/* termo: a busca da Memoria (ja sem acento); em Acoes › Um dia nao ha busca. */
+function telaDaLista(listaId, termo = "") {
+  const L = listaPorId(listaId) || listaPorId(LISTA_UMDIA), arv = listaArvore(L.id), ctx = lsContexto(L, arv, termo), id = esc(L.id), n = arv.nos.size;
+  lsNaTela = L.id;
+  const cab = `<header class="ls-cab"><div class="esq"><h2>${esc(L.nome)}</h2>${L.id === LISTA_UMDIA ? ajuda("umdia") : ""}</div><div class="ls-cab-botoes">` +
+    `<button type="button" class="bt ls-relembrar" data-acao="ls-relembrar" data-lista="${id}" aria-pressed="${L.relembrar}">${ICO.sino}<span>Relembrar: ${L.relembrar ? "ligado" : "desligado"}</span></button>${ajuda("relembrar")}` +
+    `<button type="button" class="bt-icone" data-acao="ls-menu" data-lista="${id}" aria-label="Opções da lista ${esc(L.nome)}">${ICO.opcoes}</button></div></header>`;
+  const formatos = `<div class="segmentos-linha"><div class="segmentos ls-formatos" role="group" aria-label="Formato da lista">${LS_FORMATOS.map(([v, nome]) =>
+    `<button type="button" class="segmento" data-acao="ls-formato" data-lista="${id}" data-v="${v}" aria-pressed="${L.ver === v}"><span>${nome}</span></button>`).join("")}</div>${ajuda("formatos")}</div>`;
+  const ordenar = L.ver !== "quadro" && n >= 2 && !termo ? `<button type="button" class="bt leve" data-acao="ls-ordenar" data-lista="${id}" aria-pressed="${ctx.ordenar}">${ctx.ordenar ? "Pronto" : "Mudar ordem"}</button>` : "";
+  const qual = L.ver === "quadro" ? ajuda("colunas") : L.ver === "arvore" ? ajuda("organograma") : "";
+  const barra = `<div class="ls-barra"><span class="sub mono">${plural(n, "item", "itens")}</span>${qual}<span class="ls-barra-fim">${ordenar}</span></div>`;
+  const corpo = !n ? vazio("Lista vazia", L.id === LISTA_UMDIA ? "Guarde aqui as vontades que ainda não têm hora." : "Escreva o primeiro item na linha de baixo.")
+    : termo && !ctx.casam.size ? vazio("Nada aqui", "Nenhum item com esse texto.")
+    : L.ver === "quadro" ? lsQuadro(ctx) : L.ver === "arvore" ? `<div class="ls-arvore">${lsRamo(arv.raizes, null, ctx)}</div>`
+    : lsGrupo(arv.raizes, null, ctx, L.ver === "tick") + (L.ver === "tick" ? lsTicados(ctx) : "");
+  const linha = `<form class="rapido ls-linha" data-form="ls-guardar" data-lista="${id}" autocomplete="off"><input type="text" id="ls-novo" name="t" data-lista="${id}" placeholder="Escreva e guarde aqui" ` +
+    `aria-label="Novo item em ${esc(L.nome)}" enterkeyhint="done" value="${esc(lsRascunho.get(L.id) || "")}"><button class="bt forte" type="submit">Guardar</button></form>`;
+  return `<div class="ls-tela">${cab}${formatos}${barra}${corpo}${linha}</div>`;
+}
+/* Memoria › Listas: a fileira das listas e a lista aberta, filtrada pela busca da aba. */
+function telaListas() {
+  const aberta = lsAberta();
+  return `<div class="ls-fileira">${pilulas(listasCompletas().map(l => [l.id, l.nome]), aberta, "ls-abrir")}` +
+    `<button type="button" class="bt leve" data-acao="ls-nova">${ICO.mais}Lista</button>${ajuda("listas")}</div>` + telaDaLista(aberta, memTermo());
+}
+
+/* ---------- a linha de baixo ---------- */
+/* Guarda e deixa o campo vazio, pronto para o proximo. Varias linhas fazem a pergunta do + (perguntarLinhas). O segundo
+   Enter logo depois (o eco do teclado, ou o toque duplo no Guardar) nao guarda de novo. */
+function lsGuardarDaLinha(form, listaId) {
+  if (toqueRepetido()) return;
+  const el = form && form.querySelector ? form.querySelector('[name="t"]') : null, texto = el ? String(el.value || "") : "";
+  if (!texto.trim()) return;
+  if (capLinhas(texto).length >= 2) return lsPerguntarLinhas(listaId, texto);
+  if (lsGuardar(listaId, [{ titulo: texto }]) && el) { el.value = ""; lsRascunho.delete(listaId); }
+}
+function lsGuardar(listaId, novos) {
+  const r = lsTentar(() => guardarNaLista(listaId, novos)), L = listaPorId(listaId);
+  botoesMudaram();
+  if (r) lsAvisar(novos.length === 1 ? `Guardado em ${L.nome}.` : `${novos.length} itens guardados em ${L.nome}.`, r.rastro);
+  return !!r;
+}
+function lsPerguntarLinhas(listaId, texto) {
+  perguntarLinhas(capLinhas(texto).length, { onde: "da lista", chave: "variaslista", marca: { lsLinhas: { listaId, texto } }, um: "ls-linhas-1", todos: "ls-linhas-n" });
+}
+function lsResponderLinhas(separado) {
+  const P = folhaAtual && folhaAtual.lsLinhas;
+  if (!P || toqueRepetido()) return;
+  const [titulo, ...resto] = capLinhas(P.texto);
+  fecharFolha();
+  if (!lsGuardar(P.listaId, separado ? [titulo, ...resto].map(t => ({ titulo: t })) : [{ titulo, nota: resto.join("\n") }])) return;
+  lsRascunho.delete(P.listaId);
+  const el = document.getElementById("ls-novo");
+  if (el) el.value = "";
+  desenhar();
+}
+/* Colar varias linhas no campo (que e de uma linha so) pergunta na hora, com o que ja estava escrito em volta. */
+function lsColou(ev) {
+  const el = ev && ev.target, dados = ev && ev.clipboardData;
+  if (!el || el.id !== "ls-novo" || !dados || typeof dados.getData !== "function") return;
+  const colado = String(dados.getData("text/plain") || "");
+  if (capLinhas(colado).length < 2) return;
+  ev.preventDefault();
+  const v = String(el.value || ""), ini = Number.isFinite(el.selectionStart) ? el.selectionStart : v.length, fim = Number.isFinite(el.selectionEnd) ? el.selectionEnd : v.length;
+  lsPerguntarLinhas((el.dataset && el.dataset.lista) || lsNaTela, v.slice(0, ini) + colado + v.slice(fim));
+}
+
+/* ---------- ticar, mudar de coluna, mudar de lugar ---------- */
+/* A vez feita de uma repeticao que segue: tem feitoEm, mas nao conta como ticada. Ticar de novo (a caixa, o botao do
+   cartao ou soltar no Feito) nao a conclui outra vez, e o concluir do app a reabriria: so avisa, e nada muda. */
+function lsVezFeita(it) {
+  if (!it || !it.feitoEm || ticadoNaLista(it)) return false;
+  brinde("Esta vez já foi feita. A repetição segue.");
+  return true;
+}
+function lsTicar(d, bt) {
+  if (toqueRepetido()) return;
+  const it = acharItem(d.id);
+  if (!it || listaDoItem(it) !== d.lista) return desenhar();
+  if (lsVezFeita(it)) return;
+  const tic = ticadoNaLista(it);
+  if (!tic && lsPeloApp(it)) return ACOES.concluir({ id: it.id }, bt);
+  const r = lsTentar(() => ticarItemDaLista(it.id, !tic));
+  botoesMudaram();
+  if (r) lsAvisar(tic ? "Reaberto." : "Ticado.", r.rastro);
+  desenhar();
+}
+/* O botao do cartao e o soltar numa coluna. A ultima coluna tica: a tarefa conclui pelo app (a vez feita de uma
+   repeticao, nao: lsVezFeita). */
+function lsMoverDeColuna(id, colId, listaId, bt) {
+  const it = acharItem(id), L = listaPorId(listaId), k = L ? L.colunas.findIndex(c => c.id === colId) : -1;
+  if (!it || k < 0 || listaDoItem(it) !== listaId || colunaMostrada(it, L) === colId) return desenhar();
+  const paraOFeito = k === L.colunas.length - 1;
+  if (paraOFeito && lsVezFeita(it)) return desenhar();
+  if (paraOFeito && !ticadoNaLista(it) && lsPeloApp(it)) return ACOES.concluir({ id }, bt);
+  const r = lsTentar(() => moverNaLista(id, { coluna: colId }));
+  botoesMudaram();
+  if (r) lsAvisar(`Foi para ${L.colunas[k].nome}.`, r.rastro);
+  desenhar();
+}
+function lsMoverNaOrdem(id, campos) {
+  const r = lsTentar(() => moverNaLista(id, campos));
+  botoesMudaram();
+  if (r && r.rastro.itens.length) lsAvisar("Mudou de lugar.", r.rastro);
+  desenhar();
+}
+/* Soltou um item arrastado (arrastar.js). O item embaixo do dedo pode ser de um grupo de dentro: vale o irmao, neste
+   grupo, que o contem, e o item fica logo depois dele (soltar sobre os de dentro de um irmao e soltar depois dele). */
+function lsSoltar(zona, id, antesDeId) {
+  const it = acharItem(id), listaId = it ? listaDoItem(it) : "";
+  if (!listaId || listaId !== lsNaTela) return desenhar();
+  if (zona.startsWith("lista-coluna:")) return lsMoverDeColuna(id, zona.slice(13), listaId);
+  const arv = listaArvore(listaId), resto = zona.slice(12), pai = resto === "raiz" ? null : resto;
+  if (pai && !arv.nos.has(pai)) return desenhar();
+  let antes = null, a = antesDeId && arv.nos.has(antesDeId) ? antesDeId : null, dentro = false;
+  for (let voltas = 0; a && (arv.pai.get(a) || null) !== pai && voltas < 100; voltas++) { a = arv.pai.get(a) || null; dentro = true; }
+  if (a && !dentro) antes = a;
+  else if (a) {
+    const irmaos = pai ? arv.nos.get(pai).filhos : arv.raizes, k = irmaos.findIndex(n => n.it.id === a);
+    antes = irmaos[k + 1] ? irmaos[k + 1].it.id : null;
+  }
+  lsMoverNaOrdem(id, { dentroDe: pai, antesDe: antes });
+}
+
+/* ---------- as folhas: menu, nome, colunas, apagar ---------- */
+/* fecha as folhas de cima que tem a marca (o menu, o item), sem passar das outras */
+const lsFecharAs = marca => { for (let k = 0; k < 9 && folhaAtual && folhaAtual[marca]; k++) fecharFolha(); };
+const lsFecharMenu = () => lsFecharAs("lsMenu");
+function lsDesenharMenu(listaId) {
+  const L = listaPorId(listaId);
+  if (!L) return cabecalhoFolha("Lista") + vazio("Esta lista não existe mais", "Ela foi apagada em outro aparelho.");
+  const todas = listasCompletas(), k = todas.findIndex(l => l.id === L.id), umdia = L.id === LISTA_UMDIA;
+  const b = (acao, classe = "", mais = "") => `<button type="button" class="bt${classe}" data-acao="${acao}" data-lista="${esc(L.id)}"${mais}>`;
+  return cabecalhoFolha(esc(L.nome)) + '<div class="ls-menu">' + (umdia ? "" : `${b("ls-renomear")}${ICO.lapis}Renomear</button>`) +
+    `${b("ls-colunas")}Colunas do kanban</button>` +
+    `<div class="campo"><span class="rotulo">Mover na fileira</span><div class="ls-dois">${b("ls-fileira", "", ` data-dir="-1"${k <= 0 ? " disabled" : ""}`)}${ICO.voltar}Para a esquerda</button>` +
+    `${b("ls-fileira", "", ` data-dir="1"${k >= todas.length - 1 ? " disabled" : ""}`)}Para a direita${ICO.seta}</button></div></div>` +
+    (umdia ? '<p class="sub">A lista Um dia é de fábrica: não muda de nome nem se apaga.</p>' : `${b("ls-apagar", " perigo")}${ICO.lixo}Apagar a lista</button>`) + "</div>";
+}
+/* Renomear (listaId) ou criar (null) */
+function lsAbrirNome(listaId) {
+  const L = listaId ? listaPorId(listaId) : null;
+  if (listaId && !L) return;
+  lsFecharMenu();
+  botoesMudaram();
+  const N = { listaId: L ? L.id : null, nome: L ? L.nome : "" };
+  abrirFolha({ lsNome: N, classe: "pequena", guardar() { if (temCampo("#ls-nome")) N.nome = valor("#ls-nome"); },
+    desenhar: () => cabecalhoFolha(N.listaId ? "Renomear a lista" : "Nova lista", "listas") + '<form class="col" data-form="ls-nome" autocomplete="off">' +
+      campo("Nome", `<input type="text" id="ls-nome" value="${esc(N.nome)}" maxlength="${LISTA_NOME_MAX}" placeholder="Ex.: Filmes, Ideias, Links de estudo" enterkeyhint="done" data-foco>`) +
+      rodape(`<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button><button class="bt forte" type="submit">${N.listaId ? "Salvar" : "Criar"}</button>`) + "</form>" });
+}
+function lsAbrirColunas(listaId) {
+  const L = listaPorId(listaId);
+  if (!L) return;
+  lsFecharMenu();
+  botoesMudaram();
+  const C = { listaId: L.id, cols: L.colunas.map(c => ({ id: c.id, nome: c.nome })) };
+  abrirFolha({ lsColunas: C, guardar() { lsLerColunas(C); }, desenhar: () => lsDesenharColunas(C) });
+}
+function lsLerColunas(C) { C.cols.forEach((c, k) => { if (temCampo("#ls-col-" + k)) c.nome = valor("#ls-col-" + k); }); }
+const lsColunasAbertas = () => { const C = folhaAtual && folhaAtual.lsColunas; if (C) lsLerColunas(C); return C || null; };
+function lsDesenharColunas(C) {
+  const L = listaPorId(C.listaId), [min, max] = LISTA_COLUNAS, n = C.cols.length;
+  if (!L) return cabecalhoFolha("Colunas") + vazio("Esta lista não existe mais", "Ela foi apagada em outro aparelho.");
+  const seta = (k, dir, rotulo, ico, ponta) => `<button type="button" class="bt-icone" data-acao="ls-col-mover" data-k="${k}" data-dir="${dir}" aria-label="${rotulo}"${ponta ? " disabled" : ""}>${ico}</button>`;
+  const linhas = C.cols.map((c, k) => `<div class="ls-col-linha"><input type="text" id="ls-col-${k}" value="${esc(c.nome)}" maxlength="${LISTA_NOME_MAX}" aria-label="Nome da coluna ${k + 1}">` +
+    (k === n - 1 ? '<span class="etq ver">feitos</span>' : "") + `<span class="setas">${seta(k, -1, "Subir a coluna", ICO.subir, k === 0)}${seta(k, 1, "Descer a coluna", ICO.descer, k === n - 1)}</span>` +
+    `<button type="button" class="bt-icone" data-acao="ls-col-tirar" data-k="${k}" aria-label="Tirar a coluna ${esc(c.nome)}"${n <= min ? " disabled" : ""}>${ICO.lixo}</button></div>`).join("");
+  return cabecalhoFolha("Colunas do kanban", "colunas") + '<form class="col" data-form="ls-colunas" autocomplete="off">' +
+    `<p class="sub">De ${min} a ${max} colunas, na ordem do kanban. A última coluna é a dos feitos: levar um item para ela o tica, e tirar dela o destica. Tirar uma coluna não apaga nada: os itens dela vão para a primeira.</p>` +
+    `<div class="ls-col-linhas">${linhas}</div><button type="button" class="bt" data-acao="ls-col-mais"${n >= max ? " disabled" : ""}>${ICO.mais}Coluna</button>` +
+    rodape('<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button><button class="bt forte" type="submit">Salvar</button>') + "</form>";
+}
+function lsApagar(listaId) {
+  const L = listaPorId(listaId);
+  if (!L) return;
+  if (L.id === LISTA_UMDIA) return brinde("A lista Um dia não se apaga.");
+  lsFecharMenu();
+  const n = itensDaLista(L.id).length, outras = listasCompletas().filter(l => l.id !== L.id);
+  const fazer = para => { const r = lsTentar(() => apagarLista(L.id, { para })); botoesMudaram(); if (r) lsAvisar(`Lista ${L.nome} apagada.`, r.rastro); desenhar(); };
+  if (!n) return confirmar(`Apagar a lista “${L.nome}”?`, "Apagar", () => fazer("lixo"));
+  botoesMudaram();
+  abrirFolha({ lsApagar: { fazer }, classe: "pequena", desenhar: () => cabecalhoFolha("Apagar a lista") +
+    `<p class="pergunta">Apagar “${esc(L.nome)}”? ${plural(n, "item vai", "itens vão")} para:</p><p class="sub">O que já virou tarefa ou plano de voo não vai para o lixo: só deixa de ser da lista.</p>` +
+    `<div class="ls-menu"><button type="button" class="bt perigo" data-acao="ls-apagar-para" data-para="lixo">${ICO.lixo}O lixo</button>` +
+    outras.map(o => `<button type="button" class="bt" data-acao="ls-apagar-para" data-para="${esc(o.id)}">A lista ${esc(o.nome)}</button>`).join("") + "</div>" +
+    rodape('<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button>') });
+}
+
+/* ---------- a folha do item ---------- */
+/* A porta de tudo o que se faz com um item da lista (tocar no item, em qualquer formato). */
+function abrirItemDaLista(id) {
+  if (!acharItem(id)) return brinde("Esse item não existe mais.");
+  botoesMudaram();
+  abrirFolha({ lsItem: id, classe: "pequena", viva: true, desenhar: () => lsDesenharItem(id) });
+}
+/* O item que saiu da lista (ou de tudo) em outro aparelho: as folhas dele mostram isso, sem botoes. */
+const lsSaiu = (titulo, it) => cabecalhoFolha(titulo) + (it ? vazio("Este item saiu da lista", "Ele mudou em outro aparelho.") : vazio("Este item não existe mais", "Ele saiu da lista em outro aparelho."));
+function lsDesenharItem(id) {
+  const it = acharItem(id);
+  if (!it || !listaDoItem(it)) return lsSaiu("Item", it);
+  const marca = marcaNaLista(it);
+  return cabecalhoFolha("Item da lista", "itemlista") + `<p class="pergunta ls-folha-titulo">${lsTitulo(it)}</p>` + (marca ? `<p><span class="etq ceu">${esc(marca)}</span></p>` : "") +
+    `<div class="escolhas">${lsAcoesDoItem(it).join("")}</div>`;
+}
+const LS_ABRIR_VIROU = { tarefa: ["Abrir a tarefa", "A ficha, com as datas"], plano: ["Abrir o plano", "A tela do plano de voo"],
+  processo: ["Abrir o processo", "A tela do processo"], anotacao: ["Abrir a anotação", "A ficha da anotação"] };
+const LS_ICONE_VIROU = { tarefa: "acoes", plano: "planos", processo: "processo", anotacao: "arquivo" };
+/* O endereco que o "Abrir o site" mostra embaixo: so o nome do site. */
+const lsSite = url => url.replace(/^https?:\/\//i, "").split(/[/?#]/)[0].replace(/^www\./i, "");
+/* As escolhas da folha do item, na ordem em que aparecem. O item que ja virou algo troca as duas primeiras por Abrir
+   (o que ele virou) e Voltar a ser so item; a tarefa e a anotacao ja abrem na ficha, e nao repetem o Abrir. */
+function lsAcoesDoItem(it) {
+  const i = esc(it.id), sit = situacaoNaLista(it), url = enderecoDoItem(it), n = dentroNaLista(it.id).length;
+  const op = (acao, ico, titulo, sub, perigo) => `<button type="button" class="escolha${perigo ? " perigo" : ""}" data-acao="${acao}" data-id="${i}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
+  const ops = [];
+  if (sit === "item") ops.push(op("ls-virar-tarefa", ICO.acoes, "Virar tarefa", "Entra em Próximas ações e continua aqui"),
+    op("ls-virar-plano", ICO.planos, "Virar plano de voo", n ? "Tem vários passos; os de dentro podem ir junto" : "Tem vários passos: abre o assistente"));
+  else {
+    const [titulo, sub] = it.lista === "passo" ? ["Abrir o passo", "A ficha do passo do plano"] : LS_ABRIR_VIROU[sit];
+    ops.push(op("ls-abrir-virou", ICO[LS_ICONE_VIROU[sit]], titulo, sub), op("ls-voltar", ICO.voltar, "Voltar a ser só item", "Sem datas e sem plano, só um item da lista"));
+  }
+  if (sit === "item" || sit === "plano" || sit === "processo") ops.push(op("ls-ficha", ICO.lapis, "Abrir", "Detalhes, fotos e anexos"));
+  if (url) ops.push(`<a class="escolha" href="${esc(url)}" target="_blank" rel="noopener">${ICO.link}<span><b>Abrir o site</b><small>${esc(lsSite(url))}</small></span></a>`);
+  ops.push(op("ls-dentro-novo", ICO.mais, "Novo item dentro", "Guarda um item logo dentro deste"),
+    op("ls-colocar", ICO.descer, "Colocar dentro de…", "Escolha outro item desta lista"),
+    op("ls-mudar", ICO.seta, "Mudar de lista", n ? `${plural(n, "item de dentro vai", "itens de dentro vão")} junto` : "Para outra das suas listas"),
+    op("ls-lixo", ICO.lixo, "Lixo", "Dá para desfazer no aviso", true));
+  return ops;
+}
+/* Fecha a folha de cima (Colocar, Mudar, Novo dentro) e a do item embaixo dela. */
+const lsFecharComOItem = marca => { lsFecharAs(marca); lsFecharAs("lsItem"); };
+/* Os nomes numa frase, SEM esc(): a confirmacao escapa. */
+const lsNomes = its => { const n = its.map(i => `“${i.titulo}”`); return n.length > 1 ? `${n.slice(0, -1).join(", ")} e ${n[n.length - 1]}` : n[0] || ""; };
+/* O que fica na lista quando o de cima vai para o lixo: o plano e o processo de dentro (jogarForaDaLista). */
+function lsQueFica(ficam) {
+  if (!ficam.length) return "";
+  const planos = ficam.filter(i => situacaoNaLista(i) === "plano").length;
+  const virou = planos === ficam.length ? "plano de voo" : planos ? "plano de voo ou processo" : "processo";
+  return ficam.length === 1 ? `${lsNomes(ficam)} fica na lista: virou ${virou}.` : `${lsNomes(ficam)} ficam na lista: viraram ${virou}.`;
+}
+/* antes: o que fecha logo antes de jogar fora (a ficha, quando o Lixo vem dela; a pergunta abre por cima dela). */
+function lsLixo(id, antes) {
+  const it = acharItem(id);
+  if (!it) return;
+  const dentro = dentroNaLista(id), ficam = dentro.filter(i => ["plano", "processo"].includes(situacaoNaLista(i))), vao = dentro.length - ficam.length;
+  const fazer = () => {
+    if (antes) antes();
+    const r = lsTentar(() => jogarForaDaLista(id));
+    botoesMudaram();
+    if (r) lsAvisar(r.ficaram.length ? "Foi para o lixo. O que virou plano ou processo ficou na lista." : "Foi para o lixo.", r.rastro);
+    desenhar();
+  };
+  lsFecharAs("lsItem");
+  if (!dentro.length) return fazer();
+  confirmar(`Mandar para o lixo “${it.titulo}”${vao ? ` e ${plural(vao, "item de dentro", "itens de dentro")}` : ""}? ${lsQueFica(ficam)}`.trim(), "Lixo", fazer);
+}
+/* Voltar a ser so item: a pergunta conta antes o que muda (oQueVoltaDesfaz). */
+function lsVoltar(id) {
+  const it = acharItem(id), q = it ? lsTentar(() => oQueVoltaDesfaz(id)) : null;
+  if (!q) return;
+  lsFecharAs("lsItem");
+  const texto = [`Voltar “${it.titulo}” a ser só item da lista?`, "Datas, estrela, sapo, bloco e prazo saem.",
+    q.passos ? `${plural(q.passos, "passo vira item", "passos viram itens")} dentro dele.` : "",
+    q.repete ? "A repetição acaba." : "", q.plano ? "O plano continua em Planos." : "", q.processo ? "O processo continua em Processos." : ""];
+  confirmar(texto.filter(Boolean).join(" "), "Voltar a ser só item", () => {
+    const r = lsTentar(() => voltarASoItem(id));
+    botoesMudaram();
+    if (r) lsAvisar("Voltou a ser só item.", r.rastro);
+    desenhar();
+  });
+}
+/* Abrir o que ele virou: a ficha da tarefa (ou da anotacao), a tela do plano ou a do processo. */
+function lsAbrirVirou(id) {
+  const it = acharItem(id);
+  if (!it) return;
+  const sit = situacaoNaLista(it), plano = listaPlanoDoItem(it);
+  lsFecharAs("lsItem");
+  if (sit === "plano" && plano) return abrirPlano(plano.id);
+  if (sit === "processo") return abrirProcesso(it.processo);
+  abrirEdicao(id);
+}
+
+/* ---------- Novo item dentro ---------- */
+function lsAbrirDentro(id) {
+  const it = acharItem(id), listaId = it ? listaDoItem(it) : "";
+  if (!listaId) return brinde("Esse item saiu da lista.");
+  const no = listaArvore(listaId).nos.get(id);
+  if (no && no.nivel + 1 >= LISTA_NIVEIS_MAX) return brinde(`Cabem no máximo ${LISTA_NIVEIS_MAX} níveis de item dentro de item.`);
+  botoesMudaram();
+  const D = { id, titulo: "" };
+  abrirFolha({ lsDentro: D, classe: "pequena", guardar() { if (temCampo("#ls-dentro-t")) D.titulo = valor("#ls-dentro-t"); },
+    desenhar() {
+      const x = acharItem(id);
+      if (!x || !listaDoItem(x)) return lsSaiu("Novo item dentro", x);
+      return cabecalhoFolha("Novo item dentro") + `<p class="sub">Dentro de “${esc(x.titulo)}”</p><form class="col" data-form="ls-dentro" autocomplete="off">` +
+        campo("O quê", `<input type="text" id="ls-dentro-t" value="${esc(D.titulo)}" placeholder="Ex.: a segunda temporada" enterkeyhint="done" data-foco>`) +
+        '<p class="sub">Depois de guardar, o campo fica pronto para o próximo.</p>' +
+        rodape(`<button type="button" class="bt leve" data-acao="ls-dentro-pronto" data-id="${esc(id)}">Pronto</button><button class="bt forte" type="submit">Guardar</button>`) + "</form>";
+    } });
+}
+function lsGuardarDentro() {
+  const D = folhaAtual && folhaAtual.lsDentro;
+  if (!D || toqueRepetido()) return;
+  folhaAtual.guardar();
+  if (!D.titulo.trim()) return;
+  const it = acharItem(D.id), r = lsTentar(() => guardarNaLista(it ? listaDoItem(it) : "", [{ titulo: D.titulo, dentroDe: D.id }]));
+  botoesMudaram();
+  if (!r) return;
+  D.titulo = "";
+  const el = document.querySelector("#folha #ls-dentro-t");
+  if (el) el.value = "";
+  lsAvisar(`Guardado dentro de “${it.titulo}”.`, r.rastro);
+  desenhar();
+}
+
+/* ---------- Colocar dentro de… e Mudar de lista ---------- */
+function lsAbrirEscolha(marca, id, desenhar) {
+  if (!acharItem(id)) return brinde("Esse item não existe mais.");
+  botoesMudaram();
+  abrirFolha({ [marca]: id, classe: "pequena", viva: true, desenhar: () => desenhar(id) });
+}
+/* Os outros itens da lista, na ordem dela e recuados como na arvore, menos ele e os de dentro dele; quando ele esta
+   dentro de alguem, primeiro a opcao de ficar solto. O que nao couber (os 5 niveis) e recusado no toque, com o motivo
+   (podeFicarDentro). */
+function lsDesenharColocar(id) {
+  const it = acharItem(id), listaId = it ? listaDoItem(it) : "";
+  if (!listaId) return lsSaiu("Colocar dentro de…", it);
+  const arv = listaArvore(listaId), pai = arv.pai.get(id) || null;
+  const alvo = (em, titulo, sub, nivel) => `<button type="button" class="escolha ls-alvo" data-acao="ls-colocar-em" data-id="${esc(id)}" data-em="${esc(em)}"${nivel ? ` style="--nivel:${Math.min(nivel, LISTA_NIVEIS_MAX)}"` : ""}><span><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ""}</span></button>`;
+  const descer = nos => nos.flatMap(n => (n.it.id === id ? [] : [alvo(n.it.id, lsTitulo(n.it), n.it.id === pai ? "Ele já está dentro deste" : "", n.nivel)].concat(descer(n.filhos))));
+  const ops = (pai ? [alvo("", "Solto na lista", `Sai de dentro de “${esc((acharItem(pai) || {}).titulo || "")}”`, 0)] : []).concat(descer(arv.raizes));
+  return cabecalhoFolha("Colocar dentro de…", "organograma") + `<p class="pergunta">${lsTitulo(it)}</p>` +
+    (ops.length ? `<div class="escolhas">${ops.join("")}</div>` : vazio("Nenhum outro item", "Esta lista só tem ele.")) +
+    rodape('<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button>');
+}
+function lsColocarEm(id, em) {
+  const it = acharItem(id), listaId = it ? listaDoItem(it) : "";
+  if (!listaId) return brinde("Esse item saiu da lista.");
+  const pai = listaArvore(listaId).pai.get(id) || null;
+  if (em === pai) return brinde(em ? "Ele já está dentro deste." : "Ele já está solto na lista.");
+  const erro = podeFicarDentro(id, em);
+  if (erro) return brinde(erro);
+  const r = lsTentar(() => moverNaLista(id, { dentroDe: em }));
+  if (!r) return;
+  botoesMudaram();
+  lsFecharComOItem("lsColocar");
+  const de = acharItem(em || pai);
+  lsAvisar(em ? `Foi para dentro de “${de ? de.titulo : ""}”.` : `Saiu de dentro de “${de ? de.titulo : ""}”.`, r.rastro);
+  desenhar();
+}
+function lsDesenharMudar(id) {
+  const it = acharItem(id), de = it ? listaDoItem(it) : "";
+  if (!de) return lsSaiu("Mudar de lista", it);
+  const n = dentroNaLista(id).length, outras = listasCompletas().filter(l => l.id !== de);
+  const op = l => `<button type="button" class="escolha" data-acao="ls-mudar-para" data-id="${esc(id)}" data-para="${esc(l.id)}">${ICO.arquivo}<span><b>${esc(l.nome)}</b><small>${plural(itensDaLista(l.id).length, "item", "itens")}</small></span></button>`;
+  return cabecalhoFolha("Mudar de lista") + `<p class="pergunta">${lsTitulo(it)}</p>` + (n ? `<p class="sub">${plural(n, "item de dentro vai", "itens de dentro vão")} junto.</p>` : "") +
+    (outras.length ? `<div class="escolhas">${outras.map(op).join("")}</div>` : vazio("Nenhuma outra lista", "Crie uma em Memória › Listas, no + Lista.")) +
+    rodape('<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button>');
+}
+function lsMudarPara(id, para) {
+  const r = lsTentar(() => mudarDeLista(id, para));
+  if (!r) return;
+  botoesMudaram();
+  lsFecharComOItem("lsMudar");
+  const L = listaPorId(para), n = r.levados.length, nome = L ? L.nome : "a outra lista";
+  lsAvisar(n ? `Foi para ${nome}, com ${plural(n, "item de dentro", "itens de dentro")}.` : `Foi para ${nome}.`, r.rastro);
+  desenhar();
+}
+
+/* ---------- os toques ---------- */
+registrarAcoes({
+  "ls-abrir"(d) { if (!listaPorId(d.v)) return desenhar(); lsAbrir(d.v); lsOrdenando = ""; desenhar(); },
+  "ls-nova"() { if (!toqueRepetido()) lsAbrirNome(null); },
+  "ls-formato"(d) {
+    const L = listaPorId(d.lista);
+    if (!L || !LISTA_FORMATOS.includes(d.v) || L.ver === d.v) return;
+    lsTentar(() => editarLista(L.id, { ver: d.v }));
+    desenhar();
+  },
+  "ls-relembrar"(d) {
+    const L = listaPorId(d.lista);
+    if (!L || toqueRepetido()) return;
+    const r = lsTentar(() => editarLista(L.id, { relembrar: !L.relembrar }));
+    botoesMudaram();
+    if (r) lsAvisar(L.relembrar ? "Relembrar desligado." : "Relembrar ligado: 1 ou 2 itens por dia vão aparecer no Hoje.", r.rastro);
+    desenhar();
+  },
+  "ls-menu"(d) {
+    if (toqueRepetido() || !listaPorId(d.lista)) return;
+    botoesMudaram();
+    abrirFolha({ lsMenu: d.lista, classe: "pequena", viva: true, desenhar: () => lsDesenharMenu(d.lista) });
+  },
+  "ls-renomear"(d) { if (!toqueRepetido()) lsAbrirNome(d.lista); },
+  "ls-colunas"(d) { if (!toqueRepetido()) lsAbrirColunas(d.lista); },
+  "ls-apagar"(d) { if (!toqueRepetido()) lsApagar(d.lista); },
+  "ls-apagar-para"(d) {
+    const A = folhaAtual && folhaAtual.lsApagar;
+    if (!A || toqueRepetido()) return;
+    fecharFolha();
+    A.fazer(d.para);
+  },
+  "ls-fileira"(d) {
+    if (toqueRepetido()) return;
+    const nova = ordemAoMover(listasCompletas().map(l => ({ id: l.id, ordem: l.ordem })), d.lista, Number(d.dir));
+    if (nova === null) return;
+    const r = lsTentar(() => editarLista(d.lista, { ordem: nova }));
+    botoesMudaram();
+    if (r) lsAvisar("Mudou de lugar na fileira.", r.rastro);
+    if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");
+    desenhar();
+  },
+  "ls-col-mais"() {
+    const C = lsColunasAbertas();
+    if (!C || toqueRepetido() || C.cols.length >= LISTA_COLUNAS[1]) return;
+    C.cols.push({ id: "", nome: "Nova coluna" });
+    botoesMudaram();
+    redesenharFolha("#ls-col-" + (C.cols.length - 1));
+  },
+  "ls-col-tirar"(d) {
+    const C = lsColunasAbertas(), k = Number(d.k);
+    if (!C || toqueRepetido() || C.cols.length <= LISTA_COLUNAS[0] || !C.cols[k]) return;
+    C.cols.splice(k, 1);
+    botoesMudaram();
+    redesenharFolha("#nenhum");
+  },
+  "ls-col-mover"(d) {
+    const C = lsColunasAbertas(), k = Number(d.k), j = k + Number(d.dir);
+    if (!C || toqueRepetido() || !C.cols[k] || !C.cols[j]) return;
+    [C.cols[k], C.cols[j]] = [C.cols[j], C.cols[k]];
+    botoesMudaram();
+    redesenharFolha("#nenhum");
+  },
+  "ls-ticar"(d, bt) { lsTicar(d, bt); },
+  "ls-coluna"(d, bt) { if (!toqueRepetido()) lsMoverDeColuna(d.id, d.col, d.lista, bt); },
+  "ls-ordenar"(d) { lsOrdenando = lsOrdenando === d.lista ? "" : d.lista; botoesMudaram(); desenhar(); },
+  "ls-ordem"(d) {
+    if (toqueRepetido()) return;
+    const it = acharItem(d.id);
+    if (!it || listaDoItem(it) !== d.lista) return desenhar();
+    lsMoverNaOrdem(it.id, { antesDe: d.antes || null });
+  },
+  "ls-ramo"(d) {
+    if (!d.id || toqueRepetido()) return;
+    if (lsRamosFechados.has(d.id)) lsRamosFechados.delete(d.id); else lsRamosFechados.add(d.id);
+    botoesMudaram();
+    desenhar();
+  },
+  /* o summary dos ticados: quem abre e fecha e o lsTicadosAbertos (o details nao muda sozinho) */
+  "ls-ticados"(d, bt, ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    if (lsTicadosAbertos.has(d.lista)) lsTicadosAbertos.delete(d.lista); else lsTicadosAbertos.add(d.lista);
+    desenhar();
+  },
+  "ls-linhas-n"() { lsResponderLinhas(true); },
+  "ls-linhas-1"() { lsResponderLinhas(false); },
+  "ls-item"(d) { if (!toqueRepetido()) abrirItemDaLista(d.id); },
+  /* a folha do item: o ticado (feito) nao vira nada; destique antes */
+  "ls-virar-tarefa"(d) {
+    const it = acharItem(d.id);
+    if (!it || toqueRepetido()) return;
+    if (it.feitoEm) return brinde("Este item está ticado. Destique antes de virar tarefa.");
+    lsFecharAs("lsItem");
+    abrirVirarTarefa(d.id);
+  },
+  "ls-virar-plano"(d) {
+    const it = acharItem(d.id);
+    if (!it || toqueRepetido()) return;
+    if (it.feitoEm) return brinde("Este item está ticado. Destique antes de virar plano.");
+    lsFecharAs("lsItem");
+    virarPlano(d.id);
+  },
+  "ls-abrir-virou"(d) { if (!toqueRepetido()) lsAbrirVirou(d.id); },
+  "ls-voltar"(d) { if (!toqueRepetido()) lsVoltar(d.id); },
+  "ls-ficha"(d) { if (toqueRepetido()) return; lsFecharAs("lsItem"); abrirEdicao(d.id); },
+  "ls-dentro-novo"(d) { if (!toqueRepetido()) lsAbrirDentro(d.id); },
+  "ls-dentro-pronto"() { lsFecharComOItem("lsDentro"); },
+  "ls-colocar"(d) { if (!toqueRepetido()) lsAbrirEscolha("lsColocar", d.id, lsDesenharColocar); },
+  "ls-colocar-em"(d) { if (!toqueRepetido()) lsColocarEm(d.id, d.em || null); },
+  "ls-mudar"(d) { if (!toqueRepetido()) lsAbrirEscolha("lsMudar", d.id, lsDesenharMudar); },
+  "ls-mudar-para"(d) { if (!toqueRepetido()) lsMudarPara(d.id, d.para); },
+  "ls-lixo"(d) { if (!toqueRepetido()) lsLixo(d.id); },
+});
+registrarForms({
+  /* Novo item dentro: guarda e deixa o campo pronto para o proximo */
+  "ls-dentro"() { lsGuardarDentro(); return "folha"; },
+  "ls-guardar"(form) { lsGuardarDaLinha(form, (form && form.dataset && form.dataset.lista) || lsNaTela || lsAberta()); },
+  /* o nome repetido (ou vazio) e recusado com a mensagem, e a folha fica aberta */
+  "ls-nome"() {
+    const f = folhaAtual && folhaAtual.lsNome;
+    if (!f) return "folha";
+    folhaAtual.guardar();
+    const r = lsTentar(() => (f.listaId ? editarLista(f.listaId, { nome: f.nome }) : criarLista({ nome: f.nome })));
+    botoesMudaram();
+    if (!r) return "folha";
+    if (!f.listaId) lsAbrir(r.lista.id);  // antes de fechar: fechar redesenha, ja com a lista nova aberta
+    fecharFolha();
+    lsAvisar(f.listaId ? "Nome trocado." : `Criou a lista ${r.lista.nome}.`, r.rastro);
+    return "folha";
+  },
+  "ls-colunas"() {
+    const C = lsColunasAbertas();
+    if (!C) return "folha";
+    const r = lsTentar(() => editarLista(C.listaId, { colunas: C.cols.map(c => ({ id: c.id, nome: c.nome })) }));
+    botoesMudaram();
+    if (!r) return "folha";
+    fecharFolha();
+    lsAvisar("Colunas salvas.", r.rastro);
+    return "folha";
+  },
+});
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("input", ev => { const el = ev && ev.target; if (el && el.id === "ls-novo" && el.dataset) lsRascunho.set(el.dataset.lista, String(el.value || "")); });
+  document.addEventListener("paste", lsColou);
+}
 
 "use strict";
 /* telas-progresso.js: Memoria › Progresso. As milhas voadas (milhasVoadas, rotas.js) por dia, por rota e por plano, numa
@@ -11579,7 +13978,7 @@ function progressoDoPeriodo(itens, inicioISO, fimISO) {
   for (const i of lista) {
     if (!i || vistos.has(i.id)) continue;
     vistos.add(i.id);
-    if (!i.feitoEm || i.lista === "lixo") continue;
+    if (!contaComoFeita(i) || i.lista === "lixo") continue;
     const k = indice.get(diaISO(new Date(Number(i.feitoEm))));
     if (k === undefined) continue;
     const milhas = milhasVoadas(i, maes);
@@ -11615,7 +14014,7 @@ function pgFeitas() {
   for (const i of [...PV.itens.values(), ...PV.arquivo]) {
     if (!i || vistos.has(i.id)) continue;
     vistos.add(i.id);
-    if (i.feitoEm && i.lista !== "lixo") out.push(i);
+    if (contaComoFeita(i) && i.lista !== "lixo") out.push(i);
   }
   return out;
 }
@@ -11914,7 +14313,7 @@ function revFeitasDaSemana(agoraMs) {
   for (const i of [...PV.itens.values(), ...PV.arquivo]) {
     if (!i || vistos.has(i.id)) continue;
     vistos.add(i.id);
-    if (i.feitoEm && i.feitoEm >= corte && i.lista !== "lixo") saida.push(i);
+    if (contaComoFeita(i) && i.feitoEm >= corte && i.lista !== "lixo") saida.push(i);
   }
   return saida.sort((a, b) => b.feitoEm - a.feitoEm);
 }
@@ -12120,7 +14519,9 @@ function revMexer(d, campos, texto) {
   if (!it || it.feitoEm) return;
   const mudou = campos(it);
   if (!mudou) return;
-  Banco.item(Object.assign(copia(it), mudou));
+  const x = copia(it);
+  if ("lista" in mudou) itemAoTrocarDeLista(x, mudou.lista);  // sai de Um dia lembrando dela (listas-acoes.js)
+  Banco.item(Object.assign(x, mudou));
   botoesMudaram();  // a linha sai da lista: o segundo toque cairia na de baixo
   revRefazer();
   brinde(texto);
@@ -12144,7 +14545,15 @@ registrarAcoes({
   },
   /* Resgate: fica (so o toque: sai do resgate por mais 30 dias), Um dia, lixo (com Desfazer, o da ficha) */
   "rev-fica"(d) { revMexer(d, () => ({}), "Continua valendo."); },
-  "rev-umdia"(d) { revMexer(d, it => (it.lista === "proximas" ? { lista: "umdia" } : null), "Foi para Um dia."); },
+  "rev-umdia"(d) {
+    const it = d && d.id ? acharItem(d.id) : null, volta = it && it.lista === "proximas" && !it.feitoEm ? listaParaQuemVaiAUmDia(it) : "";
+    if (!volta) return revMexer(d, i => (i.lista === "proximas" ? { lista: "umdia" } : null), "Foi para Um dia.");
+    if (!revFolha() || toqueRepetido()) return;
+    const { rastro } = voltarASoItem(it.id);  // a tarefa de outra lista volta a ser so item dela, e nao vai para Um dia
+    botoesMudaram();
+    revRefazer();
+    fxVoltouParaALista(volta, rastro);
+  },
   "rev-lixo"(d) {
     if (!revFolha() || toqueRepetido() || !d || !acharItem(d.id)) return;
     fxMandarParaOLixo(d.id);
@@ -12253,7 +14662,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "4.8.2";
+const VERSAO = "4.9";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
@@ -12269,7 +14678,8 @@ registrarAjuda({
 const ajTema = () => { const t = (PV.cfg || {}).tema; return AJ_ATRIBUTO[t] ? t : "auto"; };
 /* { vibrar, som }: vibrar vale ate ser desligado; o som so quando ligado */
 const ajCelebracao = () => { const c = (PV.cfg || {}).celebracao || {}; return { vibrar: c.vibrar !== false && c.vibra !== false, som: c.som === true }; };
-const ajTemExemplos = () => [...PV.itens.values(), ...PV.arquivo].some(i => i && i.exemplo) || [...PV.planos.values()].some(p => p && p.exemplo);
+const ajListasDeExemplo = () => Object.keys(PV.cfg || {}).filter(k => k.startsWith("lista.") && PV.cfg[k] && PV.cfg[k].exemplo);
+const ajTemExemplos = () => [...PV.itens.values(), ...PV.arquivo].some(i => i && i.exemplo) || [...PV.planos.values()].some(p => p && p.exemplo) || ajListasDeExemplo().length > 0;
 
 function ajAplicarTema() {
   const tema = ajTema(), raiz = typeof document !== "undefined" ? document.documentElement : null;
@@ -12379,6 +14789,7 @@ registrarAcoes({
       for (const id of fora) Banco.apagarItem(id);
       PV.arquivo = PV.arquivo.filter(i => !fora.has(i.id));
       for (const p of [...PV.planos.values()]) if (p.exemplo) Banco.apagarPlano(p.id);
+      for (const k of ajListasDeExemplo()) Banco.cfg({ [k]: null });  // a lista de exemplo sai junto com os itens dela
       ajRefazer();
       brinde("Exemplos apagados. Agora é tudo seu.");
     });
@@ -13205,7 +15616,7 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   async function recarregar() {
     const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
-    const [a, b, pr, c, t, resp, dosPlanos, feitas] = await Promise.all([
+    const [a, b, pr, c, t, resp, dosPlanos, feitas, dasListas, feitasDasListas] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("processos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
@@ -13215,6 +15626,9 @@ function criarBanco(cliente, guarda, opcoes) {
       // separadas da primeira: frescoEm depende de a leitura das listas ativas vir inteira
       cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).order("mudado", { ascending: false }).limit(1000),
       cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).order("mudado", { ascending: false }).limit(1000),
+      // listas (filmes, ideias...): o item de lista e o ticado que ficou nela; a falha deles e tolerada, como a dos processos
+      cliente.from("itens").select("id,dados").eq("lista", "colecao").order("mudado", { ascending: false }).limit(1000),
+      cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>colecao", "is", null).order("mudado", { ascending: false }).limit(1000),
     ]);
     /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
     if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
@@ -13226,7 +15640,13 @@ function criarBanco(cliente, guarda, opcoes) {
     }
     const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
     PV.itens = new Map();
-    for (const l of [...a.data, ...dosPlanos.data, ...feitas.data]) {
+    /* as duas leituras das listas ficam fora da conta do erro: se falham, ficam as linhas que ja estavam na tela */
+    for (const [leitura, e] of [[dasListas, it => it.lista === "colecao"], [feitasDasListas, it => it.lista === "feito" && !!it.colecao]]) {
+      if (!leitura.error) continue;
+      console.warn("Plano de Voo: nao consegui ler os itens das listas; ficam os que ja estavam na tela.", leitura.error.message || leitura.error);
+      for (const [id, it] of aqui) if (e(it)) PV.itens.set(id, it);
+    }
+    for (const l of [...a.data, ...dosPlanos.data, ...feitas.data, ...(dasListas.error ? [] : dasListas.data), ...(feitasDasListas.error ? [] : feitasDasListas.data)]) {
       const x = copia(l.dados);
       // mudou de lista entre uma leitura e outra: veio duas vezes
       if (!mexeu("i:" + l.id)) adotar(PV.itens.has(l.id) ? juntarItem(PV.itens.get(l.id), x) : x);
@@ -13783,7 +16203,8 @@ function tocouNoVisor(ev) {
 
 "use strict";
 /* Arrastar com o dedo e com o mouse, sem biblioteca: eventos de ponteiro e setPointerCapture.
-   Serve a matriz (mudar de quadrante muda milhas ou prazo) e o "Mudar ordem" do plano.
+   Serve a matriz (mudar de quadrante muda milhas ou prazo), o "Mudar ordem" do plano e as listas (a ordem, o de
+   dentro e as colunas do kanban: telas-listas.js).
 
    - Mouse: o arrasto comeca depois de 6 px de movimento.
    - Dedo: depois de segurar 300 ms sem mexer mais de 6 px. Mexeu antes disso: e rolagem, e a pagina rola.
@@ -13805,7 +16226,11 @@ const ehQuadrante = z => /^q[1-4]$/.test(z);
 /* Onde pode soltar: um quadrante aceita outro; a lista do plano so aceita ela mesma. */
 /* "bloco:<id>" = o dia de hoje; "blocodia:<dia>:<id>" = um bloco de outro dia (Amanha, semTelaAmanha) */
 const ehBloco = z => z.startsWith("bloco:") || z.startsWith("blocodia:");
-const zonaAceita = (origem, alvo) => (ehQuadrante(origem) ? ehQuadrante(alvo) : ehBloco(origem) ? ehBloco(alvo) : alvo === origem);
+/* "lista-ordem:<de cima>" = um grupo de irmaos de uma lista (soltar em outro grupo poe dentro de outro item);
+   "lista-coluna:<coluna>" = uma coluna do kanban. Cada familia aceita so ela mesma. */
+const ehListaOrdem = z => z.startsWith("lista-ordem:"), ehListaColuna = z => z.startsWith("lista-coluna:");
+const zonaAceita = (origem, alvo) => (ehQuadrante(origem) ? ehQuadrante(alvo) : ehBloco(origem) ? ehBloco(alvo)
+  : ehListaOrdem(origem) ? ehListaOrdem(alvo) : ehListaColuna(origem) ? ehListaColuna(alvo) : alvo === origem);
 
 /* true = arrastando agora: quem ia desenhar desiste, e a tela e refeita quando ele soltar. */
 function adiarDesenho() {
@@ -13896,7 +16321,7 @@ function moverArrasto() {
   }
   /* na lista do plano, uma linha mostra onde ele vai cair; na matriz a ordem e a dos pontos */
   let marca = null;
-  if (alvo && !ehQuadrante(gesto.origem) && !ehBloco(gesto.origem)) {
+  if (alvo && !ehQuadrante(gesto.origem) && !ehBloco(gesto.origem) && !ehListaColuna(gesto.origem)) {
     const antes = itemAntesDe(alvo, gesto.y, gesto.el), outros = [...alvo.querySelectorAll("[data-arrasta]")].filter(o => o !== gesto.el);
     marca = antes ? { el: antes, cls: "antes-daqui" } : outros.length ? { el: outros[outros.length - 1], cls: "depois-daqui" } : null;
   }
@@ -13978,6 +16403,7 @@ function aoSoltar(zona, id, antesDeId) {
   else if (zona.startsWith("passos:")) soltarPasso(zona, id, antesDeId);
   else if (zona.startsWith("blocodia:")) { const [, dia, bloco] = zona.split(":"); semSoltarNoBloco(id, dia, bloco || ""); }
   else if (ehBloco(zona)) soltarNoBloco(id, zona.slice(6));
+  else if (ehListaOrdem(zona) || ehListaColuna(zona)) lsSoltar(zona, id, antesDeId);
 }
 
 /* ---------- a matriz ---------- */
@@ -14081,6 +16507,13 @@ function aoMudarDados() {
   varrer();
   gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir e quando chegam dados (na nuvem, so logo depois de ler o banco)
   acertarPassos();  // os passos (passos.js): a conversao dos antigos e o acerto das maes, tambem so logo depois de ler o banco
+  /* o nome da lista na frente (listas-nome.js): "lista filmes, Interestelar" que chegou na caixa vai para Filmes, na
+     nuvem so com o banco recem-lido, e quem esta com o app aberto ve o aviso. So aqui: o MCP nao carrega este arquivo. */
+  const levados = levarPeloNome(agora());
+  if (levados.length) entAvisarLevados(levados);
+  /* a lembranca do dia (lembranca.js): o primeiro aparelho que abre no dia escolhe os itens das listas, na nuvem so com o
+     banco recem-lido. Tambem so aqui: o MCP nao escolhe. */
+  lembrarSePuder(agora());
   if (PV.pronto && Banco.nuvem && !lugarAquecido) { lugarAquecido = true; aquecerLugar(); }  // ao abrir: a 1a mudanca ja sai com lugar
   /* a aba aberta pelo endereco (#memoria, #planos) busca o que precisa, como se ele tivesse entrado nela: uma vez,
      com os dados e a conta prontos, e antes do desenho (a primeira tela ja mostra o "buscando") */
@@ -14159,7 +16592,9 @@ window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); 
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && PV.pronto) { Banco.voltouRede(); aquecerLugar(); } });
   }
   setInterval(() => {
-    if (varreuEm && varreuEm !== diaISO()) { varrer(); gerarNaViradaDoDia(agora()); desenhar(); }
+    /* a virada do dia com o app aberto: na nuvem, a leitura que gerarNaViradaDoDia pede cai no aoMudarDados, que tambem
+       escolhe a lembranca; sem nuvem nada le de novo, e a lembranca e escolhida ja */
+    if (varreuEm && varreuEm !== diaISO()) { varrer(); gerarNaViradaDoDia(agora()); if (!Banco.nuvem) lembrarSePuder(agora()); desenhar(); }
     /* a internet fraca do 4G pode nunca "voltar" (online): as gravacoes guardadas tentam de novo a cada minuto */
     if (typeof procEnviarGuardadas === "function") procEnviarGuardadas({ calado: true, porTempo: true });
   }, 60000);
