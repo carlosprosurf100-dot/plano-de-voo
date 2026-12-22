@@ -1,12 +1,14 @@
 // A lista de ferramentas do MCP e a ordem em que cada chamada acontece.
 // Ler:   atualizar -> recusas tardias -> aviso do que o banco ainda nao confirmou -> ler.
 // Mexer: atualizar -> fila vazia, ou nada feito -> recusas tardias -> limites e conferencias -> operacao -> esperarGravar -> ler de volta -> responder.
+// Quem grava uma lista (a configuracao) le de volta tambem a configuracao e responde dela por `config` (ferramentas-listas.mjs).
 // A fila mora so na memoria: enquanto uma mudanca esta nela, o app ja a mostra, mas o banco nao a tem.
 // `executar` nunca estoura: todo erro vira um texto que comeca com "Não deu: ".
 import { z } from "zod";
 import { conferirLimiteDaChamada, conferirLimiteDaHora, contarUltimaHora } from "./limites.mjs";
 import { chamar, COM_NOMES, DE_LER } from "./ferramentas-ler.mjs";
 import { DE_MEXER } from "./ferramentas-mexer.mjs";
+import { LER_LISTAS, MEXER_LISTAS } from "./ferramentas-listas.mjs";
 import { comCorte, cortar, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, MAX_TEXTO, mudancasFaladas, nomeDoCampo, vazio } from "./texto.mjs";
 
 z.config(z.locales.pt());
@@ -67,9 +69,9 @@ function retrato(app) {
   return { itens: porId(f.itens), planos: porId(f.planos) };
 }
 
-// Uma leitura por tabela. Devolve null quando nao deu para ler.
-async function lerDeVolta(app, tocadas) {
-  const linhas = { itens: new Map(), planos: new Map() };
+// Uma leitura por tabela. Devolve null quando nao deu para ler. `config`: le tambem a configuracao (as listas moram nela).
+async function lerDeVolta(app, tocadas, config = false) {
+  const linhas = { itens: new Map(), planos: new Map(), config: null };
   for (const tabela of ["itens", "planos"]) {
     const ids = tocadas.filter((o) => o.tabela === tabela).map((o) => o.id);
     if (!ids.length) continue;
@@ -77,6 +79,13 @@ async function lerDeVolta(app, tocadas) {
       const { data, error } = await app.cliente.from(tabela).select("id,dados").in("id", ids);
       if (error || !Array.isArray(data)) return null;
       for (const l of data) linhas[tabela].set(l.id, l.dados);
+    } catch { return null; }
+  }
+  if (config) {
+    try {
+      const { data, error } = await app.cliente.from("config").select("dados").maybeSingle();
+      if (error) return null;
+      linhas.config = (data && data.dados) || {};
     } catch { return null; }
   }
   return linhas;
@@ -137,11 +146,14 @@ async function mexer(app, f, args) {
     falha = falha || e;
   }
 
+  // as chaves da configuracao que o pedido gravou (as listas): a ferramenta que as tem responde por `p.config`
+  const cfgEnviada = Object.assign({}, ...novas.filter((o) => o.tabela === "config").map((o) => o.dados));
+  const daConfig = (cfg) => (p.config ? p.config(cfg, principais) : []);
   // depois de uma recusa a memoria do app ainda tem o que o banco nao quis (um plano, uma repeticao): le tudo de novo antes de contar
-  const releu = !falha || (await app.r("Banco.atualizar()")), banco = releu ? await lerDeVolta(app, tocadas) : null, ficou = (o) => banco[o.tabela].get(o.id);
+  const releu = !falha || (await app.r("Banco.atualizar()")), banco = releu ? await lerDeVolta(app, tocadas, !!p.config) : null, ficou = (o) => banco[o.tabela].get(o.id);
   if (!banco) {
     if (falha) return comNota(`Não deu: ${explicar(falha)}\nNão consegui ler de novo para dizer o que foi salvo; confira antes de repetir.\n${ids}`);
-    return comNota(juntar(["Salvei, mas não consegui ler de novo para conferir. O que foi pedido:", ...tambem(tocadas), ...avisos, ...linhasDe(app, tocadas, (o) => o.dados, principais)]));
+    return comNota(juntar(["Salvei, mas não consegui ler de novo para conferir. O que foi pedido:", ...tambem(tocadas), ...avisos, ...daConfig(cfgEnviada), ...linhasDe(app, tocadas, (o) => o.dados, principais)]));
   }
   const mudou = (o) => (ficou(o) ? diferencas(antes[o.tabela].get(o.id), o.dados, ficou(o)) : ["tudo"]);
   if (falha) {
@@ -153,7 +165,10 @@ async function mexer(app, f, args) {
   for (const o of outraVersao) avisos.unshift(ficou(o)
     ? `Atenção: o banco ficou com outra versão de ${nomeDe(o)}, porque outro aparelho mudou ao mesmo tempo. Não valeu o que pedi em: ${mudou(o).map(nomeDoCampo).join(", ")}. Abaixo está o que ficou.`
     : `Atenção: ${nomeDe(o)} (id ${o.id}) não aparece no banco depois de gravar; outro aparelho pode ter apagado.`);
-  return comNota(juntar([outraVersao.some((o) => principais.includes(o.id)) ? "Gravei, mas nem tudo ficou como pedido." : p.feito, ...tambem(tocadas, { ficou }), ...avisos, ...linhasDe(app, tocadas, ficou, principais)]));
+  const outraCfg = p.config ? Object.keys(cfgEnviada).filter((k) => !igual(cfgEnviada[k], banco.config[k])) : [];
+  if (outraCfg.length) avisos.unshift(`Atenção: o banco ficou com outra versão ${outraCfg.some((k) => k.startsWith("lista.")) ? "da lista" : "da configuração"}, porque outro aparelho mudou ao mesmo tempo. Abaixo está o que ficou.`);
+  const nemTudo = outraVersao.some((o) => principais.includes(o.id)) || outraCfg.length > 0;
+  return comNota(juntar([nemTudo ? "Gravei, mas nem tudo ficou como pedido." : p.feito, ...tambem(tocadas, { ficou }), ...avisos, ...daConfig(banco.config || {}), ...linhasDe(app, tocadas, ficou, principais)]));
 }
 
 /* ---------- a chamada ---------- */
@@ -191,4 +206,4 @@ function ferramenta(f, grava) {
   return { nome: f.nome, descricao: f.descricao, entrada: f.entrada, grava, executar: (app, args) => umaPorVez(app, () => rodar(app, args)) };
 }
 
-export const FERRAMENTAS = [...DE_LER.map((f) => ferramenta(f, false)), ...DE_MEXER.map((f) => ferramenta(f, true))];
+export const FERRAMENTAS = [...[...DE_LER, ...LER_LISTAS].map((f) => ferramenta(f, false)), ...[...DE_MEXER, ...MEXER_LISTAS].map((f) => ferramenta(f, true))];

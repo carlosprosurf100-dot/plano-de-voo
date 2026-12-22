@@ -262,10 +262,17 @@ de gravação de verdade. Toda escrita de uma ferramenta leva a origem `ia-mcp`;
 começo de cada chamada (guardar as concluídas, gerar as repetições, acertar os passos) leva `ia-mcp-arrumacao`.
 
 - **Ler:** `ver_hoje`, `ver_agenda`, `ver_tarefa`, `listar`, `buscar`, `ver_planos`, `ver_plano`, `ver_com_ia`,
-  `o_que_a_ia_mudou`.
+  `o_que_a_ia_mudou`, `ver_listas`, `ver_lista`.
 - **Mexer:** `criar_tarefa`, `editar_tarefa`, `concluir`, `reabrir`, `adiar`, `mandar_para_o_lixo`, `tirar_do_lixo`,
   `criar_passo`, `ordenar_passos`, `criar_plano`, `editar_plano`, `concluir_escala`, `por_tarefa_no_plano`,
-  `mudar_estado_ia`.
+  `mudar_estado_ia`, `guardar_na_lista`, `mudar_item_da_lista`, `item_vira_tarefa`, `criar_lista`, `editar_lista`.
+- **Listas:** a IA acha a lista pelo id ou pelo nome (sem acento nem maiúscula); nome errado responde com os nomes que
+  existem. `guardar_na_lista` grava até 20 itens por pedido, só o título, os detalhes e quem contém. Um só item de
+  lista não recebe data, plano nem repetição: antes, `item_vira_tarefa` (ou `criar_plano` com `a_partir_de`, que leva
+  os de dentro como passos). Ticar o que virou plano ou processo é recusado com a frase do app. `mandar_para_o_lixo`
+  num só item leva os de dentro e diz quais; numa tarefa leva só ela e diz o que ficou na lista. `editar_tarefa` com
+  `lista: "umdia"` numa tarefa de outra lista a devolve para ela ("Voltou para Filmes"). Apagar uma lista é só no app,
+  e o título que começa com o nome de uma lista não é levado para ela pelo MCP.
 - As respostas são texto curto em português, com o id de cada tarefa e cada data por extenso ("sexta, 26/12/2026
   às 15:00"). As datas são do Brasil (fuso de São Paulo). "Feito" só depois de o banco confirmar.
 
@@ -287,7 +294,8 @@ registro). `PV_MCP_PASTA` troca a pasta. Apagar a pasta é sair da conta.
 - Nada é apagado de vez: "apagar" é mandar para o Lixo, e `tirar_do_lixo` traz de volta.
 - Por chamada: até 30 tarefas criadas e 10 mandadas para o Lixo. Por hora (contadas no registro, origem `ia-mcp`):
   até 100 mudanças e 20 mandadas para o Lixo.
-- As fotos não são lidas nem mudadas.
+- As fotos não são lidas nem mudadas. Cada item guardado numa lista e cada item de dentro levado ao Lixo conta no
+  limite por hora.
 - Não há canal ao vivo: cada chamada lê o banco de novo antes de responder.
 - A fila de gravação mora só na memória. Quando o Claude fecha, uma mudança que ainda está subindo tem até 5 s; se
   sobrar alguma e o servidor ainda estiver rodando, ele diz quantas no stderr (o log do MCP no Claude Code), sem os
@@ -313,6 +321,7 @@ no fim apaga o que criou (tudo começa com `[teste MCP]`; o registro fica); `nod
 | `mcp/servidor.mjs` | O que o Claude Code roda: fuso de São Paulo, nada no stdout além do protocolo, o fim (o que ainda está subindo tem até 5 s) |
 | `mcp/montar-servidor.mjs` | A lista de ferramentas, cada chamada (o app abre na primeira) e o fechar. Usa o `Server` do SDK, não o `McpServer`: quem confere o pedido é a ferramenta, em português |
 | `mcp/ferramentas.mjs`, `ferramentas-ler.mjs`, `ferramentas-mexer.mjs` | As ferramentas e a ordem de cada chamada (ler o banco, conferir, mexer, esperar a confirmação, responder) |
+| `mcp/ferramentas-listas.mjs` | As ferramentas das listas (ver, guardar, mudar um item, virar tarefa, criar e editar a lista), pelas ações sem tela de `src/listas-acoes.js` |
 | `mcp/app-sem-tela.mjs` | O código de `src/` (na ordem do `montar.py`) num vm, com o `Banco` de verdade |
 | `mcp/cliente.mjs`, `sessao.mjs`, `entrar.mjs`, `entrar.cmd` | A conexão com o banco, a sessão própria do MCP com a trava, e o entrar |
 | `mcp/datas.mjs`, `limites.mjs`, `texto.mjs` | As datas faladas, os limites e os textos das respostas |

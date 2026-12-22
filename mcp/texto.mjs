@@ -3,7 +3,7 @@ import { resolverData } from "./datas.mjs";
 
 export const MAX_LINHAS = 60, MAX_TEXTO = 2000, MAX_NOTA = 20000;
 export const LISTAS = { entrada: "Caixa de entrada", proximas: "Próximas ações", aguardando: "Aguardando", umdia: "Um dia, talvez", referencia: "Anotações",
-  passo: "passo de um plano", origem: "guardada num plano", feito: "Concluídos", lixo: "Lixo" };
+  passo: "passo de um plano", origem: "guardada num plano", feito: "Concluídos", lixo: "Lixo", colecao: "item de lista" };
 const IA = { mandar: "Para mandar", com: "Com o agente", revisar: "Para revisar" };
 const PLANO = { em_voo: "em voo", pousou: "pousou", rascunho: "rascunho" };
 const CAMPOS = { titulo: "título", nota: "detalhes", hoje: "estrela de hoje", quando: "lembrete", sapo: "sapo do dia", contextos: "lugares", contexto: "lugar", feitoEm: "concluída",
@@ -39,11 +39,15 @@ export function juntar(linhas) {
 
 const estadoIa = (ia) => (ia ? IA[ia.estado] + (ia.agente ? ` (${umaLinha(ia.agente)})` : "") : "");
 
-/* Uma tarefa numa linha. `t` vem do app (COM_NOMES, ferramentas-ler.mjs): o item e os nomes que o id sozinho nao diz. */
+/* Uma tarefa numa linha. `t` vem do app (COM_NOMES, ferramentas-ler.mjs): o item e os nomes que o id sozinho nao diz.
+   O so item de uma lista (lista "colecao") diz a lista no lugar; a tarefa que veio de uma lista diz de qual. */
 export function linhaDaTarefa(t, hoje = diaDeHoje()) {
-  const i = t.i, partes = [entreAspas(i.titulo), `id ${i.id}`, LISTAS[i.lista] || i.lista];
+  const i = t.i, naLista = t.naLista || null, soItem = i.lista === "colecao";
+  const partes = [entreAspas(i.titulo), `id ${i.id}`, soItem ? `item da lista ${entreAspas(naLista ? naLista.nome : "Um dia", 80)}` : LISTAS[i.lista] || i.lista];
+  if (naLista && !soItem && i.lista !== "umdia") partes.push(`da lista ${entreAspas(naLista.nome, 80)}`);
+  if (naLista && naLista.dentro) partes.push(`dentro de ${entreAspas(naLista.dentro.titulo, 80)} (id ${naLista.dentro.id})`);
   const vencido = i.prazo && !i.feitoEm && String(i.prazo).slice(0, 10) < hoje ? " (vencido)" : "";
-  if (i.feitoEm) partes.push(`concluída ${porExtenso(Number(i.feitoEm))}`);
+  if (i.feitoEm) partes.push(`${soItem ? "ticado" : "concluída"} ${porExtenso(Number(i.feitoEm))}`);
   if (i.quando) partes.push(`lembrete ${porExtenso(i.quando)}`);
   if (i.dia) partes.push(`dia ${porExtenso(i.dia)}`);
   if (i.prazo) partes.push(`prazo ${porExtenso(i.prazo)}${vencido}`);
@@ -93,7 +97,9 @@ export function antesEDepois(campos, nomes) {
 
 /* ---------- o que mudou sem ter sido pedido ---------- */
 // Carimbos e campos de dentro do app, que nao dizem nada ao dono; `contexto` e o `contextos` do app antigo, `alarme` segue o lembrete.
-const DE_DENTRO = ["id", "mudado", "marcas", "formato", "alarme", "ordem", "serie", "depois", "antes", "lixoCom", "contexto", "sub", "agenda"];
+// Os das listas (colecao, coluna, dentroDe, ordemLista, eraItem, porNome): a linha do item ja diz a lista e quem o contem.
+const DE_DENTRO = ["id", "mudado", "marcas", "formato", "alarme", "ordem", "serie", "depois", "antes", "lixoCom", "contexto", "sub", "agenda",
+  "colecao", "coluna", "dentroDe", "ordemLista", "eraItem", "porNome"];
 const COM_ARTIGO = { lista: "a lista", quando: "o lembrete", dia: "o dia", prazo: "o prazo", hoje: "a estrela", sapo: "o sapo do dia", plano: "o plano", escala: "a escala", bloco: "o bloco", rota: "a rota",
   quem: "a pessoa", feitoEm: "a conclusão", ia: "o estado com a IA" };
 // `nomes`: { plano, escala, bloco, rota, lugares } do item, porque o id sozinho nao diz nada.

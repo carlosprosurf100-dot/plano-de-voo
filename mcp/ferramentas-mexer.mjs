@@ -4,6 +4,8 @@
 //     { nada, ids?, planos? } quando ja esta como foi pedido. `pedidos`: os campos do app que o pedido quis mudar; o que
 //     mudar alem deles vira "Também mudou". `notaVelha`: o texto que a troca da nota apaga, para a resposta devolver.
 // `operar` roda de uma vez so (sem await) e devolve os ids principais. Quem conta, grava, espera e responde e o mexer(), em ferramentas.mjs.
+// O so item de uma lista (lista "colecao") nunca ganha data, estrela, sapo, plano nem repeticao: quem tentaria recusa antes de
+// gravar, com a frase do app. As ferramentas proprias das listas moram em ferramentas-listas.mjs.
 import { z } from "zod";
 import { quandoDe } from "./datas.mjs";
 import { acharEscala, acharPlano, acharTarefa, acharTarefas, carregarArquivo, chamar, data, DATAS, diaSemHora } from "./ferramentas-ler.mjs";
@@ -11,9 +13,13 @@ import { LIMITES } from "./limites.mjs";
 import { diaDeHoje, entreAspas, LISTAS, MAX_NOTA, plural, porExtenso, semQuebras, umaLinha } from "./texto.mjs";
 
 const COMUNS = ["entrada", "proximas", "aguardando", "umdia"];
-const erro = (m) => { throw new Error(m); };
+export const erro = (m) => { throw new Error(m); };
 const id = (de) => z.string().min(1).describe(`id ${de}`);
-const custo = (mudancas, lixo = 0) => ({ mudancas, lixo });
+export const custo = (mudancas, lixo = 0) => ({ mudancas, lixo });
+// O nome da lista (Filmes, Um dia...) em que o item esta; "" quando nao esta em nenhuma.
+export const nomeDaListaDe = (app, alvo) => chamar(app, "id => { const l = listaDoItem(acharItem(id)); return l ? listaPorId(l).nome : ''; }", alvo);
+// A recusa do app para quem quer pôr data (ou, com `plano`, levar para um plano) num so item de lista, e o caminho no MCP.
+const recusaDeItem = (app, alvo, plano) => `${chamar(app, "(id, plano) => recusaDoItemDeLista(acharItem(id), plano)", alvo, plano)} Use item_vira_tarefa${plano ? " ou criar_plano com a_partir_de" : ""}.`;
 
 /* ---------- os campos de uma tarefa ---------- */
 const repetir = z.discriminatedUnion("tipo", [
@@ -143,6 +149,12 @@ const editarTarefa = {
     if (mais !== undefined && !mais.trim()) erro("diga o texto a acrescentar (acrescentar_na_nota)");
     const t = await acharTarefa(app, alvo), c = camposDoApp(app, args), nome = entreAspas(t.i.titulo), nota = String(t.i.nota || "");
     if (t.i.lista === "lixo") erro(`${nome} está no lixo; use tirar_do_lixo antes`);
+    // o so item de uma lista ja esta "guardado para um dia": lista umdia nao o tira da lista dele (aplicarCampos)
+    if (t.i.lista === "colecao" && c.lista === "umdia") {
+      delete c.lista;
+      if (!Object.keys(c).length && mais === undefined && regra === undefined) return { nada: `${nome} já é um item da lista ${nomeDaListaDe(app, alvo)}.`, ids: [alvo] };
+    }
+    if (t.i.lista === "colecao" && c.lista === undefined && (temData(c) || c.plano || c.escala || regra)) erro(recusaDeItem(app, alvo, !temData(c) && !regra));
     if (t.i.feitoEm && (c.lista || c.hoje || c.dia || c.quando || c.sapo || regra)) erro(`${nome} está concluída; use reabrir antes de mudar a lista ou as datas`);
     if ("nota" in c && nota.length > MAX_NOTA) erro(`os detalhes de ${nome} têm ${nota.length} letras, mais do que ver_tarefa mostra, e trocar apagaria o que não se vê; use acrescentar_na_nota, ou mude no app`);
     conferirCombinacao(app, c, regra, t);
@@ -150,11 +162,16 @@ const editarTarefa = {
     if (rep && rep.igual && !mudaCampos) return { nada: `${nome} ${rep.igual}.`, ids: [alvo] };
     // a anotacao que ja foi passo volta a contar para a mae: o acerto dela sai agora, nesta resposta, e nao calado na arrumacao
     const voltaAMae = !!t.mae && t.i.lista === "referencia" && !!c.lista && c.lista !== "referencia";
+    // "para Um dia" a tarefa que veio de outra lista: ela volta a ser so item da lista dela (voltarASoItem), e nao vai para Um dia
+    const volta = c.lista === "umdia" ? voltaParaALista(app, alvo) : null;
+    if (volta && (temData(c) || c.plano || c.escala)) erro(`${nome} volta a ser só item da lista ${volta.lista}, que não tem data nem plano; mande a lista sem eles`);
     return {
-      feito: "Tarefa mudada.",
+      feito: volta ? `Voltou para ${volta.lista}.` : "Tarefa mudada.",
       avisos: [...(mudaRepeticao ? rep.avisos : rep ? [`a tarefa ${rep.igual}: nisso nada mudou.`] : []),
-        ...(t.repete && mudaCampos && regra !== null ? ["Nos outros campos, só esta mudou: as próximas da repetição vêm como eram (mudar todas é no app)."] : [])],
-      custo: custo((mudaCampos ? 1 : 0) + (c.sapo ? outrosSapos(app, alvo) : 0) + (mudaRepeticao ? rep.mudancas : 0) + (voltaAMae ? 1 : 0), mudaRepeticao ? rep.lixo : 0),
+        ...(t.repete && mudaCampos && regra !== null && !volta ? ["Nos outros campos, só esta mudou: as próximas da repetição vêm como eram (mudar todas é no app)."] : []),
+        ...(volta ? volta.avisos : [])],
+      custo: custo((mudaCampos ? 1 : 0) + (c.sapo ? outrosSapos(app, alvo) : 0) + (mudaRepeticao ? rep.mudancas : 0) + (voltaAMae ? 1 : 0) + (volta ? volta.mudancas : 0),
+        (mudaRepeticao ? rep.lixo : 0) + (volta ? volta.lixo : 0)),
       pedidos: [...Object.keys(c).flatMap((k) => DO_APP[k] || [k]), ...(mais !== undefined ? ["nota"] : []), ...(mudaRepeticao ? DO_APP.repetir : [])],
       notaVelha: "nota" in c && nota.trim() && !String(c.nota || "").includes(nota.trim()) ? nota : "",
       // parar vem antes dos campos: em Anotações a tarefa ja nao conta como repeticao
@@ -169,8 +186,20 @@ const editarTarefa = {
   },
 };
 
+// Voltar a ser so item da lista (voltarASoItem): os passos abertos viram itens dentro dela, os concluidos perdem a mae e a
+// repeticao acaba (as abertas depois desta vao para o lixo). null quando a tarefa nao veio de outra lista.
+function voltaParaALista(app, alvo) {
+  const v = chamar(app, `id => { const it = acharItem(id), l = listaParaQuemVaiAUmDia(it), s = serieDoItem(it);
+    return l ? { lista: listaPorId(l).nome, abertos: passosAbertosDe(id).length, feitos: passosGuardadosDe(id).filter(p => p.feitoEm && contaComoPasso(p)).length,
+      serie: !!s, seguintes: s ? ocorrenciasAbertas(it.serie.id).filter(o => o.id !== id && o.serie.data > it.serie.data).length : 0 } : null; }`, alvo);
+  if (!v) return null;
+  if (v.seguintes > LIMITES.lixoPorPedido) erro(`acima do limite por pedido: voltar para ${v.lista} mandaria para o lixo as ${v.seguintes} repetições abertas depois desta, e o máximo por pedido é ${LIMITES.lixoPorPedido}. Nada foi feito; mande antes algumas com mandar_para_o_lixo`);
+  return { lista: v.lista, mudancas: 1 + v.abertos + v.feitos + (v.serie ? v.seguintes + 2 : 0), lixo: v.seguintes,
+    avisos: [v.abertos ? `${plural(v.abertos, "passo aberto virou item", "passos abertos viraram itens")} dentro dela.` : "", v.serie ? "A repetição acabou." : ""].filter(Boolean) };
+}
+
 // O que uma mudanca leva junto: os passos abertos, todos os passos e a mae.
-const junto = (app, alvo) => chamar(app, "id => ({ abertos: passosAbertosDe(id).length, todos: filhosDe(id).length, mae: maeDe(acharItem(id)) ? 1 : 0 })", alvo);
+export const junto = (app, alvo) => chamar(app, "id => ({ abertos: passosAbertosDe(id).length, todos: filhosDe(id).length, mae: maeDe(acharItem(id)) ? 1 : 0 })", alvo);
 
 const concluir = {
   nome: "concluir",
@@ -180,6 +209,7 @@ const concluir = {
   async preparar(app, { id: alvo }) {
     const { i } = await acharTarefa(app, alvo);
     if (i.lista === "lixo") erro(`${entreAspas(i.titulo)} está no lixo; use tirar_do_lixo antes`);
+    if (i.lista === "colecao") erro(`${entreAspas(i.titulo)} é um item da lista ${nomeDaListaDe(app, alvo)}: para ticar, use mudar_item_da_lista com ticado: true`);
     if (i.feitoEm) return { nada: `${entreAspas(i.titulo)} já estava concluída.`, ids: [alvo] };
     if (![...COMUNS, "passo"].includes(i.lista)) erro(`${entreAspas(i.titulo)} está em ${LISTAS[i.lista]}, que não se conclui`);
     const n = junto(app, alvo);
@@ -188,7 +218,7 @@ const concluir = {
 };
 
 // O que volta com uma tarefa guardada: os passos dela, a mae e os outros passos da mae.
-const doArquivo = (app, alvo) => chamar(app, `id => { const i = acharItem(id), dela = m => new Set([...PV.arquivo, ...PV.itens.values()].filter(x => x.id !== id && (x.pai === m || x.lixoCom === m)).map(x => x.id)).size;
+export const doArquivo = (app, alvo) => chamar(app, `id => { const i = acharItem(id), dela = m => new Set([...PV.arquivo, ...PV.itens.values()].filter(x => x.id !== id && (x.pai === m || x.lixoCom === m)).map(x => x.id)).size;
   return dela(id) + (maeDe(i) ? 1 + dela(i.pai) : 0); }`, alvo);
 
 const reabrir = {
@@ -199,6 +229,7 @@ const reabrir = {
   async preparar(app, { id: alvo }) {
     const { i } = await acharTarefa(app, alvo);
     if (i.lista === "lixo") erro(`${entreAspas(i.titulo)} está no lixo; use tirar_do_lixo`);
+    if (i.lista === "colecao") erro(`${entreAspas(i.titulo)} é um item da lista ${nomeDaListaDe(app, alvo)}: para tirar o tique, use mudar_item_da_lista com ticado: false`);
     if (!i.feitoEm) erro(`${entreAspas(i.titulo)} não está concluída`);
     // a guardada em Concluidos volta pelo caminho do Restaurar do app: so reaberta, ela ficaria escondida la
     const guardada = i.lista === "feito";
@@ -217,6 +248,7 @@ const adiar = {
   async preparar(app, { id: alvo, para }) {
     const { i } = await acharTarefa(app, alvo);
     if (i.lista === "lixo") erro(`${entreAspas(i.titulo)} está no lixo; use tirar_do_lixo antes`);
+    if (i.lista === "colecao") erro(recusaDeItem(app, alvo, false));  // o app nao chega aqui com ele (adiarTarefa nao confere)
     if (i.feitoEm) erro(`${entreAspas(i.titulo)} já está concluída`);
     if (!COMUNS.includes(i.lista)) erro(`${entreAspas(i.titulo)} está em ${LISTAS[i.lista]}, que não tem data para adiar`);
     const opcao = { amanha: "amanha", "10min": 10, "1h": 60 }[para], ms = Date.now();
@@ -228,41 +260,68 @@ const adiar = {
   },
 };
 
+// Ate 10 nomes: '"A" (id a), "B" (id b) e "C" (id c)', e o resto contado.
+function nomesComIds(l) {
+  const n = l.slice(0, 10).map((x) => `${entreAspas(x.titulo, 80)} (id ${x.id})`), resto = l.length - n.length;
+  if (resto) return `${n.join(", ")} e mais ${resto}`;
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} e ${n[n.length - 1]}` : n[0] || "";
+}
 const mandarParaOLixo = {
   nome: "mandar_para_o_lixo",
-  descricao: "É o \"apagar\" do app: manda tarefas ou anotações para o lixo, de onde voltam com tirar_do_lixo. Nada é apagado de vez. Uma tarefa leva os passos abertos junto. No máximo 10 por pedido. De uma que se repete, vai só esta; para parar a repetição, use editar_tarefa com repetir: null.",
-  entrada: z.strictObject({ ids: z.array(z.string().min(1)).min(1).describe("ids das tarefas") }),
+  descricao: "É o \"apagar\" do app: manda tarefas, anotações ou itens de lista para o lixo, de onde voltam com tirar_do_lixo. Nada é apagado de vez. Uma tarefa leva os passos abertos; um item de lista leva os de dentro. No máximo 10 por pedido. De uma que se repete, vai só esta; para parar a repetição, use editar_tarefa com repetir: null.",
+  entrada: z.strictObject({ ids: z.array(z.string().min(1)).min(1).describe("ids das tarefas ou dos itens de lista") }),
   quantas: ({ ids }) => ({ lixo: new Set(ids).size }),
   async preparar(app, args) {
     const ids = [...new Set(args.ids)], tarefas = await acharTarefas(app, ids);
     const vao = tarefas.filter((t) => t.i.lista !== "lixo"), alvos = vao.map((t) => t.i.id);
     if (!vao.length) return { nada: `${ids.length > 1 ? "todas já estavam" : `${entreAspas(tarefas[0].i.titulo)} já estava`} no lixo.`, ids };
-    // a mae vai antes dos passos dela: ao contrario, o ultimo passo a sair concluiria a mae
-    const { ordem, linhas, lixo } = chamar(app, `ids => { const levados = new Set(ids), maes = new Set();
-      for (const id of ids) { for (const p of passosAbertosDe(id)) levados.add(p.id); const m = maeDe(acharItem(id)); if (m) maes.add(m.id); }
-      const temMaeAqui = id => ids.includes(acharItem(id).pai);
-      return { ordem: [...ids].sort((a, b) => temMaeAqui(a) - temMaeAqui(b)), lixo: levados.size, linhas: levados.size + [...maes].filter(m => !levados.has(m)).length }; }`, alvos);
-    const jaEstavam = ids.length - vao.length;
+    // O so item de uma lista vai como na tela das listas (jogarForaDaLista): com os de dentro, menos o que virou plano ou
+    // processo, que fica. A tarefa vai sozinha, como sempre, e o que estava dentro dela fica na lista.
+    // A ordem: a mae antes dos passos dela (ao contrario, o ultimo passo a sair concluiria a mae) e o de cima antes dos de dentro.
+    const { ordem, linhas, lixo, soItens, ficaram } = chamar(app, `ids => {
+      const levados = new Set(), maes = new Set(), soItens = [], ficaram = [], curto = i => ({ id: i.id, titulo: i.titulo });
+      const levar = i => { levados.add(i.id); for (const p of passosAbertosDe(i.id)) levados.add(p.id); const m = maeDe(i); if (m) maes.add(m.id); };
+      for (const id of ids) {
+        const it = acharItem(id), l = listaDoItem(it), dentro = l ? dentroNaLista(id) : [], nome = l ? listaPorId(l).nome : "";
+        levar(it);
+        if (l && situacaoNaLista(it) === "item") {
+          const vai = dentro.filter(f => !["plano", "processo"].includes(situacaoNaLista(f)));
+          vai.forEach(levar);
+          soItens.push({ id, titulo: it.titulo, lista: nome, levados: vai.map(curto), ficam: dentro.filter(f => !vai.includes(f)).map(curto) });
+        } else if (dentro.length) ficaram.push({ id, titulo: it.titulo, lista: nome, ficam: dentro.map(curto) });
+      }
+      const temMaeAqui = id => ids.includes(acharItem(id).pai), dentroDeOutro = id => ids.some(o => o !== id && dentroNaLista(o).some(f => f.id === id));
+      const peso = id => (temMaeAqui(id) ? 1 : 0) + (dentroDeOutro(id) ? 1 : 0), ficam = x => Object.assign(x, { ficam: x.ficam.filter(f => !levados.has(f.id)) });
+      return { ordem: [...ids].sort((a, b) => peso(a) - peso(b)), lixo: levados.size, linhas: levados.size + [...maes].filter(m => !levados.has(m)).length,
+        soItens: soItens.map(ficam), ficaram: ficaram.map(ficam).filter(x => x.ficam.length) }; }`, alvos);
+    const jaEstavam = ids.length - vao.length, todosItens = soItens.length === alvos.length;
     return {
-      feito: alvos.length === 1 ? "Tarefa foi para o lixo." : `${alvos.length} tarefas foram para o lixo.`,
-      avisos: [jaEstavam ? `${plural(jaEstavam, "já estava", "já estavam")} no lixo.` : "", vao.some((t) => t.repete) ? "A repetição continua: só esta vez foi para o lixo." : ""].filter(Boolean),
+      feito: alvos.length === 1 ? (todosItens ? `Item da lista ${entreAspas(soItens[0].lista, 80)} foi para o lixo.` : "Tarefa foi para o lixo.")
+        : `${alvos.length} ${todosItens ? "itens" : soItens.length ? "itens e tarefas" : "tarefas"} foram para o lixo.`,
+      avisos: [jaEstavam ? `${plural(jaEstavam, "já estava", "já estavam")} no lixo.` : "", vao.some((t) => t.repete) ? "A repetição continua: só esta vez foi para o lixo." : "",
+        ...soItens.flatMap((x) => [x.levados.length ? `${entreAspas(x.titulo, 80)} levou junto ${plural(x.levados.length, "item de dentro", "itens de dentro")}: ${nomesComIds(x.levados)}.` : "",
+          x.ficam.length ? `Ficaram na lista ${entreAspas(x.lista, 80)}, porque viraram plano ou processo: ${nomesComIds(x.ficam)}.` : ""]),
+        ...ficaram.map((x) => `Ficaram na lista ${entreAspas(x.lista, 80)} os que estavam dentro de ${entreAspas(x.titulo, 80)}: ${nomesComIds(x.ficam)}.`)].filter(Boolean),
       pedidos: ["lista"],
       custo: custo(linhas, lixo),
-      // o passo que ja foi com a mae saiu da memoria do app (acharItem nao o acha) e nao vai de novo
-      operar: () => chamar(app, `(ordem, alvos) => { for (const id of ordem) { const i = acharItem(id); if (i && i.lista !== "lixo") mandarParaOLixo(id); } return alvos; }`, ordem, alvos),
+      // o passo (ou o item de dentro) que ja foi com o de cima saiu da memoria do app (acharItem nao o acha) e nao vai de novo
+      operar: () => chamar(app, `(ordem, alvos) => { for (const id of ordem) { const i = acharItem(id); if (!i || i.lista === "lixo") continue;
+        if (listaDoItem(i) && situacaoNaLista(i) === "item") jogarForaDaLista(id); else mandarParaOLixo(id); } return alvos; }`, ordem, alvos),
     };
   },
 };
 
 const tirarDoLixo = {
   nome: "tirar_do_lixo",
-  descricao: "Traz de volta o que está no lixo, aberto e com os passos que foram junto. Volta sempre como tarefa em Próximas ações, mesmo o que era Anotação ou Um dia, talvez; para pôr na lista de antes, use editar_tarefa depois. Use listar com lista \"lixo\", ou buscar, para achar o id.",
+  descricao: "Traz de volta o que está no lixo, aberto e com os passos e os itens de dentro que foram junto. O item de uma lista volta para ela, se ela ainda existe; o resto volta como tarefa em Próximas ações, mesmo o que era Anotação; para pôr na lista de antes, use editar_tarefa depois. Use listar com lista \"lixo\", ou buscar, para achar o id.",
   entrada: z.strictObject({ id: id("da tarefa no lixo") }),
   quantas: () => ({}),
   async preparar(app, { id: alvo }) {
     const { i } = await acharTarefa(app, alvo);
     if (i.lista !== "lixo") erro(`${entreAspas(i.titulo)} não está no lixo; está em ${LISTAS[i.lista]}`);
-    return { feito: "Tarefa de volta em Próximas ações.", pedidos: ["lista", "feitoEm"], custo: custo(1 + doArquivo(app, alvo)), operar: () => chamar(app, "id => { tirarDoLixo(id); return [id]; }", alvo) };
+    const lista = chamar(app, "id => { const l = listaDeVoltaDoLixo(acharItem(id)); return l ? listaPorId(l).nome : ''; }", alvo);
+    return { feito: lista ? `De volta na lista ${entreAspas(lista, 80)}.` : "Tarefa de volta em Próximas ações.", pedidos: ["lista", "feitoEm"], custo: custo(1 + doArquivo(app, alvo)),
+      operar: () => chamar(app, "id => { tirarDoLixo(id); return [id]; }", alvo) };
   },
 };
 
@@ -325,22 +384,44 @@ function custoDasTarefas(app, pedidas) {
   return l.length + l.filter((t) => t.repetir).length * DA_REPETICAO + (l.some((t) => t.sapo) ? outrosSapos(app) : 0);
 }
 
+// O item de lista de onde o plano nasce (a_partir_de): so o que ainda e so item ou tarefa, aberto e fora de outro plano.
+// `dentro`: os itens logo dentro dele que viram passos (itensQueViramPassos), na ordem da lista.
+const VIROU = { plano: "plano de voo", processo: "processo", anotacao: "anotação" };
+async function itemDeOrigem(app, alvo) {
+  const t = await acharTarefa(app, alvo), nome = entreAspas(t.i.titulo);
+  const o = chamar(app, `id => { const it = acharItem(id), l = listaDoItem(it);
+    return l ? { lista: listaPorId(l).nome, sit: situacaoNaLista(it), dentro: itensQueViramPassos(id).length } : null; }`, alvo);
+  if (!o) erro(`${nome} não está em nenhuma lista; a_partir_de vale para um item de lista (ver_lista mostra os ids)`);
+  if (VIROU[o.sit]) erro(`${nome} já virou ${VIROU[o.sit]}`);
+  if (t.i.feitoEm) erro(`${nome} está ${o.sit === "item" ? "ticado" : "concluída"}; tire o tique antes (mudar_item_da_lista com ticado: false)`);
+  if (t.plano) erro(`${nome} está no plano ${entreAspas(t.plano.destino, 80)} (id ${t.plano.id}); tire do plano antes (por_tarefa_no_plano com plano: null)`);
+  return { id: alvo, titulo: t.i.titulo, lista: o.lista, dentro: o.dentro };
+}
 const criarPlano = {
   nome: "criar_plano",
-  descricao: `Cria um plano de voo já em voo: o destino (aonde o dono quer chegar), as escalas (etapas, na ordem) e as tarefas de cada escala. No máximo 30 tarefas por pedido. Mostre o plano ao dono antes de criar. ${DATAS}; lembrete com hora: "sexta 15h".`,
+  descricao: `Cria um plano de voo já em voo: o destino (aonde chegar), as escalas (etapas, na ordem) e as tarefas de cada escala; com a_partir_de, nasce de um item de lista. No máximo 30 tarefas por pedido. Mostre o plano ao dono antes. ${DATAS}; lembrete com hora: "sexta 15h".`,
   entrada: z.strictObject({ destino: z.string().describe("aonde chegar"), porque: z.string().optional().describe("por que vale a pena"),
-    data: z.string().optional().describe("estimativa de chegada, só o dia"), escalas: escalas.optional().describe("as etapas, na ordem") }),
+    data: z.string().optional().describe("estimativa de chegada, só o dia"), escalas: escalas.optional().describe("as etapas, na ordem"),
+    a_partir_de: z.string().min(1).optional().describe("id de um item de lista (ver_lista mostra): ele vira este plano e continua na lista, com a marca"),
+    levar_dentro: z.boolean().optional().describe("com a_partir_de: true (o padrão) leva os itens logo dentro dele como passos da primeira escala; false os deixa onde estão") }),
   quantas: (args) => ({ criadas: tarefasDe(args.escalas).length }),
-  preparar(app, args) {
+  async preparar(app, args) {
     const plano = { destino: semQuebras(args.destino) || erro("o plano precisa de um destino"), porque: args.porque, data: args.data === undefined ? null : diaSemHora(args.data, "data") };
+    if (args.levar_dentro !== undefined && args.a_partir_de === undefined) erro("levar_dentro só vale com a_partir_de");
     const prontas = prepararEscalas(app, args.escalas);
+    const origem = args.a_partir_de === undefined ? null : await itemDeOrigem(app, args.a_partir_de), levar = !!origem && args.levar_dentro !== false;
+    const passos = levar ? origem.dentro : 0;
     return {
-      feito: "Plano criado, em voo.",
-      custo: custo(1 + custoDasTarefas(app, args.escalas)),
-      operar: () => chamar(app, `(plano, escalas) => {
-        const r = criarPlanoCompleto(Object.assign(plano, { escalas: escalas.map(e => ({ nome: e.nome, data: e.data, tarefas: e.tarefas.map(t => t.campos) })) }));
+      feito: origem ? `Plano criado, em voo, a partir de ${entreAspas(origem.titulo)} (lista ${origem.lista})${passos ? `; ${plural(passos, "item de dentro virou passo", "itens de dentro viraram passos")}` : ""}.`
+        : "Plano criado, em voo.",
+      custo: custo(1 + custoDasTarefas(app, args.escalas) + (origem ? 1 + passos : 0)),
+      // o plano nasce com a origem (uma gravacao so); depois o item vai para ele e os de dentro viram passos (levarItemParaOPlano)
+      operar: () => chamar(app, `(plano, escalas, origem, levar) => {
+        const r = criarPlanoCompleto(Object.assign(plano, { origem, escalas: escalas.map(e => ({ nome: e.nome, data: e.data, tarefas: e.tarefas.map(t => t.campos) })) }));
         escalas.flatMap(e => e.tarefas).forEach((t, k) => { if (t.regra) repetirTarefa(r.tarefas[k].id, t.regra); });
-        return [r.plano.id, ...r.tarefas.map(t => t.id)]; }`, plano, prontas),
+        const ids = [r.plano.id, ...r.tarefas.map(t => t.id)];
+        if (origem) { const v = levarItemParaOPlano(r.plano, origem, levar); if (v.item) ids.push(v.item.id); ids.push(...v.passos.map(p => p.id)); }
+        return ids; }`, plano, prontas, origem ? origem.id : null, levar),
     };
   },
 };
@@ -407,6 +488,7 @@ const porTarefaNoPlano = {
   async preparar(app, { id: alvo, plano, escala }) {
     const t = await acharTarefa(app, alvo);
     if (t.i.lista === "lixo") erro(`${entreAspas(t.i.titulo)} está no lixo; use tirar_do_lixo antes`);
+    if (t.i.lista === "colecao" && plano) erro(recusaDeItem(app, alvo, true));
     if (!plano && escala) erro("para escolher a escala, diga também o plano");
     if (!plano && !t.i.plano) return { nada: `${entreAspas(t.i.titulo)} não estava em nenhum plano.`, ids: [alvo] };
     conferirCombinacao(app, { plano, escala }, null, t);

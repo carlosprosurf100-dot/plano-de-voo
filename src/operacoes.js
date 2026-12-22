@@ -254,8 +254,10 @@ function mudarPlanoDados(planoId, fn) {
 }
 
 /* O plano de ponta a ponta, como o df-criar: em voo e final desde o primeiro gravar (o banco nao deixa um rascunho
-   cobrir um plano lancado). Antes de gravar qualquer coisa confere todas as tarefas: uma invalida nao deixa nem o plano. */
-function criarPlanoCompleto({ destino, porque = "", data = null, escalas = [] } = {}) {
+   cobrir um plano lancado). Antes de gravar qualquer coisa confere todas as tarefas: uma invalida nao deixa nem o plano.
+   origem: o id do item de onde o plano nasce (virar plano a partir de um item de lista); quem chama leva o item depois,
+   com levarItemParaOPlano. O plano ja e gravado com ela, numa gravacao so. */
+function criarPlanoCompleto({ destino, porque = "", data = null, escalas = [], origem = null } = {}) {
   const d = String(destino == null ? "" : destino).trim();
   if (!d) throw new Error("o plano precisa de destino");
   const dia = opDia(data, "data");
@@ -272,7 +274,8 @@ function criarPlanoCompleto({ destino, porque = "", data = null, escalas = [] } 
     });
     return { esc, tarefas };
   });
-  const plano = novoPlano({ final: true, estado: "em_voo", destino: d, porque: String(porque || "").trim(), data: dia, escalas: feitas.map(f => f.esc) });
+  const plano = novoPlano(Object.assign({ final: true, estado: "em_voo", destino: d, porque: String(porque || "").trim(), data: dia, escalas: feitas.map(f => f.esc) },
+    origem ? { origem } : {}));
   Banco.plano(plano);
   const tarefas = [];
   for (const f of feitas) for (const c of f.tarefas) tarefas.push(criarTarefa(Object.assign({}, c, { lista: "proximas", plano: plano.id, escala: f.esc.id })));

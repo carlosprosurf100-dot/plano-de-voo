@@ -7,15 +7,18 @@ import { antesEDepois, comCorte, cortar, diaDeHoje, entreAspas, juntar, linhaDaT
 // `codigo` e sempre um texto fixo destes arquivos. O que vem de fora entra so como dado: JSON dentro de JSON.
 export const chamar = (app, codigo, ...valores) => app.r(`(${codigo})(...JSON.parse(${JSON.stringify(JSON.stringify(valores))}))`);
 
-// O item com os nomes que o id sozinho nao diz (plano, escala, mae, lugares, repeticao). Roda dentro do app.
+// O item com os nomes que o id sozinho nao diz (plano, escala, mae, lugares, repeticao, a lista). Roda dentro do app.
 // `repete` como a etiqueta do app (etiquetaDaSerie): a serie que acabou nesta ocorrencia, ou antes, nao se repete mais.
+// `naLista`: a lista (Filmes, Um dia...) em que o item esta, e o de cima quando ele esta dentro de outro da mesma lista.
 export const COM_NOMES = `(i => {
   const mae = maeDe(i), dono = i.plano ? i : mae, p = (dono && PV.planos.get(dono.plano)) || null, e = p ? p.escalas.find(x => x.id === dono.escala) : null;
   const passos = filhosDe(i.id), serie = serieDoItem(i), segue = serie && (!ehDataISO(serie.ate) || proximasDatas(serie.regra, i.serie.data, serie.ate, 1).length > 0);
+  const L = listaPorId(listaDoItem(i)), de = L && i.dentroDe ? PV.itens.get(i.dentroDe) : null;
   return { i, lugares: nomesDosLugares(i), repete: segue ? textoDaRegra(serie.regra) : "",
     plano: p ? { id: p.id, destino: p.destino } : null, escala: e ? { id: e.id, nome: e.nome } : null,
     mae: mae ? { id: mae.id, titulo: mae.titulo, prazo: mae.prazo || null } : null,
-    passos: { feitos: passos.filter(f => f.feitoEm).length, total: passos.length } };
+    passos: { feitos: passos.filter(f => f.feitoEm).length, total: passos.length },
+    naLista: L ? { id: L.id, nome: L.nome, dentro: de && de.id !== i.id && listaDoItem(de) === L.id ? { id: de.id, titulo: de.titulo } : null } : null };
 })`;
 
 // Le as concluidas e o lixo. O que ainda esta na fila vale por cima, como no resto do app (aplicarFila, em nuvem.js):
@@ -64,6 +67,13 @@ export function diaSemHora(texto, nome) {
   return d.dia;
 }
 
+// Onde o item esta na lista dele, como a tela das listas mostra: a coluna, o tique, a marca, o de cima e quantos tem dentro.
+const NA_LISTA = `(i => { const L = listaPorId(listaDoItem(i)), arv = L ? listaArvore(L.id) : null, no = arv && arv.nos.get(i.id);
+  if (!no) return null;
+  const de = arv.pai.has(i.id) ? PV.itens.get(arv.pai.get(i.id)) : null;
+  return { id: L.id, nome: L.nome, coluna: (L.colunas.find(c => c.id === colunaMostrada(i, L)) || {}).nome || "", ticado: ticadoNaLista(i), marca: marcaNaLista(i),
+    dentro: de ? { id: de.id, titulo: de.titulo } : null, filhos: no.filhos.length }; })`;
+
 /* ---------- as ferramentas ---------- */
 const id = (de) => z.string().min(1).describe(`id ${de}`);
 const comTitulo = (titulo, linhas) => (linhas.length ? [titulo, ...linhas] : []);
@@ -107,21 +117,27 @@ const verAgenda = {
 
 const verTarefa = {
   nome: "ver_tarefa",
-  descricao: "Mostra uma tarefa inteira: os campos, os detalhes (nota), os passos, o plano, o estado com a IA e quantas fotos tem (as fotos não são lidas nem mudadas). Acha também as concluídas e as do lixo. Use antes de editar e para conferir uma mudança.",
-  entrada: z.strictObject({ id: id("da tarefa, da anotação ou do passo") }),
+  descricao: "Mostra uma tarefa inteira: os campos, os detalhes (nota), os passos, o plano, a lista em que está, o estado com a IA e quantas fotos tem (as fotos não são lidas nem mudadas). Acha também as concluídas e as do lixo. Vale para item de lista. Use antes de editar e para conferir uma mudança.",
+  entrada: z.strictObject({ id: id("da tarefa, da anotação, do passo ou do item de lista") }),
   async ler(app, args) {
     const t = await acharTarefa(app, args.id), i = t.i;
     if (i.lista === "feito") await carregarArquivo(app);  // os passos dela foram para la junto
     const extra = chamar(app, `id => { const i = acharItem(id), b = i.bloco && (blocosDoDia(i.bloco.dia) || []).find(x => x.id === i.bloco.id), pr = i.processo && PV.processos.get(i.processo);
       return { pasta: rotaDoItem(i) ? nomeDaPasta(rotaDoItem(i), i.sub) : "", milhas: i.milhas || null, bloco: i.bloco ? { dia: i.bloco.dia, nome: b ? b.nome : "" } : null, processo: pr ? pr.titulo : "",
         aviso: i.quando ? (typeof i.alarme === "object" && i.alarme ? "Só nesta tarefa" : (planoDoItem(i, PV.tipos) || TIPOS_PADRAO.um).nome) + " (" + resumoDoPlano(planoDoItem(i, PV.tipos) || TIPOS_PADRAO.um) + ")" : "",
-        passos: filhosDe(id, new Map([...PV.arquivo, ...PV.itens.values()].map(x => [x.id, x])).values()).map(${COM_NOMES}), antigos: subtarefasDe(i).map(s => ({ texto: s.texto, feito: !!s.feito })), diasComIa: iaDe(i) ? iaDiasCom(i) : "" }; }`, args.id);
+        passos: filhosDe(id, new Map([...PV.arquivo, ...PV.itens.values()].map(x => [x.id, x])).values()).map(${COM_NOMES}), antigos: subtarefasDe(i).map(s => ({ texto: s.texto, feito: !!s.feito })), diasComIa: iaDe(i) ? iaDiasCom(i) : "",
+        naLista: ${NA_LISTA}(i) }; }`, args.id);
     const linhas = [linhaDaTarefa({ ...t, passos: { feitos: extra.passos.filter((p) => p.i.feitoEm).length, total: extra.passos.length } })];
     if (extra.aviso) linhas.push(`Tipo de aviso: ${extra.aviso}`);
     if (extra.pasta) linhas.push(`Rota: ${extra.pasta}`);
     if (extra.milhas) linhas.push(`Milhas: ${extra.milhas}`);
     if (extra.bloco) linhas.push(`Bloco: ${extra.bloco.nome ? entreAspas(extra.bloco.nome, 60) + ", " : ""}${porExtenso(extra.bloco.dia)}`);
     if (extra.processo) linhas.push(`Processo: ${entreAspas(extra.processo)}`);
+    if (extra.naLista) {
+      const l = extra.naLista;
+      linhas.push("Na lista: " + [`${entreAspas(l.nome, 80)} (id ${l.id})`, `coluna ${entreAspas(l.coluna, 60)}`, l.ticado ? "ticado" : "", l.marca,
+        l.dentro ? `dentro de ${entreAspas(l.dentro.titulo, 80)} (id ${l.dentro.id})` : "", l.filhos ? plural(l.filhos, "item dentro", "itens dentro") : ""].filter(Boolean).join(" · "));
+    }
     if (i.criado > 1) linhas.push(`Criada: ${porExtenso(i.criado)}`);
     if (i.mudado > 1) linhas.push(`Mudada: ${porExtenso(i.mudado)}`);
     if (i.ia) {
@@ -174,10 +190,10 @@ const listar = {
   },
 };
 
-const GRUPOS = { tarefa: "Tarefas", passo: "Passos de planos", anotacao: "Anotações", plano: "Planos", processo: "Processos", concluido: "Concluídas", lixo: "Lixo" };
+const GRUPOS = { tarefa: "Tarefas", passo: "Passos de planos", anotacao: "Anotações", lista: "Listas", plano: "Planos", processo: "Processos", concluido: "Concluídas", lixo: "Lixo" };
 const buscar = {
   nome: "buscar",
-  descricao: "Procura um texto em tudo: tarefas, passos, anotações, planos, processos, concluídas e lixo, no título e nos detalhes. Acento e maiúscula não importam. Use para achar o id de algo que o dono citou pelo nome, antes de ver ou mexer.",
+  descricao: "Procura um texto em tudo: tarefas, passos, anotações, itens das listas, planos, processos, concluídas e lixo, no título e nos detalhes. Acento e maiúscula não importam. Use para achar o id de algo que o dono citou pelo nome, antes de ver ou mexer.",
   entrada: z.strictObject({ termo: z.string().describe("palavra ou pedaço do texto") }),
   async ler(app, { termo }) {
     if (!umaLinha(termo)) throw new Error("diga o que procurar");
