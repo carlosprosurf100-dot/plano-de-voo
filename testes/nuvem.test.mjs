@@ -1683,9 +1683,9 @@ test("item alheio na fila de outra janela continua da dona e sai com a lista", a
 test("403 de outro tipo continua na fila", async () => {
   for (const [caso, recusa, id, campos] of [
     ["sessao vencida na lista alheia", { code: "PGRST301", message: "JWT expired", status: 403 }, "n1", { lista: "colecao", colecao: "l9" }],
-    ["42501 numa mudanca minha", { code: "42501", message: "row-level security", status: 403 }, "m1", {}],
     // sem o token do usuario a biblioteca manda a chave anonima: o banco diz 42501 com 401, e a lista continua compartilhada
     ["42501 sem login na lista alheia", { code: "42501", message: "permission denied for table itens", status: 401 }, "n1", { lista: "colecao", colecao: "l9" }],
+    ["42501 sem login numa mudanca minha", { code: "42501", message: "permission denied for table itens", status: 401 }, "m1", {}],
   ]) {
     const sb = supabaseFalso();
     comBia(sb);
@@ -1696,6 +1696,43 @@ test("403 de outro tipo continua na fila", async () => {
     await esperar(); await esperar();
     assert.deepEqual([[...B.idsPendentes()], PV.erro, sb.tabelas.itens.has(id)], [[id], "", false], caso);
   }
+});
+
+/* A RLS recusou (42501 com 403) com o login certo: tentar de novo nao adianta, em item meu ou de outra pessoa. Na fila presa,
+   as mudancas seguintes nunca subiriam. */
+test("42501 com 403 numa mudanca minha sai da fila, com o recado de sempre, e as outras sobem", async () => {
+  const sb = supabaseFalso();
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  r("B.item(novoItem({ id: 'm1', titulo: 'recusada' }))");
+  await esperar();
+  sb.estado.recusar = (nome, linha) => (linha.id === "m1" ? { code: "42501", message: "row-level security", status: 403 } : null);
+  sb.estado.foraDoAr = false;
+  r("B.item(novoItem({ id: 'm2', titulo: 'depois dela' }))");
+  await esperar(); await esperar();
+  assert.deepEqual([sb.tabelas.itens.has("m1"), sb.tabelas.itens.has("m2"), PV.pendentes], [false, true, 0]);
+  assert.equal(PV.erro, "Uma mudança não foi salva e foi descartada (row-level security). As outras seguiram.");
+});
+
+/* O app 4.9.1 nao sabia de dono: o item da lista da Bia, que ele via em "Um dia", foi para Proximas ("Fazer hoje"). A mudanca
+   ficou na fila sem `dono` e o banco a recusa; depois do 5.0 ela nao pode prender a fila para sempre. */
+test("mudanca sem dono (fila do app 4.9.1) num item alheio sai da fila e as outras sobem", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  comBia(sb);
+  const x9 = sb.tabelas.itens.get("x9").dados;
+  guarda.setItem("pv:fila", JSON.stringify([
+    { tabela: "itens", id: "x9", dados: Object.assign({}, x9, { lista: "proximas", hoje: "2026-12-23", mudado: 2000 }), uid: "do-4.9.1" },
+    { tabela: "itens", id: "m1", dados: Object.assign({}, linhaItem("m1").dados, { titulo: "minha, depois dela" }), uid: "minha" },
+  ]));
+  sb.estado.recusar = (nome, linha) => (linha.id === "x9" ? { code: "42501", message: 'new row violates row-level security policy for table "itens"', status: 403 } : null);
+  const { B, PV } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  await esperar(); await esperar();
+  assert.deepEqual([sb.tabelas.itens.get("x9").dados.lista, sb.tabelas.itens.has("m1"), PV.pendentes], ["colecao", true, 0]);
+  assert.equal(PV.erro, "A lista Compras não está mais compartilhada com você; essa mudança não foi salva.");
+  assert.equal(await B.atualizar(), true);
+  assert.deepEqual([PV.itens.get("x9").lista, PV.donoDe.get("x9")], ["colecao", "u2"], "a leitura seguinte poe o item de volta na lista da Bia");
 });
 
 test("arquivo sem o lixo dos outros", async () => {
@@ -1836,6 +1873,43 @@ test("evento ao vivo de saida esquece a lista", async () => {
   await esperar(); await esperar();
   assert.deepEqual([PV.itens.has("x9"), sb.estado.canais.length, ouvintes(sb, "itens", "dono=eq.u2"), ouvintes(sb, "itens", "dono=eq.u1")], [false, canais + 1, 0, 1],
     "escutou de novo, sem a Bia");
+});
+
+/* O aparelho dormiu enquanto eu aceitava em outro (nenhum evento chegou): a leitura completa traz os itens da Bia e tem de
+   passar a escutar a Bia, senao as mudancas dela so aparecem ao recarregar. */
+test("leitura completa que acha outra dona aceita escuta de novo", async () => {
+  const sb = supabaseFalso();
+  comBia(sb, { estado: "convite" });
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(ouvintes(sb, "itens", "dono=eq.u2"), 0);
+  compartilhar(sb, { estado: "aceito" });
+  assert.equal(await B.atualizar(), true);
+  assert.deepEqual([PV.itens.has("x9"), ouvintes(sb, "itens", "dono=eq.u2"), ouvintes(sb, "itens", "dono=eq.u1")], [true, 1, 1]);
+  const canais = sb.estado.canais.length;
+  assert.equal(await B.atualizar(), true);
+  assert.equal(sb.estado.canais.length, canais, "as mesmas donas: o canal fica");
+  compartilhar(sb, { estado: "saiu" });
+  assert.equal(await B.atualizar(), true);
+  assert.deepEqual([PV.itens.has("x9"), ouvintes(sb, "itens", "dono=eq.u2"), ouvintes(sb, "itens", "dono=eq.u1")], [false, 0, 1], "e deixa de escutar quem saiu");
+});
+
+/* O convite chega ao vivo antes de o nome da Bia estar aqui: o cartao diria "alguém quer compartilhar…". */
+test("convite ao vivo de quem ainda nao conheco le os nomes; de quem conheco, nao", async () => {
+  const sb = supabaseFalso();
+  const pedidos = selecoes(sb);
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  pedidos.length = 0;
+  sb.tabelas.pessoas.set("u2", { id: "u2", nome: "Bia", email: "bia@exemplo.com" });  // a funcao convidar criou o nome dela
+  sb.aoVivo("compartilhamentos", compartilhar(sb, { estado: "convite" }), "INSERT");
+  await esperar(); await esperar();
+  assert.equal(r("convitesParaMim()[0].deNome"), "Bia");
+  assert.equal(PV.pessoas.get("u2").nome, "Bia");
+  pedidos.length = 0;
+  sb.aoVivo("compartilhamentos", compartilhar(sb, { lista: "l8", estado: "convite", nome_lista: "Filmes" }), "INSERT");
+  await esperar(); await esperar();
+  assert.deepEqual(pedidos.filter(p => p[0] === "pessoas"), [], "o nome ja estava aqui: nada a ler");
 });
 
 test("sair do compartilhamento e mudar o nome chamam a funcao e releem", async () => {

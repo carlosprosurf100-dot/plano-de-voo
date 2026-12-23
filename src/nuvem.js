@@ -224,6 +224,16 @@ function criarBanco(cliente, guarda, opcoes) {
     salvarCache();
     avisar();
   }
+  /* O nome da lista de outra pessoa de uma mudanca recusada: o que a mudanca guardou (5.0); senao o de agora (a lista
+     ainda aceita, ou o ultimo retrato do compartilhamento). "" se nao sei. */
+  function nomeDaListaRecusada(op) {
+    if (op.nomeLista) return String(op.nomeLista);
+    const id = op.dados && op.dados.colecao, dela = op.dono || PV.donoDe.get(op.id);
+    const L = listasDeOutros().find(l => l.id === id && l.dono === dela);
+    if (L) return L.nome;
+    const c = (PV.compartilhamentos || []).find(x => x.lista === id && x.dono === dela && x.convidado === dono);
+    return c && c.nome_lista ? String(c.nome_lista) : "";
+  }
   async function enviar() {
     if (enviando || !dono) return;
     enviando = true;
@@ -233,11 +243,14 @@ function criarBanco(cliente, guarda, opcoes) {
         if (!op) break;
         let r;
         try { r = await executar(op); } catch (e) { r = { error: e }; }
-        /* a RLS recusou (42501 com 403) a mudanca de um item de outra pessoa: a lista nao esta mais comigo, ou o item saiu
-           dela. Tentar de novo nao adianta. O 42501 com 401 e o pedido que saiu sem o login (foi com a chave anonima) e o
-           403 de outro codigo e sessao vencida: continuam sendo tentados. */
-        if (r && r.error && String(r.error.code) === "42501" && statusDe(r, r.error) === 403 && op.dono && op.dono !== dono) {
-          PV.erro = recadoDaRecusa = "A lista " + op.nomeLista + " não está mais compartilhada com você; essa mudança não foi salva.";
+        /* a RLS recusou (42501 com 403) a mudanca de um item, com o login certo: tentar de novo nao adianta, e a fila presa
+           nunca mais subiria nada. Item que e (ou foi) de outra pessoa: a lista nao esta mais comigo, ou o item saiu dela; a
+           mudanca guardada pelo app 4.9.1 nao tem `dono` e e reconhecida pelo donoDe. O 42501 com 401 e o pedido que saiu sem
+           o login (foi com a chave anonima) e o 403 de outro codigo e sessao vencida: continuam sendo tentados. */
+        if (r && r.error && String(r.error.code) === "42501" && statusDe(r, r.error) === 403 && op.tabela === "itens") {
+          const nome = (op.dono && op.dono !== dono) || PV.donoDe.has(op.id) ? nomeDaListaRecusada(op) : "";
+          PV.erro = recadoDaRecusa = nome ? "A lista " + nome + " não está mais compartilhada com você; essa mudança não foi salva."
+            : "Uma mudança não foi salva e foi descartada (" + String(r.error.message || "recusada pelo banco").slice(0, 80) + "). As outras seguiram.";
           gravarFila(lerFila().filter(o => o.uid !== op.uid));
           continue;
         }
@@ -271,7 +284,8 @@ function criarBanco(cliente, guarda, opcoes) {
   const donasAceitas = () => [...new Set(listasDeOutros().map(l => l.dono))].sort().join(",");
   const daLinha = c => copia({ dono: c.dono, lista: c.lista, convidado: c.convidado, estado: c.estado, nome_lista: c.nome_lista, ver: c.ver, colunas: c.colunas, mudado: c.mudado });
   /* Convite, resposta ou saida chegou: troca a linha. Se mudaram as donas das listas aceitas, o canal escuta outras e a
-     leitura inteira traz (ou tira) os itens delas. */
+     leitura inteira traz (ou tira) os itens delas. Sem isso, e sem o nome da outra pessoa aqui (o convite de quem eu ainda
+     nao conhecia), le os nomes: o cartao diria "alguém". */
   function aoVivoCompartilhamento(evento) {
     const c = evento.new;
     if (!c || !c.dono || !c.lista || !c.convidado) return;
@@ -280,7 +294,11 @@ function criarBanco(cliente, guarda, opcoes) {
     esquecerListasQueSairam();
     salvarCache();
     avisar();
-    if (donasAceitas() === donosOuvidos) return;
+    if (donasAceitas() === donosOuvidos) {
+      const outra = PV.pessoas.get(c.dono === dono ? c.convidado : c.dono);
+      if (!(outra && outra.nome)) lerCompartilhados().catch(() => {});
+      return;
+    }
     escutar();
     recarregar().catch(() => { PV.frescoEm = 0; });
   }
@@ -410,6 +428,8 @@ function criarBanco(cliente, guarda, opcoes) {
     for (const l of resp.data) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
     aplicarFila();
     esquecerListasQueSairam();  // e o donoDe do item que nao veio mais
+    /* as donas das listas aceitas mudaram sem o evento ao vivo (o aparelho dormia, ou aceitou em outro): escuta as de agora */
+    if (canal && donasAceitas() !== donosOuvidos) escutar();
     PV.frescoEm = a.data.length < 1000 ? agora() : 0;  // lista cortada nao prova que uma tarefa sumiu
     PV.leuEm = agora();
     PV.pronto = true;
