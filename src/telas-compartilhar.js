@@ -101,10 +101,14 @@ function cpConvidar() {
     brinde(`Convite enviado. A lista aparece para ${p && p.nome ? p.nome : email} quando aceitar.`);
   });
 }
+/* Confirma antes: um toque errado ao lado do nome acabaria com o compartilhamento, e desfazer pede convite novo e aceite. */
 function cpTirar(convidado) {
-  const C = cpFolhaAberta();
-  if (!C || C.ocupado || !convidado || toqueRepetido()) return;
-  cpComFolhaOcupada(C, () => Banco.sairDoCompartilhamento(euSou(), C.listaId, convidado), () => brinde("Tirou da lista."));
+  const C = cpFolhaAberta(), L = C && listaPorId(C.listaId);
+  if (!C || !L || C.ocupado || !convidado || toqueRepetido()) return;
+  confirmar(`${cpRotulo(convidado)} deixa de ver a lista ${L.nome}.`, "Tirar", () => {
+    if (C.ocupado) return;
+    cpComFolhaOcupada(C, () => Banco.sairDoCompartilhamento(euSou(), C.listaId, convidado), () => brinde("Tirou da lista."));
+  });
 }
 
 /* ---------- sair de uma lista de outra pessoa ---------- */

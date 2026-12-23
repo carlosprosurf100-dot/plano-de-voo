@@ -117,13 +117,22 @@ test("convidar com o campo vazio nao chama o banco", async () => {
   assert.deepEqual(gravou(m), []);
 });
 
-test("tirar chama sair com o convidado", async () => {
+test("tirar pede confirmacao: sem confirmar nada muda; confirmando, chama sair com o convidado", async () => {
   const m = mundo({ comp: [linha({ dono: "u1", lista: "l1", convidado: "u2", estado: "aceito" })] });
   toque(m, "cp-compartilhar", { lista: "l1" });
   assert.match(m.html(), /aceitou/);
   toque(m, "cp-tirar", { convidado: "u2" });
+  assert.ok(m.html().includes("Bia deixa de ver a lista Minhas."));
+  assert.match(m.html(), /data-acao="confirmar-ok">Tirar</);
+  toque(m, "fechar-folha");
+  await m.esperar();
+  assert.deepEqual(gravou(m), [], "cancelou: ninguem saiu");
+  assert.match(m.html(), /aceitou/, "volta para a folha Compartilhar");
+  toque(m, "cp-tirar", { convidado: "u2" });
+  toque(m, "confirmar-ok");
   await m.esperar();
   assert.deepEqual(gravou(m), [["sairDoCompartilhamento", "u1", "l1", "u2"]]);
+  assert.ok(brindes(m).includes("Tirou da lista."));
 });
 
 test("sair da lista pede confirmacao e volta para Um dia", async () => {
@@ -152,7 +161,6 @@ test("apagar lista compartilhada avisa e confere depois", async () => {
   assert.ok(m.html().includes("Ela está compartilhada com Bia; ninguém mais vai vê-la."));
   toque(m, "ls-apagar-para", { para: "lixo" });
   await m.esperar();
-  assert.ok(m.r("__gravou").length || true);
   assert.deepEqual(gravou(m), [["conferirCompartilhadas"]]);
 });
 
