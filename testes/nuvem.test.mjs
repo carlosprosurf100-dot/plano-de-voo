@@ -15,8 +15,11 @@ function guardaFalsa(inicial = {}) {
 /* Supabase de mentira: guarda tabelas em memoria, devolve dados CONGELADOS (como o real),
    pode ficar "fora do ar" e deixa o teste simular um evento ao vivo de outro aparelho. */
 function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {}) {
-  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), historico: new Map(), processos: new Map() };
-  const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, juntarCfg: false, aoSubir: null, semRetorno: false, cabecalhos: [] };
+  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), historico: new Map(), processos: new Map(),
+    compartilhamentos: new Map(), pessoas: new Map() };
+  /* rpcs: as funcoes do banco chamadas ([nome, args]); aoRpc(nome, args): a resposta delas; recusar(nome, linha): o erro do upsert */
+  const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, juntarCfg: false, aoSubir: null, semRetorno: false, cabecalhos: [],
+    rpcs: [], aoRpc: null, recusar: null, canais: [] };
   const congela = o => { if (o === null || typeof o !== "object") return o; Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") congela(v); return o; };
   const resposta = data => (estado.foraDoAr ? { data: null, error: { message: "sem rede" } } : { data: congela(JSON.parse(JSON.stringify(data))), error: null });
   function consulta(nome) {
@@ -56,6 +59,8 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
           estado.opcoes.push([nome, opcoes]);
           if (estado.aoSubir) estado.aoSubir(nome, linha);
           if (estado.foraDoAr) return { data: null, error: { message: "sem rede" } };
+          const recusa = estado.recusar && estado.recusar(nome, linha);
+          if (recusa) return { data: null, error: recusa, status: recusa.status };
           if (opcoes.ignoreDuplicates && tabelas[nome].has(id)) return { data: querLinha ? [] : null, error: null };
           const nova = JSON.parse(JSON.stringify(linha));
           if (nome === "itens" && estado.juntar) nova.dados = estado.juntar(nova.dados);
@@ -80,14 +85,23 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
       });
       return q;
     },
-    channel() {
-      const c = { on(_, filtro, fn) { estado.ouvintes.push({ tabela: filtro.table, fn }); return c; }, subscribe() { return c; } };
+    channel(nome) {
+      const c = { on(_, filtro, fn) { estado.ouvintes.push({ tabela: filtro.table, filtro: filtro.filter, fn, canal: c }); return c; }, subscribe() { return c; } };
+      estado.canais.push(nome);
       return c;
     },
-    removeChannel() {},
-    /* outro aparelho mudou uma linha */
+    removeChannel(c) { for (let i = estado.ouvintes.length - 1; i >= 0; i--) if (estado.ouvintes[i].canal === c) estado.ouvintes.splice(i, 1); },
+    /* a chamada a uma funcao do banco; sem rede, a resposta que a biblioteca da (status 0) */
+    rpc(nome, args) {
+      estado.rpcs.push([nome, JSON.parse(JSON.stringify(args))]);
+      if (estado.foraDoAr) return Promise.resolve({ data: null, error: { message: "FetchError: sem rede", details: "", hint: "", code: "" }, status: 0 });
+      return Promise.resolve(estado.aoRpc ? estado.aoRpc(nome, args) : { data: null, error: null });
+    },
+    /* outro aparelho mudou uma linha: chega a quem escuta a tabela com o filtro "campo=eq.valor" que ela cumpre
+       (a linha sem o campo, como a do DELETE, chega a todos) */
     aoVivo(tabela, linha, tipo = "UPDATE") {
-      for (const o of estado.ouvintes) if (o.tabela === tabela) o.fn({ eventType: tipo, new: congela(JSON.parse(JSON.stringify(linha))), old: { id: linha.id } });
+      const cumpre = f => { const m = /^(\w+)=eq\.(.+)$/.exec(f || ""); return !m || linha[m[1]] === undefined || String(linha[m[1]]) === m[2]; };
+      for (const o of [...estado.ouvintes]) if (o.tabela === tabela && cumpre(o.filtro)) o.fn({ eventType: tipo, new: congela(JSON.parse(JSON.stringify(linha))), old: { id: linha.id } });
     },
   };
   return cliente;
@@ -96,7 +110,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
 function carregar(cliente, guarda = guardaFalsa()) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, setInterval, clearInterval });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "passos.js", "anotacoes.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "passos.js", "anotacoes.js", "listas.js", "compartilhar.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext("var B = criarBanco(__cliente, __guarda, { espera: 3600000 });", Object.assign(ctx, { __cliente: cliente, __guarda: guarda }));
   const r = codigo => vm.runInContext(codigo, ctx);
   return { ctx, r, B: r("B"), PV: r("PV"), guarda };
@@ -1489,4 +1503,370 @@ test("guardado no aparelho: o cache traz o item de lista e o ticado de volta, se
   const dois = carregar(sb, guarda);
   await dois.B.ligar(() => {});
   assert.deepEqual([...dois.PV.itens.keys()].sort(), ["c1", "f1"]);
+});
+
+/* ---------- listas compartilhadas: eu = u1; Bia = u2, dona da lista l9 ("Compras"), que ela compartilhou comigo ---------- */
+const linhaDe = (dono, id, campos = {}) => Object.assign(linhaItem(id, campos), { dono });
+const COLUNAS_DE_FABRICA = [{ id: "ideia", nome: "Ideia" }, { id: "andamento", nome: "Em andamento" }, { id: "feito", nome: "Feito" }];
+function compartilhar(sb, campos = {}) {
+  const c = Object.assign({ dono: "u2", lista: "l9", convidado: "u1", estado: "aceito", nome_lista: "Compras", ver: "tick", colunas: null,
+    mudado: "2026-12-23T10:00:00.000Z" }, campos);
+  sb.tabelas.compartilhamentos.set([c.dono, c.lista, c.convidado].join(" "), c);
+  return c;
+}
+/* a Bia, o item x9 da lista dela e o compartilhamento (aceito, se nao disser outro estado) */
+function comBia(sb, campos) {
+  sb.tabelas.pessoas.set("u2", { id: "u2", nome: "Bia", email: "bia@exemplo.com" });
+  sb.tabelas.itens.set("x9", linhaDe("u2", "x9", { lista: "colecao", colecao: "l9", titulo: "Leite" }));
+  return compartilhar(sb, campos);
+}
+/* a minha lista l1, tambem "Compras" */
+const minhaLista = (sb, l1 = { nome: "Compras", ordem: 1, ver: "tick", relembrar: false, criada: 1 }) => sb.tabelas.config.set("u1", { dono: "u1", dados: { "lista.l1": l1 } });
+/* anota cada select pedido: [tabela, colunas] */
+function selecoes(sb) {
+  const pedidos = [], original = sb.from;
+  sb.from = nome => { const q = original.call(sb, nome), s = q.select; q.select = (...a) => { pedidos.push([nome, ...a]); return s.apply(q, a); }; return q; };
+  return pedidos;
+}
+const ouvintes = (sb, tabela, filtro) => sb.estado.ouvintes.filter(o => o.tabela === tabela && o.filtro === filtro).length;
+
+test("le a lista alheia aceita e guarda o dono do item", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  sb.tabelas.itens.set("x8", linhaDe("u3", "x8", { lista: "colecao", colecao: "l9" }));  // outra pessoa, que nao e a dona da l9
+  const pedidos = selecoes(sb);
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(PV.eu, "u1");
+  assert.deepEqual([PV.itens.has("x9"), PV.donoDe.get("x9"), PV.itens.has("x8"), PV.donoDe.has("x8")], [true, "u2", false, false]);
+  assert.equal(r("listaDoItem(PV.itens.get('x9'))"), "l9");
+  assert.equal(PV.pessoas.get("u2").nome, "Bia");
+  assert.ok(pedidos.some(p => p[0] === "itens" && p[1] === "id,dono,dados"), "a leitura das listas pede o dono");
+  assert.ok(pedidos.some(p => p[0] === "compartilhamentos" && p[1] === "dono,lista,convidado,estado,nome_lista,ver,colunas,mudado"));
+  assert.ok(pedidos.some(p => p[0] === "pessoas" && p[1] === "id,nome,email"));
+});
+
+test("sem o compartilhamento, item alheio nao aparece", async t => {
+  t.mock.method(console, "warn", () => {});
+  for (const caso of ["leitura dos compartilhamentos fora do ar", "sem a linha do compartilhamento"]) {
+    const sb = supabaseFalso();
+    comBia(sb);
+    if (caso.startsWith("sem")) sb.tabelas.compartilhamentos.clear();
+    else {
+      const original = sb.from;
+      sb.from = nome => {
+        const q = original.call(sb, nome);
+        if (nome === "compartilhamentos") q.then = (ok, erro) => Promise.resolve({ data: null, error: { message: "sem rede" } }).then(ok, erro);
+        return q;
+      };
+    }
+    const { B, PV, r } = carregar(sb);
+    await B.ligar(() => {});
+    assert.deepEqual([PV.pronto, PV.erro, PV.itens.has("x9"), PV.donoDe.has("x9")], [true, "", false, false], caso);
+    assert.equal(r("listasVisiveis().some(l => l.id === 'l9')"), false, caso);
+  }
+});
+
+test("item novo na lista alheia sobe com o dono da lista", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("B.item(novoItem({ id: 'n1', lista: 'colecao', colecao: 'l9', titulo: 'Pão' }))");
+  await esperar();
+  const n1 = sb.tabelas.itens.get("n1");
+  assert.deepEqual([n1.dono, n1.lista, n1.dados.colecao, PV.donoDe.get("n1"), PV.pendentes], ["u2", "colecao", "l9", "u2", 0]);
+});
+
+test("item meu sobe comigo", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  minhaLista(sb);
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("B.item(novoItem({ id: 'm1', lista: 'colecao', colecao: 'l1', titulo: 'Arroz' }))");
+  await esperar();
+  assert.deepEqual([sb.tabelas.itens.get("m1").dono, PV.donoDe.has("m1")], ["u1", false]);
+});
+
+test("desfazer item novo na lista alheia vai para o lixo do dono", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("B.item(novoItem({ id: 'n1', lista: 'colecao', colecao: 'l9', titulo: 'Pão' }))");
+  await esperar();
+  sb.estado.chamadas.length = 0;
+  r("B.apagarItem('n1')");
+  await esperar();
+  const n1 = sb.tabelas.itens.get("n1");
+  assert.deepEqual([n1.dono, n1.lista, n1.dados.lista, n1.dados.eraItem, n1.dados.colecao], ["u2", "lixo", "lixo", true, "l9"]);
+  assert.deepEqual(sb.estado.chamadas.filter(c => c[0] === "delete"), [], "nada de apagar de vez: o banco apagaria zero linhas");
+  assert.deepEqual([PV.itens.has("n1"), PV.pendentes], [false, 0]);
+});
+
+test("nao tira da lista um item alheio", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  minhaLista(sb);
+  const { B, r, guarda } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  r("B.item(novoItem({ id: 'm1', titulo: 'na fila' }))");  // a fila nao esta vazia
+  const foto = () => [guarda.getItem("pv:fila"), guarda.getItem("pv:cache"), JSON.stringify(r("[...PV.itens.entries()]")), JSON.stringify(r("[...PV.donoDe]"))];
+  const antes = foto();
+  for (const mudar of ["x.lista = 'proximas'", "x.colecao = 'l1'", "x.lista = 'feito'", "x.lista = 'lixo'"]) {
+    assert.throws(() => r(`var x = copia(PV.itens.get('x9')); ${mudar}; B.item(x)`), { message: "Esse item é da lista de outra pessoa: ele não muda de lista." }, mudar);
+  }
+  assert.deepEqual(foto(), antes, "nada mudou: nem a fila, nem o cache, nem a memoria");
+});
+
+test("recusa da lista alheia sai da fila", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  r("B.item(novoItem({ id: 'n1', lista: 'colecao', colecao: 'l9', titulo: 'Pão' }))");  // sem internet: fica na fila
+  await esperar();
+  compartilhar(sb, { estado: "saiu" });  // a Bia me tirou da lista
+  sb.estado.recusar = (nome, linha) => (linha.id === "n1" ? { code: "42501", message: 'new row violates row-level security policy for table "itens"', status: 403 } : null);
+  sb.estado.foraDoAr = false;
+  r("B.item(novoItem({ id: 'm1', titulo: 'minha, depois dela' }))");
+  await esperar(); await esperar();
+  assert.deepEqual([sb.tabelas.itens.has("n1"), sb.tabelas.itens.has("m1"), PV.pendentes], [false, true, 0]);
+  assert.equal(PV.erro, "A lista Compras não está mais compartilhada com você; essa mudança não foi salva.");
+});
+
+/* Duas janelas: a de cima guardou um item na lista da Bia sem internet; a Bia me tirou da lista. A outra janela le a fila
+   comum: o item e da Bia (a mudanca na fila diz), nao meu, e nao pode cair em "Um dia". */
+test("item alheio na fila de outra janela continua da dona e sai com a lista", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  comBia(sb);
+  const a = carregar(sb, guarda), b = carregar(sb, guarda);
+  await a.B.ligar(() => {}); await b.B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  a.r("B.item(novoItem({ id: 'n1', lista: 'colecao', colecao: 'l9', titulo: 'Pão' }))");
+  await esperar();
+  sb.estado.foraDoAr = false;
+  compartilhar(sb, { estado: "saiu" });
+  assert.equal(await b.B.atualizar(), true);
+  assert.deepEqual([b.PV.itens.has("n1"), b.PV.itens.has("x9"), b.r("listasVisiveis().some(l => l.id === 'l9')")], [false, false, false]);
+});
+
+test("403 de outro tipo continua na fila", async () => {
+  for (const [caso, recusa, id, campos] of [
+    ["sessao vencida na lista alheia", { code: "PGRST301", message: "JWT expired", status: 403 }, "n1", { lista: "colecao", colecao: "l9" }],
+    ["42501 numa mudanca minha", { code: "42501", message: "row-level security", status: 403 }, "m1", {}],
+  ]) {
+    const sb = supabaseFalso();
+    comBia(sb);
+    const { B, PV, r } = carregar(sb);
+    await B.ligar(() => {});
+    sb.estado.recusar = (nome, linha) => (linha.id === id ? recusa : null);
+    r(`B.item(novoItem(Object.assign({ id: ${JSON.stringify(id)} }, ${JSON.stringify(campos)})))`);
+    await esperar(); await esperar();
+    assert.deepEqual([[...B.idsPendentes()], PV.erro, sb.tabelas.itens.has(id)], [[id], "", false], caso);
+  }
+});
+
+test("arquivo sem o lixo dos outros", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  sb.tabelas.itens.set("lx2", linhaDe("u2", "lx2", { lista: "lixo", eraItem: true, colecao: "l9" }));
+  sb.tabelas.itens.set("lx1", linhaItem("lx1", { lista: "lixo" }));
+  const pedidos = selecoes(sb);
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  pedidos.length = 0;
+  await B.buscarArquivo();
+  assert.deepEqual([...PV.arquivo.map(i => i.id)], ["lx1"]);
+  assert.deepEqual(pedidos, [["itens", "id,dono,dados"]]);
+});
+
+test("convidar chama a funcao com o retrato", async () => {
+  const sb = supabaseFalso();
+  minhaLista(sb);
+  sb.estado.aoRpc = (nome, a) => {
+    if (nome === "convidar") {
+      compartilhar(sb, { dono: "u1", lista: a.p_lista, convidado: "u2", estado: "convite", nome_lista: a.p_nome });
+      sb.tabelas.pessoas.set("u2", { id: "u2", nome: "Bia", email: "bia@exemplo.com" });
+    }
+    return { data: null, error: null };
+  };
+  const { B, PV, guarda } = carregar(sb);
+  await B.ligar(() => {});
+  await B.convidar("l1", "bia@exemplo.com");
+  assert.deepEqual(sb.estado.rpcs, [["convidar", { p_lista: "l1", p_email: "bia@exemplo.com", p_nome: "Compras", p_ver: "tick", p_colunas: COLUNAS_DE_FABRICA }]]);
+  assert.deepEqual([PV.compartilhamentos.length, PV.compartilhamentos[0].estado, PV.pessoas.get("u2").nome], [1, "convite", "Bia"], "releu");
+  assert.equal(JSON.parse(guarda.getItem("pv:cache")).compartilhamentos.length, 1);
+});
+
+test("erro do banco vira a mensagem", async () => {
+  const sb = supabaseFalso();
+  minhaLista(sb);
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.aoRpc = () => ({ data: null, error: { message: "Não achei ninguém com esse e-mail no Plano de Voo." } });
+  await assert.rejects(B.convidar("l1", "ninguem@exemplo.com"), { message: "Não achei ninguém com esse e-mail no Plano de Voo." });
+  sb.estado.aoRpc = () => ({ data: null, error: { message: "Esse e-mail é o seu.", code: "P0001", details: null, hint: null }, status: 400 });
+  await assert.rejects(B.convidar("l1", "ana@exemplo.com"), { message: "Esse e-mail é o seu." });
+  sb.estado.foraDoAr = true;
+  for (const chamar of [() => B.convidar("l1", "bia@exemplo.com"), () => B.responderConvite("u2", "l9", true), () => B.sairDoCompartilhamento("u2", "l9", "u1"),
+    () => B.retratarLista("l1"), () => B.mudarMeuNome("Ana")]) {
+    await assert.rejects(chamar(), { message: "Sem internet: tente de novo com conexão." });
+  }
+});
+
+test("aceitar le de novo e escuta o dono", async () => {
+  const sb = supabaseFalso();
+  comBia(sb, { estado: "convite" });
+  sb.estado.aoRpc = (nome, a) => {
+    if (nome === "responder_convite") compartilhar(sb, { dono: a.p_dono, lista: a.p_lista, estado: a.p_aceitar ? "aceito" : "recusado" });
+    return { data: null, error: null };
+  };
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.deepEqual([PV.itens.has("x9"), ouvintes(sb, "itens", "dono=eq.u2")], [false, 0], "convite ainda nao aceito");
+  await B.responderConvite("u2", "l9", true);
+  assert.deepEqual(sb.estado.rpcs, [["responder_convite", { p_dono: "u2", p_lista: "l9", p_aceitar: true }]]);
+  assert.deepEqual([PV.itens.has("x9"), PV.donoDe.get("x9")], [true, "u2"]);
+  assert.deepEqual([ouvintes(sb, "itens", "dono=eq.u2"), ouvintes(sb, "itens", "dono=eq.u1"), ouvintes(sb, "compartilhamentos", "dono=eq.u1"),
+    ouvintes(sb, "compartilhamentos", "convidado=eq.u1")], [1, 1, 1, 1], "um canal so, agora com a dona da lista");
+});
+
+test("ao vivo: item da lista alheia entra com o dono; de lista dela que nao e minha, nao", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  sb.aoVivo("itens", linhaDe("u2", "x7", { lista: "colecao", colecao: "l9", titulo: "Café" }), "INSERT");
+  sb.aoVivo("itens", linhaDe("u2", "x6", { lista: "colecao", colecao: "l5", titulo: "de outra lista dela" }), "INSERT");
+  assert.deepEqual([PV.itens.get("x7").titulo, PV.donoDe.get("x7"), PV.itens.has("x6"), PV.donoDe.has("x6")], ["Café", "u2", false, false]);
+});
+
+test("conferirCompartilhadas manda o retrato que mudou", async () => {
+  const sb = supabaseFalso();
+  minhaLista(sb);
+  const retrato = { nome_lista: "Compras", ver: "tick", colunas: COLUNAS_DE_FABRICA };
+  compartilhar(sb, Object.assign({ dono: "u1", lista: "l1", convidado: "u2", estado: "aceito" }, retrato));
+  compartilhar(sb, Object.assign({ dono: "u1", lista: "l1", convidado: "u3", estado: "convite" }, retrato));
+  compartilhar(sb, { dono: "u1", lista: "l1", convidado: "u4", estado: "saiu", nome_lista: "Velho" });
+  sb.estado.aoRpc = (nome, a) => {
+    for (const c of sb.tabelas.compartilhamentos.values()) {
+      if (c.lista !== a.p_lista || !["convite", "aceito"].includes(c.estado)) continue;
+      if (nome === "retratar_lista") Object.assign(c, { nome_lista: a.p_nome, ver: a.p_ver, colunas: JSON.parse(JSON.stringify(a.p_colunas)) });
+      if (nome === "sair_do_compartilhamento" && c.convidado === a.p_convidado) c.estado = "saiu";
+    }
+    return { data: null, error: null };
+  };
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  assert.deepEqual(sb.estado.rpcs, [], "retrato igual: nenhuma chamada");
+  // renomeada sem internet: o retrato fica velho ate a proxima leitura completa, que o conserta
+  sb.estado.foraDoAr = true;
+  B.cfg({ "lista.l1": { nome: "Mercado", ordem: 1, ver: "tick", relembrar: false, criada: 1 } });
+  await B.retratarLista("l1").catch(() => {});
+  sb.estado.foraDoAr = false;
+  sb.estado.rpcs.length = 0;
+  await B.voltouRede();
+  assert.deepEqual(sb.estado.rpcs, [["retratar_lista", { p_lista: "l1", p_nome: "Mercado", p_ver: "tick", p_colunas: COLUNAS_DE_FABRICA }]], "uma chamada pela lista");
+  sb.estado.rpcs.length = 0;
+  assert.equal(await B.atualizar(), true);
+  assert.deepEqual(sb.estado.rpcs, [], "consertado: nada a mandar");
+  // a lista apagada: cada convidado ainda na lista (convite ou aceito) sai dela; erro da funcao nao derruba a leitura
+  B.cfg({ "lista.l1": null });
+  await esperar();
+  const responder = sb.estado.aoRpc;
+  sb.estado.aoRpc = () => ({ data: null, error: { message: "falhou" } });
+  assert.equal(await B.atualizar(), true, "erro engolido");
+  sb.estado.aoRpc = responder;
+  sb.estado.rpcs.length = 0;
+  await B.atualizar();
+  assert.deepEqual(sb.estado.rpcs.sort((a, b) => a[1].p_convidado.localeCompare(b[1].p_convidado)), [
+    ["sair_do_compartilhamento", { p_dono: "u1", p_lista: "l1", p_convidado: "u2" }],
+    ["sair_do_compartilhamento", { p_dono: "u1", p_lista: "l1", p_convidado: "u3" }]]);
+  sb.estado.rpcs.length = 0;
+  await B.atualizar();
+  assert.deepEqual(sb.estado.rpcs, [], "ja sairam");
+});
+
+test("evento ao vivo de saida esquece a lista", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  let avisos = 0;
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => { avisos++; });
+  assert.deepEqual([PV.itens.has("x9"), ouvintes(sb, "itens", "dono=eq.u2")], [true, 1]);
+  const canais = sb.estado.canais.length, antes = avisos;
+  // convite de outra lista da Bia: as donas aceitas nao mudam, o canal fica
+  sb.aoVivo("compartilhamentos", compartilhar(sb, { lista: "l8", estado: "convite", nome_lista: "Filmes" }), "INSERT");
+  assert.deepEqual([PV.compartilhamentos.length, sb.estado.canais.length, avisos > antes], [2, canais, true]);
+  // a Bia me tirou da Compras
+  sb.aoVivo("compartilhamentos", compartilhar(sb, { estado: "saiu" }));
+  assert.deepEqual([PV.itens.has("x9"), PV.donoDe.has("x9"), PV.compartilhamentos.length], [false, false, 2]);
+  await esperar(); await esperar();
+  assert.deepEqual([PV.itens.has("x9"), sb.estado.canais.length, ouvintes(sb, "itens", "dono=eq.u2"), ouvintes(sb, "itens", "dono=eq.u1")], [false, canais + 1, 0, 1],
+    "escutou de novo, sem a Bia");
+});
+
+test("sair do compartilhamento e mudar o nome chamam a funcao e releem", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  sb.tabelas.pessoas.set("u1", { id: "u1", nome: "c", email: "c@x.com" });
+  sb.estado.aoRpc = (nome, a) => {
+    if (nome === "sair_do_compartilhamento") compartilhar(sb, { dono: a.p_dono, lista: a.p_lista, convidado: a.p_convidado, estado: "saiu" });
+    if (nome === "mudar_meu_nome") sb.tabelas.pessoas.set("u1", { id: "u1", nome: a.p_nome, email: "c@x.com" });
+    return { data: null, error: null };
+  };
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  await B.sairDoCompartilhamento("u2", "l9", "u1");
+  assert.deepEqual([PV.compartilhamentos[0].estado, PV.itens.has("x9"), PV.donoDe.has("x9")], ["saiu", false, false]);
+  await B.mudarMeuNome("Ana");
+  assert.deepEqual(sb.estado.rpcs, [["sair_do_compartilhamento", { p_dono: "u2", p_lista: "l9", p_convidado: "u1" }], ["mudar_meu_nome", { p_nome: "Ana" }]]);
+  assert.equal(PV.pessoas.get("u1").nome, "Ana");
+});
+
+test("cache traz a lista alheia ao abrir", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  comBia(sb);
+  const um = carregar(sb, guarda);
+  await um.B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  const dois = carregar(sb, guarda);
+  await dois.B.ligar(() => {});
+  assert.deepEqual([dois.PV.eu, dois.PV.itens.has("x9"), dois.PV.donoDe.get("x9"), dois.PV.compartilhamentos.length, dois.PV.pessoas.get("u2").nome],
+    ["u1", true, "u2", 1, "Bia"]);
+  assert.equal(dois.r("listaDoItem(PV.itens.get('x9'))"), "l9");
+});
+
+test("sair limpa tudo", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  comBia(sb);
+  const { B, PV } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  assert.deepEqual([PV.eu, PV.compartilhamentos.length, PV.pessoas.size, PV.donoDe.size], ["u1", 1, 1, 1]);
+  await B.sair();
+  assert.deepEqual([PV.eu, PV.compartilhamentos.length, PV.pessoas.size, PV.donoDe.size, guarda.getItem("pv:cache")], [null, 0, 0, 0, "null"]);
+  assert.equal(sb.estado.ouvintes.length, 0, "o canal saiu junto");
+});
+
+test("historico pede tambem quem gravou", async () => {
+  const sb = supabaseFalso();
+  const pedidos = selecoes(sb);
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  await B.historico({});
+  assert.ok(pedidos.some(p => p[0] === "historico" && p[1].split(",").includes("quem")));
+});
+
+test("banco local nao compartilha", async () => {
+  const { r } = carregar(supabaseFalso());
+  r("var L = criarBancoLocal();");
+  for (const chamada of ["convidar('l1', 'bia@exemplo.com')", "responderConvite('u2', 'l9', true)", "sairDoCompartilhamento('u2', 'l9', 'u1')", "retratarLista('l1')",
+    "mudarMeuNome('Ana')"]) {
+    await assert.rejects(r("L." + chamada), { message: "No modo local não dá para compartilhar." }, chamada);
+  }
+  assert.equal(await r("L.conferirCompartilhadas()"), undefined);
 });

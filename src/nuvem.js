@@ -11,9 +11,13 @@
    - tarefa nunca e trocada as cegas: o que chega e o que ja esta aqui passam por juntarItem
      (avisos.js), igual ao que o banco faz. Depois de subir, a pagina adota o que o banco guardou;
    - respostas aos lembretes so se acrescentam; planos, processos e tipos de aviso valem pela gravacao mais nova.
-     O banco ainda recusa, SEM dar erro, um rascunho por cima de um plano que ja decolou. */
+     O banco ainda recusa, SEM dar erro, um rascunho por cima de um plano que ja decolou.
+   - listas compartilhadas (compartilhar.js): o item de lista de outra pessoa e lido, gravado e ouvido na linha do DONO da
+     lista; PV.donoDe guarda de quem e cada um. Convite, resposta, saida, retrato e nome so mudam por funcao do banco. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
+const COLUNAS_COMPARTILHAMENTO = "dono,lista,convidado,estado,nome_lista,ver,colunas,mudado";
+const SEM_INTERNET = "Sem internet: tente de novo com conexão.";
 const SEM_CONEXAO = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
 const VALIDADE_DOS_DADOS = 30000;  // depois disso, o que veio do banco nao serve de prova para calar um aviso
 
@@ -57,6 +61,7 @@ function comRecado(consulta, rec) {
 function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
+  let donosOuvidos = "", nCanal = 0;  // as donas das listas que aceitei, como o canal aberto as escuta
   let sondouPausa = false, leiturasBoas = 0;  // a sonda do banco pausado: uma vez por sequencia de falhas
   let doAparelho = [];  // respostas dadas na notificacao e ainda na fila do Android
   const retratos = criarRetratos();
@@ -119,7 +124,8 @@ function criarBanco(cliente, guarda, opcoes) {
 
   function salvarCache() {
     gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], cfg: PV.cfg,
-      tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => PV.itens.has(x.item)) });
+      tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => PV.itens.has(x.item)),
+      compartilhamentos: PV.compartilhamentos, pessoas: [...PV.pessoas], donoDe: [...PV.donoDe] });
   }
   /* poe na tela uma versao que NAO e mudanca desta pagina (veio do banco, do cache ou da notificacao) */
   function adotar(it) {
@@ -146,6 +152,7 @@ function criarBanco(cliente, guarda, opcoes) {
       if (op.tabela === "planos") { if (op.apagar) PV.planos.delete(op.id); else PV.planos.set(op.id, copia(op.dados)); continue; }
       if (op.tabela === "processos") { if (op.apagar) PV.processos.delete(op.id); else PV.processos.set(op.id, copia(op.dados)); continue; }
       if (op.apagar) { PV.itens.delete(op.id); continue; }
+      if (op.dono && op.dono !== dono) PV.donoDe.set(op.id, op.dono);  // item de outra pessoa (outra janela pode te-lo criado)
       const doBanco = PV.itens.get(op.id);
       adotar(doBanco ? juntarItem(doBanco, op.dados) : copia(op.dados));
     }
@@ -173,7 +180,7 @@ function criarBanco(cliente, guarda, opcoes) {
     if (op.tabela === "config") return comRecado(cliente.from("config").upsert({ dono, dados: op.dados }), rec);
     if (op.tabela === "respostas") return comRecado(cliente.from("respostas").upsert(op.dados, { onConflict: "id", ignoreDuplicates: true }), rec);
     if (op.apagar) return comRecado(cliente.from(op.tabela).delete(), rec).eq("id", op.id);
-    const linha = { id: op.id, dono, dados: op.dados, mudado: new Date(op.dados.mudado || Date.now()).toISOString() };
+    const linha = { id: op.id, dono: op.dono || dono, dados: op.dados, mudado: new Date(op.dados.mudado || Date.now()).toISOString() };
     if (op.tabela === "tipos_aviso") return comRecado(cliente.from("tipos_aviso").upsert(linha, { onConflict: "dono,id" }), rec);
     if (op.tabela !== "itens") return comRecado(cliente.from(op.tabela).upsert(linha), rec);
     linha.lista = op.dados.lista;
@@ -224,6 +231,13 @@ function criarBanco(cliente, guarda, opcoes) {
         if (!op) break;
         let r;
         try { r = await executar(op); } catch (e) { r = { error: e }; }
+        /* a RLS recusou a mudanca de um item de outra pessoa: a lista nao esta mais comigo. Tentar de novo nao adianta;
+           o 401/403 de sessao vencida (outro codigo) continua sendo tentado. */
+        if (r && r.error && String(r.error.code) === "42501" && op.dono && op.dono !== dono) {
+          PV.erro = "A lista " + op.nomeLista + " não está mais compartilhada com você; essa mudança não foi salva.";
+          gravarFila(lerFila().filter(o => o.uid !== op.uid));
+          continue;
+        }
         if (permanente(r)) {
           PV.erro = "Uma mudança não foi salva e foi descartada (" + String(r.error.message || "recusada pelo banco").slice(0, 80) + "). As outras seguiram.";
           gravarFila(lerFila().filter(o => o.uid !== op.uid));
@@ -248,7 +262,27 @@ function criarBanco(cliente, guarda, opcoes) {
       if (antes !== PV.pendentes || PV.erro) avisar();
     }
   }
+  /* A linha de item de outra pessoa so vale se e da lista que ela compartilhou comigo e eu aceitei. `donas`: lista -> dona,
+     de listasDeOutros() (a leitura inteira faz a conta uma vez so). */
+  const linhaAlheiaVale = (l, donas) => (donas ? donas.get(l.dados && l.dados.colecao) : donoDaLista(l.dados && l.dados.colecao)) === l.dono;
+  const donasAceitas = () => [...new Set(listasDeOutros().map(l => l.dono))].sort().join(",");
+  const daLinha = c => copia({ dono: c.dono, lista: c.lista, convidado: c.convidado, estado: c.estado, nome_lista: c.nome_lista, ver: c.ver, colunas: c.colunas, mudado: c.mudado });
+  /* Convite, resposta ou saida chegou: troca a linha. Se mudaram as donas das listas aceitas, o canal escuta outras e a
+     leitura inteira traz (ou tira) os itens delas. */
+  function aoVivoCompartilhamento(evento) {
+    const c = evento.new;
+    if (!c || !c.dono || !c.lista || !c.convidado) return;
+    const chave = x => [x.dono, x.lista, x.convidado].join(" ");
+    PV.compartilhamentos = [...PV.compartilhamentos.filter(x => chave(x) !== chave(c)), daLinha(c)];
+    esquecerListasQueSairam();
+    salvarCache();
+    avisar();
+    if (donasAceitas() === donosOuvidos) return;
+    escutar();
+    recarregar().catch(() => { PV.frescoEm = 0; });
+  }
   function aoVivo(tabela, evento) {
+    if (tabela === "compartilhamentos") return aoVivoCompartilhamento(evento);
     const mapa = tabela === "itens" ? PV.itens : tabela === "processos" ? PV.processos : PV.planos;
     if (tabela === "config") {
       if (evento.new) {  // o que este aparelho mudou e ainda nao subiu vale por cima do que chegou
@@ -262,6 +296,10 @@ function criarBanco(cliente, guarda, opcoes) {
     if (!id) return;
     if (tabela === "respostas") { if (evento.new && evento.new.item) { porResposta(copia(evento.new)); tocar("r:" + chaveDoLembrete(evento.new)); salvarCache(); avisar(); } return; }
     if (tabela === "tipos_aviso") { if (evento.new && evento.new.dados) { porTipo(id, evento.new.dados); tocar("t:" + id); salvarCache(); avisar(); } return; }
+    if (tabela === "itens" && evento.eventType !== "DELETE" && evento.new && evento.new.dono && evento.new.dono !== dono) {
+      if (!linhaAlheiaVale(evento.new)) return;  // a mesma regra da leitura
+      PV.donoDe.set(id, evento.new.dono);
+    }
     const naFila = pendente(tabela, id), atual = mapa.get(id);
     if (naFila && (tabela !== "itens" || evento.eventType === "DELETE" || !atual)) return;
     tocar((tabela === "itens" ? "i:" : tabela === "processos" ? "pr:" : "p:") + id);
@@ -277,17 +315,22 @@ function criarBanco(cliente, guarda, opcoes) {
     salvarCache();
     avisar();
   }
+  /* Um canal so: o que e meu, os itens de cada dona de lista que aceitei e os compartilhamentos (os meus, como dona, e os
+     que me convidam). Escutar de novo tira o canal de antes; o nome novo nao cruza com o que esta saindo. */
   function escutar() {
-    if (!cliente.channel) return;
-    canal = cliente.channel("plano-de-voo");
-    for (const tabela of ["itens", "planos", "processos", "config", "tipos_aviso", "respostas"]) {
-      canal.on("postgres_changes", { event: "*", schema: "public", table: tabela, filter: "dono=eq." + dono }, ev => aoVivo(tabela, ev));
-    }
+    if (!cliente.channel || !dono) return;
+    if (canal && cliente.removeChannel) cliente.removeChannel(canal);
+    canal = cliente.channel(++nCanal > 1 ? "plano-de-voo-" + nCanal : "plano-de-voo");
+    const ouvir = (tabela, filtro, fn) => canal.on("postgres_changes", { event: "*", schema: "public", table: tabela, filter: filtro }, fn);
+    for (const tabela of ["itens", "planos", "processos", "config", "tipos_aviso", "respostas"]) ouvir(tabela, "dono=eq." + dono, ev => aoVivo(tabela, ev));
+    donosOuvidos = donasAceitas();
+    for (const d of donosOuvidos ? donosOuvidos.split(",") : []) ouvir("itens", "dono=eq." + d, ev => aoVivo("itens", ev));
+    for (const campo of ["dono", "convidado"]) ouvir("compartilhamentos", campo + "=eq." + dono, ev => aoVivo("compartilhamentos", ev));
     canal.subscribe();
   }
   async function recarregar() {
     const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
-    const [a, b, pr, c, t, resp, dosPlanos, feitas, dasListas, feitasDasListas] = await Promise.all([
+    const [a, b, pr, c, t, resp, dosPlanos, feitas, dasListas, feitasDasListas, comp, pess] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("processos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
@@ -298,8 +341,12 @@ function criarBanco(cliente, guarda, opcoes) {
       cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).order("mudado", { ascending: false }).limit(1000),
       cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).order("mudado", { ascending: false }).limit(1000),
       // listas (filmes, ideias...): o item de lista e o ticado que ficou nela; a falha deles e tolerada, como a dos processos
-      cliente.from("itens").select("id,dados").eq("lista", "colecao").order("mudado", { ascending: false }).limit(1000),
+      // o dono vem junto: o item de lista pode ser de outra pessoa (lista compartilhada comigo)
+      cliente.from("itens").select("id,dono,dados").eq("lista", "colecao").order("mudado", { ascending: false }).limit(1000),
       cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>colecao", "is", null).order("mudado", { ascending: false }).limit(1000),
+      // compartilhamentos e pessoas: a falha deles e tolerada, como a dos processos (fica o que havia)
+      cliente.from("compartilhamentos").select(COLUNAS_COMPARTILHAMENTO),
+      cliente.from("pessoas").select("id,nome,email"),
     ]);
     /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
     if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
@@ -310,6 +357,13 @@ function criarBanco(cliente, guarda, opcoes) {
       return false;
     }
     const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
+    /* de quem e cada lista: os compartilhamentos e a configuracao (a minha lista com o mesmo id vale) antes dos itens */
+    if (comp.error) console.warn("Plano de Voo: nao consegui ler os compartilhamentos; ficam os que ja estavam.", comp.error.message || comp.error);
+    else PV.compartilhamentos = comp.data.map(daLinha);
+    if (pess.error) console.warn("Plano de Voo: nao consegui ler os nomes das pessoas; ficam os que ja estavam.", pess.error.message || pess.error);
+    else PV.pessoas = new Map(pess.data.map(x => [x.id, copia(x)]));
+    PV.cfg = c.data ? copia(c.data.dados) : {};
+    const donas = new Map(listasDeOutros().map(l => [l.id, l.dono]));
     PV.itens = new Map();
     /* as duas leituras das listas ficam fora da conta do erro: se falham, ficam as linhas que ja estavam na tela */
     for (const [leitura, e] of [[dasListas, it => it.lista === "colecao"], [feitasDasListas, it => it.lista === "feito" && !!it.colecao]]) {
@@ -318,6 +372,10 @@ function criarBanco(cliente, guarda, opcoes) {
       for (const [id, it] of aqui) if (e(it)) PV.itens.set(id, it);
     }
     for (const l of [...a.data, ...dosPlanos.data, ...feitas.data, ...(dasListas.error ? [] : dasListas.data), ...(feitasDasListas.error ? [] : feitasDasListas.data)]) {
+      if (l.dono && l.dono !== dono) {  // de outra pessoa: so o da lista que ela compartilhou comigo
+        if (!linhaAlheiaVale(l, donas)) continue;
+        PV.donoDe.set(l.id, l.dono);
+      }
       const x = copia(l.dados);
       // mudou de lista entre uma leitura e outra: veio duas vezes
       if (!mexeu("i:" + l.id)) adotar(PV.itens.has(l.id) ? juntarItem(PV.itens.get(l.id), x) : x);
@@ -341,7 +399,6 @@ function criarBanco(cliente, guarda, opcoes) {
       }
       for (const [id, p] of processosDaqui) if (mexeu("pr:" + id) && !PV.processos.has(id)) PV.processos.set(id, p);
     }
-    PV.cfg = c.data ? copia(c.data.dados) : {};
     PV.tipos = new Map();
     for (const l of t.data) porTipo(l.id, l.dados);
     for (const [id, dados] of tiposDaqui) if (mexeu("t:" + id)) porTipo(id, dados);
@@ -349,6 +406,7 @@ function criarBanco(cliente, guarda, opcoes) {
     for (const [k, linha] of respostasDaqui) if (mexeu("r:" + k)) porResposta(linha);
     for (const l of resp.data) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
     aplicarFila();
+    esquecerListasQueSairam();  // e o donoDe do item que nao veio mais
     PV.frescoEm = a.data.length < 1000 ? agora() : 0;  // lista cortada nao prova que uma tarefa sumiu
     PV.leuEm = agora();
     PV.pronto = true;
@@ -356,7 +414,57 @@ function criarBanco(cliente, guarda, opcoes) {
     sondouPausa = false; leiturasBoas++;
     salvarCache();
     avisar();
+    await conferirCompartilhadas();
     return true;
+  }
+
+  /* ---- as funcoes do banco das listas compartilhadas ---- */
+  /* Rejeita com Error(texto): o do banco, ou o de sem internet (a biblioteca devolve status 0 quando a rede falha). */
+  async function chamar(nome, args) {
+    let r;
+    try { r = await cliente.rpc(nome, args); } catch (e) { throw new Error(SEM_INTERNET); }
+    if (r && r.error) throw new Error(r.status === 0 || !r.error.message ? SEM_INTERNET : String(r.error.message));
+    return r ? r.data : null;
+  }
+  /* o retrato da definicao da lista, que o convidado usa para monta-la */
+  function retratoDe(listaId) {
+    const L = listaPorId(listaId);
+    return L ? { p_nome: L.nome, p_ver: L.ver, p_colunas: L.colunas } : { p_nome: "", p_ver: "tick", p_colunas: listaColunasPadrao() };
+  }
+  /* Le de novo compartilhamentos e pessoas (o que falhar fica como estava). */
+  async function lerCompartilhados() {
+    let comp, pess;
+    try {
+      [comp, pess] = await Promise.all([cliente.from("compartilhamentos").select(COLUNAS_COMPARTILHAMENTO), cliente.from("pessoas").select("id,nome,email")]);
+    } catch (e) { return; }
+    if (!dono) return;  // saiu da conta enquanto lia
+    if (!comp.error) PV.compartilhamentos = comp.data.map(daLinha);
+    if (!pess.error) PV.pessoas = new Map(pess.data.map(x => [x.id, copia(x)]));
+    esquecerListasQueSairam();
+    salvarCache();
+    avisar();
+  }
+  async function sairDoCompartilhamento(donoDaLista, listaId, convidado) {
+    await chamar("sair_do_compartilhamento", { p_dono: donoDaLista, p_lista: listaId, p_convidado: convidado });
+    await lerCompartilhados();
+  }
+  async function retratarLista(listaId) {
+    if (!listaPorId(listaId)) return;  // a lista sumiu: quem cuida e conferirCompartilhadas (os convidados saem)
+    await chamar("retratar_lista", Object.assign({ p_lista: listaId }, retratoDe(listaId)));
+  }
+  /* Conserta o que ficou para tras sem internet, nas minhas listas com convidado na lista (convite ou aceito): o retrato
+     que mudou vai de novo; a lista que nao existe mais solta cada convidado. Erros engolidos: a proxima leitura tenta de novo. */
+  async function conferirCompartilhadas() {
+    if (!dono) return;
+    const minhas = new Map(listasCompletas().map(l => [l.id, l])), retratadas = new Set();
+    const igual = (c, L) => c.nome_lista === L.nome && c.ver === L.ver && JSON.stringify(listaColunasValidas(c.colunas)) === JSON.stringify(L.colunas);
+    for (const c of PV.compartilhamentos.filter(x => x.dono === dono && (x.estado === "convite" || x.estado === "aceito"))) {
+      const L = minhas.get(c.lista);
+      try {
+        if (!L) await sairDoCompartilhamento(dono, c.lista, c.convidado);
+        else if (!retratadas.has(c.lista) && !igual(c, L)) { retratadas.add(c.lista); await retratarLista(c.lista); }
+      } catch (e) { /* engolido */ }
+    }
   }
 
   return {
@@ -367,6 +475,7 @@ function criarBanco(cliente, guarda, opcoes) {
       try { quem = await sessao.obter(); } catch (e) { quem = null; }
       if (!quem) { PV.precisaEntrar = true; PV.pronto = false; avisar(); return; }
       dono = quem.usuario;
+      PV.eu = dono;  // antes de tudo: sem ele, listasDeOutros() fica vazia e esquecerListasQueSairam() tiraria todo item alheio
       PV.precisaEntrar = false;
       PV.email = quem.email;
       const guardado = ler(CHAVE_CACHE, null);
@@ -375,6 +484,9 @@ function criarBanco(cliente, guarda, opcoes) {
         PV.tipos = new Map(guardado.tipos || []);
         PV.respostas = new Map();
         for (const x of guardado.respostas || []) porResposta(x);
+        PV.compartilhamentos = guardado.compartilhamentos || [];  // cache de antes das listas compartilhadas nao tem as tres
+        PV.pessoas = new Map(guardado.pessoas || []);
+        PV.donoDe = new Map(guardado.donoDe || []);
         for (const i of guardado.itens) adotar(i);
         PV.planos = new Map(guardado.planos.map(p => [p.id, p]));
         PV.processos = new Map((guardado.processos || []).map(p => [p.id, p]));  // cache de antes dos processos nao tem a chave
@@ -397,14 +509,20 @@ function criarBanco(cliente, guarda, opcoes) {
     /* o id do dono que esta na conta (null fora dela): as gravacoes guardadas no aparelho so sobem para ele */
     quem() { return dono; },
     idsPendentes() { return lerFila().filter(op => op.tabela === "itens").map(op => op.id); },
-    /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao. soSeNovo: veja criarItem. */
+    /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao. soSeNovo: veja criarItem.
+       Item de outra pessoa (o que ja e dela, ou o novo na lista dela) sobe na linha dela, e so se continua item comum da
+       mesma lista dela; senao lanca antes de mudar qualquer coisa. */
     item(it, { porAdiar = false, soSeNovo = false } = {}) {
+      const deQuem = PV.donoDe.get(it.id) || (it.colecao ? donoDaLista(it.colecao) : null), alheio = !!deQuem && deQuem !== dono;
+      if (alheio && (!itemComum(it) || donoDaLista(it.colecao) !== deQuem)) throw new Error(CP_ITEM_ALHEIO);
+      if (alheio) PV.donoDe.set(it.id, deQuem);
       const fim = retratos.antesDeGravar(it, porAdiar);
       tocar("i:" + it.id);
       it.mudado = depoisDe(it.mudado);
       if (ficaNaMemoria(it)) PV.itens.set(it.id, it); else PV.itens.delete(it.id);
       PV.arquivo = PV.arquivo.map(i => (i.id === it.id ? it : i));
-      enfileirar(Object.assign({ tabela: "itens", id: it.id, dados: copia(it) }, soSeNovo ? { soSeNovo } : {}));
+      enfileirar(Object.assign({ tabela: "itens", id: it.id, dados: copia(it) }, soSeNovo ? { soSeNovo } : {},
+        alheio ? { dono: deQuem, nomeLista: listaPorId(it.colecao).nome } : {}));
       if (fim) this.resposta(Object.assign(fim, { resposta: "encerrado" }));
     },
     /* Cria um item de id fixo. Se ele ja existe (aqui ou no banco, mesmo editado), nada muda. */
@@ -441,6 +559,13 @@ function criarBanco(cliente, guarda, opcoes) {
     },
     async gravarItem(it) { this.item(it); },
     apagarItem(id) {
+      /* item de outra pessoa nao se apaga de vez (o banco apagaria zero linhas, sem erro, e ele voltaria na leitura): vai
+         para o lixo, que e da dona da lista. E o "Desfazer" logo depois de guardar um item novo na lista dela. */
+      if (PV.donoDe.has(id)) {
+        const it = PV.itens.get(id) || PV.arquivo.find(i => i.id === id);
+        if (it) this.item(Object.assign(copia(it), { lista: "lixo", eraItem: true }));
+        return;
+      }
       const fim = retratos.antesDeApagar(id);
       tocar("i:" + id);
       PV.itens.delete(id);
@@ -470,9 +595,9 @@ function criarBanco(cliente, guarda, opcoes) {
       enfileirar({ tabela: "config", id: dono, dados: Object.assign({}, op && op.dados, copia(parcial)) });
     },
     async buscarArquivo() {
-      const r = await cliente.from("itens").select("id,dados").in("lista", ["feito", "lixo"]).order("mudado", { ascending: false }).limit(500);
+      const r = await cliente.from("itens").select("id,dono,dados").in("lista", ["feito", "lixo"]).order("mudado", { ascending: false }).limit(500);
       if (r.error) { PV.erro = "Não consegui abrir o arquivo agora (sem conexão?)."; return; }
-      PV.arquivo = r.data.map(l => copia(l.dados));
+      PV.arquivo = r.data.filter(l => !l.dono || l.dono === dono).map(l => copia(l.dados));  // o lixo da lista compartilhada e da dona dela
       for (const i of PV.arquivo) retratos.guardar(i);
     },
     /* ---- o registro (historico): o banco anota sozinho; a pagina so le ----
@@ -482,7 +607,7 @@ function criarBanco(cliente, guarda, opcoes) {
     async historico({ tabela, alvo, antesDe, limite = 100 } = {}) {
       if (!dono) return null;
       try {
-        let q = cliente.from("historico").select("id,tabela,alvo,acao,em,feito_em,aparelho,titulo,campos,origem,agente,via,lugar");
+        let q = cliente.from("historico").select("id,tabela,alvo,acao,em,feito_em,aparelho,titulo,campos,origem,agente,via,lugar,quem");
         if (tabela) q = q.eq("tabela", tabela);
         if (alvo) q = q.eq("alvo", alvo);
         if (antesDe != null) q = q.lt("id", antesDe);
@@ -507,6 +632,24 @@ function criarBanco(cliente, guarda, opcoes) {
       }
       return primeiras.get(aparelho);
     },
+    /* ---- listas compartilhadas: so por funcao do banco ---- */
+    async convidar(listaId, email) {
+      await chamar("convidar", Object.assign({ p_lista: listaId, p_email: email }, retratoDe(listaId)));
+      await lerCompartilhados();
+    },
+    async responderConvite(donoDaLista, listaId, aceitar) {
+      await chamar("responder_convite", { p_dono: donoDaLista, p_lista: listaId, p_aceitar: !!aceitar });
+      if (!aceitar) { await lerCompartilhados(); return; }
+      try { await recarregar(); } catch (e) { PV.frescoEm = 0; }
+      escutar();
+    },
+    sairDoCompartilhamento,
+    retratarLista,
+    async mudarMeuNome(nome) {
+      await chamar("mudar_meu_nome", { p_nome: nome });
+      await lerCompartilhados();
+    },
+    conferirCompartilhadas,
     /* ---- entrar e sair ---- */
     async enviarCodigo(email) { await sessao.enviarCodigo(email); },
     async confirmarCodigo(email, codigo) {
@@ -515,6 +658,7 @@ function criarBanco(cliente, guarda, opcoes) {
     },
     async sair() {
       if (canal && cliente.removeChannel) cliente.removeChannel(canal);
+      canal = null; donosOuvidos = "";
       await sessao.sair();
       gravarFila([]);
       gravar(CHAVE_CACHE, null);
@@ -526,6 +670,7 @@ function criarBanco(cliente, guarda, opcoes) {
       PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
       PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
       PV.arquivo = []; PV.email = ""; PV.erro = ""; PV.pendentes = 0;  // nada do dono anterior fica na memoria da pagina
+      PV.eu = null; PV.compartilhamentos = []; PV.pessoas = new Map(); PV.donoDe = new Map();
       URLS_DE_FOTO.clear();
       avisar();
     },
@@ -559,6 +704,7 @@ function criarBanco(cliente, guarda, opcoes) {
 const URLS_DE_FOTO = new Map();
 
 /* Sem banco (previa aberta direto do disco): roda so no navegador, com os exemplos. */
+const LOCAL_NAO_COMPARTILHA = "No modo local não dá para compartilhar.";
 function criarBancoLocal() {
   const CHAVE = "plano-de-voo:v1";
   let avisar = () => {};
@@ -615,6 +761,13 @@ function criarBancoLocal() {
     primeiraVezDoAparelho() { return Promise.resolve(null); },
     async enviarCodigo() {}, async confirmarCodigo() {}, async sair() {},
     idsPendentes() { return []; },
+    /* sem banco nao ha com quem compartilhar */
+    async convidar() { throw new Error(LOCAL_NAO_COMPARTILHA); },
+    async responderConvite() { throw new Error(LOCAL_NAO_COMPARTILHA); },
+    async sairDoCompartilhamento() { throw new Error(LOCAL_NAO_COMPARTILHA); },
+    async retratarLista() { throw new Error(LOCAL_NAO_COMPARTILHA); },
+    async mudarMeuNome() { throw new Error(LOCAL_NAO_COMPARTILHA); },
+    async conferirCompartilhadas() {},
     fotos: null,
   };
 }
