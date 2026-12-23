@@ -39,7 +39,7 @@ function tipoDoRotulo(rotulo) {
 function numerarAparelhos(linhas, primeiras) {
   const menor = new Map(), tipoDe = new Map();
   for (const l of linhas || []) {
-    if (!l || !l.aparelho) continue;
+    if (!l || !l.aparelho || regDeOutro(l)) continue;
     const tipo = tipoDoRotulo(rotuloDaOrigem(l));
     if (!tipo) continue;
     if (!tipoDe.has(l.aparelho)) tipoDe.set(l.aparelho, tipo);
@@ -56,8 +56,11 @@ function numerarAparelhos(linhas, primeiras) {
   return saida;
 }
 
+/* a mudanca foi de outra pessoa (lista compartilhada): `quem` e o id de quem mexeu; linha antiga (sem quem) e minha */
+const regDeOutro = l => !!(l && l.quem && l.quem !== euSou());
 function rotuloDaLinha(linha, numeros) {
   const r = rotuloDaOrigem(linha || {});
+  if (regDeOutro(linha)) return nomeDaPessoa(linha.quem) + " · " + r;
   const n = numeros && linha && numeros.get(linha.aparelho);
   return n ? r.replace(/^(PC|Celular)/, n) : r;
 }

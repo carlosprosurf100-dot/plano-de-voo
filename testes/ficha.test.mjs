@@ -985,3 +985,13 @@ test("Lixo da ficha de um item de lista com itens dentro: a mesma pergunta e o m
   assert.equal(m.r("folhaAtual"), null, "sem pergunta");
   assert.deepEqual([ach("tf").lista, m.it("tf1").lista, m.r('listaArvore("f").pai.has("tf1")')], ["lixo", "colecao", false]);
 });
+
+test("ficha: item alheio sem botao de foto", () => {
+  const m = comTarefas(tarefa("meu"), tarefa("alheio", { lista: "colecao", colecao: "l9" }));
+  m.r('Cap.fotos = { upload: async () => ({ id: "x" }) }; PV.donoDe = new Map([["alheio", "u2"]])');
+  m.r('abrirEdicao("meu")');
+  assert.ok(m.html().includes('data-acao="ficha-anexar"'), "o meu tem o botao");
+  m.r("fecharTodasAsFolhas()");
+  m.r('abrirEdicao("alheio")');
+  assert.ok(!m.html().includes('data-acao="ficha-anexar"'), "o alheio nao");
+});

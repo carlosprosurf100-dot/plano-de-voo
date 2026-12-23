@@ -1017,3 +1017,20 @@ test("torre nos próximos dias: chip do dia e Voltar para hoje, e o Quem faz olh
   acao(hoje, "agora-trocar");
   assert.doesNotMatch(hoje.html(), /Voltar para hoje/, "no modo de hoje a torre fica como era");
 });
+
+/* ---------- o convite de lista compartilhada (Task 6) ---------- */
+test("hoje mostra o convite", async () => {
+  const m = com([]);
+  m.r(`PV.compartilhamentos = [{ dono: "u2", lista: "l9", convidado: "u1", estado: "convite", nome_lista: "Compras", ver: "tick", colunas: null, mudado: 1 }]; PV.pessoas = new Map([["u2", { nome: "Bia", email: "bia@exemplo.com" }]])`);
+  assert.match(tela(m), /<b>Bia<\/b> quer compartilhar a lista <b>Compras<\/b> com você\./);
+  assert.ok(tela(m).includes('data-acao="cp-aceitar"'));
+  assert.ok(!telaAgora(m).includes("cp-aceitar"), "o segmento Agora fica limpo");
+  /* aceitar de la leva para Listas, com a lista nova aberta */
+  m.r(`{ const real = Banco.responderConvite; Banco.responderConvite = async (d, l, a) => { await real(d, l, a); PV.compartilhamentos[0].estado = "aceito"; }; }`);
+  assert.equal(m.r("T.rota"), "hoje");
+  acao(m, "cp-aceitar", { dono: "u2", lista: "l9" });
+  await m.esperar();
+  assert.equal(m.r("T.rota"), "memoria");
+  assert.equal(m.r("memSubAtual()"), "listas");
+  assert.equal(m.r("lsAberta()"), "l9");
+});

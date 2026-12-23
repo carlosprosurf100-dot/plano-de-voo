@@ -382,3 +382,18 @@ test("registro da lista: criou, mudou o nome, o relembrar, as colunas, o formato
   assert.deepEqual(cf("lista.umdia", { ordem: 0, relembrar: true }, { ordem: 0, relembrar: false }), ["Desligou o relembrar de Um dia"]);
   assert.ok(!t.r('linhaDoRegistroEscondida({ tabela: "config", alvo: "lista.x" })'));
 });
+
+test("registro: mudanca de outra pessoa leva o nome", () => {
+  const t = novo();
+  t.r(`PV.eu = "u1"; PV.pessoas = new Map([["u2", { nome: "Bia", email: "bia@exemplo.com" }]])`);
+  const L = (o) => t.r(`rotuloDaLinha(${JSON.stringify(o)})`);
+  assert.equal(L({ quem: "u2", origem: "site", agente: "Mozilla/5.0 (iPhone)" }), "Bia · Celular · site");
+  assert.equal(L({ quem: "u1", origem: "site", agente: "Mozilla/5.0 (iPhone)" }), "Celular · site", "o que e meu fica como era");
+  assert.equal(L({ quem: null, origem: "site", agente: "Mozilla/5.0 (iPhone)" }), "Celular · site", "linha antiga sem quem");
+  const linhas = [{ id: 1, aparelho: "a", quem: "u1", origem: "site", agente: MOBILE }, { id: 2, aparelho: "b", quem: "u2", origem: "site", agente: MOBILE }];
+  assert.equal(t.r(`numerarAparelhos(${JSON.stringify(linhas)}).size`), 0, "o celular de outra pessoa nao e o meu segundo");
+  const tres = linhas.concat([{ id: 3, aparelho: "c", quem: "u1", origem: "site", agente: MOBILE }]);
+  assert.deepEqual(t.r(`[...numerarAparelhos(${JSON.stringify(tres)})]`), [["a", "Celular 1"], ["c", "Celular 2"]]);
+  /* o rotulo com numero: so para o meu; o de Bia nao leva numero */
+  assert.equal(t.r(`rotuloDaLinha(${JSON.stringify(tres[1])}, numerarAparelhos(${JSON.stringify(tres)}))`), "Bia · Celular · site");
+});

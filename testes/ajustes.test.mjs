@@ -192,3 +192,32 @@ test("exemplos: a lista de exemplo (dados de fabrica do modo local) sai junto co
   assert.deepEqual(m.r("__cfg"), [{ "lista.ex-filmes": null }]);
   assert.deepEqual(m.r(`listasCompletas().map(l => l.nome)`), ["Um dia", "Filmes"]);
 });
+
+/* ---------- Seu nome (listas compartilhadas) ---------- */
+test("ajustes: seu nome", async () => {
+  const m = carregar({ agoraEm: AGORA, globais: { compartilhar: {} } });
+  m.r(`Banco.nuvem = true; PV.pessoas = new Map(); PV.email = "bia@exemplo.com"`);
+  let h = abrir(m);
+  assert.match(h, /Seu nome/);
+  assert.match(h, /Seu nome para quem compartilha com você\./);
+  assert.match(h, /id="aj-nome"[^>]*maxlength="40"[^>]*value="bia"|id="aj-nome"[^>]*value="bia"[^>]*maxlength="40"/, "sem nome ainda: a parte do e-mail antes do @");
+  assert.match(h, /data-acao="aj-nome"/);
+  m.r(`PV.pessoas.set(PV.eu, { nome: "Bia <b>", email: "bia@exemplo.com" })`);
+  h = refeita(m);
+  assert.ok(h.includes('value="Bia &lt;b&gt;"'), "o nome e escapado");
+  m.preencher({ "aj-nome": "Bia" });
+  toque(m, "aj-nome");
+  await m.esperar();
+  assert.deepEqual(m.r('__gravou.filter(g => g[0] === "mudarMeuNome")'), [["mudarMeuNome", "Bia"]]);
+  assert.ok(m.r("__brindes").includes("Nome salvo."));
+  const r = carregar({ agoraEm: AGORA, globais: { compartilhar: { mudarMeuNome: "O nome tem de 1 a 40 letras." } } });
+  r.r("Banco.nuvem = true");
+  abrir(r); r.preencher({ "aj-nome": "" }); toque(r, "aj-nome");
+  await r.esperar();
+  assert.ok(r.r("__brindes").includes("O nome tem de 1 a 40 letras."));
+});
+test("ajustes: sem a nuvem, sem Seu nome", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r("Banco.nuvem = false");
+  assert.ok(!abrir(m).includes("aj-nome"));
+});

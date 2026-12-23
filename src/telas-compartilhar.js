@@ -36,7 +36,7 @@ function cpResponder(dono, lista, aceitar) {
   if (cpRespondendo.has(chave) || !convitesParaMim().some(c => c.dono === dono && c.lista === lista)) return;
   cpRespondendo.add(chave);
   desenhar();
-  cpChamar(() => Banco.responderConvite(dono, lista, aceitar)).then(() => { if (aceitar) lsAbrir(lista); }, e => brinde(cpErro(e)))
+  cpChamar(() => Banco.responderConvite(dono, lista, aceitar)).then(() => { if (aceitar) { lsAbrir(lista); if (T.rota !== "memoria" || memSubAtual() !== "listas") navegar("memoria", "listas"); } }, e => brinde(cpErro(e)))
     .then(() => { cpRespondendo.delete(chave); desenhar(); });
 }
 

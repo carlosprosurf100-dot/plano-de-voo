@@ -180,6 +180,7 @@ function telaHoje() {
   const ms = agora(), lista = paraHoje(), em = secoesDoHoje(ms), rotina = rotinaDoDia(diaDeAgora(ms));
   return [
     topo,
+    blocoConvites(),
     hjCeu(lista, ms),
     blocoTimer(),
     faixaFimDeBloco(ms),

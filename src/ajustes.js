@@ -61,6 +61,11 @@ function ajCorpoDaConta() {
   const sair = Banco.nuvem === true ? '<div class="aj-botoes"><button type="button" class="bt" data-acao="sair">Sair deste aparelho</button><button type="button" class="bt" data-acao="aj-trocar-banco">Trocar de banco</button>' + ajuda("banco") + '</div>' : "";
   return nome + quem + local + sair;
 }
+function ajCorpoDoNome() {
+  const eu = euSou(), p = eu && PV.pessoas.get(eu), atual = p && p.nome ? p.nome : String(PV.email || (p && p.email) || "").split("@")[0];
+  return '<p class="sub">Seu nome para quem compartilha com você.</p><div class="aj-botoes">' +
+    `<input type="text" id="aj-nome" maxlength="40" value="${esc(atual)}" autocomplete="off" aria-label="Seu nome"><button type="button" class="bt forte" data-acao="aj-nome">Salvar</button></div>`;
+}
 function ajDesenhar() {
   const tema = ajTema(), cel = ajCelebracao(), lugar = lugarLigado();
   return cabecalhoFolha("Ajustes", "ajustes") + `<div class="aj-blocos">` +
@@ -74,6 +79,7 @@ function ajDesenhar() {
     ajBloco("Celebrações", "celebracoes", ajChave("aj-vibrar", "aj-vibrar", cel.vibrar, "Vibrar ao concluir") + ajChave("aj-som", "aj-som", cel.som, "Tocar um som")) +
     ajBloco("Revisão semanal", "revisao", ajCorpoDaRevisao()) +
     (ajTemExemplos() ? ajBloco("Exemplos", "exemplos", `<p class="sub">Os itens marcados “Exemplo” são só para você ver como funciona.</p><div class="aj-botoes"><button type="button" class="bt perigo" data-acao="limpar-exemplos">Apagar os exemplos</button></div>`) : "") +
+    (Banco.nuvem === true ? ajBloco("Seu nome", "", ajCorpoDoNome()) : "") +
     ajBloco("Conta", "conta", ajCorpoDaConta()) +
     `</div><p class="sub aj-versao">Plano de Voo <span class="mono">${VERSAO}</span></p>`;
 }
@@ -141,6 +147,12 @@ registrarAcoes({
       ajRefazer();
       brinde("Exemplos apagados. Agora é tudo seu.");
     });
+  },
+  "aj-nome"() {
+    if (toqueRepetido()) return;
+    const nome = valor("#aj-nome");
+    new Promise((ok, falhou) => { try { ok(Banco.mudarMeuNome(nome)); } catch (e) { falhou(e); } })
+      .then(() => { brinde("Nome salvo."); ajRefazer(); }, e => brinde(e && e.message ? e.message : "Não deu certo."));
   },
   "aj-trocar-banco"() {
     if (toqueRepetido()) return;

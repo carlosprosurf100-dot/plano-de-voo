@@ -446,7 +446,7 @@ function fxDesenhar(f) {
     campo("Lista", `<select id="e-lista">${fxListas(it).map(([k, n]) => `<option value="${esc(k)}"${E.lista === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`, "lista") + aviso +
     mpVerNoMapaDaFicha(it);  // 4.5: no alto, sempre a vista, nunca numa secao fechada
   const n = E.fotos.length + E.anexos.length, sid = s => `fx-${s}-${it.id}`;
-  const anexar = Cap.fotos ? `<div class="av-botoes"><button type="button" class="bt" data-acao="ficha-anexar" data-id="${id}">${ICO.anexo}Anexar foto ou arquivo</button>${ajuda("anexar")}</div>` : "";
+  const anexar = Cap.fotos && !PV.donoDe.has(it.id) ? `<div class="av-botoes"><button type="button" class="bt" data-acao="ficha-anexar" data-id="${id}">${ICO.anexo}Anexar foto ou arquivo</button>${ajuda("anexar")}</div>` : "";
   const secoes = [
     passo || anot || soItem ? "" : secaoRecolhivel(sid("quando"), "Quando", fxCorpoQuando(it, E), fxTemQuando(E, it), "fquando"),
     soItem ? "" : secaoRecolhivel(sid("onde"), anot ? "Pasta" : "Onde e quanto", fxCorpoOnde(E, it), fxTemOnde(E), anot ? "ondeguardar" : "fonde"),
@@ -921,7 +921,7 @@ registrarAcoes({
     if (await salvarItem(d.id)) abrirEdicao(mae.id);
   },
   /* Fotos e anexos */
-  "ficha-anexar"(d) { const id = d.id; if (Cap.fotos) escolherArquivos(a => fxAnexar(id, a)); },
+  "ficha-anexar"(d) { const id = d.id; if (Cap.fotos && !PV.donoDe.has(id)) escolherArquivos(a => fxAnexar(id, a)); },
   "ficha-tirar"(d) {
     if (toqueRepetido()) return;  // o segundo toque tiraria o anexo que andou para o lugar
     fxMexer(E => {
