@@ -614,3 +614,73 @@ test("ficha: a linha antiga (lista umdia, colecao f) recusa data como o item de 
   assert.equal(await m.r(`salvarItem("sonho")`), true);
   assert.equal(m.it("sonho").dia, "2026-12-23");
 });
+
+/* ---- a lista de outra pessoa (listas compartilhadas) ---- */
+const RETRATO_L9 = { dono: "u2", lista: "l9", convidado: "u1", estado: "aceito", nome_lista: "Compras", ver: "tick", colunas: null, mudado: 1 };
+function mundoAlheio(itens = []) {
+  const m = mundo([item("a1", { colecao: "l9", titulo: "Pão" }), item("meu", { colecao: "f" }), { id: "ent", titulo: "ent", lista: "entrada" }, ...itens]);
+  m.r(`PV.compartilhamentos = ${J([RETRATO_L9])}; PV.pessoas = new Map(${J([["u2", { nome: "Bia", email: "bia@exemplo.com" }]])});
+    PV.donoDe = new Map([["a1", "u2"]])`);
+  return m;
+}
+const falha = (m, codigo, msg) => { const n = escritas(m); assert.throws(() => m.r(codigo), e => e.message === msg, codigo); assert.equal(escritas(m), n, "nada gravado: " + codigo); };
+const SO_DONO = "Só quem criou a lista muda isso.";
+const SO_NOVOS = "Essa lista é de outra pessoa: nela só dá para guardar itens novos.";
+
+test("lista alheia: so relembrar e ordem", () => {
+  const m = mundoAlheio();
+  const { lista, rastro } = m.r(`editarLista("l9", { relembrar: true })`);
+  assert.deepEqual(m.r(`PV.cfg["listaDeOutro.l9"]`), { relembrar: true, ordem: 100 });
+  assert.equal(lista.dono, "u2");
+  assert.ok(rastro);
+  const n = escritas(m);
+  falha(m, `editarLista("l9", { nome: "X" })`, SO_DONO);
+  falha(m, `editarLista("l9", { ver: "quadro" })`, SO_DONO);
+  falha(m, `editarLista("l9", { colunas: [{ nome: "A" }, { nome: "B" }] })`, SO_DONO);
+  falha(m, `apagarLista("l9", { para: "lixo" })`, SO_DONO);
+  falha(m, `apagarLista("l9", { para: "f" })`, SO_DONO);
+  assert.equal(escritas(m), n);
+});
+
+test("nada meu entra na lista alheia", () => {
+  const m = mundoAlheio();
+  falha(m, `levarDaEntrada("ent", "l9")`, SO_NOVOS);
+  falha(m, `mudarDeLista("meu", "l9")`, SO_NOVOS);
+  falha(m, `apagarLista("f", { para: "l9" })`, SO_NOVOS);
+});
+
+test("item alheio nao muda de lista", () => {
+  const m = mundoAlheio();
+  falha(m, `mudarDeLista("a1", "f")`, "Esse item é da lista de outra pessoa: ele não muda de lista.");
+});
+
+test("item alheio vira tarefa minha e fica na lista", () => {
+  const m = mundoAlheio();
+  const antes = J(m.it("a1"));
+  const nova = m.r(`var __r = itemViraTarefa("a1", { modo: "sem" }); __r.item`);
+  const gravados = m.r("__gravou").filter(x => x[0] === "item");
+  assert.equal(gravados.length, 1);
+  assert.notEqual(nova.id, "a1");
+  assert.deepEqual([nova.lista, nova.titulo, "colecao" in nova, "coluna" in nova, "dentroDe" in nova], ["proximas", "Pão", false, false, false]);
+  assert.equal(m.r(`PV.donoDe.has(${J(nova.id)})`), false, "a tarefa e minha");
+  assert.equal(J(m.it("a1")), antes, "o item da lista fica como esta");
+  assert.equal(m.r("desfazerLista(__r.rastro)"), true);
+  assert.equal(m.r(`PV.itens.has(${J(nova.id)})`), false, "desfazer apaga a tarefa nova");
+  assert.equal(J(m.it("a1")), antes);
+});
+
+test("item alheio nao vira plano", () => {
+  const m = mundoAlheio();
+  m.r(`PV.planos.set("p9", novoPlano({ id: "p9", destino: "P" }))`);
+  const n = escritas(m);
+  assert.throws(() => m.r(`levarItemParaOPlano(PV.planos.get("p9"), "a1")`), e => e.message === "Na lista de outra pessoa, o item só vira tarefa sua.");
+  assert.equal(escritas(m), n, "nada gravado");
+});
+
+test("guardar na lista alheia", () => {
+  const m = mundoAlheio();
+  const { itens } = m.r(`guardarNaLista("l9", [{ titulo: "Leite" }])`);
+  assert.equal(itens.length, 1);
+  assert.deepEqual([itens[0].colecao, itens[0].lista, itens[0].titulo], ["l9", "colecao", "Leite"]);
+  assert.equal(m.r("__gravou").filter(x => x[0] === "item").length, 1);
+});

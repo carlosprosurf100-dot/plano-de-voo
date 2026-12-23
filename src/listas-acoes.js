@@ -190,6 +190,13 @@ function criarLista(campos = {}) {
 }
 function editarLista(id, campos = {}) {
   const c = laSoCampos(campos, ["nome", "ver", "relembrar", "colunas", "ordem"]), atual = laListaViva(id);
+  if (ehListaDeOutro(id)) {  // a lista e de outra pessoa: so o que e meu muda (relembrar e ordem), em cfg["listaDeOutro.<id>"]
+    if ("nome" in c || "ver" in c || "colunas" in c) laErro(CP_SO_DONO);
+    laConferirJeito(c);
+    const meu = { relembrar: "relembrar" in c ? c.relembrar : atual.relembrar, ordem: "ordem" in c ? c.ordem : atual.ordem };
+    const { rastro } = laComRastro(() => Banco.cfg({ ["listaDeOutro." + id]: meu }));
+    return { lista: listaPorId(id), rastro };
+  }
   const nova = { nome: atual.nome, ordem: atual.ordem, ver: atual.ver, relembrar: atual.relembrar, colunas: atual.colunas, criada: atual.criada };
   if ("nome" in c) {
     if (id !== LISTA_UMDIA) nova.nome = laNomeDaLista(c.nome, id);
@@ -207,6 +214,8 @@ function editarLista(id, campos = {}) {
 function apagarLista(id, { para } = {}) {
   if (id === LISTA_UMDIA) laErro("A lista Um dia não se apaga.");
   laListaViva(id);
+  if (ehListaDeOutro(id)) laErro(CP_SO_DONO);
+  if (para !== "lixo" && ehListaDeOutro(para)) laErro(CP_SO_NOVOS);
   if (para !== "lixo" && (para === id || !listaPorId(para))) laErro("Diga para onde vão os itens: o lixo ou outra lista.");
   const membros = itensDaLista(id), arv = listaArvore(id);
   /* as linhas como vao ficar, conferidas antes de gravar qualquer uma */
@@ -278,6 +287,7 @@ function guardarNaLista(listaId, novos) {
    anexos e detalhes vao junto. A lista de itens (sem data) recusa o que tem data; Um dia aceita, como sempre. */
 function levarDaEntrada(id, listaId, { titulo, porNome } = {}) {
   const it = acharItem(id), L = laListaViva(listaId);
+  if (ehListaDeOutro(listaId)) laErro(CP_SO_NOVOS);
   if (!it) laErro("Esse item não existe mais.");
   if (it.lista !== "entrada" || it.feitoEm) laErro("Este item já foi decidido em outro aparelho.");
   const x = laComoSoItem(laSoltarDaLista(copia(it)), listaId), recusa = laDataQueImpede([x], L);
@@ -369,6 +379,8 @@ function moverNaLista(id, campos = {}, ms = agora()) {
    gravar (o MCP a usa para recusar antes); a primeira e a do item. */
 function laComoFicamEm(id, listaId) {
   const { it, listaId: de } = laItemDaLista(id), L = laListaViva(listaId);
+  if (PV.donoDe.has(id)) laErro(CP_ITEM_ALHEIO);
+  if (ehListaDeOutro(listaId)) laErro(CP_SO_NOVOS);
   if (listaId === de) laErro("Ele já está nessa lista.");
   const x = laLevarPara(copia(it), listaId);
   delete x.coluna; delete x.dentroDe;
@@ -396,6 +408,16 @@ function itemViraTarefa(id, escolha = {}, ms = agora()) {
   if (erro) laErro(erro);
   const prazo = e.prazo == null || e.prazo === "" ? null : String(e.prazo);
   if (prazo && !(opDataReal(prazo) || opDataHora(prazo))) laErro("O prazo é uma data (AAAA-MM-DD), com hora se quiser (AAAA-MM-DDTHH:MM).");
+  if (PV.donoDe.has(id)) {  // item de outra pessoa: o item fica como esta e nasce uma tarefa minha, fora da lista
+    const { valor, rastro } = laComRastro(() => {
+      const t = novoItem({ id: novoId(), titulo: it.titulo, nota: it.nota || "", lista: "proximas", criado: ms, prazo });
+      Object.assign(t, datas);
+      if (datas.quando) t.alarme = e.alarme || "lembrete";
+      Banco.item(t);
+      return t.id;
+    });
+    return { item: acharItem(valor), rastro };
+  }
   const { rastro } = laComRastro(() => {
     const x = copia(it);
     lembrarDaLista(x);
@@ -557,6 +579,7 @@ function itensQueViramPassos(itemId) {
    que mudou (concluido, no lixo, ja em outro plano em voo): devolve { item: null, passos: [] }. */
 function levarItemParaOPlano(p, itemId, levarDentro) {
   const it = p && itemId ? PV.itens.get(itemId) : null, nada = { item: null, passos: [] };
+  if (it && PV.donoDe.has(it.id)) laErro(CP_SO_TAREFA);
   if (!it || it.feitoEm || !(ATIVAS.includes(it.lista) || it.lista === "passo" || it.lista === "colecao")) return nada;
   if (it.antes && it.plano === p.id) return nada;  // ja levado (decolou em outro aparelho)
   const outro = it.antes && PV.planos.get(it.plano);
