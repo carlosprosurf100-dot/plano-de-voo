@@ -43,18 +43,18 @@ function listasCompletas() {
   }
   return [...mapa.values()].sort((a, b) => (a.ordem - b.ordem) || String(a.nome).localeCompare(String(b.nome)));
 }
-const listaPorId = id => (id ? listasCompletas().find(l => l.id === id) || null : null);
+const listaPorId = id => (id ? listasVisiveis().find(l => l.id === id) || null : null);
 
 /* ---- de que lista e o item ---- */
 function listaDoItemEm(it, vivas) {
   if (!it || it.lista === "lixo") return "";
   const c = typeof it.colecao === "string" ? it.colecao : "";
   if (c && vivas.has(c)) return c;
-  if (it.lista === "colecao") return LISTA_UMDIA;  // a lista dele sumiu: aparece em "Um dia", nunca some
+  if (it.lista === "colecao" && !PV.donoDe.has(it.id)) return LISTA_UMDIA;  // a lista dele sumiu (a de outra pessoa nao cai aqui): aparece em "Um dia", nunca some
   if (it.lista === LISTA_UMDIA && !it.pai) return LISTA_UMDIA;  // com `pai` e passo de outra tarefa
   return "";
 }
-const listaDoItem = it => listaDoItemEm(it, new Set(listasCompletas().map(l => l.id)));
+const listaDoItem = it => listaDoItemEm(it, new Set(listasVisiveis().map(l => l.id)));
 /* Chamada logo antes de o item sair de "umdia" (concluir, varrer, virar tarefa, mudar de lista, lixo): sem de cima e sem
    lista viva, grava `colecao = "umdia"` para ele continuar na lista dele depois. Passo de tarefa (`pai`) nao e item de lista. */
 function lembrarDaLista(it) {
@@ -140,7 +140,7 @@ const compararNaLista = (a, b) => (chaveDaLista(a) - chaveDaLista(b)) || ((a.cri
    (outra lista, lixo, nao existe) ou que forma um circulo nao vale: o item aparece na raiz. No circulo, o primeiro na
    ordem vira raiz. Todo item da lista aparece uma vez so. */
 function listaArvore(listaId) {
-  const vivas = new Set(listasCompletas().map(l => l.id));
+  const vivas = new Set(listasVisiveis().map(l => l.id));
   const membros = [...PV.itens.values()].filter(i => listaDoItemEm(i, vivas) === listaId).sort(compararNaLista);
   const por = new Map(membros.map(i => [i.id, i])), pai = new Map();
   for (const i of membros) if (typeof i.dentroDe === "string" && i.dentroDe !== i.id && por.has(i.dentroDe)) pai.set(i.id, i.dentroDe);

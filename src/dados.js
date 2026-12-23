@@ -6,7 +6,8 @@
 
 const PV = { itens: new Map(), planos: new Map(), processos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "",
   precisaEntrar: false, email: "", pendentes: 0,
-  tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0 };  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
+  tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0,
+  eu: null, compartilhamentos: [], pessoas: new Map(), donoDe: new Map() };  // eu: quem esta na conta; donoDe: item de OUTRA pessoa -> dono  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
 const ATIVAS = ["entrada", "proximas", "aguardando", "umdia", "referencia"];
 
 /* Concluida para as contas do app (milhas, sequencia de dias, balanco, revisao, progresso): o item ticado de uma lista

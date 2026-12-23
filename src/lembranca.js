@@ -78,7 +78,7 @@ function lbProximo(listaId, cands, ultimo, ja) {
    mesmo duas vezes. */
 function escolherLembrancas(estado) {
   const e = lbLer(estado);
-  const fileira = listasCompletas(), vez = [];
+  const fileira = listasVisiveis(), vez = [];
   for (const L of fileira) if (L.relembrar) { const cands = lbCandidatos(L.id); if (cands.length) vez.push({ L, cands }); }
   if (!vez.length) return null;  // sem nada para lembrar nao grava: o item guardado mais tarde ainda entra
   const depoisDe = fileira.findIndex(l => l.id === e.ultimaLista);

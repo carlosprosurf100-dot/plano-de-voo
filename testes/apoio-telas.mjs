@@ -83,7 +83,7 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
       quem: () => "u1",
       cfg: parcial => { __cfg.push(copia(parcial)); PV.cfg = Object.assign({}, PV.cfg, parcial); },
       apagarPlano: id => { __gravou.push(["apagarPlano", id]); PV.planos.delete(id); } };
-    PV.pronto = true;`, ctx);
+    PV.pronto = true; PV.eu = "u1";`, ctx);
   const r = codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" && typeof v.then !== "function" ? JSON.parse(JSON.stringify(v)) : v; };
   planos.forEach((p, k) => r(`PV.planos.set(${JSON.stringify(p.id)}, novoPlano(${JSON.stringify(Object.assign({ destino: p.id, criado: k + 1 }, p))}))`));
   itens.forEach((i, k) => r(`PV.itens.set(${JSON.stringify(i.id)}, novoItem(${JSON.stringify(Object.assign({ titulo: i.id, lista: "passo", plano: "p", escala: "e1", criado: k + 1 }, i))}))`));

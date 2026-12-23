@@ -65,7 +65,7 @@ function busTrecho(texto, q) {
 /* ---------- a busca (pura) ---------- */
 /* Em que grupo o item cai ("" = fica de fora). busTipoEm recebe os ids das listas, lidos uma vez por busca: a cada letra
    a busca roda sobre todos os itens, e ler as listas para cada um pesava no celular. */
-function busTipoDoItem(i) { return busTipoEm(i, new Set(listasCompletas().map(l => l.id))); }
+function busTipoDoItem(i) { return busTipoEm(i, new Set(listasVisiveis().map(l => l.id))); }
 function busTipoEm(i, vivas) {
   if (!i || !i.id) return "";
   if (i.lista === "lixo") return "lixo";
@@ -96,7 +96,7 @@ function busBuscar(termo, { itens, planos, processos, arquivo } = {}) {
     }
     achados.push({ tipo, id: x.id, titulo: String(titulo == null ? "" : titulo), trecho, pontos, mudado: Number(x.mudado) || 0 });
   };
-  const vistos = new Set(), vivas = new Set(listasCompletas().map(l => l.id));
+  const vistos = new Set(), vivas = new Set(listasVisiveis().map(l => l.id));
   for (const i of [...busValores(itens), ...busValores(arquivo)]) {
     if (!i || vistos.has(i.id)) continue;
     vistos.add(i.id);
@@ -112,7 +112,7 @@ function busBuscar(termo, { itens, planos, processos, arquivo } = {}) {
 /* ---------- a folha ---------- */
 const busIcone = tipo => ({ tarefa: ICO.acoes, passo: ICO.bandeira, anotacao: ICO.lapis, lista: ICO.lista, plano: ICO.planos, processo: ICO.processo, concluido: ICO.check, lixo: ICO.lixo }[tipo] || "");
 /* listas: as listas por id, lidas uma vez por desenho da lista de resultados */
-const busListasPorId = () => new Map(listasCompletas().map(l => [l.id, l]));
+const busListasPorId = () => new Map(listasVisiveis().map(l => [l.id, l]));
 const busNomeDaLista = (i, listas = busListasPorId()) => (listas.get(listaDoItemEm(i, listas)) || {}).nome || "Lista";
 /* A linha de baixo quando o achado foi no titulo: onde o resultado mora. */
 function busMeta(a, listas) {
