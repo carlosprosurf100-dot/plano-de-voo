@@ -146,12 +146,12 @@ function lsRamo(nos, pai, ctx) {
 /* ---------- a tela ---------- */
 /* termo: a busca da Memoria (ja sem acento); em Acoes › Um dia nao ha busca. */
 function telaDaLista(listaId, termo = "") {
-  const L = listaPorId(listaId) || listaPorId(LISTA_UMDIA), arv = listaArvore(L.id), ctx = lsContexto(L, arv, termo), id = esc(L.id), n = arv.nos.size;
+  const L = listaPorId(listaId) || listaPorId(LISTA_UMDIA), arv = listaArvore(L.id), ctx = lsContexto(L, arv, termo), id = esc(L.id), n = arv.nos.size, selo = seloDaLista(L);
   lsNaTela = L.id;
-  const cab = `<header class="ls-cab"><div class="esq"><h2>${esc(L.nome)}</h2>${L.id === LISTA_UMDIA ? ajuda("umdia") : ""}</div><div class="ls-cab-botoes">` +
+  const cab = `<header class="ls-cab"><div class="esq"><h2>${esc(L.nome)}</h2>${L.id === LISTA_UMDIA ? ajuda("umdia") : ""}${selo ? `<span class="etq cp-selo">${esc(selo)}</span>` : ""}</div><div class="ls-cab-botoes">` +
     `<button type="button" class="bt ls-relembrar" data-acao="ls-relembrar" data-lista="${id}" aria-pressed="${L.relembrar}">${ICO.sino}<span>Relembrar: ${L.relembrar ? "ligado" : "desligado"}</span></button>${ajuda("relembrar")}` +
     `<button type="button" class="bt-icone" data-acao="ls-menu" data-lista="${id}" aria-label="Opções da lista ${esc(L.nome)}">${ICO.opcoes}</button></div></header>`;
-  const formatos = `<div class="segmentos-linha"><div class="segmentos ls-formatos" role="group" aria-label="Formato da lista">${LS_FORMATOS.map(([v, nome]) =>
+  const formatos = L.deOutro ? "" : `<div class="segmentos-linha"><div class="segmentos ls-formatos" role="group" aria-label="Formato da lista">${LS_FORMATOS.map(([v, nome]) =>
     `<button type="button" class="segmento" data-acao="ls-formato" data-lista="${id}" data-v="${v}" aria-pressed="${L.ver === v}"><span>${nome}</span></button>`).join("")}</div>${ajuda("formatos")}</div>`;
   const ordenar = L.ver !== "quadro" && n >= 2 && !termo ? `<button type="button" class="bt leve" data-acao="ls-ordenar" data-lista="${id}" aria-pressed="${ctx.ordenar}">${ctx.ordenar ? "Pronto" : "Mudar ordem"}</button>` : "";
   const qual = L.ver === "quadro" ? ajuda("colunas") : L.ver === "arvore" ? ajuda("organograma") : "";
@@ -167,7 +167,7 @@ function telaDaLista(listaId, termo = "") {
 /* Memoria › Listas: a fileira das listas e a lista aberta, filtrada pela busca da aba. */
 function telaListas() {
   const aberta = lsAberta();
-  return `<div class="ls-fileira">${pilulas(listasCompletas().map(l => [l.id, l.nome]), aberta, "ls-abrir")}` +
+  return blocoConvites() + `<div class="ls-fileira">${pilulas(listasVisiveis().map(l => [l.id, l.nome]), aberta, "ls-abrir")}` +
     `<button type="button" class="bt leve" data-acao="ls-nova">${ICO.mais}Lista</button>${ajuda("listas")}</div>` + telaDaLista(aberta, memTermo());
 }
 
@@ -276,12 +276,13 @@ const lsFecharMenu = () => lsFecharAs("lsMenu");
 function lsDesenharMenu(listaId) {
   const L = listaPorId(listaId);
   if (!L) return cabecalhoFolha("Lista") + vazio("Esta lista não existe mais", "Ela foi apagada em outro aparelho.");
-  const todas = listasCompletas(), k = todas.findIndex(l => l.id === L.id), umdia = L.id === LISTA_UMDIA;
+  const todas = listasVisiveis(), k = todas.findIndex(l => l.id === L.id), umdia = L.id === LISTA_UMDIA;
   const b = (acao, classe = "", mais = "") => `<button type="button" class="bt${classe}" data-acao="${acao}" data-lista="${esc(L.id)}"${mais}>`;
-  return cabecalhoFolha(esc(L.nome)) + '<div class="ls-menu">' + (umdia ? "" : `${b("ls-renomear")}${ICO.lapis}Renomear</button>`) +
-    `${b("ls-colunas")}Colunas do kanban</button>` +
-    `<div class="campo"><span class="rotulo">Mover na fileira</span><div class="ls-dois">${b("ls-fileira", "", ` data-dir="-1"${k <= 0 ? " disabled" : ""}`)}${ICO.voltar}Para a esquerda</button>` +
-    `${b("ls-fileira", "", ` data-dir="1"${k >= todas.length - 1 ? " disabled" : ""}`)}Para a direita${ICO.seta}</button></div></div>` +
+  const mover = `<div class="campo"><span class="rotulo">Mover na fileira</span><div class="ls-dois">${b("ls-fileira", "", ` data-dir="-1"${k <= 0 ? " disabled" : ""}`)}${ICO.voltar}Para a esquerda</button>` +
+    `${b("ls-fileira", "", ` data-dir="1"${k >= todas.length - 1 ? " disabled" : ""}`)}Para a direita${ICO.seta}</button></div></div>`;
+  if (L.deOutro) return cabecalhoFolha(esc(L.nome)) + `<div class="ls-menu">${mover}${b("cp-sair", " perigo")}Sair desta lista</button></div>`;
+  return cabecalhoFolha(esc(L.nome)) + '<div class="ls-menu">' + (umdia ? "" : `${b("ls-renomear")}${ICO.lapis}Renomear</button>${b("cp-compartilhar")}${ICO.pessoa}Compartilhar</button>`) +
+    `${b("ls-colunas")}Colunas do kanban</button>` + mover +
     (umdia ? '<p class="sub">A lista Um dia é de fábrica: não muda de nome nem se apaga.</p>' : `${b("ls-apagar", " perigo")}${ICO.lixo}Apagar a lista</button>`) + "</div>";
 }
 /* Renomear (listaId) ou criar (null) */
@@ -324,11 +325,12 @@ function lsApagar(listaId) {
   if (L.id === LISTA_UMDIA) return brinde("A lista Um dia não se apaga.");
   lsFecharMenu();
   const n = itensDaLista(L.id).length, outras = listasCompletas().filter(l => l.id !== L.id);
-  const fazer = para => { const r = lsTentar(() => apagarLista(L.id, { para })); botoesMudaram(); if (r) lsAvisar(`Lista ${L.nome} apagada.`, r.rastro); desenhar(); };
-  if (!n) return confirmar(`Apagar a lista “${L.nome}”?`, "Apagar", () => fazer("lixo"));
+  const gente = cpAvisoDeApagar(L.id);
+  const fazer = para => { const r = lsTentar(() => apagarLista(L.id, { para })); botoesMudaram(); if (r) { lsAvisar(`Lista ${L.nome} apagada.`, r.rastro); if (gente) cpConferir(); } desenhar(); };
+  if (!n) return confirmar(`Apagar a lista “${L.nome}”?${gente ? " " + gente : ""}`, "Apagar", () => fazer("lixo"));
   botoesMudaram();
   abrirFolha({ lsApagar: { fazer }, classe: "pequena", desenhar: () => cabecalhoFolha("Apagar a lista") +
-    `<p class="pergunta">Apagar “${esc(L.nome)}”? ${plural(n, "item vai", "itens vão")} para:</p><p class="sub">O que já virou tarefa ou plano de voo não vai para o lixo: só deixa de ser da lista.</p>` +
+    `<p class="pergunta">Apagar “${esc(L.nome)}”? ${plural(n, "item vai", "itens vão")} para:</p>${gente ? `<p class="sub">${esc(gente)}</p>` : ""}<p class="sub">O que já virou tarefa ou plano de voo não vai para o lixo: só deixa de ser da lista.</p>` +
     `<div class="ls-menu"><button type="button" class="bt perigo" data-acao="ls-apagar-para" data-para="lixo">${ICO.lixo}O lixo</button>` +
     outras.map(o => `<button type="button" class="bt" data-acao="ls-apagar-para" data-para="${esc(o.id)}">A lista ${esc(o.nome)}</button>`).join("") + "</div>" +
     rodape('<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button>') });
@@ -361,7 +363,9 @@ function lsAcoesDoItem(it) {
   const i = esc(it.id), sit = situacaoNaLista(it), url = enderecoDoItem(it), n = dentroNaLista(it.id).length;
   const op = (acao, ico, titulo, sub, perigo) => `<button type="button" class="escolha${perigo ? " perigo" : ""}" data-acao="${acao}" data-id="${i}">${ico}<span><b>${titulo}</b><small>${sub}</small></span></button>`;
   const ops = [];
-  if (sit === "item") ops.push(op("ls-virar-tarefa", ICO.acoes, "Virar tarefa", "Entra em Próximas ações e continua aqui"),
+  const alheio = PV.donoDe.has(it.id);  // item da lista de outra pessoa: so vira tarefa minha, e ele continua na lista
+  if (sit === "item" && alheio) ops.push(op("ls-virar-tarefa", ICO.acoes, "Virar tarefa", "Cria uma tarefa sua; o item continua na lista"));
+  else if (sit === "item") ops.push(op("ls-virar-tarefa", ICO.acoes, "Virar tarefa", "Entra em Próximas ações e continua aqui"),
     op("ls-virar-plano", ICO.planos, "Virar plano de voo", n ? "Tem vários passos; os de dentro podem ir junto" : "Tem vários passos: abre o assistente"));
   else {
     const [titulo, sub] = it.lista === "passo" ? ["Abrir o passo", "A ficha do passo do plano"] : LS_ABRIR_VIROU[sit];
@@ -371,7 +375,7 @@ function lsAcoesDoItem(it) {
   if (url) ops.push(`<a class="escolha" href="${esc(url)}" target="_blank" rel="noopener">${ICO.link}<span><b>Abrir o site</b><small>${esc(lsSite(url))}</small></span></a>`);
   ops.push(op("ls-dentro-novo", ICO.mais, "Novo item dentro", "Guarda um item logo dentro deste"),
     op("ls-colocar", ICO.descer, "Colocar dentro de…", "Escolha outro item desta lista"),
-    op("ls-mudar", ICO.seta, "Mudar de lista", n ? `${plural(n, "item de dentro vai", "itens de dentro vão")} junto` : "Para outra das suas listas"),
+    ...(alheio ? [] : [op("ls-mudar", ICO.seta, "Mudar de lista", n ? `${plural(n, "item de dentro vai", "itens de dentro vão")} junto` : "Para outra das suas listas")]),
     op("ls-lixo", ICO.lixo, "Lixo", "Dá para desfazer no aviso", true));
   return ops;
 }
@@ -522,7 +526,7 @@ registrarAcoes({
   "ls-formato"(d) {
     const L = listaPorId(d.lista);
     if (!L || !LISTA_FORMATOS.includes(d.v) || L.ver === d.v) return;
-    lsTentar(() => editarLista(L.id, { ver: d.v }));
+    if (lsTentar(() => editarLista(L.id, { ver: d.v }))) cpRetratar(L.id);
     desenhar();
   },
   "ls-relembrar"(d) {
@@ -549,7 +553,7 @@ registrarAcoes({
   },
   "ls-fileira"(d) {
     if (toqueRepetido()) return;
-    const nova = ordemAoMover(listasCompletas().map(l => ({ id: l.id, ordem: l.ordem })), d.lista, Number(d.dir));
+    const nova = ordemAoMover(listasVisiveis().map(l => ({ id: l.id, ordem: l.ordem })), d.lista, Number(d.dir));
     if (nova === null) return;
     const r = lsTentar(() => editarLista(d.lista, { ordem: nova }));
     botoesMudaram();
@@ -642,6 +646,7 @@ registrarForms({
     if (!r) return "folha";
     if (!f.listaId) lsAbrir(r.lista.id);  // antes de fechar: fechar redesenha, ja com a lista nova aberta
     fecharFolha();
+    if (f.listaId) cpRetratar(f.listaId);
     lsAvisar(f.listaId ? "Nome trocado." : `Criou a lista ${r.lista.nome}.`, r.rastro);
     return "folha";
   },
@@ -652,6 +657,7 @@ registrarForms({
     botoesMudaram();
     if (!r) return "folha";
     fecharFolha();
+    cpRetratar(C.listaId);
     lsAvisar("Colunas salvas.", r.rastro);
     return "folha";
   },

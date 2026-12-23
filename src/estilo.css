@@ -1123,3 +1123,14 @@ span.mp-rota .mp-b { flex: none; }
 .mp-ligacoes li { min-width: 0; }
 .mp-ligacoes .mp-passos { list-style: none; margin: 0; padding: 0 0 0 12px; display: flex; flex-direction: column; gap: 6px; }
 .mp-ligacoes .proc-link { flex-wrap: wrap; }
+
+/* ---------- listas compartilhadas (telas-compartilhar.js) ---------- */
+.cp-convite { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; padding: 12px; border: 1px solid var(--destaque); border-radius: var(--raio); background: var(--folha-2); box-shadow: 0 0 14px -8px var(--brilho); }
+.cp-convite p { overflow-wrap: anywhere; }
+.cp-convite-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.cp-convite-botoes .bt { flex: 1 1 8rem; }
+.cp-selo { flex: none; max-width: 100%; overflow-wrap: anywhere; }
+.cp-membros { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.cp-membro { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cp-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cp-membro .bt { flex: none; padding: 8px 12px; }
