@@ -62,6 +62,7 @@ function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
   let donosOuvidos = "", nCanal = 0;  // as donas das listas que aceitei, como o canal aberto as escuta
+  let recadoDaRecusa = "";  // o recado de uma mudanca recusada: passa pela leitura que vem logo depois (a do voltouRede)
   let sondouPausa = false, leiturasBoas = 0;  // a sonda do banco pausado: uma vez por sequencia de falhas
   let doAparelho = [];  // respostas dadas na notificacao e ainda na fila do Android
   const retratos = criarRetratos();
@@ -167,11 +168,12 @@ function criarBanco(cliente, guarda, opcoes) {
     salvarCache();
     enviar();
   }
+  const statusDe = (r, e) => Number(r.status || e.status || e.statusCode || (/^\d{3}$/.test(String(e.code)) ? e.code : 0));
   /* 4xx que nao e falta de login, tempo esgotado nem excesso de pedidos: tentar de novo nao adianta. */
   function permanente(r) {
     const e = r && r.error;
     if (!e) return false;
-    const st = Number(r.status || e.status || e.statusCode || (/^\d{3}$/.test(String(e.code)) ? e.code : 0));
+    const st = statusDe(r, e);
     return st >= 400 && st < 500 && ![401, 403, 408, 429].includes(st);
   }
   async function executar(op) {
@@ -231,15 +233,16 @@ function criarBanco(cliente, guarda, opcoes) {
         if (!op) break;
         let r;
         try { r = await executar(op); } catch (e) { r = { error: e }; }
-        /* a RLS recusou a mudanca de um item de outra pessoa: a lista nao esta mais comigo. Tentar de novo nao adianta;
-           o 401/403 de sessao vencida (outro codigo) continua sendo tentado. */
-        if (r && r.error && String(r.error.code) === "42501" && op.dono && op.dono !== dono) {
-          PV.erro = "A lista " + op.nomeLista + " não está mais compartilhada com você; essa mudança não foi salva.";
+        /* a RLS recusou (42501 com 403) a mudanca de um item de outra pessoa: a lista nao esta mais comigo, ou o item saiu
+           dela. Tentar de novo nao adianta. O 42501 com 401 e o pedido que saiu sem o login (foi com a chave anonima) e o
+           403 de outro codigo e sessao vencida: continuam sendo tentados. */
+        if (r && r.error && String(r.error.code) === "42501" && statusDe(r, r.error) === 403 && op.dono && op.dono !== dono) {
+          PV.erro = recadoDaRecusa = "A lista " + op.nomeLista + " não está mais compartilhada com você; essa mudança não foi salva.";
           gravarFila(lerFila().filter(o => o.uid !== op.uid));
           continue;
         }
         if (permanente(r)) {
-          PV.erro = "Uma mudança não foi salva e foi descartada (" + String(r.error.message || "recusada pelo banco").slice(0, 80) + "). As outras seguiram.";
+          PV.erro = recadoDaRecusa = "Uma mudança não foi salva e foi descartada (" + String(r.error.message || "recusada pelo banco").slice(0, 80) + "). As outras seguiram.";
           gravarFila(lerFila().filter(o => o.uid !== op.uid));
           continue;
         }
@@ -410,7 +413,11 @@ function criarBanco(cliente, guarda, opcoes) {
     PV.frescoEm = a.data.length < 1000 ? agora() : 0;  // lista cortada nao prova que uma tarefa sumiu
     PV.leuEm = agora();
     PV.pronto = true;
-    PV.erro = "";
+    /* a leitura boa apaga o aviso; o recado de uma recusa so na leitura seguinte: o voltouRede envia e logo le, e ele
+       sumiria antes de ser visto */
+    const seguraRecado = !!recadoDaRecusa && PV.erro === recadoDaRecusa;
+    recadoDaRecusa = "";
+    if (!seguraRecado) PV.erro = "";
     sondouPausa = false; leiturasBoas++;
     salvarCache();
     avisar();
@@ -658,7 +665,7 @@ function criarBanco(cliente, guarda, opcoes) {
     },
     async sair() {
       if (canal && cliente.removeChannel) cliente.removeChannel(canal);
-      canal = null; donosOuvidos = "";
+      canal = null; donosOuvidos = ""; recadoDaRecusa = "";
       await sessao.sair();
       gravarFila([]);
       gravar(CHAVE_CACHE, null);

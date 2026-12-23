@@ -1638,6 +1638,32 @@ test("recusa da lista alheia sai da fila", async () => {
   assert.equal(PV.erro, "A lista Compras não está mais compartilhada com você; essa mudança não foi salva.");
 });
 
+/* A mudanca sem internet encontra o banco no voltouRede (envia, depois le): o recado da recusa passa pela leitura desse
+   mesmo voltouRede e sai na leitura seguinte, como qualquer aviso. Vale para o recado antigo, que vem pelo mesmo caminho. */
+test("o recado da recusa passa pelo voltouRede e sai na leitura seguinte", async () => {
+  for (const [caso, recusa, campos, recado] of [
+    ["lista alheia", { code: "42501", message: "row-level security", status: 403 }, { lista: "colecao", colecao: "l9" },
+      "A lista Compras não está mais compartilhada com você; essa mudança não foi salva."],
+    ["erro permanente", { code: "413", message: "Payload too large", status: 413 }, {},
+      "Uma mudança não foi salva e foi descartada (Payload too large). As outras seguiram."],
+  ]) {
+    const sb = supabaseFalso();
+    comBia(sb);
+    const { B, PV, r } = carregar(sb);
+    await B.ligar(() => {});
+    sb.estado.foraDoAr = true;
+    r(`B.item(novoItem(Object.assign({ id: "n1", titulo: "Pão" }, ${JSON.stringify(campos)})))`);
+    await esperar();
+    compartilhar(sb, { estado: "saiu" });
+    sb.estado.recusar = (nome, linha) => (linha.id === "n1" ? recusa : null);
+    sb.estado.foraDoAr = false;
+    await B.voltouRede();
+    assert.deepEqual([PV.erro, PV.pendentes, PV.pronto], [recado, 0, true], caso + ": a leitura do mesmo voltouRede nao apaga o recado");
+    assert.equal(await B.atualizar(), true);
+    assert.equal(PV.erro, "", caso + ": a leitura seguinte apaga, como sempre");
+  }
+});
+
 /* Duas janelas: a de cima guardou um item na lista da Bia sem internet; a Bia me tirou da lista. A outra janela le a fila
    comum: o item e da Bia (a mudanca na fila diz), nao meu, e nao pode cair em "Um dia". */
 test("item alheio na fila de outra janela continua da dona e sai com a lista", async () => {
@@ -1658,6 +1684,8 @@ test("403 de outro tipo continua na fila", async () => {
   for (const [caso, recusa, id, campos] of [
     ["sessao vencida na lista alheia", { code: "PGRST301", message: "JWT expired", status: 403 }, "n1", { lista: "colecao", colecao: "l9" }],
     ["42501 numa mudanca minha", { code: "42501", message: "row-level security", status: 403 }, "m1", {}],
+    // sem o token do usuario a biblioteca manda a chave anonima: o banco diz 42501 com 401, e a lista continua compartilhada
+    ["42501 sem login na lista alheia", { code: "42501", message: "permission denied for table itens", status: 401 }, "n1", { lista: "colecao", colecao: "l9" }],
   ]) {
     const sb = supabaseFalso();
     comBia(sb);
