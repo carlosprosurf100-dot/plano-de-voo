@@ -56,11 +56,13 @@ function numerarAparelhos(linhas, primeiras) {
   return saida;
 }
 
-/* a mudanca foi de outra pessoa (lista compartilhada): `quem` e o id de quem mexeu; linha antiga (sem quem) e minha */
+/* a mudanca foi de outra pessoa (lista compartilhada): `quem` e o id de quem mexeu; linha antiga (sem quem) e minha.
+   O banco nao guarda o lugar, o aparelho nem o programa de outra pessoa (so a origem): pelo site, sem o programa,
+   nao se sabe se foi PC ou celular, e fica so "site". */
 const regDeOutro = l => !!(l && l.quem && l.quem !== euSou());
 function rotuloDaLinha(linha, numeros) {
   const r = rotuloDaOrigem(linha || {});
-  if (regDeOutro(linha)) return nomeDaPessoa(linha.quem) + " · " + r;
+  if (regDeOutro(linha)) return nomeDaPessoa(linha.quem) + " · " + (linha.origem === "site" && !linha.agente ? r.replace(/^PC · /, "") : r);
   const n = numeros && linha && numeros.get(linha.aparelho);
   return n ? r.replace(/^(PC|Celular)/, n) : r;
 }

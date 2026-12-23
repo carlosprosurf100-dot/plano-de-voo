@@ -152,6 +152,22 @@ test("o lugar: ver no mapa em cada linha e o aviso quando o aparelho negou; a ch
   assert.equal(t.r("__cfg.length"), 0, "a tela do Registro nao grava nada");
 });
 
+test("linha de outra pessoa chega sem lugar, aparelho e programa: so o nome e a origem, sem ver no mapa", () => {
+  const t = tela([{ id: "x", titulo: "Tarefa x" }]);
+  t.r(`PV.pessoas = new Map([["u2", { nome: "Bia", email: "bia@exemplo.com" }]])`);
+  const em = iso(Date.now()), hora = t.r(`horaCurta(${JSON.stringify(em)})`);
+  const dela = { quem: "u2", aparelho: null, agente: null, lugar: null, em };
+  comLinhas(t, [log(2, Object.assign({ origem: "app" }, dela)), log(1, Object.assign({ origem: "site" }, dela))]);
+  const h = t.r(`telaRegistro()`);
+  assert.ok(h.includes(hora + " · Bia · Celular · app</span>"), "o app e sempre o celular");
+  assert.ok(h.includes(hora + " · Bia · site</span>"), "pelo site sem o programa: nao se sabe se foi PC ou celular");
+  assert.ok(!h.includes("log-mapa") && !h.includes("ver no mapa") && !h.includes("Bia · PC"));
+  assert.ok(h.includes("Pôs prazo"), "as frases continuam");
+  t.r(`abrirEdicao("x"); folhaAtual.E.hist = { estado: "ok", linhas: R.linhas }; redesenharFolha()`);
+  const f = t.html();
+  assert.ok(f.includes("Bia · Celular · app") && f.includes("Bia · site") && !f.includes("Bia · PC"), "o Historico da ficha tambem");
+});
+
 test("tocar numa linha abre a ficha; item apagado abre Como era so para leitura", async () => {
   const t = tela([{ id: "x", titulo: "Viva" }]);
   t.r(`var __foi = []; abrirPlano = id => { __foi.push(id); }`);

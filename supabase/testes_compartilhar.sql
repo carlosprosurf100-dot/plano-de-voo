@@ -242,6 +242,27 @@ begin
    order by h.id desc limit 1;
   assert ok, 'quem_no_historico, mudou: ' || coalesce(ok::text, 'null');
 
+  -- historico_sem_lugar_alheio: a gravacao de B na linha de A diz quem foi e a origem, mas o lugar, o
+  -- aparelho e o navegador de B nao entram no registro de A. A, com os mesmos recados, guarda os tres
+  -- (prova que os recados chegaram ao gatilho)
+  perform set_config('request.headers', '{"x-pv-origem":"app","user-agent":"Mozilla/5.0 (Linux; Android 14)","x-pv-aparelho":"abc12345","x-pv-lugar":"-23.55052,-46.63331,25"}', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+  update public.itens set dados = dados || '{"titulo":"Pão de forma"}' where id = 'teste-i2';
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  select h.quem = b and h.dono = a and h.origem = 'app' and h.lugar is null and h.aparelho is null and h.agente is null
+    into ok
+    from public.historico h where h.tabela = 'itens' and h.alvo = 'teste-i2' and h.acao = 'mudou'
+   order by h.id desc limit 1;
+  assert ok, 'historico_sem_lugar_alheio, convidado: ' || coalesce(ok::text, 'null');
+  update public.itens set dados = dados || '{"titulo":"Pão integral"}' where id = 'teste-i2';
+  select h.quem = a and h.origem = 'app' and h.aparelho = 'abc12345' and h.agente like 'Mozilla%'
+         and h.lugar = '{"lat":-23.55052,"lon":-46.63331,"precisao":25}'::jsonb
+    into ok
+    from public.historico h where h.tabela = 'itens' and h.alvo = 'teste-i2' and h.acao = 'mudou'
+   order by h.id desc limit 1;
+  assert ok, 'historico_sem_lugar_alheio, dono: ' || coalesce(ok::text, 'null');
+  perform set_config('request.headers', '', true);
+
   -- pessoas_visiveis: B ve A e a si; o estranho nao ve ninguem nem convite nenhum
   perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
   select count(*) into n from public.pessoas where id in (a, b);

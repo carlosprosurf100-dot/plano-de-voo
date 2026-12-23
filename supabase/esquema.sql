@@ -318,7 +318,8 @@ revoke all on sequence public.historico_id_seq from public, anon, authenticated;
 --   feito_em: o `mudado` do aparelho, so quando a gravacao dele entrou (criou, ou mudou com `mudado`
 --           novo); null na exclusao, no config, na gravacao que perdeu a juncao e no que o banco fez.
 --   via: `pv.via`, marcado por aplicar_resposta.
---   quem: auth.uid() de quem gravou (o dono da linha fica em `dono`).
+--   quem: auth.uid() de quem gravou (o dono da linha fica em `dono`). Quando quem gravou nao e o
+--         dono, lugar, aparelho e agente ficam null: so a origem fica (23/12/2026).
 -- Nunca derruba a gravacao: qualquer erro aqui vira aviso e a mudanca entra sem linha.
 create or replace function public.anotar_historico() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -345,6 +346,12 @@ begin
     exception when others then
       h := null;
     end;
+    dono_linha := coalesce(new.dono, old.dono);
+    -- Na linha de outra pessoa (o convidado de uma lista compartilhada), o registro do dono diz quem
+    -- gravou e a origem (site ou app), nunca onde a pessoa estava, o aparelho ou o navegador dela.
+    if auth.uid() is distinct from dono_linha and jsonb_typeof(h) = 'object' then
+      h := h - array['x-pv-lugar', 'x-pv-aparelho', 'user-agent'];
+    end if;
     pos := h ->> 'x-pv-lugar';
     begin
       if pos ~ '^-?\d+(\.\d+)?,-?\d+(\.\d+)?,\d+(\.\d+)?$' then
@@ -358,7 +365,6 @@ begin
       onde := null;
     end;
     pela := nullif(current_setting('pv.via', true), '');
-    dono_linha := coalesce(new.dono, old.dono);
 
     if tg_table_name = 'config' then
       for k in select jsonb_object_keys(coalesce(old.dados, '{}'::jsonb) || coalesce(new.dados, '{}'::jsonb)) loop
