@@ -547,7 +547,10 @@ begin
     new.dono := old.dono;
     return new;
   end if;
-  if eu is not null and new.dono = eu and public.pv_item_comum(new.lista, new.dados) then
+  -- quem tem lista propria com o mesmo id fica com o item: vale a dele (como no app, "vale a minha")
+  if eu is not null and new.dono = eu and public.pv_item_comum(new.lista, new.dados)
+     and not exists (select 1 from public.config g
+                      where g.dono = eu and jsonb_typeof(g.dados -> ('lista.' || (new.dados ->> 'colecao'))) = 'object') then
     select c.dono into dono_da_lista
       from public.compartilhamentos c
      where c.convidado = eu and c.lista = new.dados ->> 'colecao' and c.estado = 'aceito'

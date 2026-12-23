@@ -130,6 +130,26 @@ begin
   select i.dono = a into ok from public.itens i where i.id = 'teste-i3';
   assert ok, 'dono_errado_vai_para_o_dono: ' || coalesce(ok::text, 'null');
 
+  -- id_repetido_fica_com_o_convidado: B tem lista propria com o mesmo id da lista de A; vale a dele,
+  -- e o item novo sem `dono` fica com B. Num bloco que se desfaz no fim (config de B e teste-i4),
+  -- para os casos seguintes valerem como antes.
+  ok := null;
+  begin
+    insert into public.config (dono, dados) values (b, '{"lista.teste-l1":{"nome":"Minha"}}')
+    on conflict (dono) do update set dados = excluded.dados;  -- juntar_cfg junta: as outras chaves ficam
+    insert into public.itens (id, lista, dados) values ('teste-i4', 'colecao', item || '{"titulo":"Meu"}');
+    select i.dono = b into ok from public.itens i where i.id = 'teste-i4';
+    raise exception 'desfazer';
+  exception when others then
+    erro := sqlerrm;
+  end;
+  assert erro = 'desfazer', 'id_repetido_fica_com_o_convidado: ' || erro;
+  assert ok, 'id_repetido_fica_com_o_convidado, dono: ' || coalesce(ok::text, 'null');
+  select count(*) into n from public.itens where id = 'teste-i4';
+  assert n = 0, 'id_repetido_fica_com_o_convidado, desfeito: ' || n;
+  select count(*) into n from public.config g where g.dono = b and g.dados ? 'lista.teste-l1';
+  assert n = 0, 'id_repetido_fica_com_o_convidado, config desfeita: ' || n;
+
   -- dono_nunca_muda: o "cria ou atualiza" de B com dono = B (como um app antigo) muda o titulo, nao o dono
   insert into public.itens as i (id, dono, lista, dados, formato)
   values ('teste-i1', b, 'colecao', item || '{"titulo":"Leite integral"}', 2)
