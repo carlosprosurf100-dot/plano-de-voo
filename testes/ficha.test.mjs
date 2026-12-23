@@ -995,3 +995,52 @@ test("ficha: item alheio sem botao de foto", () => {
   m.r('abrirEdicao("alheio")');
   assert.ok(!m.html().includes('data-acao="ficha-anexar"'), "o alheio nao");
 });
+
+/* um item da lista Compras, de Bia, que eu aceitei (listas compartilhadas), e uma tarefa minha */
+function comAlheio(mais = {}) {
+  const m = comTarefas(tarefa("meu"), tarefa("alheio", Object.assign({ titulo: "Leite", lista: "colecao", colecao: "l9" }, mais)));
+  m.r(`PV.compartilhamentos = [{ dono: "u2", lista: "l9", convidado: "u1", estado: "aceito", nome_lista: "Compras", ver: "tick", colunas: null, mudado: 1 }];
+    PV.pessoas = new Map([["u2", { nome: "Bia", email: "bia@exemplo.com" }]]); PV.donoDe = new Map([["alheio", "u2"]])`);
+  return m;
+}
+const acoesDoMais = (m, id) => { m.semTrava(); m.r(`ACOES["ficha-mais"]({ id: ${J(id)} })`); return [...m.html().matchAll(new RegExp(`data-acao="([^"]+)" data-id="${id}"`, "g"))].map(x => x[1]); };
+
+test("ficha: item alheio mostra a lista como texto, sem o seletor, e o ⋯ so tem Virar tarefa e Lixo", () => {
+  const m = comAlheio();
+  m.r('abrirEdicao("alheio")');
+  const h = m.html();
+  assert.ok(!h.includes('id="e-lista"'), "sem o seletor de lista");
+  assert.match(h, /<span class="rotulo">Lista<\/span>.*?<p>Compras · de Bia<\/p>/s);
+  assert.deepEqual(acoesDoMais(m, "alheio"), ["ficha-virar-tarefa", "lixo-ficha"]);
+  assert.match(m.html(), /Cria uma tarefa sua; o item continua na lista/);
+  m.r('fecharTodasAsFolhas(); abrirEdicao("meu")');
+  assert.ok(m.html().includes('id="e-lista"'), "a minha continua com o seletor");
+  const minhas = acoesDoMais(m, "meu");
+  for (const a of ["virar-plano", "virar-anotacao", "virar-processo", "lixo-ficha"]) assert.ok(minhas.includes(a), a);
+  const n = comAlheio({ lista: "lixo", eraItem: true });
+  n.r('abrirEdicao("alheio")');
+  assert.deepEqual(acoesDoMais(n, "alheio"), ["restaurar"], "no lixo: volta para a lista; apagar de vez, so quem criou a lista");
+});
+
+test("ficha: o banco recusa o item alheio ao salvar: o item vivo volta a ser o que era e o recado aparece", async () => {
+  const m = comAlheio();
+  m.r(`{ const real = Banco.item; Banco.item = it => { if (PV.donoDe.has(it.id) && !itemComum(it)) throw new Error(CP_ITEM_ALHEIO); return real(it); }; }`);
+  const antes = m.it("alheio");
+  m.r('abrirEdicao("alheio")');
+  m.preencher({ "e-titulo": "Leite desnatado" });
+  assert.equal(await m.r('salvarItem("alheio", { lista: "proximas" })'), false);
+  assert.deepEqual(m.it("alheio"), antes, "nada mudou no item vivo");
+  assert.deepEqual(gravados(m, "alheio"), []);
+  assert.deepEqual(m.r("__brindes"), ["Esse item é da lista de outra pessoa: ele não muda de lista."]);
+  assert.equal(m.r("folhaAtual && folhaAtual.id"), "alheio", "a ficha continua aberta");
+});
+
+test("ficha: item alheio mostra fotos e anexos sem o tirar, e o toque em tirar e recusado", () => {
+  const m = comAlheio({ fotos: ["u2/f1.png"], anexos: [{ caminho: "u2/doc.pdf", tipo: "application/pdf", nome: "doc.pdf" }] });
+  m.r('abrirEdicao("alheio")');
+  assert.match(m.html(), /Abrir doc.pdf/);
+  assert.ok(!m.html().includes('data-acao="ficha-tirar"'), "sem o botao de tirar");
+  m.semTrava(); m.r('ACOES["ficha-tirar"]({ k: "0" })');
+  assert.deepEqual(m.r("[folhaAtual.E.fotos, folhaAtual.E.anexos.length]"), [["u2/f1.png"], 1]);
+  assert.deepEqual(m.r("__brindes"), ["Só quem criou a lista muda isso."]);
+});
