@@ -23,7 +23,8 @@ def sql(consulta: str):
     return _sql(alvo_do_carlos(), consulta)
 
 PASTA = RAIZ / ".backup"
-CHAVES = {"itens": "id", "planos": "id", "config": "dono", "tipos_aviso": "id", "respostas": "id", "historico": "id", "processos": "id"}
+CHAVES = {"itens": "id", "planos": "id", "config": "dono", "tipos_aviso": "id", "respostas": "id", "historico": "id", "processos": "id",
+          "pessoas": "id", "compartilhamentos": "id"}
 
 
 def existentes() -> list[str]:

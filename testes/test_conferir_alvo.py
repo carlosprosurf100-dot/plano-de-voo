@@ -57,6 +57,34 @@ class TestAlvo(unittest.TestCase):
             self.assertTrue(caminho.startswith(f"/projects/{REF}/"), caminho)
             self.assertEqual(token, "TOKEN")
 
+    def test_compartilhamento_so_por_funcao(self):
+        consultas, saida = [], io.StringIO()
+
+        def chamar(metodo, caminho, corpo=None, token=None):
+            consultas.append((corpo or {}).get("query", ""))
+            return [{"relname": t, "relrowsecurity": True} for t in conferir.TABELAS] if "pg_class" in consultas[-1] else [{"muda": False, "grava": False, "n": 0}]
+
+        with mock.patch.object(conferir, "chamar", chamar), mock.patch.object(conferir, "publico", lambda *a, **k: (401, "")), \
+                redirect_stdout(saida):
+            self.assertTrue(conferir.conferir(ALVO))
+        self.assertIn("pessoas", conferir.TABELAS)
+        self.assertIn("compartilhamentos", conferir.TABELAS)
+        muda = next(c for c in consultas if "public.compartilhamentos" in c)
+        for t in ("compartilhamentos", "pessoas"):
+            for p in ("insert", "update", "delete"):
+                self.assertIn(f"has_table_privilege('authenticated', 'public.{t}', '{p}')", muda)
+        self.assertNotIn("'select'", muda)
+        self.assertIn("OK    compartilhamento so muda por funcao", saida.getvalue())
+        funcoes = [c for c in consultas if "has_function_privilege" in c]
+        self.assertEqual(len(funcoes), 2)
+        anon, logado = funcoes
+        self.assertIn("'anon'", anon)
+        self.assertNotIn("not in", anon)  # a chave publica nao chama nenhuma, nem as do app
+        self.assertIn("'authenticated'", logado)
+        for f in ("pv_ve_lista", "pv_item_comum", "convidar", "responder_convite", "sair_do_compartilhamento",
+                  "retratar_lista", "mudar_meu_nome"):
+            self.assertIn(f"'{f}'", logado)
+
     def test_login_fecha_cadastro(self):
         vistas = []
         with mock.patch.object(conferir, "chamar", lambda m, c, corpo=None, token=None: vistas.append((m, c, corpo, token))), \

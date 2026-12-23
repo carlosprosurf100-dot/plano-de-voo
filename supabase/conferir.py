@@ -20,7 +20,10 @@ import criar_projeto  # noqa: E402
 from criar_projeto import RAIZ, chamar  # noqa: E402
 from conexao import SITE  # noqa: E402
 
-TABELAS = ("itens", "planos", "config", "tipos_aviso", "respostas", "historico", "processos")
+TABELAS = ("itens", "planos", "config", "tipos_aviso", "respostas", "historico", "processos", "pessoas", "compartilhamentos")
+# As unicas funcoes que quem esta logado chama (listas compartilhadas). A chave publica (anon) nao chama nenhuma.
+FUNCOES_DO_APP = ("pv_ve_lista", "pv_item_comum", "convidar", "responder_convite", "sair_do_compartilhamento",
+                  "retratar_lista", "mudar_meu_nome")
 
 MODELO_EMAIL = """<h2>Seu código do Plano de Voo</h2>
 <p style="font-size:28px;letter-spacing:6px;font-family:monospace"><b>{{ .Token }}</b></p>
@@ -124,10 +127,15 @@ def conferir(alvo: Alvo) -> bool:
                  "has_table_privilege('authenticated', 'public.historico', 'update') or "
                  "has_table_privilege('authenticated', 'public.historico', 'delete') as grava") if todas else [{"grava": True}]
     prova("registro so se le", not linhas[0]["grava"], str(linhas))
-    for papel in ("anon", "authenticated"):
+    privilegios = " or ".join(f"has_table_privilege('authenticated', 'public.{t}', '{p}')"
+                              for t in ("compartilhamentos", "pessoas") for p in ("insert", "update", "delete"))
+    linhas = sql(alvo, f"select {privilegios} as muda") if todas else [{"muda": True}]
+    prova("compartilhamento so muda por funcao", not linhas[0]["muda"], str(linhas))
+    do_app = ",".join(f"'{f}'" for f in FUNCOES_DO_APP)
+    for papel, fora in (("anon", ""), ("authenticated", f" and p.proname not in ({do_app})")):
         linhas = sql(alvo, "select count(*)::int n from pg_proc p join pg_namespace n on n.oid = p.pronamespace "
-                     f"where n.nspname = 'public' and has_function_privilege('{papel}', p.oid, 'execute')")
-        prova(f"nenhuma funcao do banco aberta a {papel}", linhas[0]["n"] == 0, str(linhas))
+                     f"where n.nspname = 'public' and has_function_privilege('{papel}', p.oid, 'execute'){fora}")
+        prova(f"nenhuma funcao do banco aberta a {papel}" + (" (fora as do app)" if fora else ""), linhas[0]["n"] == 0, str(linhas))
     return ok
 
 

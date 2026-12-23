@@ -299,6 +299,9 @@ create table if not exists public.historico (
 );
 create index if not exists historico_alvo on public.historico (dono, tabela, alvo, em desc);
 create index if not exists historico_em on public.historico (dono, em desc);
+-- quem gravou (auth.uid()); null quando nao ha usuario. Difere de `dono` quando o convidado de uma lista
+-- compartilhada mexe num item do dono (23/12/2026).
+alter table public.historico add column if not exists quem uuid;
 
 alter table public.historico enable row level security;
 drop policy if exists "so o dono le" on public.historico;
@@ -315,6 +318,7 @@ revoke all on sequence public.historico_id_seq from public, anon, authenticated;
 --   feito_em: o `mudado` do aparelho, so quando a gravacao dele entrou (criou, ou mudou com `mudado`
 --           novo); null na exclusao, no config, na gravacao que perdeu a juncao e no que o banco fez.
 --   via: `pv.via`, marcado por aplicar_resposta.
+--   quem: auth.uid() de quem gravou (o dono da linha fica em `dono`).
 -- Nunca derruba a gravacao: qualquer erro aqui vira aviso e a mudanca entra sem linha.
 create or replace function public.anotar_historico() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -325,7 +329,7 @@ declare
   lon numeric;
   onde jsonb;
   pela text;
-  quem uuid;
+  dono_linha uuid;
   k text;
   antes jsonb;
   depois jsonb;
@@ -354,7 +358,7 @@ begin
       onde := null;
     end;
     pela := nullif(current_setting('pv.via', true), '');
-    quem := coalesce(new.dono, old.dono);
+    dono_linha := coalesce(new.dono, old.dono);
 
     if tg_table_name = 'config' then
       for k in select jsonb_object_keys(coalesce(old.dados, '{}'::jsonb) || coalesce(new.dados, '{}'::jsonb)) loop
@@ -362,8 +366,8 @@ begin
         antes := coalesce(old.dados -> k, 'null'::jsonb);
         depois := coalesce(new.dados -> k, 'null'::jsonb);
         continue when antes = depois;
-        insert into public.historico (dono, tabela, alvo, acao, aparelho, titulo, campos, origem, agente, via, lugar)
-        values (quem, tg_table_name, k,
+        insert into public.historico (dono, quem, tabela, alvo, acao, aparelho, titulo, campos, origem, agente, via, lugar)
+        values (dono_linha, auth.uid(), tg_table_name, k,
                 case when antes = 'null'::jsonb then 'criou' when depois = 'null'::jsonb then 'apagou' else 'mudou' end,
                 left(h ->> 'x-pv-aparelho', 40),
                 case when k like 'rota.%' then left(coalesce(depois ->> 'nome', antes ->> 'nome'), 120) end,
@@ -385,8 +389,8 @@ begin
                              or coalesce(new.dados -> 'mudado', 'null'::jsonb) <> coalesce(old.dados -> 'mudado', 'null'::jsonb))
                    then (new.dados ->> 'mudado')::numeric::bigint end;
         nome := case tg_table_name when 'itens' then 'titulo' when 'planos' then 'destino' when 'processos' then 'titulo' else 'nome' end;
-        insert into public.historico (dono, tabela, alvo, acao, feito_em, aparelho, titulo, campos, origem, agente, via, lugar)
-        values (quem, tg_table_name, coalesce(new.id, old.id), ac, fe, left(h ->> 'x-pv-aparelho', 40),
+        insert into public.historico (dono, quem, tabela, alvo, acao, feito_em, aparelho, titulo, campos, origem, agente, via, lugar)
+        values (dono_linha, auth.uid(), tg_table_name, coalesce(new.id, old.id), ac, fe, left(h ->> 'x-pv-aparelho', 40),
                 left(coalesce(new.dados ->> nome, old.dados ->> nome), 120), cs,
                 left(h ->> 'x-pv-origem', 40), left(h ->> 'user-agent', 300), pela, onde);
       end if;
@@ -445,3 +449,238 @@ create trigger manter_mais_novo before update on public.processos for each row e
 drop trigger if exists anotar_historico on public.processos;
 create trigger anotar_historico after insert or update or delete on public.processos
   for each row execute function public.anotar_historico();
+
+-- ============================================================================
+-- Listas compartilhadas (23/12/2026): a lista continua de quem criou. O convidado que aceitou le e
+-- grava SO os itens comuns dela (lista "colecao", ou "lixo" com eraItem), sempre na linha do dono.
+-- Convite, resposta, saida, retrato e nome so mudam por funcao do banco.
+-- ============================================================================
+
+-- O nome que os outros veem (padrao: a parte do e-mail antes do @). Cada um le a sua linha e a de
+-- quem divide uma lista com ele; ninguem grava direto (mudar_meu_nome, convidar).
+create table if not exists public.pessoas (
+  id    uuid primary key references auth.users (id) on delete cascade,
+  nome  text not null,
+  email text not null
+);
+
+-- Um convite por (dono, lista, convidado). nome_lista/ver/colunas sao o retrato da definicao da lista,
+-- de onde o convidado monta a lista dele; o dono atualiza com retratar_lista.
+create table if not exists public.compartilhamentos (
+  id         text generated always as (dono::text || ':' || lista || ':' || convidado::text) stored,
+  dono       uuid not null references auth.users (id) on delete cascade,
+  lista      text not null,
+  convidado  uuid not null references auth.users (id) on delete cascade,
+  estado     text not null default 'convite' check (estado in ('convite', 'aceito', 'recusado', 'saiu')),
+  nome_lista text not null default '',
+  ver        text not null default 'tick' check (ver in ('lista', 'tick', 'quadro', 'arvore')),
+  colunas    jsonb,
+  criado     timestamptz not null default now(),
+  mudado     timestamptz not null default now(),
+  primary key (dono, lista, convidado),
+  check (dono <> convidado)
+);
+create index if not exists compartilhamentos_convidado on public.compartilhamentos (convidado, estado);
+
+-- Quem esta logado ve a lista `p_lista` de `p_dono`: e o dono, ou e convidado que aceitou.
+-- security definer: a politica de compartilhamentos chama esta funcao, e ela le compartilhamentos sem
+-- passar de novo pela politica (senao a politica chamaria a si mesma).
+create or replace function public.pv_ve_lista(p_dono uuid, p_lista text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(auth.uid() = p_dono, false)
+      or exists (select 1 from public.compartilhamentos c
+                  where c.dono = p_dono and c.lista = p_lista and c.convidado = auth.uid() and c.estado = 'aceito');
+$$;
+
+-- Item comum de uma lista: o unico tipo de linha que se compartilha. Tarefa, plano, processo e anotacao
+-- que estao "dentro" da lista continuam so do dono.
+create or replace function public.pv_item_comum(p_lista text, p_dados jsonb) returns boolean
+language sql immutable security definer set search_path = '' as $$
+  select coalesce(coalesce(p_dados ->> 'colecao', '') <> ''
+                  and (p_lista = 'colecao' or (p_lista = 'lixo' and p_dados ->> 'eraItem' = 'true')), false);
+$$;
+
+alter table public.pessoas enable row level security;
+alter table public.compartilhamentos enable row level security;
+
+-- O dono e o convidado leem a propria linha; quem esta na lista (aceito) ve tambem os outros convidados.
+drop policy if exists "quem esta na lista le" on public.compartilhamentos;
+create policy "quem esta na lista le" on public.compartilhamentos for select to authenticated
+  using (dono = auth.uid() or convidado = auth.uid()
+         or (estado in ('convite', 'aceito') and public.pv_ve_lista(dono, lista)));
+
+-- A subconsulta passa pela politica de compartilhamentos: so conta o que a pessoa ja pode ver ali.
+drop policy if exists "quem divide uma lista le" on public.pessoas;
+create policy "quem divide uma lista le" on public.pessoas for select to authenticated
+  using (id = auth.uid()
+         or exists (select 1 from public.compartilhamentos c
+                     where c.estado in ('convite', 'aceito') and (c.dono = pessoas.id or c.convidado = pessoas.id)));
+
+revoke all on public.pessoas, public.compartilhamentos from public, anon, authenticated;
+grant select on public.pessoas, public.compartilhamentos to authenticated;
+
+-- Itens: o convidado aceito le, cria e muda os itens comuns da lista. Nao apaga (nenhuma politica de
+-- delete). As politicas se somam (OU) com "so o dono"; o gatilho guardar_dono impede que uma gravacao
+-- do convidado leve o item para a conta dele.
+drop policy if exists "membro da lista: ler" on public.itens;
+drop policy if exists "membro da lista: criar" on public.itens;
+drop policy if exists "membro da lista: mudar" on public.itens;
+create policy "membro da lista: ler" on public.itens for select to authenticated
+  using (dono <> auth.uid() and public.pv_item_comum(lista, dados) and public.pv_ve_lista(dono, dados ->> 'colecao'));
+create policy "membro da lista: criar" on public.itens for insert to authenticated
+  with check (dono <> auth.uid() and public.pv_item_comum(lista, dados) and public.pv_ve_lista(dono, dados ->> 'colecao'));
+create policy "membro da lista: mudar" on public.itens for update to authenticated
+  using (dono <> auth.uid() and public.pv_item_comum(lista, dados) and public.pv_ve_lista(dono, dados ->> 'colecao'))
+  with check (dono <> auth.uid() and public.pv_item_comum(lista, dados) and public.pv_ve_lista(dono, dados ->> 'colecao'));
+
+-- Guarda do dono. Na mudanca, o dono nunca muda (em silencio). Na criacao, item comum gravado pelo
+-- convidado com o proprio id (app antigo, MCP aberto ha horas) vai para a linha do dono da lista.
+-- BEFORE: o que muda aqui vale para a RLS (WITH CHECK confere a linha depois dos gatilhos BEFORE) e,
+-- num "cria ou atualiza", chega ao `excluded`. O nome vem antes de juntar_item na ordem alfabetica.
+create or replace function public.guardar_dono() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  eu uuid := auth.uid();
+  dono_da_lista uuid;
+begin
+  if tg_op = 'UPDATE' then
+    new.dono := old.dono;
+    return new;
+  end if;
+  if eu is not null and new.dono = eu and public.pv_item_comum(new.lista, new.dados) then
+    select c.dono into dono_da_lista
+      from public.compartilhamentos c
+     where c.convidado = eu and c.lista = new.dados ->> 'colecao' and c.estado = 'aceito'
+     order by c.mudado desc
+     limit 1;
+    if dono_da_lista is not null then
+      new.dono := dono_da_lista;
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function public.guardar_dono() from public, anon, authenticated;
+drop trigger if exists guardar_dono on public.itens;
+create trigger guardar_dono before insert or update on public.itens for each row execute function public.guardar_dono();
+
+-- Convida pelo e-mail (maiusculas e espacos nao contam). Ja convidado: quem recusou ou saiu volta a
+-- `convite`; convite em aberto ou aceito so ganha o retrato novo.
+create or replace function public.convidar(p_lista text, p_email text, p_nome text, p_ver text, p_colunas jsonb)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  eu uuid := auth.uid();
+  meu_email text;
+  outro uuid;
+  outro_email text;
+begin
+  if eu is null then
+    raise exception 'Entre na sua conta para compartilhar.';
+  end if;
+  if p_lista = 'umdia' then
+    raise exception 'A lista Um dia não se compartilha.';
+  end if;
+  select u.id, u.email into outro, outro_email
+    from auth.users u
+   where lower(u.email) = lower(trim(p_email))
+   order by u.created_at
+   limit 1;
+  if outro is null then
+    raise exception 'Não achei ninguém com esse e-mail no Plano de Voo.';
+  end if;
+  if outro = eu then
+    raise exception 'Esse e-mail é o seu.';
+  end if;
+  if not exists (select 1 from public.config g
+                  where g.dono = eu and jsonb_typeof(g.dados -> ('lista.' || p_lista)) = 'object') then
+    raise exception 'Essa lista ainda não chegou ao banco. Tente de novo em instantes.';
+  end if;
+  select u.email into meu_email from auth.users u where u.id = eu;
+  insert into public.pessoas (id, nome, email)
+  values (eu, left(split_part(coalesce(meu_email, ''), '@', 1), 40), coalesce(meu_email, '')),
+         (outro, left(split_part(outro_email, '@', 1), 40), outro_email)
+  on conflict (id) do nothing;
+  insert into public.compartilhamentos as c (dono, lista, convidado, estado, nome_lista, ver, colunas)
+  values (eu, p_lista, outro, 'convite', coalesce(left(trim(p_nome), 60), ''), coalesce(p_ver, 'tick'), p_colunas)
+  on conflict (dono, lista, convidado) do update
+    set estado = case when c.estado in ('recusado', 'saiu') then 'convite' else c.estado end,
+        nome_lista = excluded.nome_lista, ver = excluded.ver, colunas = excluded.colunas, mudado = now();
+end $$;
+
+-- So o convidado, e so o convite em aberto.
+create or replace function public.responder_convite(p_dono uuid, p_lista text, p_aceitar boolean)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  update public.compartilhamentos
+     set estado = case when coalesce(p_aceitar, false) then 'aceito' else 'recusado' end, mudado = now()
+   where dono = p_dono and lista = p_lista and convidado = auth.uid() and estado = 'convite';
+  if not found then
+    raise exception 'Esse convite não vale mais.';
+  end if;
+end $$;
+
+-- O dono tira alguem, ou o convidado sai. Os itens ficam com o dono.
+create or replace function public.sair_do_compartilhamento(p_dono uuid, p_lista text, p_convidado uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  eu uuid := auth.uid();
+begin
+  if eu is null or (eu is distinct from p_dono and eu is distinct from p_convidado) then
+    raise exception 'Esse compartilhamento não é seu.';
+  end if;
+  update public.compartilhamentos
+     set estado = 'saiu', mudado = now()
+   where dono = p_dono and lista = p_lista and convidado = p_convidado and estado in ('convite', 'aceito');
+end $$;
+
+-- O dono mudou a lista (nome, formato, colunas): o retrato vai para todos os convites dela, em qualquer
+-- estado. Devolve quantas linhas mudou (0 para quem nao e o dono).
+create or replace function public.retratar_lista(p_lista text, p_nome text, p_ver text, p_colunas jsonb)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare
+  n integer;
+begin
+  update public.compartilhamentos
+     set nome_lista = coalesce(left(trim(p_nome), 60), ''), ver = coalesce(p_ver, 'tick'), colunas = p_colunas, mudado = now()
+   where dono = auth.uid() and lista = p_lista;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- O nome que os outros veem. Cria a linha se ainda nao existe.
+create or replace function public.mudar_meu_nome(p_nome text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  eu uuid := auth.uid();
+  novo text := trim(p_nome);
+begin
+  if novo is null or char_length(novo) < 1 or char_length(novo) > 40 then
+    raise exception 'O nome tem de 1 a 40 letras.';
+  end if;
+  if eu is null then
+    raise exception 'Entre na sua conta para compartilhar.';
+  end if;
+  insert into public.pessoas (id, nome, email)
+  values (eu, novo, coalesce((select u.email from auth.users u where u.id = eu), ''))
+  on conflict (id) do update set nome = excluded.nome, email = excluded.email;
+end $$;
+
+-- Abertas so a quem esta logado; a chave publica sem login nao chama nenhuma.
+revoke all on function public.pv_ve_lista(uuid, text), public.pv_item_comum(text, jsonb),
+  public.convidar(text, text, text, text, jsonb), public.responder_convite(uuid, text, boolean),
+  public.sair_do_compartilhamento(uuid, text, uuid), public.retratar_lista(text, text, text, jsonb),
+  public.mudar_meu_nome(text)
+  from public, anon, authenticated;
+grant execute on function public.pv_ve_lista(uuid, text), public.pv_item_comum(text, jsonb),
+  public.convidar(text, text, text, text, jsonb), public.responder_convite(uuid, text, boolean),
+  public.sair_do_compartilhamento(uuid, text, uuid), public.retratar_lista(text, text, text, jsonb),
+  public.mudar_meu_nome(text)
+  to authenticated;
+
+-- ao vivo: convite novo, resposta e saida chegam aos aparelhos dos dois
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables
+                  where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'compartilhamentos') then
+    alter publication supabase_realtime add table public.compartilhamentos;
+  end if;
+end $$;
