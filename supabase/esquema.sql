@@ -635,8 +635,9 @@ begin
    where dono = p_dono and lista = p_lista and convidado = p_convidado and estado in ('convite', 'aceito');
 end $$;
 
--- O dono mudou a lista (nome, formato, colunas): o retrato vai para todos os convites dela, em qualquer
--- estado. Devolve quantas linhas mudou (0 para quem nao e o dono).
+-- O dono mudou a lista (nome, formato, colunas): o retrato vai so para quem esta na lista (convite em
+-- aberto ou aceito); quem recusou ou saiu nao recebe mais nada dela (convidar refaz o retrato se voltar).
+-- Devolve quantas linhas mudou (0 para quem nao e o dono).
 create or replace function public.retratar_lista(p_lista text, p_nome text, p_ver text, p_colunas jsonb)
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -644,7 +645,7 @@ declare
 begin
   update public.compartilhamentos
      set nome_lista = coalesce(left(trim(p_nome), 60), ''), ver = coalesce(p_ver, 'tick'), colunas = p_colunas, mudado = now()
-   where dono = auth.uid() and lista = p_lista;
+   where dono = auth.uid() and lista = p_lista and estado in ('convite', 'aceito');
   get diagnostics n = row_count;
   return n;
 end $$;

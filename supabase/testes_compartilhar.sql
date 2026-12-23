@@ -169,6 +169,34 @@ begin
     erro := sqlstate;
   end;
   assert erro = '42501', 'convidado_nao_tira_da_lista: ' || erro;
+  -- nem cria, na conta do dono, linha que nao e item comum da lista compartilhada (ids novos: sem
+  -- linha existente, so a regra de criar decide)
+  begin
+    insert into public.itens (id, dono, lista, dados)
+    values ('teste-t2', a, 'proximas', '{"titulo":"Tarefa de B","lista":"proximas","colecao":"teste-l1"}');
+    erro := 'sem erro';
+  exception when others then
+    erro := sqlstate;
+  end;
+  assert erro = '42501', 'convidado_nao_tira_da_lista, cria tarefa na conta do dono: ' || erro;
+  begin
+    insert into public.itens (id, dono, lista, dados)
+    values ('teste-o2', a, 'colecao', '{"titulo":"Outra de B","lista":"colecao","colecao":"teste-l2"}');
+    erro := 'sem erro';
+  exception when others then
+    erro := sqlstate;
+  end;
+  assert erro = '42501', 'convidado_nao_tira_da_lista, cria em outra lista do dono: ' || erro;
+  -- e o estranho nao cria nada na conta de ninguem
+  perform set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true);
+  begin
+    insert into public.itens (id, dono, lista, dados) values ('teste-i5', a, 'colecao', item || '{"titulo":"Invasor"}');
+    erro := 'sem erro';
+  exception when others then
+    erro := sqlstate;
+  end;
+  assert erro = '42501', 'convidado_nao_tira_da_lista, estranho cria na conta do dono: ' || erro;
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
 
   -- convidado_lixo_e_volta (sem a marca eraItem, o lixo nao e de item comum: recusado)
   begin
@@ -282,6 +310,13 @@ begin
     erro := sqlstate;
   end;
   assert erro = '42501', 'sair, gravacao com o proprio id: ' || erro;
+  -- quem saiu nao recebe mais o retrato da lista
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  n := public.retratar_lista('teste-l1', 'Feira', 'lista', null);
+  assert n = 0, 'sair, retrato para quem saiu: ' || n;
+  select x.nome_lista = 'Mercado' and x.ver = 'quadro' and x.colunas = cols into ok
+    from public.compartilhamentos x where x.dono = a and x.lista = 'teste-l1' and x.convidado = b;
+  assert ok, 'sair, retrato de quem saiu mudou: ' || coalesce(ok::text, 'null');
 
   -- reconvidar
   perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
