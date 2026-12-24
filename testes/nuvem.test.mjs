@@ -1730,9 +1730,51 @@ test("mudanca sem dono (fila do app 4.9.1) num item alheio sai da fila e as outr
   await B.ligar(() => {});
   await esperar(); await esperar();
   assert.deepEqual([sb.tabelas.itens.get("x9").dados.lista, sb.tabelas.itens.has("m1"), PV.pendentes], ["colecao", true, 0]);
-  assert.equal(PV.erro, "A lista Compras não está mais compartilhada com você; essa mudança não foi salva.");
+  assert.equal(PV.erro, "Essa mudança não foi salva: o item saiu da lista.", "a lista continua compartilhada: o recado nao diz que nao esta");
   assert.equal(await B.atualizar(), true);
   assert.deepEqual([PV.itens.get("x9").lista, PV.donoDe.get("x9")], ["colecao", "u2"], "a leitura seguinte poe o item de volta na lista da Bia");
+});
+
+/* A Bia virou o item x9 tarefa dela (ele saiu da lista); a minha mudanca nele, guardada sem internet, e recusada. A lista
+   continua compartilhada comigo: o recado diz que o item saiu da lista, nao que a lista deixou de ser minha. */
+test("mudanca num item que a dona tirou da lista compartilhada diz que o item saiu da lista", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  r("var x = copia(PV.itens.get('x9')); x.titulo = 'Leite integral'; B.item(x)");
+  await esperar();
+  sb.tabelas.itens.set("x9", linhaDe("u2", "x9", { lista: "proximas", titulo: "Leite" }));  // a Bia o virou tarefa dela
+  sb.estado.recusar = (nome, linha) => (linha.id === "x9" ? { code: "42501", message: "row-level security", status: 403 } : null);
+  sb.estado.foraDoAr = false;
+  r("B.item(novoItem({ id: 'm1', titulo: 'minha, depois dela' }))");
+  await esperar(); await esperar();
+  assert.deepEqual([sb.tabelas.itens.has("m1"), PV.pendentes], [true, 0]);
+  assert.equal(PV.erro, "Essa mudança não foi salva: o item saiu da lista.");
+});
+
+/* Sem conseguir perguntar ao banco se a lista continua comigo, fica o recado de antes (o nome da lista). */
+test("recusa num item alheio sem resposta sobre o compartilhamento fica com o recado da lista", async () => {
+  const sb = supabaseFalso();
+  comBia(sb);
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  r("var x = copia(PV.itens.get('x9')); x.titulo = 'Leite integral'; B.item(x)");
+  await esperar();
+  const original = sb.from;
+  sb.from = nome => {
+    const q = original.call(sb, nome);
+    if (nome === "compartilhamentos") q.then = (ok, erro) => Promise.resolve({ data: null, error: { message: "sem rede" } }).then(ok, erro);
+    return q;
+  };
+  sb.estado.recusar = (nome, linha) => (linha.id === "x9" ? { code: "42501", message: "row-level security", status: 403 } : null);
+  sb.estado.foraDoAr = false;
+  r("B.item(novoItem({ id: 'm1', titulo: 'minha, depois dela' }))");
+  await esperar(); await esperar();
+  assert.deepEqual([sb.tabelas.itens.has("m1"), PV.pendentes], [true, 0]);
+  assert.equal(PV.erro, "A lista Compras não está mais compartilhada com você; essa mudança não foi salva.");
 });
 
 test("arquivo sem o lixo dos outros", async () => {

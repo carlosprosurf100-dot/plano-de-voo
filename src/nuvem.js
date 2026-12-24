@@ -234,6 +234,16 @@ function criarBanco(cliente, guarda, opcoes) {
     const c = (PV.compartilhamentos || []).find(x => x.lista === id && x.dono === dela && x.convidado === dono);
     return c && c.nome_lista ? String(c.nome_lista) : "";
   }
+  /* A lista do item recusado continua compartilhada comigo? Pergunta ao banco (o retrato daqui pode ser de antes de eu sair
+     dela). true so com a linha "aceito"; sem resposta, false, e fica o recado de que a lista nao esta mais comigo. */
+  async function listaAindaComigo(op) {
+    const lista = op.dados && op.dados.colecao, dela = op.dono || PV.donoDe.get(op.id);
+    if (!lista || !dela) return false;
+    try {
+      const c = await cliente.from("compartilhamentos").select("estado").eq("dono", dela).eq("lista", lista).eq("convidado", dono).maybeSingle();
+      return !c.error && !!c.data && c.data.estado === "aceito";
+    } catch (e) { return false; }
+  }
   async function enviar() {
     if (enviando || !dono) return;
     enviando = true;
@@ -245,11 +255,14 @@ function criarBanco(cliente, guarda, opcoes) {
         try { r = await executar(op); } catch (e) { r = { error: e }; }
         /* a RLS recusou (42501 com 403) a mudanca de um item, com o login certo: tentar de novo nao adianta, e a fila presa
            nunca mais subiria nada. Item que e (ou foi) de outra pessoa: a lista nao esta mais comigo, ou o item saiu dela; a
-           mudanca guardada pelo app 4.9.1 nao tem `dono` e e reconhecida pelo donoDe. O 42501 com 401 e o pedido que saiu sem
-           o login (foi com a chave anonima) e o 403 de outro codigo e sessao vencida: continuam sendo tentados. */
+           mudanca guardada pelo app 4.9.1 nao tem `dono` e e reconhecida pelo donoDe. Com a lista ainda compartilhada, quem
+           saiu foi o item (a dona o virou tarefa dela, ou o 4.9.1 tentou tira-lo da lista). O 42501 com 401 e o pedido que saiu
+           sem o login (foi com a chave anonima) e o 403 de outro codigo e sessao vencida: continuam sendo tentados. */
         if (r && r.error && String(r.error.code) === "42501" && statusDe(r, r.error) === 403 && op.tabela === "itens") {
-          const nome = (op.dono && op.dono !== dono) || PV.donoDe.has(op.id) ? nomeDaListaRecusada(op) : "";
-          PV.erro = recadoDaRecusa = nome ? "A lista " + nome + " não está mais compartilhada com você; essa mudança não foi salva."
+          const alheio = (op.dono && op.dono !== dono) || PV.donoDe.has(op.id);
+          const nome = alheio ? nomeDaListaRecusada(op) : "";
+          PV.erro = recadoDaRecusa = alheio && await listaAindaComigo(op) ? "Essa mudança não foi salva: o item saiu da lista."
+            : nome ? "A lista " + nome + " não está mais compartilhada com você; essa mudança não foi salva."
             : "Uma mudança não foi salva e foi descartada (" + String(r.error.message || "recusada pelo banco").slice(0, 80) + "). As outras seguiram.";
           gravarFila(lerFila().filter(o => o.uid !== op.uid));
           continue;
