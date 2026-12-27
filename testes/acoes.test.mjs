@@ -156,15 +156,15 @@ test("tela: lista vazia por causa dos filtros diz como voltar", () => {
   assert.ok(!tela(sem).includes("Nenhuma ação com esses filtros."), "sem tarefa nenhuma nao ha o que esconder");
 });
 
-test("folha: Filtrar abre com os cinco grupos, cada um com o seu ?, as pilulas e os botoes", () => {
+test("folha: Filtrar abre com os cinco grupos e a Ordem, cada um com o seu ?, as pilulas e os botoes", () => {
   const m = proximas(mundo());
   acao(m, "filtrar");
   const h = m.html();
   for (const t of ["Filtrar", "Horário", "Data", "Categoria", "Lugar", "Quem faz", ">Tudo<", ">Com horário<", ">Sem horário<", ">Com data<", ">Sem data<", ">Todas<", ">Sem categoria<", ">Qualquer<", ">Só eu<", ">Com IA<", ">Limpar<", ">Pronto<", ">Trabalho<", ">No PC<"])
     assert.ok(h.includes(t), t);
   assert.ok(h.includes('data-ajuda="filtros"'));
-  for (const k of ["filtro-hora", "filtro-data", "filtro-rota", "filtro-lugar", "quemfaz"]) assert.ok(h.includes(`data-ajuda="${k}"`), k);
-  assert.equal((h.match(/class="trilho" role="group"/g) || []).length, 5, "cinco fileiras de pilulas");
+  for (const k of ["filtro-hora", "filtro-data", "filtro-rota", "filtro-lugar", "quemfaz", "filtro-ordem"]) assert.ok(h.includes(`data-ajuda="${k}"`), k);
+  assert.equal((h.match(/class="trilho" role="group"/g) || []).length, 6, "cinco fileiras de filtro e a da Ordem");
   assert.ok(h.includes('data-acao="filtro-limpar"') && h.includes('data-acao="fechar-folha"'));
 });
 

@@ -24,6 +24,8 @@ registrarAjuda({
   "filtro-hora": ["Horário", "Com horário mostra só as ações com lembrete marcado (dia e hora, que toca). Sem horário mostra as outras. Prazo não conta aqui: ele é data, não lembrete."],
   "filtro-data": ["Data", "Com data mostra as ações que têm lembrete, dia marcado ou prazo. Sem data mostra as que não têm nenhum dos três, boas para escolher o que encaixar no dia."],
   "filtro-rota": ["Categoria", "Mostra só as ações de uma rota (Trabalho, Saúde…). A rota pode vir da própria ação ou do plano em que ela está. Sem categoria mostra as que não têm rota nenhuma."],
+  "filtro-ordem": ["Ordem", "Padrão mostra as mais novas primeiro. Prazo mais perto põe em cima a que vence antes. Fazer no dia mais perto põe em cima a do dia marcado mais próximo (o dia do lembrete também conta). As que não têm a data escolhida ficam no fim. A escolha fica guardada neste aparelho."],
+  "acoes-escondidas": ["Escondidas pela categoria", "Algumas categorias (rotas) escondem as ações delas aqui: Só a partir do dia esconde até a data chegar; Nunca esconde sempre. No Hoje e nos lembretes elas aparecem normalmente. Toque em Ver para mostrar as de uma categoria. Para mudar, Filtrar > Editar categorias."],
   "filtro-lugar": ["Lugar", "Mostra só as ações que dá para fazer num lugar, como No carro ou Na rua. Uma ação marcada em vários lugares aparece em cada um. Qualquer mostra todas."],
   "matriz-q1": ["Faça já", "Urgente e importante: prazo em até 2 dias (ou lembrete de hoje) e 500 milhas. É o que vem primeiro. Arraste para outra caixa para mudar o prazo ou as milhas."],
   "matriz-q2": ["Agende", "Importante, sem pressa: 500 milhas, prazo longe ou nenhum. É onde mora o que faz diferença; marque um dia para não virar urgente."],
@@ -37,6 +39,44 @@ const acSubAtual = () => (AC_SUBS.some(([v]) => v === T.subs.acoes) ? T.subs.aco
 const acSemMaes = lista => { const maes = maesComPassoAberto(); return lista.filter(i => !maes.has(i.id)); };
 /* As abertas que a lista mostra antes dos filtros: Todas junta as tres. */
 const acAbertasDa = sub => acSemMaes(sub === "todas" ? AC_LISTAS.flatMap(([l]) => abertos(l)) : abertos("proximas"));
+/* As que a rota manda esconder nas Acoes (escondidaNasAcoes, rotas.js) saem; filtrar pela rota mostra todas as dela. */
+const acVisiveis = (lista, ms = agora()) => { const f = acRotaDoFiltro(T.fRota); return lista.filter(i => !escondidaNasAcoes(i, ms, f)); };
+/* "Ver <rota> (n)": uma pilula por rota com acao escondida; tocar liga o filtro da rota. */
+function acVerEscondidas(lista, ms = agora()) {
+  const f = acRotaDoFiltro(T.fRota), n = new Map();
+  for (const i of lista) if (escondidaNasAcoes(i, ms, f)) { const r = rotaDoItem(i); n.set(r, (n.get(r) || 0) + 1); }
+  if (!n.size) return "";
+  const pil = [...n].map(([r, k]) => `<button type="button" class="pilula" data-acao="filtro" data-g="rota" data-v="${esc(r)}">Ver ${esc(rotaPorId(r).nome)} (${k})</button>`).join("");
+  return `<div class="trilho escondidas" role="group" aria-label="Escondidas pela categoria"><span class="sub">Escondidas:</span>${pil}${ajuda("acoes-escondidas")}</div>`;
+}
+
+/* ---------- a ordem (pedido de 27/12/2026): Padrao, Prazo mais perto ou Fazer no dia mais perto ----------
+   Guardada no aparelho (localStorage), ao contrario dos filtros: e um jeito de ver, nao uma busca. */
+const AC_ORDENS = [["", "Padrão"], ["prazo", "Prazo mais perto"], ["dia", "Fazer no dia mais perto"]];
+const AC_CHAVE_ORDEM = "pv.ordemAcoes";
+function ordemDasAcoes() {
+  let v = "";
+  try { v = typeof localStorage !== "undefined" && localStorage ? localStorage.getItem(AC_CHAVE_ORDEM) || "" : ""; } catch (e) { v = ""; }
+  return AC_ORDENS.some(([k]) => k && k === v) ? v : "";
+}
+T.ordemAcoes = ordemDasAcoes();
+function mudarOrdem(v) {
+  T.ordemAcoes = AC_ORDENS.some(([k]) => k === v) ? v : "";
+  try { if (typeof localStorage !== "undefined" && localStorage) localStorage.setItem(AC_CHAVE_ORDEM, T.ordemAcoes); } catch (e) { /* vale so nesta pagina */ }
+  acFiltrosMudaram();
+}
+/* A data que a ordem usa: o prazo (o da mae, para o passo sem prazo) ou o dia de fazer (senao o dia do lembrete). */
+function acDataDaOrdem(i, ordem) {
+  if (ordem === "prazo") { const m = maeDe(i); return i.prazo || (m && m.prazo) || ""; }
+  if (ordem === "dia") return i.dia || (i.quando ? String(i.quando).slice(0, 10) : "");
+  return "";
+}
+/* Do mais perto para o mais longe; sem a data no fim, na ordem de antes (o sort e estavel). */
+function acOrdenar(lista, ordem = T.ordemAcoes) {
+  if (!ordem) return lista;
+  const d = new Map(lista.map(i => [i.id, acDataDaOrdem(i, ordem)]));
+  return lista.slice().sort((a, b) => { const x = d.get(a.id), y = d.get(b.id); return x && y ? x.localeCompare(y) : x ? -1 : y ? 1 : 0; });
+}
 
 /* ---------- Vencidos (pedido de 15/12/2026) ---------- */
 /* As abertas com o prazo que ja passou (prazoVencido, fila.js), da mais atrasada para a mais nova. Um dia nao entra (ali o
@@ -46,7 +86,7 @@ const acAbertasDa = sub => acSemMaes(sub === "todas" ? AC_LISTAS.flatMap(([l]) =
 function acVencidas(agoraMs = agora()) {
   const itens = [...PV.itens.values()], prazo = i => String(donoDoPrazo(i, agoraMs, itens).prazo);
   const vencidas = itens.filter(i => !i.feitoEm && ATIVAS.includes(i.lista) && i.lista !== "referencia" && i.lista !== "umdia" && prazoVencido(i, agoraMs));
-  return trocarMaesPelaVez(vencidas, itens).sort((a, b) => prazo(a).localeCompare(prazo(b)) || (a.criado - b.criado));
+  return acVisiveis(trocarMaesPelaVez(vencidas, itens), agoraMs).sort((a, b) => prazo(a).localeCompare(prazo(b)) || (a.criado - b.criado));
 }
 /* O prazo vencido do item puxa para o Hoje? O do passo da vez e o da mae. */
 const acPuxaParaHoje = (i, ms) => prazoPuxaParaHoje(donoDoPrazo(i, ms), ms);
@@ -131,8 +171,11 @@ function acDesenharFiltros() {
     acGrupo("Horário", "hora", T.fHora, [["", "Tudo"], ["com", "Com horário"], ["sem", "Sem horário"]], "filtro-hora") +
     acGrupo("Data", "data", T.fData, [["", "Tudo"], ["com", "Com data"], ["sem", "Sem data"]], "filtro-data") +
     acGrupo("Categoria", "rota", acRotaDoFiltro(T.fRota), [["", "Todas"], ...rotas().map(r => [r.id, r.nome]), ["sem", "Sem categoria"]], "filtro-rota") +
+    '<p class="sub"><button type="button" class="bt leve" data-ir="planos" data-sub="hangar" data-fecha="1">Editar categorias</button></p>' +
     (lugares.length ? acGrupo("Lugar", "ctx", ctxVivo(T.ctx), [["", "Qualquer"], ...lugares], "filtro-lugar") : "") +
     fileiraQuem(acAbertasDa(sub)) +
+    campo("Ordem", `<div class="trilho" role="group" aria-label="Ordem">${AC_ORDENS.map(([v, t]) =>
+      `<button type="button" class="pilula" data-acao="acoes-ordem" data-v="${v}" aria-pressed="${T.ordemAcoes === v}">${t}</button>`).join("")}</div>`, "filtro-ordem") +
     rodape('<button type="button" class="bt" data-acao="filtro-limpar">Limpar</button><button type="button" class="bt forte" data-acao="fechar-folha">Pronto</button>');
 }
 
@@ -151,11 +194,14 @@ function telaAcoes() {
 }
 /* Todas e Proximas: o Filtrar no cabecalho, as pilulas ligadas (cada uma tira o seu filtro) e "N de M". */
 function acComFiltros(sub) {
-  const emTodas = sub === "todas", f = filtrosDeT(), ligados = filtrosLigados(f), todas = acAbertasDa(sub), lista = todas.filter(i => passaNosFiltros(i, f));
+  const ms = agora(), emTodas = sub === "todas", f = filtrosDeT(), ligados = filtrosLigados(f), abertasDaLista = acAbertasDa(sub), todas = acVisiveis(abertasDaLista, ms);
+  const lista = acOrdenar(todas.filter(i => passaNosFiltros(i, f))), verEscondidas = acVerEscondidas(abertasDaLista.filter(i => passaNosFiltros(i, Object.assign({}, f, { rota: "" }))), ms);
+  const ordem = AC_ORDENS.find(([v]) => v && v === T.ordemAcoes);
+  const pilulaOrdem = ordem ? `<button type="button" class="pilula ligada" data-acao="acoes-ordem" data-v="" aria-label="Voltar à ordem padrão">${esc(ordem[1])}${ICO.mais}</button>` : "";
   const filtrar = `<div class="ac-filtrar"><button type="button" class="bt${ligados.length ? " forte" : ""}" data-acao="filtrar">${ligados.length ? "Filtrar · " + ligados.length : "Filtrar"}</button>${ajuda("filtros")}</div>`;
-  const pilulasLigadas = ligados.length ? `<div class="trilho filtros-ligados" role="group" aria-label="Filtros ligados">${ligados.map(([g, t]) =>
-    `<button type="button" class="pilula ligada" data-acao="filtro-tirar" data-g="${g}" aria-label="Tirar o filtro ${esc(t)}">${esc(t)}${ICO.mais}</button>`).join("")}` +
-    `<span class="mono n-de-m">${lista.length} de ${plural(todas.length, "ação", "ações")}</span></div>` : "";
+  const pilulasLigadas = (ligados.length || pilulaOrdem ? `<div class="trilho filtros-ligados" role="group" aria-label="Filtros ligados">${ligados.map(([g, t]) =>
+    `<button type="button" class="pilula ligada" data-acao="filtro-tirar" data-g="${g}" aria-label="Tirar o filtro ${esc(t)}">${esc(t)}${ICO.mais}</button>`).join("")}${pilulaOrdem}` +
+    (ligados.length ? `<span class="mono n-de-m">${lista.length} de ${plural(todas.length, "ação", "ações")}</span>` : "") + "</div>" : "") + verEscondidas;
   const vaziaPorFiltro = ligados.length && todas.length && !lista.length;
   const nada = vaziaPorFiltro ? vazio("Nada por aqui", "Nenhuma ação com esses filtros.", '<button type="button" class="bt" data-acao="filtro-limpar">Limpar filtros</button>')
     : vazio("Nada por aqui", "Faça a triagem da caixa de entrada ou crie uma ação pelo +.");
@@ -173,7 +219,7 @@ function acComFiltros(sub) {
     (feitas.length ? `<h3 class="rotulo">Concluídas hoje</h3>${fichas(feitas, { deslizar: false })}` : ""), filtrar);
 }
 function acAguardando() {
-  const lista = acSemMaes(abertos("aguardando"));
+  const lista = acVisiveis(acSemMaes(abertos("aguardando")));
   return secao("Aguardando", "aguardando", (lista.length ? fichas(lista) : vazio("Ninguém te deve nada", "O que você delegar ou pedir aparece aqui.")) +
     linhaRapida("aguardando", "Estou esperando… (de quem?)"));
 }
@@ -187,7 +233,7 @@ function acUmDia() { return telaDaLista(LISTA_UMDIA); }
    tarefa com passo aberto fica de fora: os passos dela entram como as outras. */
 function acMatriz() {
   const agoraMs = agora(), por = { q1: [], q2: [], q3: [], q4: [] };
-  for (const i of ordenarPorPontos(acSemMaes(abertos("proximas")), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
+  for (const i of ordenarPorPontos(acVisiveis(acSemMaes(abertos("proximas")), agoraMs), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
   const linha = i => `<button type="button" class="linha" data-acao="editar" data-id="${esc(i.id)}" data-arrasta="${esc(i.id)}">${linhaDaMae(i)}${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</button>`;
   const quad = ([q, titulo, dica]) => `<div class="quad ${q}" data-solta="${q}"><div class="quad-cab"><h3>${titulo}</h3>${ajuda("matriz-" + q)}</div><p class="sub">${dica}</p>` +
     (por[q].length ? por[q].map(linha).join("") : '<p class="sub apagado">Nenhuma ação</p>') + "</div>";
@@ -234,6 +280,7 @@ registrarAcoes({
   "filtro-tirar"(d) { if (!toqueRepetido()) mudarFiltro(d.g, ""); },
   "filtro-limpar"() { limparFiltros(); },
   quem(d) { mudarFiltro("quem", d.q); },
+  "acoes-ordem"(d) { if (!toqueRepetido()) mudarOrdem(d.v); },
 });
 registrarForms({
   /* grava o lugar filtrado: a tarefa nova ja nasce dentro do filtro de lugar */

@@ -13,6 +13,8 @@
    abrirGrade, abrirLocais, salvarGrade...); a folha da rota agora e abrirRota, e o que e novo leva hg. */
 
 const PESOS_DA_ROTA = [[1, "Baixo"], [2, "Normal"], [3, "Alto"]];
+/* Nas Acoes (rotas.js, modoNasAcoes): quando as acoes da rota aparecem na aba Acoes */
+const NAS_ACOES = [["sempre", "Sempre"], ["nodia", "Só a partir do dia"], ["nunca", "Nunca"]];
 const LISTAS_DO_HANGAR = ["entrada", "proximas", "aguardando", "umdia"];
 const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const TIPOS_DE_BLOCO = [["rotina", "Rotina"], ["agenda", "Agenda"], ["tarefas", "Tarefas"]];
@@ -26,6 +28,8 @@ registrarAjuda({
   novarota: ["Nova rota", "Uma área nova da vida, como Estudos ou Casa. Ela nasce com peso Normal, depois das outras, e passa a aparecer aqui, na ficha da tarefa e nos destinos finais."],
   blocosdodia: ["Blocos do dia", "O dia da semana escolhido em blocos, na ordem do relógio: início, fim, nome, tipo (rotina, agenda ou tarefas) e onde dá para fazer. Um dia sem blocos é um dia sem grade, que usa as horas livres lá embaixo."],
   copiargrade: ["Copiar para os outros dias", "Leva os blocos deste dia para os dias marcados, de uma vez. Só vale depois do Salvar; até lá, nada muda na grade."],
+  nasacoes: ["Nas Ações", "Quando as ações desta rota aparecem na aba Ações. Sempre: como hoje. Só a partir do dia: a de data futura (lembrete, fazer no dia ou prazo) fica escondida até a data chegar; serve para aniversários e avisos. Nunca: não aparecem lá. No Hoje e nos lembretes elas aparecem normalmente, e filtrar pela rota nas Ações mostra todas."],
+  trazer: ["Trazer ações", "Põe nesta rota, de uma vez, as ações abertas que têm a palavra no título (acento e maiúscula não importam), como “aniversário”. Concluídas, anotações e o lixo ficam como estão. Antes, ele diz quantas são e pede confirmação."],
   novasub: ["Nova subcategoria", "Um jeito de agrupar as tarefas dentro desta rota, como Exames dentro de Saúde. Ela vale na hora, e aparece na ficha da tarefa e aqui no Hangar."],
 });
 
@@ -377,11 +381,11 @@ const ACOES_GRADE = {
 
 /* ---------- a folha da rota ---------- */
 /* R guarda o que a folha mostrou ao abrir (antes) e o que esta digitado (nome, peso, subs, novaSub). */
-const hgTelaDaRota = r => ({ nome: r.nome, peso: String(r.peso), subs: Object.fromEntries(r.subs.map(s => [s.id, s.nome])) });
+const hgTelaDaRota = r => ({ nome: r.nome, peso: String(r.peso), acoes: modoNasAcoes(r.id), subs: Object.fromEntries(r.subs.map(s => [s.id, s.nome])) });
 function abrirRota(id) {
   const r0 = rotaPorId(id);
   if (!r0) return;
-  const R = Object.assign({ id, antes: hgTelaDaRota(r0), novaSub: "" }, hgTelaDaRota(r0));
+  const R = Object.assign({ id, antes: hgTelaDaRota(r0), novaSub: "", trazer: "" }, hgTelaDaRota(r0));
   botoesMudaram();
   abrirFolha({ R, guardar() { lerRota(R); }, desenhar: () => hgDesenharRota(R, r0) });
 }
@@ -389,6 +393,8 @@ function lerRota(R) {
   if (temCampo("#hr-nome")) R.nome = valor("#hr-nome");
   if (temCampo("#hr-peso")) R.peso = valor("#hr-peso");
   if (temCampo("#hr-nova-sub")) R.novaSub = valor("#hr-nova-sub");
+  if (temCampo("#hr-acoes")) R.acoes = valor("#hr-acoes");
+  if (temCampo("#hr-trazer")) R.trazer = valor("#hr-trazer");
   const r = rotaPorId(R.id);
   for (const s of r ? r.subs : []) if (temCampo("#hr-sub-" + s.id)) R.subs[s.id] = valor("#hr-sub-" + s.id);
   return R;
@@ -400,12 +406,18 @@ function hgDesenharRota(R, r0) {
   return cabecalhoFolha("Rota", "rotahangar") + `<form class="col" data-form="hangar-rota-salvar" autocomplete="off">
     ${campo("Nome", `<input type="text" id="hr-nome" value="${esc(R.nome)}">`)}
     ${campo("Peso", `<select id="hr-peso">${PESOS_DA_ROTA.map(([v, n]) => `<option value="${v}"${String(v) === String(R.peso) ? " selected" : ""}>${n}</option>`).join("")}</select>`, "peso")}
+    ${campo("Nas Ações", `<select id="hr-acoes">${NAS_ACOES.map(([v, n]) => `<option value="${v}"${v === R.acoes ? " selected" : ""}>${n}</option>`).join("")}</select>`, "nasacoes")}
+    ${campo("Trazer ações com a palavra", `<div class="rapido"><input type="text" id="hr-trazer" value="${esc(R.trazer)}" placeholder="Ex.: aniversário"><button type="button" class="bt" data-acao="hangar-trazer" data-id="${esc(r.id)}">Trazer</button></div>`, "trazer")}
     <div class="campo"><div class="rotulo-linha"><span class="rotulo">Subcategorias</span>${ajuda("sub")}</div>${subs || '<p class="sub">Nenhuma ainda.</p>'}</div>
     ${campo("Nova subcategoria", `<div class="rapido"><input type="text" id="hr-nova-sub" value="${esc(R.novaSub)}" placeholder="Ex.: Exames"><button type="button" class="bt" data-acao="hangar-sub-nova" data-id="${esc(r.id)}">Criar</button></div>`, "novasub")}
     ${rodape(`<button type="button" class="bt perigo" data-acao="hangar-rota-apagar" data-id="${esc(r.id)}">${ICO.lixo}Apagar rota</button><button class="bt forte" type="submit">Salvar</button>`)}</form>`;
 }
 /* A rota inteira, com a fabrica por baixo: o cfg guarda o objeto todo de uma chave so. */
-const rotaParaGravar = (r, mudou) => Object.assign({ nome: r.nome, peso: r.peso, ordem: r.ordem, subs: r.subs }, mudou);
+const rotaParaGravar = (r, mudou) => Object.assign({ nome: r.nome, peso: r.peso, ordem: r.ordem, subs: r.subs }, r.acoes ? { acoes: r.acoes } : {}, mudou);
+/* As acoes abertas (fora das Anotacoes) com a palavra no titulo e que ainda nao sao da rota. Item da lista de outra
+   pessoa nao entra: so a dona muda. */
+const hgParaTrazer = (rotaId, palavra) => { const q = semAcento(palavra); return !q ? [] : [...PV.itens.values()].filter(i => !i.feitoEm && LISTAS_DO_HANGAR.includes(i.lista) &&
+  i.rota !== rotaId && !(PV.donoDe && PV.donoDe.has(i.id)) && semAcento(i.titulo).includes(q)); };
 const rotaAberta = id => (folhaAtual && folhaAtual.R && folhaAtual.R.id === id ? folhaAtual.R : null);
 function salvarRotaDoHangar() {
   const f = folhaAtual, R = f && f.R, r = R && rotaPorId(R.id);
@@ -415,6 +427,7 @@ function salvarRotaDoHangar() {
   if (!nome) { brinde("Dê um nome à rota."); return "folha"; }
   if (nome !== R.antes.nome.trim()) mudou.nome = nome;
   if (peso >= 1 && peso <= 3 && String(peso) !== R.antes.peso) mudou.peso = peso;
+  if (NAS_ACOES.some(([v]) => v === R.acoes) && R.acoes !== R.antes.acoes) mudou.acoes = R.acoes;
   let subsMudou = false;
   const subs = r.subs.map(s => {
     const n = s.id in R.subs ? String(R.subs[s.id]).trim() : "";
@@ -504,6 +517,23 @@ const ACOES_HANGAR = {
     brinde("Local criado.");
   },
   "hangar-rota"(d) { if (!toqueRepetido()) abrirRota(d.id); },
+  "hangar-trazer"(d) {
+    const r = rotaPorId(d.id), R = rotaAberta(d.id); if (!r || !R || toqueRepetido()) return;
+    lerRota(R);
+    const palavra = String(R.trazer).trim();
+    if (!palavra) return brinde("Escreva uma palavra do título, como “aniversário”.");
+    const lista = hgParaTrazer(r.id, palavra);
+    if (!lista.length) return brinde(`Nenhuma ação aberta com “${palavra}” fora desta rota.`);
+    const deOutra = lista.filter(i => rotaPorId(i.rota)).length;
+    const outra = deOutra ? ` ${deOutra} ${deOutra === 1 ? "estava em outra rota" : "estavam em outra rota"}.` : "";
+    confirmar(`Pôr ${plural(lista.length, "ação aberta", "ações abertas")} com “${palavra}” na rota “${r.nome}”?${outra}`, "Trazer", () => {
+      for (const i of hgParaTrazer(r.id, palavra)) Banco.item(Object.assign(copia(i), { rota: r.id, sub: "" }));
+      R.trazer = "";
+      botoesMudaram();
+      desenhar();
+      brinde(`${plural(lista.length, "ação", "ações")} na rota “${r.nome}”.`);
+    });
+  },
   "hangar-rota-apagar"(d) {
     const r = rotaPorId(d.id); if (!r || toqueRepetido()) return;
     const R = rotaAberta(r.id); if (R) lerRota(R);

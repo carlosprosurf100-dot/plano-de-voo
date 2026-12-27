@@ -101,6 +101,26 @@ function rotaDoItem(i) {
   return i.plano ? rotaDoPlano(PV.planos.get(i.plano)) : null;
 }
 function subDoItem(i) { const r = rotaDoItem(i); return r && i ? subDaRota(r, i.sub) : null; }
+
+/* ---------- a rota nas Acoes (pedido de 27/12/2026: avisos e aniversarios enchiam as Proximas) ----------
+   Cada rota diz quando as acoes dela aparecem na aba Acoes: "sempre" (sem escolha), "nodia" (so a partir do dia: a de
+   data futura fica escondida ate a data chegar) ou "nunca". O Hoje, a Agenda e os lembretes nao mudam. */
+const MODOS_NAS_ACOES = ["sempre", "nodia", "nunca"];
+function modoNasAcoes(rotaId) { const r = rotaPorId(rotaId), m = r && r.acoes; return MODOS_NAS_ACOES.includes(m) ? m : "sempre"; }
+/* A data mais perto da tarefa: lembrete, fazer no dia ou prazo ("" sem nenhuma). O texto ISO compara na ordem certa. */
+function dataDoItem(i) {
+  const ds = [i && i.quando, i && i.dia, i && i.prazo].filter(d => typeof d === "string" && d);
+  return ds.length ? ds.reduce((a, b) => (b < a ? b : a)) : "";
+}
+/* A rota manda esconder esta tarefa nas Acoes agora? Filtrar pela propria rota mostra tudo dela. */
+function escondidaNasAcoes(i, agoraMs = agora(), rotaFiltrada = "") {
+  const rota = rotaDoItem(i);
+  if (!rota || rota === rotaFiltrada) return false;
+  const modo = modoNasAcoes(rota);
+  if (modo === "nunca") return true;
+  const d = modo === "nodia" ? dataDoItem(i) : "";
+  return !!d && d.slice(0, 10) > diaISO(new Date(agoraMs));
+}
 /* So preenche a rota que falta, a partir do rumo antigo; nunca reescreve em massa. */
 function completarRota(p) {
   if (p && (p.rota === undefined || p.rota === null)) { const id = rotaDoRumo(p.rumo); if (id) p.rota = id; }
