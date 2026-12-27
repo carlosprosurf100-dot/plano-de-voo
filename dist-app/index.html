@@ -2026,6 +2026,29 @@ function rotaDoItem(i) {
   return i.plano ? rotaDoPlano(PV.planos.get(i.plano)) : null;
 }
 function subDoItem(i) { const r = rotaDoItem(i); return r && i ? subDaRota(r, i.sub) : null; }
+
+/* ---------- a rota nas Acoes (pedido de 27/12/2026: avisos e aniversarios enchiam as Proximas) ----------
+   Cada rota diz quando as acoes dela aparecem na aba Acoes: "sempre" (sem escolha), "nodia" (so a partir do dia: a de
+   data futura fica escondida ate a data chegar) ou "nunca". O Hoje, a Agenda e os lembretes nao mudam. */
+const MODOS_NAS_ACOES = ["sempre", "nodia", "nunca"];
+function modoNasAcoes(rotaId) { const r = rotaPorId(rotaId), m = r && r.acoes; return MODOS_NAS_ACOES.includes(m) ? m : "sempre"; }
+/* A rota como o cfg guarda (o objeto todo numa chave so), com o Nas Acoes dela: quem regrava a rota (o Hangar, a
+   subcategoria nova da ficha e do destino) passa por aqui para nao apagar a escolha. */
+const rotaGravavel = (r, mudou) => Object.assign({ nome: r.nome, peso: r.peso, ordem: r.ordem, subs: r.subs }, MODOS_NAS_ACOES.includes(r.acoes) ? { acoes: r.acoes } : {}, mudou);
+/* A data mais perto da tarefa: lembrete, fazer no dia ou prazo ("" sem nenhuma). O texto ISO compara na ordem certa. */
+function dataDoItem(i) {
+  const ds = [i && i.quando, i && i.dia, i && i.prazo].filter(d => typeof d === "string" && d);
+  return ds.length ? ds.reduce((a, b) => (b < a ? b : a)) : "";
+}
+/* A rota manda esconder esta tarefa nas Acoes agora? Filtrar pela propria rota mostra tudo dela. */
+function escondidaNasAcoes(i, agoraMs = agora(), rotaFiltrada = "") {
+  const rota = rotaDoItem(i);
+  if (!rota || rota === rotaFiltrada) return false;
+  const modo = modoNasAcoes(rota);
+  if (modo === "nunca") return true;
+  const d = modo === "nodia" ? dataDoItem(i) : "";
+  return !!d && d.slice(0, 10) > diaISO(new Date(agoraMs));
+}
 /* So preenche a rota que falta, a partir do rumo antigo; nunca reescreve em massa. */
 function completarRota(p) {
   if (p && (p.rota === undefined || p.rota === null)) { const id = rotaDoRumo(p.rumo); if (id) p.rota = id; }
@@ -8831,7 +8854,7 @@ registrarAcoes({
       if (!rota) return false;
       if (!nome) { brinde("Escreva o nome da subcategoria."); return false; }
       const subs = rota.subs.slice(), ja = subs.find(s => semAcento(s.nome) === semAcento(nome)), id = ja ? ja.id : novoId();
-      if (!ja) { subs.push({ id, nome }); Banco.cfg({ ["rota." + rota.id]: { nome: rota.nome, peso: rota.peso, ordem: rota.ordem, subs } }); }
+      if (!ja) { subs.push({ id, nome }); Banco.cfg({ ["rota." + rota.id]: rotaGravavel(rota, { subs }) }); }
       Object.assign(E, { sub: id, novaSub: false, subNome: "" });
       botoesMudaram();
     });
@@ -10737,6 +10760,8 @@ registrarAjuda({
   "filtro-hora": ["Horário", "Com horário mostra só as ações com lembrete marcado (dia e hora, que toca). Sem horário mostra as outras. Prazo não conta aqui: ele é data, não lembrete."],
   "filtro-data": ["Data", "Com data mostra as ações que têm lembrete, dia marcado ou prazo. Sem data mostra as que não têm nenhum dos três, boas para escolher o que encaixar no dia."],
   "filtro-rota": ["Categoria", "Mostra só as ações de uma rota (Trabalho, Saúde…). A rota pode vir da própria ação ou do plano em que ela está. Sem categoria mostra as que não têm rota nenhuma."],
+  "filtro-ordem": ["Ordem", "Padrão mostra as mais novas primeiro. Prazo mais perto põe em cima a que vence antes. Fazer no dia mais perto põe em cima a do dia marcado mais próximo (o dia do lembrete também conta). As que não têm a data escolhida ficam no fim. A escolha fica guardada neste aparelho."],
+  "acoes-escondidas": ["Escondidas pela categoria", "Algumas categorias (rotas) escondem as ações delas aqui: Só a partir do dia esconde até a data chegar; Nunca esconde sempre. No Hoje e nos lembretes elas aparecem normalmente. Toque em Ver para mostrar as de uma categoria. Para mudar, Filtrar > Editar categorias."],
   "filtro-lugar": ["Lugar", "Mostra só as ações que dá para fazer num lugar, como No carro ou Na rua. Uma ação marcada em vários lugares aparece em cada um. Qualquer mostra todas."],
   "matriz-q1": ["Faça já", "Urgente e importante: prazo em até 2 dias (ou lembrete de hoje) e 500 milhas. É o que vem primeiro. Arraste para outra caixa para mudar o prazo ou as milhas."],
   "matriz-q2": ["Agende", "Importante, sem pressa: 500 milhas, prazo longe ou nenhum. É onde mora o que faz diferença; marque um dia para não virar urgente."],
@@ -10750,6 +10775,44 @@ const acSubAtual = () => (AC_SUBS.some(([v]) => v === T.subs.acoes) ? T.subs.aco
 const acSemMaes = lista => { const maes = maesComPassoAberto(); return lista.filter(i => !maes.has(i.id)); };
 /* As abertas que a lista mostra antes dos filtros: Todas junta as tres. */
 const acAbertasDa = sub => acSemMaes(sub === "todas" ? AC_LISTAS.flatMap(([l]) => abertos(l)) : abertos("proximas"));
+/* As que a rota manda esconder nas Acoes (escondidaNasAcoes, rotas.js) saem; filtrar pela rota mostra todas as dela. */
+const acVisiveis = (lista, ms = agora()) => { const f = acRotaDoFiltro(T.fRota); return lista.filter(i => !escondidaNasAcoes(i, ms, f)); };
+/* "Ver <rota> (n)": uma pilula por rota com acao escondida; tocar liga o filtro da rota. */
+function acVerEscondidas(lista, ms = agora()) {
+  const f = acRotaDoFiltro(T.fRota), n = new Map();
+  for (const i of lista) if (escondidaNasAcoes(i, ms, f)) { const r = rotaDoItem(i); n.set(r, (n.get(r) || 0) + 1); }
+  if (!n.size) return "";
+  const pil = [...n].map(([r, k]) => `<button type="button" class="pilula" data-acao="filtro" data-g="rota" data-v="${esc(r)}">Ver ${esc(rotaPorId(r).nome)} (${k})</button>`).join("");
+  return `<div class="trilho escondidas" role="group" aria-label="Escondidas pela categoria"><span class="sub">Escondidas:</span>${pil}${ajuda("acoes-escondidas")}</div>`;
+}
+
+/* ---------- a ordem (pedido de 27/12/2026): Padrao, Prazo mais perto ou Fazer no dia mais perto ----------
+   Guardada no aparelho (localStorage), ao contrario dos filtros: e um jeito de ver, nao uma busca. */
+const AC_ORDENS = [["", "Padrão"], ["prazo", "Prazo mais perto"], ["dia", "Fazer no dia mais perto"]];
+const AC_CHAVE_ORDEM = "pv.ordemAcoes";
+function ordemDasAcoes() {
+  let v = "";
+  try { v = typeof localStorage !== "undefined" && localStorage ? localStorage.getItem(AC_CHAVE_ORDEM) || "" : ""; } catch (e) { v = ""; }
+  return AC_ORDENS.some(([k]) => k && k === v) ? v : "";
+}
+T.ordemAcoes = ordemDasAcoes();
+function mudarOrdem(v) {
+  T.ordemAcoes = AC_ORDENS.some(([k]) => k === v) ? v : "";
+  try { if (typeof localStorage !== "undefined" && localStorage) localStorage.setItem(AC_CHAVE_ORDEM, T.ordemAcoes); } catch (e) { /* vale so nesta pagina */ }
+  acFiltrosMudaram();
+}
+/* A data que a ordem usa: o prazo (o da mae, para o passo sem prazo) ou o dia de fazer (senao o dia do lembrete). */
+function acDataDaOrdem(i, ordem) {
+  if (ordem === "prazo") { const m = maeDe(i); return i.prazo || (m && m.prazo) || ""; }
+  if (ordem === "dia") return i.dia || (i.quando ? String(i.quando).slice(0, 10) : "");
+  return "";
+}
+/* Do mais perto para o mais longe; sem a data no fim, na ordem de antes (o sort e estavel). */
+function acOrdenar(lista, ordem = T.ordemAcoes) {
+  if (!ordem) return lista;
+  const d = new Map(lista.map(i => [i.id, acDataDaOrdem(i, ordem)]));
+  return lista.slice().sort((a, b) => { const x = d.get(a.id), y = d.get(b.id); return x && y ? x.localeCompare(y) : x ? -1 : y ? 1 : 0; });
+}
 
 /* ---------- Vencidos (pedido de 15/12/2026) ---------- */
 /* As abertas com o prazo que ja passou (prazoVencido, fila.js), da mais atrasada para a mais nova. Um dia nao entra (ali o
@@ -10759,7 +10822,7 @@ const acAbertasDa = sub => acSemMaes(sub === "todas" ? AC_LISTAS.flatMap(([l]) =
 function acVencidas(agoraMs = agora()) {
   const itens = [...PV.itens.values()], prazo = i => String(donoDoPrazo(i, agoraMs, itens).prazo);
   const vencidas = itens.filter(i => !i.feitoEm && ATIVAS.includes(i.lista) && i.lista !== "referencia" && i.lista !== "umdia" && prazoVencido(i, agoraMs));
-  return trocarMaesPelaVez(vencidas, itens).sort((a, b) => prazo(a).localeCompare(prazo(b)) || (a.criado - b.criado));
+  return acVisiveis(trocarMaesPelaVez(vencidas, itens), agoraMs).sort((a, b) => prazo(a).localeCompare(prazo(b)) || (a.criado - b.criado));
 }
 /* O prazo vencido do item puxa para o Hoje? O do passo da vez e o da mae. */
 const acPuxaParaHoje = (i, ms) => prazoPuxaParaHoje(donoDoPrazo(i, ms), ms);
@@ -10844,8 +10907,11 @@ function acDesenharFiltros() {
     acGrupo("Horário", "hora", T.fHora, [["", "Tudo"], ["com", "Com horário"], ["sem", "Sem horário"]], "filtro-hora") +
     acGrupo("Data", "data", T.fData, [["", "Tudo"], ["com", "Com data"], ["sem", "Sem data"]], "filtro-data") +
     acGrupo("Categoria", "rota", acRotaDoFiltro(T.fRota), [["", "Todas"], ...rotas().map(r => [r.id, r.nome]), ["sem", "Sem categoria"]], "filtro-rota") +
+    '<p class="sub"><button type="button" class="bt leve" data-ir="planos" data-sub="hangar" data-fecha="1">Editar categorias</button></p>' +
     (lugares.length ? acGrupo("Lugar", "ctx", ctxVivo(T.ctx), [["", "Qualquer"], ...lugares], "filtro-lugar") : "") +
     fileiraQuem(acAbertasDa(sub)) +
+    campo("Ordem", `<div class="trilho" role="group" aria-label="Ordem">${AC_ORDENS.map(([v, t]) =>
+      `<button type="button" class="pilula" data-acao="acoes-ordem" data-v="${v}" aria-pressed="${T.ordemAcoes === v}">${t}</button>`).join("")}</div>`, "filtro-ordem") +
     rodape('<button type="button" class="bt" data-acao="filtro-limpar">Limpar</button><button type="button" class="bt forte" data-acao="fechar-folha">Pronto</button>');
 }
 
@@ -10864,11 +10930,14 @@ function telaAcoes() {
 }
 /* Todas e Proximas: o Filtrar no cabecalho, as pilulas ligadas (cada uma tira o seu filtro) e "N de M". */
 function acComFiltros(sub) {
-  const emTodas = sub === "todas", f = filtrosDeT(), ligados = filtrosLigados(f), todas = acAbertasDa(sub), lista = todas.filter(i => passaNosFiltros(i, f));
+  const ms = agora(), emTodas = sub === "todas", f = filtrosDeT(), ligados = filtrosLigados(f), abertasDaLista = acAbertasDa(sub), todas = acVisiveis(abertasDaLista, ms);
+  const lista = acOrdenar(todas.filter(i => passaNosFiltros(i, f))), verEscondidas = acVerEscondidas(abertasDaLista.filter(i => passaNosFiltros(i, Object.assign({}, f, { rota: "" }))), ms);
+  const ordem = AC_ORDENS.find(([v]) => v && v === T.ordemAcoes);
+  const pilulaOrdem = ordem ? `<button type="button" class="pilula ligada" data-acao="acoes-ordem" data-v="" aria-label="Voltar à ordem padrão">${esc(ordem[1])}${ICO.mais}</button>` : "";
   const filtrar = `<div class="ac-filtrar"><button type="button" class="bt${ligados.length ? " forte" : ""}" data-acao="filtrar">${ligados.length ? "Filtrar · " + ligados.length : "Filtrar"}</button>${ajuda("filtros")}</div>`;
-  const pilulasLigadas = ligados.length ? `<div class="trilho filtros-ligados" role="group" aria-label="Filtros ligados">${ligados.map(([g, t]) =>
-    `<button type="button" class="pilula ligada" data-acao="filtro-tirar" data-g="${g}" aria-label="Tirar o filtro ${esc(t)}">${esc(t)}${ICO.mais}</button>`).join("")}` +
-    `<span class="mono n-de-m">${lista.length} de ${plural(todas.length, "ação", "ações")}</span></div>` : "";
+  const pilulasLigadas = (ligados.length || pilulaOrdem ? `<div class="trilho filtros-ligados" role="group" aria-label="Filtros ligados">${ligados.map(([g, t]) =>
+    `<button type="button" class="pilula ligada" data-acao="filtro-tirar" data-g="${g}" aria-label="Tirar o filtro ${esc(t)}">${esc(t)}${ICO.mais}</button>`).join("")}${pilulaOrdem}` +
+    (ligados.length ? `<span class="mono n-de-m">${lista.length} de ${plural(todas.length, "ação", "ações")}</span>` : "") + "</div>" : "") + verEscondidas;
   const vaziaPorFiltro = ligados.length && todas.length && !lista.length;
   const nada = vaziaPorFiltro ? vazio("Nada por aqui", "Nenhuma ação com esses filtros.", '<button type="button" class="bt" data-acao="filtro-limpar">Limpar filtros</button>')
     : vazio("Nada por aqui", "Faça a triagem da caixa de entrada ou crie uma ação pelo +.");
@@ -10886,7 +10955,7 @@ function acComFiltros(sub) {
     (feitas.length ? `<h3 class="rotulo">Concluídas hoje</h3>${fichas(feitas, { deslizar: false })}` : ""), filtrar);
 }
 function acAguardando() {
-  const lista = acSemMaes(abertos("aguardando"));
+  const lista = acVisiveis(acSemMaes(abertos("aguardando")));
   return secao("Aguardando", "aguardando", (lista.length ? fichas(lista) : vazio("Ninguém te deve nada", "O que você delegar ou pedir aparece aqui.")) +
     linhaRapida("aguardando", "Estou esperando… (de quem?)"));
 }
@@ -10900,7 +10969,7 @@ function acUmDia() { return telaDaLista(LISTA_UMDIA); }
    tarefa com passo aberto fica de fora: os passos dela entram como as outras. */
 function acMatriz() {
   const agoraMs = agora(), por = { q1: [], q2: [], q3: [], q4: [] };
-  for (const i of ordenarPorPontos(acSemMaes(abertos("proximas")), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
+  for (const i of ordenarPorPontos(acVisiveis(acSemMaes(abertos("proximas")), agoraMs), agoraMs)) por[quadranteDe(i, agoraMs)].push(i);
   const linha = i => `<button type="button" class="linha" data-acao="editar" data-id="${esc(i.id)}" data-arrasta="${esc(i.id)}">${linhaDaMae(i)}${esc(i.titulo) || '<span class="apagado">(sem título)</span>'}</button>`;
   const quad = ([q, titulo, dica]) => `<div class="quad ${q}" data-solta="${q}"><div class="quad-cab"><h3>${titulo}</h3>${ajuda("matriz-" + q)}</div><p class="sub">${dica}</p>` +
     (por[q].length ? por[q].map(linha).join("") : '<p class="sub apagado">Nenhuma ação</p>') + "</div>";
@@ -10947,6 +11016,7 @@ registrarAcoes({
   "filtro-tirar"(d) { if (!toqueRepetido()) mudarFiltro(d.g, ""); },
   "filtro-limpar"() { limparFiltros(); },
   quem(d) { mudarFiltro("quem", d.q); },
+  "acoes-ordem"(d) { if (!toqueRepetido()) mudarOrdem(d.v); },
 });
 registrarForms({
   /* grava o lugar filtrado: a tarefa nova ja nasce dentro do filtro de lugar */
@@ -12516,6 +12586,8 @@ if (typeof window !== "undefined" && window.addEventListener) window.addEventLis
    abrirGrade, abrirLocais, salvarGrade...); a folha da rota agora e abrirRota, e o que e novo leva hg. */
 
 const PESOS_DA_ROTA = [[1, "Baixo"], [2, "Normal"], [3, "Alto"]];
+/* Nas Acoes (rotas.js, modoNasAcoes): quando as acoes da rota aparecem na aba Acoes */
+const NAS_ACOES = [["sempre", "Sempre"], ["nodia", "Só a partir do dia"], ["nunca", "Nunca"]];
 const LISTAS_DO_HANGAR = ["entrada", "proximas", "aguardando", "umdia"];
 const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const TIPOS_DE_BLOCO = [["rotina", "Rotina"], ["agenda", "Agenda"], ["tarefas", "Tarefas"]];
@@ -12529,6 +12601,8 @@ registrarAjuda({
   novarota: ["Nova rota", "Uma área nova da vida, como Estudos ou Casa. Ela nasce com peso Normal, depois das outras, e passa a aparecer aqui, na ficha da tarefa e nos destinos finais."],
   blocosdodia: ["Blocos do dia", "O dia da semana escolhido em blocos, na ordem do relógio: início, fim, nome, tipo (rotina, agenda ou tarefas) e onde dá para fazer. Um dia sem blocos é um dia sem grade, que usa as horas livres lá embaixo."],
   copiargrade: ["Copiar para os outros dias", "Leva os blocos deste dia para os dias marcados, de uma vez. Só vale depois do Salvar; até lá, nada muda na grade."],
+  nasacoes: ["Nas Ações", "Quando as ações desta rota aparecem na aba Ações. Sempre: como hoje. Só a partir do dia: a de data futura (lembrete, fazer no dia ou prazo) fica escondida até a data chegar; serve para aniversários e avisos. Nunca: não aparecem lá. No Hoje e nos lembretes elas aparecem normalmente, e filtrar pela rota nas Ações mostra todas."],
+  trazer: ["Trazer ações", "Põe nesta rota, de uma vez, as ações abertas que têm a palavra no título (acento e maiúscula não importam), como “aniversário”. Concluídas, anotações e o lixo ficam como estão. Antes, ele diz quantas são e pede confirmação."],
   novasub: ["Nova subcategoria", "Um jeito de agrupar as tarefas dentro desta rota, como Exames dentro de Saúde. Ela vale na hora, e aparece na ficha da tarefa e aqui no Hangar."],
 });
 
@@ -12880,11 +12954,11 @@ const ACOES_GRADE = {
 
 /* ---------- a folha da rota ---------- */
 /* R guarda o que a folha mostrou ao abrir (antes) e o que esta digitado (nome, peso, subs, novaSub). */
-const hgTelaDaRota = r => ({ nome: r.nome, peso: String(r.peso), subs: Object.fromEntries(r.subs.map(s => [s.id, s.nome])) });
+const hgTelaDaRota = r => ({ nome: r.nome, peso: String(r.peso), acoes: modoNasAcoes(r.id), subs: Object.fromEntries(r.subs.map(s => [s.id, s.nome])) });
 function abrirRota(id) {
   const r0 = rotaPorId(id);
   if (!r0) return;
-  const R = Object.assign({ id, antes: hgTelaDaRota(r0), novaSub: "" }, hgTelaDaRota(r0));
+  const R = Object.assign({ id, antes: hgTelaDaRota(r0), novaSub: "", trazer: "" }, hgTelaDaRota(r0));
   botoesMudaram();
   abrirFolha({ R, guardar() { lerRota(R); }, desenhar: () => hgDesenharRota(R, r0) });
 }
@@ -12892,6 +12966,8 @@ function lerRota(R) {
   if (temCampo("#hr-nome")) R.nome = valor("#hr-nome");
   if (temCampo("#hr-peso")) R.peso = valor("#hr-peso");
   if (temCampo("#hr-nova-sub")) R.novaSub = valor("#hr-nova-sub");
+  if (temCampo("#hr-acoes")) R.acoes = valor("#hr-acoes");
+  if (temCampo("#hr-trazer")) R.trazer = valor("#hr-trazer");
   const r = rotaPorId(R.id);
   for (const s of r ? r.subs : []) if (temCampo("#hr-sub-" + s.id)) R.subs[s.id] = valor("#hr-sub-" + s.id);
   return R;
@@ -12903,12 +12979,18 @@ function hgDesenharRota(R, r0) {
   return cabecalhoFolha("Rota", "rotahangar") + `<form class="col" data-form="hangar-rota-salvar" autocomplete="off">
     ${campo("Nome", `<input type="text" id="hr-nome" value="${esc(R.nome)}">`)}
     ${campo("Peso", `<select id="hr-peso">${PESOS_DA_ROTA.map(([v, n]) => `<option value="${v}"${String(v) === String(R.peso) ? " selected" : ""}>${n}</option>`).join("")}</select>`, "peso")}
+    ${campo("Nas Ações", `<select id="hr-acoes">${NAS_ACOES.map(([v, n]) => `<option value="${v}"${v === R.acoes ? " selected" : ""}>${n}</option>`).join("")}</select>`, "nasacoes")}
+    ${campo("Trazer ações com a palavra", `<div class="rapido"><input type="text" id="hr-trazer" value="${esc(R.trazer)}" placeholder="Ex.: aniversário"><button type="button" class="bt" data-acao="hangar-trazer" data-id="${esc(r.id)}">Trazer</button></div>`, "trazer")}
     <div class="campo"><div class="rotulo-linha"><span class="rotulo">Subcategorias</span>${ajuda("sub")}</div>${subs || '<p class="sub">Nenhuma ainda.</p>'}</div>
     ${campo("Nova subcategoria", `<div class="rapido"><input type="text" id="hr-nova-sub" value="${esc(R.novaSub)}" placeholder="Ex.: Exames"><button type="button" class="bt" data-acao="hangar-sub-nova" data-id="${esc(r.id)}">Criar</button></div>`, "novasub")}
     ${rodape(`<button type="button" class="bt perigo" data-acao="hangar-rota-apagar" data-id="${esc(r.id)}">${ICO.lixo}Apagar rota</button><button class="bt forte" type="submit">Salvar</button>`)}</form>`;
 }
 /* A rota inteira, com a fabrica por baixo: o cfg guarda o objeto todo de uma chave so. */
-const rotaParaGravar = (r, mudou) => Object.assign({ nome: r.nome, peso: r.peso, ordem: r.ordem, subs: r.subs }, mudou);
+const rotaParaGravar = rotaGravavel;
+/* As acoes abertas (fora das Anotacoes) com a palavra no titulo e que ainda nao sao da rota. Item da lista de outra
+   pessoa nao entra: so a dona muda. */
+const hgParaTrazer = (rotaId, palavra) => { const q = semAcento(palavra); return !q ? [] : [...PV.itens.values()].filter(i => !i.feitoEm && LISTAS_DO_HANGAR.includes(i.lista) &&
+  i.rota !== rotaId && !(PV.donoDe && PV.donoDe.has(i.id)) && semAcento(i.titulo).includes(q)); };
 const rotaAberta = id => (folhaAtual && folhaAtual.R && folhaAtual.R.id === id ? folhaAtual.R : null);
 function salvarRotaDoHangar() {
   const f = folhaAtual, R = f && f.R, r = R && rotaPorId(R.id);
@@ -12918,6 +13000,7 @@ function salvarRotaDoHangar() {
   if (!nome) { brinde("Dê um nome à rota."); return "folha"; }
   if (nome !== R.antes.nome.trim()) mudou.nome = nome;
   if (peso >= 1 && peso <= 3 && String(peso) !== R.antes.peso) mudou.peso = peso;
+  if (NAS_ACOES.some(([v]) => v === R.acoes) && R.acoes !== R.antes.acoes) mudou.acoes = R.acoes;
   let subsMudou = false;
   const subs = r.subs.map(s => {
     const n = s.id in R.subs ? String(R.subs[s.id]).trim() : "";
@@ -13007,6 +13090,23 @@ const ACOES_HANGAR = {
     brinde("Local criado.");
   },
   "hangar-rota"(d) { if (!toqueRepetido()) abrirRota(d.id); },
+  "hangar-trazer"(d) {
+    const r = rotaPorId(d.id), R = rotaAberta(d.id); if (!r || !R || toqueRepetido()) return;
+    lerRota(R);
+    const palavra = String(R.trazer).trim();
+    if (!palavra) return brinde("Escreva uma palavra do título, como “aniversário”.");
+    const lista = hgParaTrazer(r.id, palavra);
+    if (!lista.length) return brinde(`Nenhuma ação aberta com “${palavra}” fora desta rota.`);
+    const deOutra = lista.filter(i => rotaPorId(i.rota)).length;
+    const outra = deOutra ? ` ${deOutra} ${deOutra === 1 ? "estava em outra rota" : "estavam em outra rota"}.` : "";
+    confirmar(`Pôr ${plural(lista.length, "ação aberta", "ações abertas")} com “${palavra}” na rota “${r.nome}”?${outra}`, "Trazer", () => {
+      for (const i of hgParaTrazer(r.id, palavra)) Banco.item(Object.assign(copia(i), { rota: r.id, sub: "" }));
+      R.trazer = "";
+      botoesMudaram();
+      desenhar();
+      brinde(`${plural(lista.length, "ação", "ações")} na rota “${r.nome}”.`);
+    });
+  },
   "hangar-rota-apagar"(d) {
     const r = rotaPorId(d.id); if (!r || toqueRepetido()) return;
     const R = rotaAberta(r.id); if (R) lerRota(R);
@@ -16113,7 +16213,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "5.0";
+const VERSAO = "5.1";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
