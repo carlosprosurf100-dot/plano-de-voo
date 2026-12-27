@@ -239,3 +239,20 @@ test("folha da rota: Trazer sem palavra ou sem nenhuma acao avisa e nao grava", 
   const b = m.r("__brindes");
   assert.ok(b.some(t => /Escreva uma palavra/.test(t)) && b.some(t => /Nenhuma ação aberta/.test(t)));
 });
+
+test("criar subcategoria pela ficha ou pelo Hangar nao apaga o Nas Ações da rota", () => {
+  const m = com([{ id: "a", rota: "aniv" }]);
+  m.r('abrirEdicao("a")');
+  m.semTrava(); m.r('ACOES["ficha-rota"]({ v: "aniv" }); ACOES["ficha-sub"]({ v: "__nova" })');
+  m.preencher({ "e-sub-nome": "Família" });
+  m.semTrava(); m.r('ACOES["ficha-sub-nova"]({})');
+  assert.equal(m.r('PV.cfg["rota.aniv"].subs[0].nome'), "Família");
+  assert.equal(m.r('modoNasAcoes("aniv")'), "nodia", "pela ficha");
+  m.r("fecharTodasAsFolhas()");
+  m.r('T.rota = "planos"; T.subs.planos = "hangar"; abrirRota("oculta")');
+  m.preencher({ "hr-nova-sub": "Amigos" });
+  acao(m, "hangar-sub-nova", { id: "oculta" });
+  assert.equal(m.r('modoNasAcoes("oculta")'), "nunca", "pelo Hangar");
+  assert.equal(m.r("rotaGravavel(rotaPorId(\"aniv\"), { nome: \"X\" })").acoes, "nodia", "a peca que as tres usam");
+  assert.equal(m.r("rotaGravavel(rotaPorId(\"trabalho\"), {})").acoes, undefined, "rota sem escolha nao ganha o campo");
+});

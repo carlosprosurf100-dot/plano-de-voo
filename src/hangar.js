@@ -413,7 +413,7 @@ function hgDesenharRota(R, r0) {
     ${rodape(`<button type="button" class="bt perigo" data-acao="hangar-rota-apagar" data-id="${esc(r.id)}">${ICO.lixo}Apagar rota</button><button class="bt forte" type="submit">Salvar</button>`)}</form>`;
 }
 /* A rota inteira, com a fabrica por baixo: o cfg guarda o objeto todo de uma chave so. */
-const rotaParaGravar = (r, mudou) => Object.assign({ nome: r.nome, peso: r.peso, ordem: r.ordem, subs: r.subs }, r.acoes ? { acoes: r.acoes } : {}, mudou);
+const rotaParaGravar = rotaGravavel;
 /* As acoes abertas (fora das Anotacoes) com a palavra no titulo e que ainda nao sao da rota. Item da lista de outra
    pessoa nao entra: so a dona muda. */
 const hgParaTrazer = (rotaId, palavra) => { const q = semAcento(palavra); return !q ? [] : [...PV.itens.values()].filter(i => !i.feitoEm && LISTAS_DO_HANGAR.includes(i.lista) &&

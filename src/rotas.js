@@ -107,6 +107,9 @@ function subDoItem(i) { const r = rotaDoItem(i); return r && i ? subDaRota(r, i.
    data futura fica escondida ate a data chegar) ou "nunca". O Hoje, a Agenda e os lembretes nao mudam. */
 const MODOS_NAS_ACOES = ["sempre", "nodia", "nunca"];
 function modoNasAcoes(rotaId) { const r = rotaPorId(rotaId), m = r && r.acoes; return MODOS_NAS_ACOES.includes(m) ? m : "sempre"; }
+/* A rota como o cfg guarda (o objeto todo numa chave so), com o Nas Acoes dela: quem regrava a rota (o Hangar, a
+   subcategoria nova da ficha e do destino) passa por aqui para nao apagar a escolha. */
+const rotaGravavel = (r, mudou) => Object.assign({ nome: r.nome, peso: r.peso, ordem: r.ordem, subs: r.subs }, MODOS_NAS_ACOES.includes(r.acoes) ? { acoes: r.acoes } : {}, mudou);
 /* A data mais perto da tarefa: lembrete, fazer no dia ou prazo ("" sem nenhuma). O texto ISO compara na ordem certa. */
 function dataDoItem(i) {
   const ds = [i && i.quando, i && i.dia, i && i.prazo].filter(d => typeof d === "string" && d);

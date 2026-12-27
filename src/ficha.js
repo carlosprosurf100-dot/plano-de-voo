@@ -909,7 +909,7 @@ registrarAcoes({
       if (!rota) return false;
       if (!nome) { brinde("Escreva o nome da subcategoria."); return false; }
       const subs = rota.subs.slice(), ja = subs.find(s => semAcento(s.nome) === semAcento(nome)), id = ja ? ja.id : novoId();
-      if (!ja) { subs.push({ id, nome }); Banco.cfg({ ["rota." + rota.id]: { nome: rota.nome, peso: rota.peso, ordem: rota.ordem, subs } }); }
+      if (!ja) { subs.push({ id, nome }); Banco.cfg({ ["rota." + rota.id]: rotaGravavel(rota, { subs }) }); }
       Object.assign(E, { sub: id, novaSub: false, subNome: "" });
       botoesMudaram();
     });
