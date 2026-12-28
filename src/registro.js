@@ -197,6 +197,7 @@ function regFrasesItem(l, atual, agoraMs) {
     else if (k === "importante") out.push("Mudou a importância");
     else if (k === "bloco") out.push(!a && b ? "Pôs num bloco de hoje" : a && !b ? "Tirou do bloco" : "Mudou de bloco");
     else if (k === "sapo") out.push(b ? "Virou o sapo do dia" : "Deixou de ser o sapo");
+    else if (k === "rotina") out.push(b ? "Marcou como rotina" : "Deixou de ser rotina");
     else if (k === "contexto") { if (chaves.includes("contextos")) continue; out.push(`Mudou onde: ${regLugares(a)} → ${regLugares(b)}`); }
     else if (k === "contextos") {
       /* cada lado vale pela regra do lugaresDe; sem `contexto` na linha, ele nao mudou: o de depois vale para os dois lados */

@@ -62,6 +62,31 @@ function secoesDoHoje(agoraMs) {
   }
   return { vence, qualquer, blocos, feitas: lista.filter(i => i.feitoEm) };
 }
+/* ---------- os tres blocos do Hoje (5.3): Planos de voo, Tarefas avulsas e Rotina ---------- */
+/* O plano da tarefa: o dela (se ainda existe) ou, no passo de uma tarefa (passos.js), o da mae. */
+function hjPlanoDe(i) {
+  const p = i && i.plano ? PV.planos.get(i.plano) : null;
+  if (p) return p;
+  const mae = i && !i.plano ? maeDe(i) : null;
+  return (mae && mae.plano && PV.planos.get(mae.plano)) || null;
+}
+/* Cada tarefa cai num bloco so: a rotina (ehRotina, recorrencia.js) fica em Rotina mesmo sendo de um plano. */
+const tipoNoHoje = i => (ehRotina(i) ? "rotina" : hjPlanoDe(i) ? "plano" : "avulsa");
+/* A ordem de sempre, numa fila so: com grade, o Vence hoje, os blocos pelo relogio e o Qualquer hora (secoesDoHoje); sem
+   grade, a do paraHoje. As feitas de hoje vem a parte, na ordem do paraHoje. */
+function hjOrdemDoDia(agoraMs) {
+  const em = secoesDoHoje(agoraMs);
+  if (em) return { abertas: [...em.vence, ...em.blocos.flatMap(g => g.itens), ...em.qualquer], feitas: em.feitas };
+  const lista = paraHoje();
+  return { abertas: lista.filter(i => !i.feitoEm), feitas: lista.filter(i => i.feitoEm) };
+}
+/* As tarefas de hoje nos tres blocos, cada um com as abertas na ordem de sempre e as feitas no fim. */
+function hojeEmTres(agoraMs) {
+  const { abertas, feitas } = hjOrdemDoDia(agoraMs), t = { planos: [], avulsas: [], rotina: [] };
+  const lugar = { plano: t.planos, avulsa: t.avulsas, rotina: t.rotina };
+  for (const i of [...abertas, ...feitas]) lugar[tipoNoHoje(i)].push(i);
+  return t;
+}
 /* O quanto falta para a hora: neutro com mais de 60 min, ambar ate 60, laranja ate 15, vermelho depois. */
 function faixaDoHorario(quando, agoraMs) {
   const nada = { classe: "", texto: "" }, hora = msDoQuando(quando);

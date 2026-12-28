@@ -5,7 +5,7 @@
    as cinco de sempre) = { regra, modelo, datas, inicio, ate, geradaAte }:
    - regra: { tipo: "dia" } | { tipo: "semana", dias: [0..6] } (domingo = 0) | { tipo: "mes", diaDoMes: 1..31 };
    - modelo: o que cada ocorrencia copia (titulo, nota, lista, rota, sub, milhas, minutos, lugares, quem,
-     urgente, importante, alarme). Fotos, passos, ia, plano, sapo, bloco e hoje ficam de fora;
+     urgente, importante, alarme, rotina). Fotos, passos, ia, plano, sapo, bloco e hoje ficam de fora;
    - datas: a distancia em dias ate a data da ocorrencia, mais a hora:
      { lembrete: { dias, hora } | null, prazo: { dias, hora: "HH:MM" | "" } | null, dia: { dias } | null };
    - inicio: a primeira ocorrencia; ate: a ultima data permitida (null = sem fim); geradaAte: ate onde a serie
@@ -28,7 +28,7 @@ const MAX_ATRASADAS = 31;  // atraso maior que isso: ficam so as mais recentes
 /* onde mora uma ocorrencia aberta; a que virou anotacao, passo, item guardado num plano ou foi para o lixo
    nao e tocada pelas operacoes da serie */
 const LISTAS_DA_SERIE = ["entrada", "proximas", "aguardando", "umdia"];
-const CAMPOS_DO_MODELO = ["titulo", "nota", "lista", "rota", "sub", "milhas", "minutos", "quem", "urgente", "importante", "alarme"];
+const CAMPOS_DO_MODELO = ["titulo", "nota", "lista", "rota", "sub", "milhas", "minutos", "quem", "urgente", "importante", "alarme", "rotina"];
 
 /* ---------- o calendario, em "AAAA-MM-DD" (conta em UTC: sem horario de verao no meio) ---------- */
 const ehDataISO = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
@@ -155,6 +155,9 @@ function geradaAteDe(id, serie) {
 const ehOcorrencia = it => !!(it && it.serie && typeof it.serie === "object" && it.serie.id && (LISTAS_DA_SERIE.includes(it.lista) || it.lista === "feito"));
 /* A serie de uma ocorrencia, se ela ainda existe. */
 const serieDoItem = it => (ehOcorrencia(it) ? serieDe(it.serie.id) : null);
+/* Rotina (5.3): o bloco discreto do fim do Hoje. E rotina a tarefa que ele marcou na ficha (rotina: true) ou a repeticao de uma
+   serie viva que ele nao desmarcou (rotina: false). A marca entra no modelo: as repeticoes que nascem depois a copiam. */
+const ehRotina = it => !!it && (it.rotina === true || (it.rotina !== false && !!serieDoItem(it)));
 function seriesGuardadas() {
   const cfg = PV.cfg || {};
   return Object.keys(cfg).filter(k => k.startsWith("serie.")).map(k => [k.slice(6), serieDe(k.slice(6))]).filter(([, s]) => s);
