@@ -93,12 +93,13 @@ test("Hoje: concluir o último passo pela caixa conclui a mãe na hora; cada pas
   assert.deepEqual(m.r("paraHoje().filter(i => !i.feitoEm).map(i => i.id)"), ["p2"]);
 });
 
-test("Hoje: o passo concluído hoje aparece em Feitas (riscado, com ↳) quando a mãe é de hoje; com a mãe sem data, só o que tem data própria", () => {
+test("Hoje: o passo concluído hoje aparece no fim do bloco dele (riscado, com ↳) quando a mãe é de hoje; com a mãe sem data, só o que tem data própria", () => {
   const m = com([tarefa("mae", { titulo: "Pagar boleto" }), passo("p1", 0, { feitoEm: AGORA - 60000 }), passo("p2", 1), passo("ontem", 2, { feitoEm: AGORA - 864e5 })]);
   assert.deepEqual(m.r("paraHoje().map(i => [i.id, !!i.feitoEm])"), [["p2", false], ["p1", true]], "o concluido ontem nao volta");
-  const feitas = trecho(tela(m), 'data-secao="feitas"');
-  assert.match(feitas, /<div class="ficha feita" data-id="p1"[\s\S]*<span class="de-mae">↳ Pagar boleto<\/span>/);
-  assert.match(feitas, /1 · \+50 milhas/);
+  const h = tela(m), bloco = trecho(h, 'data-secao="avulsas"');
+  assert.match(bloco, /data-id="p2"[\s\S]*<div class="ficha feita" data-id="p1"[\s\S]*<span class="de-mae">↳ Pagar boleto<\/span>/);
+  assert.match(bloco, /<span class="conta hj-conta mono">1 de 2<\/span>/);
+  assert.match(h, /<b class="ceu-milhas-n">50<\/b> milhas hoje/, "as milhas do dia ficam no céu");
   m.r('PV.itens.get("mae").hoje = null; PV.itens.get("p2").dia = "2026-12-10"; PV.itens.get("p2").feitoEm = Date.now() - 1000');
   assert.deepEqual(m.r("paraHoje().map(i => i.id)"), ["p2"], "mae sem data: o passo feito sem data propria nao e de hoje");
 });
@@ -154,12 +155,12 @@ test("Hoje: o passo da vez herda o Vence hoje da mãe; o prazo próprio vale com
   assert.deepEqual([...s.vence].sort(), ["p1", "p3"]);
   assert.deepEqual(s.qualquer, ["solta"]);
   assert.deepEqual(ids(m).slice(2), ["solta"], "o Vence hoje vem no topo do paraHoje");
-  assert.match(trecho(tela(m), 'data-secao="vence"', "Blocos do dia"), /data-id="p1"/);
+  assert.match(trecho(tela(m), 'data-secao="avulsas"'), /class="ficha" data-id="p\d"[\s\S]*class="ficha" data-id="p\d"[\s\S]*class="ficha" data-id="solta"/, "o Vence hoje no topo do bloco");
   m.r("__agora = new Date(2026, 11, 12, 12, 0).getTime()");  // sabado, sem grade
   assert.equal(m.r("secoesDoHoje(Date.now())"), null);
-  const h = tela(m);
-  assert.match(trecho(h, 'data-secao="vence"', 'data-secao="parahoje"'), /data-id="p1"/);
-  assert.doesNotMatch(trecho(h, 'data-secao="parahoje"'), /data-id="p1"/);
+  const av = trecho(tela(m), 'data-secao="avulsas"');
+  assert.equal((av.match(/class="ficha[^"]*" data-id="p1"/g) || []).length, 1, "uma vez só");
+  assert.match(av, /data-id="p1"[\s\S]*data-id="solta"/);
 });
 
 /* ---------- fix round 1: o passo concluido que espera a mae, e Montar o dia com o passo da vez ---------- */
@@ -258,7 +259,7 @@ const itensBlocos = () => [
 ];
 const secoes = m => m.r("(() => { const s = secoesDoHoje(Date.now()); return s && { vence: s.vence.map(i => i.id), qualquer: s.qualquer.map(i => i.id), feitas: s.feitas.map(i => i.id), blocos: s.blocos.map(b => ({ id: b.bloco.id, estado: b.estado, itens: b.itens.map(i => i.id) })) }; })()");
 
-test("hoje em blocos: Vence hoje, a linha do tempo dos blocos pelo relógio, Qualquer hora e Feitas, nessa ordem", () => {
+test("hoje em blocos: a ordem de sempre (Vence hoje, os blocos pelo relógio, Qualquer hora, Feitas) é a ordem das Tarefas avulsas, com o nome do bloco", () => {
   const m = com(itensBlocos());
   const s = secoes(m);
   assert.deepEqual(s.vence, ["vence"]);
@@ -267,14 +268,13 @@ test("hoje em blocos: Vence hoje, a linha do tempo dos blocos pelo relógio, Qua
   assert.deepEqual(s.blocos.map(b => b.itens), [[], [], ["as13"], ["noBloco"], []]);
   assert.deepEqual(s.blocos.map(b => b.estado), ["passou", "passou", "agora", "depois", "depois"]);
   assert.deepEqual(s.feitas, ["feita"]);
-  const h = tela(m), pos = k => h.indexOf(`data-secao="${k}"`);
-  const ordem = ["vence", "h0700", "h0900", "h1200", "h1430", "h1630", "qualquer", "feitas"].map(pos);
-  assert.ok(ordem.every(p => p > 0) && ordem.every((p, k) => !k || p > ordem[k - 1]), "secoes na ordem: " + ordem);
-  assert.match(h, /Escola e almoço/);
-  /* a linha rapida mora em Qualquer hora, que tambem recebe a tarefa arrastada */
-  assert.match(trecho(h, 'data-secao="qualquer"', 'data-secao="feitas"'), /data-solta="bloco:"[\s\S]*data-form="hoje"/);
-  assert.match(h, /data-secao="h1200" data-solta="bloco:h1200"/);
-  assert.match(trecho(h, 'data-secao="h1200"', 'data-secao="h1430"'), /data-arrasta="as13"/, "a tarefa do bloco pode ser arrastada para outro");
+  assert.deepEqual(m.r("hojeEmTres(Date.now()).avulsas.map(i => i.id)"), ["vence", "as13", "noBloco", "solta", "ontem", "as18", "feita"]);
+  const h = tela(m), av = trecho(h, 'data-secao="avulsas"');
+  const pos = ["vence", "as13", "noBloco", "solta", "ontem", "as18", "feita"].map(id => av.search(new RegExp(`class="ficha[^"]*" data-id="${id}"`)));
+  assert.ok(pos.every((p, k) => p > 0 && (!k || p > pos[k - 1])), "na ordem: " + pos);
+  assert.match(av, /Escola e almoço/, "o nome do bloco na tarefa");
+  assert.match(av, /data-form="hoje"/, "a linha rápida mora em Tarefas avulsas");
+  assert.doesNotMatch(h, /data-solta=|data-arrasta=|Blocos do dia/, "a linha do tempo e o arrastar saíram do Hoje (5.3)");
 });
 
 test("cada aberta aparece uma vez só; o Vence hoje que tem bloco leva o nome do bloco", () => {
@@ -285,53 +285,51 @@ test("cada aberta aparece uma vez só; o Vence hoje que tem bloco leva o nome do
   assert.ok(tela(m).includes('<span class="etq">Rotina e agenda do trabalho</span>'));
 });
 
-test("linha do tempo: o bloco em andamento leva a marca agora, os passados aparecem esmaecidos, o vazio é uma linha fina", () => {
+test("o bloco em andamento: a etiqueta dele leva · agora; o que passou e o que vem depois, só o nome", () => {
   const m = com([...itensBlocos(), tarefa("manha", { bloco: { dia: HOJE, id: "h0900" } })]);
-  const h = tela(m);
-  assert.equal((h.match(/class="marca-agora"/g) || []).length, 1);
-  assert.match(trecho(h, 'data-secao="h1200"', 'data-secao="h1430"'), /marca-agora/);
-  assert.match(h, /class="tl-bloco passou" data-secao="h0900"/, "passado com tarefa: esmaecido, mas lista a tarefa");
-  assert.match(trecho(h, 'data-secao="h0900"', 'data-secao="h1200"'), /data-id="manha"/);
-  assert.match(h, /class="tl-bloco fino passou" data-secao="h0700"/);
-  assert.match(h, /class="tl-bloco fino depois" data-secao="h1630"/);
-  assert.doesNotMatch(trecho(h, 'data-secao="h1630"', 'data-secao="qualquer"'), /class="ficha/);
+  const h = tela(m), nome = id => m.r(`blocosDoDia(${J(HOJE)}).find(b => b.id === ${J(id)}).nome`);
+  assert.equal((h.match(/ · agora<\/span>/g) || []).length, 1);
+  assert.ok(h.includes(`<span class="etq">${nome("h1200")} · agora</span>`), "as13, no bloco do meio-dia");
+  assert.ok(h.includes(`<span class="etq">${nome("h0900")}</span>`), "a de manhã, que passou, continua com o nome");
+  assert.ok(h.includes(`<span class="etq">${nome("h1430")}</span>`), "a da tarde");
 });
 
-test("dia sem grade: Vence hoje, Para hoje com a linha rápida e Feitas, sem linha do tempo", () => {
+test("dia sem grade: Tarefas avulsas na ordem do paraHoje, com a linha rápida, sem nome de bloco", () => {
   const m = com([tarefa("a", { hoje: "2026-12-12" }), tarefa("b", { hoje: "2026-12-12", quando: "2026-12-12T15:00" })]);
   m.r("__agora = new Date(2026, 11, 12, 12, 0).getTime()");
   assert.equal(m.r("secoesDoHoje(Date.now())"), null);
   const h = tela(m);
-  assert.match(h, /<h2>Para hoje<\/h2>/);
-  assert.match(trecho(h, 'data-secao="parahoje"'), /data-id="a"[\s\S]*data-id="b"[\s\S]*data-form="hoje"/);
-  assert.doesNotMatch(h, /Blocos do dia|tl-bloco|Qualquer hora/);
+  assert.match(h, /<h2>Tarefas avulsas<\/h2>/);
+  assert.match(trecho(h, 'data-secao="avulsas"'), /data-id="a"[\s\S]*data-id="b"[\s\S]*data-form="hoje"/);
+  assert.doesNotMatch(h, /Blocos do dia|tl-bloco|Qualquer hora| · agora/);
 });
 
-/* A lembranca das listas (lembranca.js): logo depois de Vence hoje e antes do resto, com e sem a grade de horarios. */
-test("a lembrança das listas fica logo depois de Vence hoje e antes do resto, com e sem grade", () => {
+/* A lembranca das listas (lembranca.js): depois de Tarefas avulsas e antes da Rotina (5.3), com e sem a grade de horarios. */
+test("a lembrança das listas fica logo depois de Tarefas avulsas e antes da Rotina, com e sem grade", () => {
   const umdia = { id: "u1", titulo: "Aprender a velejar", lista: "umdia", plano: null, escala: null };
-  const m = com([tarefa("vence", { hoje: null, prazo: HOJE }), tarefa("solta"), umdia]);
+  const m = com([tarefa("vence", { hoje: null, prazo: HOJE }), tarefa("solta"), tarefa("rot", { rotina: true }), umdia]);
   m.r("lembrarSePuder(agora())");
   const ordem = (h, ...marcas) => { const p = marcas.map(k => h.indexOf(k)); assert.ok(p.every((x, k) => x >= 0 && (!k || x > p[k - 1])), marcas.join(" < ") + ": " + p); };
   let h = tela(m);
-  ordem(h, 'data-secao="vence"', 'data-secao="lembranca"', "Blocos do dia", 'data-secao="qualquer"');
+  ordem(h, "Montar o dia", 'data-secao="avulsas"', 'data-secao="lembranca"', 'data-secao="rotina"');
   assert.match(trecho(h, 'data-secao="lembranca"', "</section>"), /Aprender a velejar/);
-  m.r(`PV.itens.delete("vence")`);
-  ordem(tela(m), "Montar o dia", 'data-secao="lembranca"', "Blocos do dia");
+  m.r(`PV.itens.delete("vence"); PV.itens.delete("solta")`);
+  ordem(tela(m), "Montar o dia", 'data-secao="avulsas"', 'data-secao="lembranca"', 'data-secao="rotina"');
   m.r("__agora = new Date(2026, 11, 12, 12, 0).getTime(); lembrarSePuder(agora())");  // sabado, sem grade
   m.r(`PV.itens.set("vence2", novoItem(${J(tarefa("vence2", { hoje: null, prazo: "2026-12-12" }))}))`);
   h = tela(m);
   assert.equal(m.r("secoesDoHoje(Date.now())"), null);
-  ordem(h, 'data-secao="vence"', 'data-secao="lembranca"', 'data-secao="parahoje"');
+  ordem(h, 'data-secao="avulsas"', 'data-secao="lembranca"', 'data-secao="rotina"');
   assert.match(trecho(h, 'data-secao="lembranca"', "</section>"), /Aprender a velejar/);
 });
 
-test("Feitas fica recolhida, com quantas e as milhas do dia", () => {
+test("as feitas ficam no fim do bloco delas, no contador, e as milhas do dia vão para o céu", () => {
   const m = com([tarefa("a"), tarefa("f1", { feitoEm: AGORA - 60000, milhas: 500 }), tarefa("f2", { feitoEm: AGORA - 120000 })]);
-  const h = trecho(tela(m), 'data-secao="feitas"');
-  assert.match(h, /<details class="dobra" id="hj-feitas">/, "fechada por padrao");
-  assert.match(h, /2 · \+550 milhas/);
-  assert.match(h, /data-ajuda="feitashoje"/);
+  const h = tela(m), av = trecho(h, 'data-secao="avulsas"');
+  assert.match(av, /class="ficha" data-id="a"[\s\S]*class="ficha feita" data-id="f1"[\s\S]*class="ficha feita" data-id="f2"/);
+  assert.match(av, /<span class="conta hj-conta mono">2 de 3<\/span>/);
+  assert.match(h, /<b class="ceu-milhas-n">550<\/b> milhas hoje/);
+  assert.doesNotMatch(h, /hj-feitas|data-secao="feitas"/);
 });
 
 test("a linha rápida cria uma tarefa para hoje", () => {
@@ -429,9 +427,9 @@ test("céu do dia: as milhas de hoje rolam do número de antes até o novo; com 
 
 test("Feitas: a linha não desliza, e o gesto para a direita numa feita nunca a reabre calado", async () => {
   const m = com([tarefa("a"), tarefa("f", { feitoEm: AGORA - 60000 })]);
-  const h = trecho(tela(m), 'data-secao="feitas"');
+  const h = trecho(tela(m), 'data-secao="avulsas"');
   assert.match(h, /<div class="ficha feita" data-id="f">/);
-  assert.doesNotMatch(h, /data-deslizar/);
+  assert.doesNotMatch(h, /data-id="f" data-deslizar/);
   m.semTrava();
   await m.r('executarGesto("direita", "f")');
   assert.equal(m.it("f").feitoEm, AGORA - 60000, "continua feita");
@@ -445,7 +443,7 @@ test("dia sem grade todo feito: só o dia pousado, sem 'Nada marcado para hoje' 
   const h = tela(m);
   assert.match(h, /Dia pousado/);
   assert.doesNotMatch(h, /Nada marcado para hoje/);
-  assert.match(trecho(h, 'data-secao="parahoje"'), /data-form="hoje"/, "a linha rapida continua");
+  assert.match(trecho(h, 'data-secao="avulsas"'), /data-form="hoje"/, "a linha rapida continua");
   assert.match(com([], sabado).r("telaHoje()"), /Nada marcado para hoje/, "dia vazio de verdade: o convite continua");
 });
 
@@ -707,7 +705,7 @@ test("Rotina: ‹nome› aparece só quando vale uma rotina com período, e os b
   m.r(`PV.cfg = { "rotina.f": { nome: "Férias <b>", de: "2026-12-08", ate: "2026-12-31", dias: { "4": ${J(praia)} } } }`);
   const h = tela(m);
   assert.ok(h.includes('<p class="rotina-hoje">Rotina: Férias &lt;b&gt;</p>'));
-  assert.match(h, /data-secao="h1300"[\s\S]*Praia/);
+  assert.ok(h.includes('<span class="etq">Praia</span>'), "o bloco da rotina com período vira a etiqueta da tarefa");
 });
 
 /* ---------- Montar o dia, revisao e os segmentos ---------- */

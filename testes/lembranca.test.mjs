@@ -299,7 +299,7 @@ test("Fazer hoje vira tarefa com a estrela e sai do cartão, sem outro no lugar;
   assert.deepEqual([i1.lista, i1.hoje, i1.colecao], ["proximas", "2026-12-21", "a"]);
   assert.equal(m.r("__brindes.at(-1)"), "Virou tarefa e entrou em Hoje. Continua em Filmes.");
   assert.deepEqual(mostrados(m), ["i2"], "não entra outro no lugar");
-  assert.match(telaHoje(m), /data-secao="parahoje"|data-secao="qualquer"/);
+  assert.match(telaHoje(m), /data-secao="avulsas"[\s\S]*class="ficha" data-id="i1"/, "entrou nas Tarefas avulsas");
   m.r("__desfazer()");
   assert.deepEqual([m.it("i1").lista, mostrados(m)], ["colecao", ["i1", "i2"]]);
 });

@@ -289,22 +289,11 @@ async function tudo() {
   noPonto(ev("pointerup", x1, y1)); await pausa(200);
   diz("arrastar para Faça já grava milhas 500 e o prazo de amanha", PV.itens.get("ex-13").milhas === 500 && PV.itens.get("ex-13").prazo === amanha, JSON.stringify(PV.itens.get("ex-13")));
   diz("e o item aparece em Faça já", !!q('.quad.q1 [data-arrasta="ex-13"]'));
-  // Hoje em blocos: arrastar de um bloco para "Qualquer hora" com ponteiro de verdade limpa o bloco
+  // 5.3: o Hoje em tres blocos; a tarefa do bloco das 14:30 aparece em Tarefas avulsas com o nome do bloco (o arrastar saiu do Hoje)
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
   await clica('#abas [data-ir="hoje"]');
-  const lin = q('[data-solta="bloco:h1430"] [data-arrasta="ex-13"]');
-  diz("ex-13 aparece no bloco das 14:30 do Hoje", !!lin && !!PV.itens.get("ex-13").bloco);
-  if (lin) {
-    lin.scrollIntoView({ block: "center" });
-    const a = lin.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
-    lin.dispatchEvent(ev("pointerdown", ax, ay)); await pausa(30);
-    const alvoQ = q('[data-solta="bloco:"]'); alvoQ.scrollIntoView({ block: "center" });
-    const b = alvoQ.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
-    noPonto(ev("pointermove", bx, by - 30)); await pausa(30);
-    noPonto(ev("pointermove", bx, by)); await pausa(30);
-    noPonto(ev("pointerup", bx, by)); await pausa(200);
-    diz("arrastar para Qualquer hora limpa o bloco", PV.itens.get("ex-13").bloco === null, JSON.stringify(PV.itens.get("ex-13")));
-  }
+  const lin = q('[data-secao="avulsas"] .ficha[data-id="ex-13"]');
+  diz("ex-13 aparece em Tarefas avulsas do Hoje, com o bloco", !!lin && !!PV.itens.get("ex-13").bloco && /etq/.test(lin.innerHTML));
   // 15/12/2026: Proximo no cartao Agora passa para a seguinte da fila; a aba Vencidos das Acoes abre
   await clica('#abas [data-ir="hoje"]');
   await clica('[data-acao="seg"][data-seg="agora"]');  // 4.8: o cartao Agora mora no segmento Agora

@@ -87,3 +87,82 @@ test("a repetição que nasce copia a marca do modelo da série", () => {
   assert.equal(m.r(`"rotina" in novaOcorrencia(${J(SERIE)}, "s1", "2026-12-11")`), false, "sem marca no modelo, nada nasce");
   assert.equal(m.r(`modeloDe(${J(tarefa("x", { rotina: true }))}).rotina`), true);
 });
+
+/* ---------- a tela (Task 2) ---------- */
+const tela = m => m.r("telaHoje()");
+const trecho = (h, de, ate) => { const a = h.indexOf(de); return a < 0 ? "" : h.slice(a, ate ? h.indexOf(ate, a + 1) : undefined); };
+const disco = () => { const d = {}; return { getItem: k => (k in d ? d[k] : null), setItem: (k, v) => { d[k] = String(v); }, removeItem: k => { delete d[k]; }, d }; };
+
+test("tela: Planos de voo no topo, Tarefas avulsas, Para relembrar e Rotina no fim; sem linha do tempo nem Feitas à parte", () => {
+  const umdia = { id: "u1", titulo: "Aprender a velejar", lista: "umdia", plano: null, escala: null };
+  const m = com([tarefa("doPlano", { plano: "p", escala: "e1" }), tarefa("solta"), ocorrencia("rep"), tarefa("feita", { feitoEm: AGORA - 60000 }), umdia]);
+  m.r("lembrarSePuder(agora())");
+  const h = tela(m), pos = ["planos", "avulsas", "lembranca", "rotina"].map(k => h.indexOf(`data-secao="${k}"`));
+  assert.ok(pos.every((p, k) => p > 0 && (!k || p > pos[k - 1])), "ordem: " + pos);
+  assert.match(h, /<section class="secao hj-planos" data-secao="planos"><header><div class="esq"><h2>Planos de voo<\/h2>/);
+  assert.match(h, /<h2>Tarefas avulsas<\/h2>/);
+  assert.match(h, /<details class="dobra" id="hj-rotina" open><summary><span class="dobra-titulo">Rotina <span class="conta hj-conta mono">0 de 1<\/span><\/span>/);
+  for (const fora of ["Blocos do dia", "tl-bloco", 'data-secao="feitas"', 'data-secao="vence"', 'data-secao="qualquer"', "data-solta=", "data-arrasta="]) assert.ok(!h.includes(fora), fora);
+  assert.match(trecho(h, 'data-secao="avulsas"', 'data-secao="lembranca"'), /data-id="solta"[\s\S]*data-id="feita"[\s\S]*data-form="hoje"/, "a feita no fim do bloco dela, antes da linha rápida");
+  assert.match(trecho(h, 'data-secao="planos"', 'data-secao="avulsas"'), /<span class="etq mag">Plano P<\/span>/, "o nome do plano");
+});
+
+test("tela: o contador é feitas de total; bloco vazio some, menos Tarefas avulsas, que guarda a linha rápida e o convite", () => {
+  const m = com([tarefa("a", { plano: "p", escala: "e1" }), tarefa("b", { plano: "p", escala: "e1", feitoEm: AGORA - 1000 })]);
+  const h = tela(m);
+  assert.match(trecho(h, 'data-secao="planos"', 'data-secao="avulsas"'), /<span class="conta hj-conta mono">1 de 2<\/span>/);
+  const av = trecho(h, 'data-secao="avulsas"', "</section>");
+  assert.doesNotMatch(av, /hj-conta/, "sem tarefa, sem contador");
+  assert.doesNotMatch(av, /Nada marcado para hoje/, "o dia tem tarefa: sem o convite");
+  assert.match(av, /data-form="hoje"/);
+  assert.doesNotMatch(h, /data-secao="rotina"/);
+  const vazio = tela(com([]));
+  assert.doesNotMatch(vazio, /data-secao="planos"/);
+  assert.match(trecho(vazio, 'data-secao="avulsas"', "</section>"), /Nada marcado para hoje[\s\S]*data-form="hoje"/);
+});
+
+test("tela: a feita fica esmaecida e não desliza; a aberta desliza", () => {
+  const h = tela(com([tarefa("a"), tarefa("f", { feitoEm: AGORA - 60000 })]));
+  assert.match(h, /<div class="ficha feita" data-id="f">/);
+  assert.match(h, /<div class="ficha" data-id="a" data-deslizar>/);
+});
+
+test("tela: o horário da grade vira etiqueta (com · agora no bloco em andamento); o passo de tarefa leva o plano da mãe", () => {
+  const m = com([tarefa("tarde", { bloco: { dia: HOJE, id: "h1430" } }), tarefa("almoco", { quando: "2026-12-10T12:30" }),
+    tarefa("mae", { plano: "p", escala: "e1", titulo: "Reformar" }), tarefa("passo1", { hoje: null, pai: "mae", ordem: 0 })]);
+  const nome = id => m.r(`blocosDoDia(${J(HOJE)}).find(b => b.id === ${J(id)}).nome`);
+  const h = tela(m);
+  assert.ok(h.includes(`<span class="etq">${nome("h1430")}</span>`), "o nome do bloco");
+  assert.ok(h.includes(`<span class="etq">${nome("h1200")} · agora</span>`), "o bloco em andamento");
+  const pl = trecho(h, 'data-secao="planos"', 'data-secao="avulsas"');
+  assert.match(pl, /data-id="passo1"[\s\S]*<span class="de-mae">↳ Reformar<\/span>[\s\S]*<span class="etq mag">Plano P<\/span>/);
+});
+
+test("tela: Quem faz vale nos três blocos e o contador conta só o que aparece", () => {
+  const ia = { estado: "com", agente: "Claude", pedido: "x" };
+  const m = com([tarefa("p1", { plano: "p", escala: "e1" }), tarefa("a1", { ia }), tarefa("a2")]);
+  m.r('T.quem = "ia"');
+  const h = tela(m);
+  assert.doesNotMatch(h, /data-secao="planos"/, "nenhuma de IA no plano: o bloco some");
+  assert.match(trecho(h, 'data-secao="avulsas"', "</section>"), /0 de 1/);
+});
+
+test("Rotina recolhida fica guardada neste aparelho", () => {
+  const d = disco();
+  const abre = () => { const m = carregar({ agoraEm: AGORA, itens: [tarefa("r", { rotina: true })], globais: { localStorage: d } }); return m; };
+  let m = abre();
+  assert.match(tela(m), /<details class="dobra" id="hj-rotina" open>/, "aberta de início");
+  m.noDocumento("toggle", { target: { id: "hj-rotina", open: false, classList: { contains: c => c === "dobra" } } });
+  assert.equal(d.d["pv:hoje-rotina-fechada"], "1");
+  m = abre();
+  assert.match(tela(m), /<details class="dobra" id="hj-rotina">/, "abrindo o app de novo, continua fechada");
+  m.noDocumento("toggle", { target: { id: "hj-rotina", open: true, classList: { contains: c => c === "dobra" } } });
+  assert.equal(d.d["pv:hoje-rotina-fechada"], "0");
+});
+
+test("estilo: o .pc-linha das Percepções não vaza para o cartão do Processo", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../src/estilo.css", import.meta.url), "utf8");
+  assert.equal((css.match(/^\.pc-linha\s*[{>]/gm) || []).length, 1, "só a regra do Processo fica solta");
+  assert.match(css, /^\.pc-parte \.pc-linha \{/m);
+});

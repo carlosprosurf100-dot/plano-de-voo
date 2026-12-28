@@ -8,9 +8,10 @@
 
    O segmento Hoje, de cima para baixo: o ceu do dia (a cor muda com a hora; a data, o aviao que anda conforme ele conclui e os
    contadores Entrada · Para hoje · Aguardando), o timer em andamento, as faixas que so aparecem quando existem (fim de bloco, nao confirmadas, a
-   vez da escala, congestionamento, ajustes do celular, revisao atrasada, entrada envelhecendo), a rotina do dia, Quem
-   faz, Montar o dia e as listas: Vence hoje, a linha do tempo dos blocos, Qualquer hora (com a linha rapida) e Feitas,
-   recolhida, com as milhas do dia. Dia sem grade: Vence hoje, Para hoje e Feitas.
+   vez da escala, congestionamento, ajustes do celular, revisao atrasada, percepcoes, entrada envelhecendo), a rotina do dia, Quem
+   faz, Montar o dia e os tres blocos da 5.3 (hojeEmTres): Planos de voo, Tarefas avulsas (com a linha rapida), a lembranca das
+   listas e Rotina, recolhivel. Em cada bloco, a ordem de sempre (Vence hoje, os blocos da grade pelo relogio como etiqueta,
+   Qualquer hora) e as feitas de hoje no fim.
 
    As regras do 3.0 vem com os mesmos nomes (paraHoje, secoesDoHoje, faixaDoHorario, marcaDosHorarios): o nativo.js
    chama paraHoje, e a mesma regra mora em Agenda.paraHoje (Java). O resto usa o prefixo hj. As acoes que outras telas
@@ -26,7 +27,9 @@ registrarAjuda({
   segmentos: ["Agora, Hoje, Amanhã, Semana e Agenda", "Cinco jeitos de olhar o tempo. Agora mostra uma tarefa de cada vez, só das de hoje, e depois oferece os próximos dias. Hoje é o que fazer até o fim do dia. Amanhã mostra o que já está marcado para amanhã. Semana põe os próximos sete dias lado a lado, com o tempo livre de cada um. Agenda é um calendário da semana ou do mês, só para olhar."],
   "agora-filtros": ["Onde estou e quanto tempo tenho", "Diga onde você está e quanto tempo tem, e a missão passa a ser algo que cabe aí. Com um lugar escolhido, ficam de fora as tarefas de outro lugar; as sem lugar continuam. A escolha vale até fechar o app, no cartão e na torre."],
   entradavelha: ["Entrada envelhecendo", "Itens que estão na caixa de entrada há 2 dias ou mais, ainda sem decisão. Uma triagem rápida garante que nada fica esquecido ali. A faixa some sozinha quando a caixa fica em dia."],
-  feitashoje: ["Feitas hoje", "O que você concluiu hoje e as milhas que isso rendeu. Fica recolhido para não ocupar a tela, e amanhã vai sozinho para Concluídos. Toque no círculo de uma para reabrir."],
+  hjplanos: ["Planos de voo", "As tarefas de hoje que fazem parte de um plano de voo, com o nome do plano em cada uma. Ficam no topo porque são as que levam você a um destino. O contador diz quantas já foram feitas de quantas são hoje; as feitas ficam no fim, esmaecidas."],
+  hjavulsas: ["Tarefas avulsas", "As tarefas de hoje que não são de nenhum plano nem de rotina. A ordem é a de sempre: o que vence hoje primeiro, depois na sequência dos horários da sua grade (o nome do horário aparece na tarefa), depois as de qualquer hora. Aqui também fica o campo para anotar algo novo para hoje."],
+  hjrotina: ["Rotina", "O que se repete (todo dia, toda semana, todo mês) e o que você marcou como rotina na ficha da tarefa. Se for de um plano, o nome do plano aparece nela. Fica no fim, discreto, e dá para recolher: este aparelho lembra se você deixou fechado."],
 });
 
 /* ---------- a regra do Hoje (3.0) ---------- */
@@ -202,7 +205,7 @@ function telaHoje() {
   if (seg === "semana") return topo + (typeof semTelaSemana === "function" ? semTelaSemana() : vazio("Semana", "A visão da semana ainda está sendo montada."));
   if (seg === "agenda") return topo + (typeof telaAgenda === "function" ? telaAgenda() : vazio("Agenda", "A agenda ainda está sendo montada."));
   hjMarcaVista = marcaDosHorarios();
-  const ms = agora(), lista = paraHoje(), em = secoesDoHoje(ms), rotina = rotinaDoDia(diaDeAgora(ms));
+  const ms = agora(), lista = paraHoje(), rotina = rotinaDoDia(diaDeAgora(ms));
   return [
     topo,
     blocoConvites(),
@@ -221,7 +224,7 @@ function telaHoje() {
     hjFileiraQuem(lista),
     `<div class="hj-ferramentas"><button type="button" class="bt" data-acao="dia135">${ICO.agenda}Montar o dia 1-3-5</button>${ajuda("dia135")}</div>`,
     hjVazioDoQuem(lista),
-    em ? hjCorpoEmBlocos(em) : hjCorpoSemGrade(lista),
+    hjCorpoEmTres(ms),
   ].filter(Boolean).join("\n");
 }
 function hjSegmentos(seg) {
@@ -468,38 +471,46 @@ function hjEntradaVelha(ms) {
 const hjSecao = (id, titulo, chave, corpo, zona) => `<section class="secao" data-secao="${id}"${zona != null ? ` data-solta="${zona}"` : ""}>` +
   `<header><div class="esq"><h2>${titulo}</h2>${ajuda(chave)}</div></header>${corpo}</section>`;
 const HJ_NADA = ["Nada marcado para hoje", "Toque na estrela de uma ação, use Montar o dia ou escreva aqui embaixo."];
-function hjCorpoEmBlocos(em0) {
-  const f = hjFiltroQuem, em = { vence: f(em0.vence), qualquer: f(em0.qualquer), feitas: f(em0.feitas), blocos: em0.blocos.map(g => Object.assign({}, g, { itens: f(g.itens) })) };
-  const dia = diaISO(), nomeDe = i => { const g = em.blocos.find(x => noBloco(i, dia, x.bloco)); return g ? `<span class="etq">${esc(g.bloco.nome)}</span>` : ""; };
-  const tudoVazio = !em0.vence.length && !em0.qualquer.length && em0.blocos.every(g => !g.itens.length) && !em0.feitas.length;
+/* O Hoje em tres blocos (5.3): Planos de voo no topo, com a cor de destaque; Tarefas avulsas, com a linha rapida e o
+   convite do dia vazio; a lembranca das listas; e Rotina no fim, discreta e recolhivel. Cada bloco: as abertas na ordem de
+   sempre (hojeEmTres) e as feitas de hoje no fim, esmaecidas, sem deslizar (o gesto as reabriria sem aviso). O contador e
+   "feitas de total" do que o filtro Quem faz mostra. Planos e Rotina vazios somem. */
+function hjCorpoEmTres(ms) {
+  const f = hjFiltroQuem, t0 = hojeEmTres(ms), t = { planos: f(t0.planos), avulsas: f(t0.avulsas), rotina: f(t0.rotina) };
+  const dia = diaDeAgora(ms), blocos = blocosDoDia(dia), min = minDeAgora(ms);
+  const linhas = l => `<div class="fichas">${l.map(i => fichaItem(i, { etqExtra: hjEtqDoHoje(i, dia, blocos, min), deslizar: !i.feitoEm })).join("")}</div>`;
+  const conta = l => (l.length ? `<span class="conta hj-conta mono">${l.filter(i => i.feitoEm).length} de ${l.length}</span>` : "");
+  const cab = (titulo, chave, l) => `<header><div class="esq"><h2>${titulo}</h2>${conta(l)}${ajuda(chave)}</div></header>`;
+  const diaVazio = !t0.planos.length && !t0.avulsas.length && !t0.rotina.length;  // o convite so no dia vazio de verdade
+  hjLerRotinaFechada();
   return [
-    em.vence.length ? hjSecao("vence", "Vence hoje", "vencehoje", `<div class="fichas">${em.vence.map(i => fichaItem(i, { etqExtra: nomeDe(i) })).join("")}</div>`) : "",
+    t.planos.length ? `<section class="secao hj-planos" data-secao="planos">${cab("Planos de voo", "hjplanos", t.planos)}${linhas(t.planos)}</section>` : "",
+    `<section class="secao hj-avulsas" data-secao="avulsas">${cab("Tarefas avulsas", "hjavulsas", t.avulsas)}` +
+      `${t.avulsas.length ? linhas(t.avulsas) : diaVazio ? vazio(...HJ_NADA) : ""}${linhaRapida("hoje", "Algo para fazer hoje…")}</section>`,
     hjLembranca(),
-    `<section class="secao linha-do-tempo"><header><div class="esq"><h2>Blocos do dia</h2>${ajuda("blocohoje")}</div></header><ol class="tl">${em.blocos.map(hjBlocoNaLinha).join("")}</ol></section>`,
-    hjSecao("qualquer", "Qualquer hora", "qualquerhora", (em.qualquer.length ? fichas(em.qualquer, { arrastavel: true }) : tudoVazio ? vazio(...HJ_NADA) : "") +
-      linhaRapida("hoje", "Algo para fazer hoje…"), "bloco:"),
-    hjFeitas(em.feitas),
+    t.rotina.length ? `<div class="secao hj-rotina" data-secao="rotina">${secaoRecolhivel("hj-rotina", `Rotina ${conta(t.rotina)}`, linhas(t.rotina), true, "hjrotina")}</div>` : "",
   ].filter(Boolean).join("\n");
 }
-/* Um bloco na linha do tempo: a hora a esquerda, o nome, o estado (passou, agora, depois) e as tarefas, que se arrastam
-   para outro bloco. Bloco vazio e uma linha fina (.fino), que tambem recebe a tarefa arrastada. */
-function hjBlocoNaLinha(g) {
-  const b = g.bloco, id = esc(b.id), agoraAqui = g.estado === "agora" ? ' <span class="marca-agora">agora</span>' : "";
-  if (!g.itens.length) return `<li class="tl-bloco fino ${g.estado}" data-secao="${id}" data-solta="bloco:${id}"><span class="tl-hora mono">${esc(b.inicio)}</span>` +
-    `<div class="tl-corpo"><span class="tl-nome">${esc(b.nome)}${agoraAqui}</span></div></li>`;
-  return `<li class="tl-bloco ${g.estado}" data-secao="${id}" data-solta="bloco:${id}"><span class="tl-hora mono">${esc(b.inicio)}<small>${esc(b.fim)}</small></span>` +
-    `<div class="tl-corpo"><span class="tl-nome">${esc(b.nome)}${agoraAqui}</span>${fichas(g.itens, { arrastavel: true })}</div></li>`;
+/* As etiquetas que so o Hoje poe: o bloco da grade em que a aberta cai (com "agora" no bloco em andamento; a linha do tempo
+   saiu na 5.3) e, no passo de uma tarefa, o plano da mae (o plano do proprio item ja vem nas etiquetas). */
+function hjEtqDoHoje(i, dia, blocos, min) {
+  const b = blocos && !i.feitoEm ? blocos.find(x => noBloco(i, dia, x)) : null;
+  const agoraAqui = b && minDeHora(b.inicio) <= min && min < minDeHora(b.fim);
+  const p = !i.plano ? hjPlanoDe(i) : null;
+  return (b ? `<span class="etq">${esc(b.nome)}${agoraAqui ? " · agora" : ""}</span>` : "") +
+    (p ? `<span class="etq mag">${esc(String(p.destino || "").replace(/^Exemplo: /, "").slice(0, 22))}</span>` : "");
 }
-function hjCorpoSemGrade(lista) {
-  const f = hjFiltroQuem, vence = hjVenceHoje(lista), resto = lista.filter(i => !i.feitoEm && !vence.includes(i));
-  return [
-    f(vence).length ? hjSecao("vence", "Vence hoje", "vencehoje", fichas(f(vence))) : "",
-    hjLembranca(),
-    /* o convite so no dia vazio de verdade: com tudo feito, o ceu ja diz "Dia pousado" */
-    hjSecao("parahoje", "Para hoje", "hoje", (f(resto).length ? fichas(f(resto)) : lista.length ? "" : vazio(...HJ_NADA)) + linhaRapida("hoje", "Algo para fazer hoje…")),
-    hjFeitas(f(lista.filter(i => i.feitoEm))),
-  ].filter(Boolean).join("\n");
+/* A Rotina recolhida fica guardada neste aparelho (as outras dobras valem ate fechar o app). */
+const HJ_ROTINA_FECHADA = "pv:hoje-rotina-fechada";
+function hjLerRotinaFechada() {
+  if (dobrasLembradas.has("hj-rotina")) return;
+  try { if (typeof localStorage !== "undefined" && localStorage.getItem(HJ_ROTINA_FECHADA) === "1") lembrarDobra("hj-rotina", false); } catch (e) { /* sem disco, vale aberta */ }
 }
+if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("toggle", ev => {
+  const d = ev.target;
+  if (!d || d.id !== "hj-rotina") return;
+  try { if (typeof localStorage !== "undefined") localStorage.setItem(HJ_ROTINA_FECHADA, d.open ? "0" : "1"); } catch (e) { /* sem disco: so nesta abertura */ }
+}, true);
 /* A lembranca das listas (lembranca.js), logo depois de Vence hoje: um cartao por item, com o nome da lista, o de cima (se
    houver) e o texto, que abre a folha do item, a mesma da lista. Fazer hoje vira tarefa com a estrela de hoje; Marcar
    data abre a folha Virar tarefa; Agora nao tira do cartao desta vez. Os cartoes trocam a cada abertura do app. Sem nada
@@ -536,12 +547,6 @@ function hjDispensarLembranca(id) {
     botoesMudaram();
     desenhar();
   });
-}
-function hjFeitas(feitas) {
-  if (!feitas.length) return "";
-  const milhas = milhasDoDia(PV.itens.values(), diaISO());
-  /* a feita nao desliza: o deslizar para a direita a reabriria sem aviso (reabrir e pelo circulo) */
-  return `<div class="secao" data-secao="feitas">${secaoRecolhivel("hj-feitas", `Feitas <span class="conta">${feitas.length} · +${milhas} milhas</span>`, fichas(feitas, { deslizar: false }), false, "feitashoje")}</div>`;
 }
 
 /* ---------- Montar o dia 1-3-5 ---------- */

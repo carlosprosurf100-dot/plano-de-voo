@@ -1143,8 +1143,17 @@ span.mp-rota .mp-b { flex: none; }
 .pc-topo { display: flex; align-items: center; gap: 8px; }
 .pc-topo h2 { margin: 0; flex: 1; min-width: 0; }
 .pc-parte h3 { margin: 6px 0 2px; font-size: .9rem; color: var(--tinta-2); }
-.pc-linha { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--linha); }
-.pc-linha > span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; }
-.pc-linha .bt { flex: none; }
+.pc-parte .pc-linha { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--linha); }
+.pc-parte .pc-linha > span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; }
+.pc-parte .pc-linha .bt { flex: none; }
 .pc-anotar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 @media (max-width: 360px) { .pc-meses { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- o Hoje em tres blocos (telas-hoje.js, 5.3) ---------- */
+/* o contador "feitas de total" ao lado do titulo; Planos de voo com a cor de destaque; Rotina discreta, sem sombra */
+.hj-conta { flex: none; font: 400 12px/1 var(--mono); color: var(--tinta-2); white-space: nowrap; }
+.hj-planos { padding: 12px 12px 12px 14px; border: 1px solid var(--borda-viva); border-left: 4px solid var(--destaque); border-radius: var(--raio);
+  background: var(--folha); box-shadow: 0 0 18px -8px var(--brilho); }
+.hj-planos > header h2 { color: var(--destaque); }
+.hj-rotina > .dobra { background: transparent; border-color: var(--linha); box-shadow: none; }
+.hj-rotina > .dobra > summary .dobra-titulo { color: var(--tinta-2); }
