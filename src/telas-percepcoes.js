@@ -139,3 +139,33 @@ registrarAcoes({
     pcCriarTarefa(linha, mes, parte);
   },
 });
+
+/* ---------- as faixas do Hoje ---------- */
+registrarAjuda({
+  pcpreparar: ["Prepare-se", "O mês que vem está chegando: veja o que você anotou dele nos anos anteriores e os aniversários marcados. Ver abre o mês; Já vi tira o aviso até o mês seguinte. Nada vira tarefa sozinho."],
+  pcbalanco: ["Como foi o mês", "No último dia do mês (e até o dia 5 do seguinte), anote o que aconteceu e o que você aprendeu. Pular tira o aviso deste mês."],
+});
+const pcChaveValida = c => /^\d{4}-\d{2}$/.test(String(c || "")) && pcMesValido(Number(String(c).slice(5)));
+/* O Prepare-se e o Como foi, no formato da faixa da revisao semanal; nada quando nao e a hora. */
+function hjPercepcoes(ms) {
+  const out = [], prep = pcAvisoPreparar(ms), bal = pcAvisoBalanco(ms);
+  if (prep) {
+    const nome = PC_MESES[prep.mes - 1].toLowerCase(), anos = pcAnosDoMes(prep.mes).filter(a => a.ano < prep.ano).length, aniv = pcAniversarios(prep.mes).length;
+    const oQue = [anos ? "anotações de " + plural(anos, "ano", "anos") : "", aniv ? plural(aniv, "aniversário", "aniversários") : ""].filter(Boolean).join(" e ");
+    out.push(`<div class="aviso pc-aviso"><span>Prepare-se para ${nome}: ${oQue}.</span><span class="av-botoes">${ajuda("pcpreparar")}` +
+      `<button type="button" class="bt leve" data-acao="pc-visto" data-chave="${pcMesAno(prep.ano, prep.mes)}">Já vi</button>` +
+      `<button type="button" class="bt" data-acao="pc-abrir" data-mes="${prep.mes}">Ver</button></span></div>`);
+  }
+  if (bal) {
+    out.push(`<div class="aviso pc-aviso"><span>Como foi ${PC_MESES[bal.mes - 1].toLowerCase()}? Anote o que aconteceu e o que você aprendeu.</span><span class="av-botoes">${ajuda("pcbalanco")}` +
+      `<button type="button" class="bt leve" data-acao="pc-pular" data-chave="${pcMesAno(bal.ano, bal.mes)}">Pular</button>` +
+      `<button type="button" class="bt" data-acao="pc-balanco" data-ano="${bal.ano}" data-mes="${bal.mes}">Anotar</button></span></div>`);
+  }
+  return out.join("");
+}
+registrarAcoes({
+  "pc-abrir"(d) { const mes = Number(d && d.mes); if (!pcMesValido(mes)) return; T.pcMes = mes; navegar("memoria", "percepcoes"); },
+  "pc-visto"(d) { if (toqueRepetido() || !pcChaveValida(d && d.chave)) return; Banco.cfg({ "percepcao.visto": d.chave }); botoesMudaram(); desenhar(); },
+  "pc-pular"(d) { if (toqueRepetido() || !pcChaveValida(d && d.chave)) return; Banco.cfg({ "percepcao.pulado": d.chave }); botoesMudaram(); desenhar(); },
+  "pc-balanco"(d) { pcAbrirFolha(Number(d && d.ano), Number(d && d.mes)); },
+});

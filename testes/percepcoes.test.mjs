@@ -235,3 +235,47 @@ test("Nova tarefa de preparacao: vazia so avisa; com texto vira proxima acao com
   assert.equal(it.prazo, "2026-12-31");
   assert.equal(m.r("__campo.value"), "");
 });
+
+/* ---------- as faixas do Hoje ---------- */
+const noHoje = (opts = {}) => { const m = com(opts); m.r('T.rota = "hoje"; T.subs.hoje = "hoje"'); return m; };
+
+test("Prepare-se: faixa no Hoje com Ver e Ja vi, e Ja vi some com ela", () => {
+  const m = noHoje({ agoraEm: em(2026, 12, 17), cfg: { "percepcao.2025-01": nota("férias da empresa") },
+    itens: [{ id: "ana", titulo: "Aniversário da Ana", rota: "aniv", dia: "2027-01-05" }] });
+  const h = m.r("telaHoje()");
+  assert.ok(h.includes('class="aviso pc-aviso"') && h.includes("Prepare-se para janeiro"));
+  assert.ok(h.includes("anotações de 1 ano") && h.includes("1 aniversário"));
+  assert.ok(h.includes('data-acao="pc-abrir" data-mes="1"') && h.includes('data-acao="pc-visto" data-chave="2027-01"'));
+  m.semTrava(); m.r('ACOES["pc-visto"]({ chave: "x" })');
+  assert.equal(m.r("__cfg.length"), 0);
+  m.semTrava(); m.r('ACOES["pc-visto"]({ chave: "2027-01" })');
+  assert.deepEqual(m.r("__cfg.pop()"), { "percepcao.visto": "2027-01" });
+  assert.ok(!m.r("telaHoje()").includes("Prepare-se"));
+});
+
+test("Ver do Prepare-se abre o mes nas Percepcoes", () => {
+  const m = noHoje({ agoraEm: em(2026, 12, 17), cfg: { "percepcao.2025-01": nota("a") } });
+  m.r('ACOES["pc-abrir"]({ mes: "1" })');
+  assert.equal(m.r("T.rota"), "memoria");
+  assert.equal(m.r("T.subs.memoria"), "percepcoes");
+  assert.equal(m.r("T.pcMes"), 1);
+});
+
+test("Como foi: faixa no ultimo dia, Anotar abre a folha do mes e Pular some com ela", () => {
+  const m = noHoje({ agoraEm: em(2026, 12, 31) });
+  const h = m.r("telaHoje()");
+  assert.ok(h.includes("Como foi dezembro?"));
+  assert.ok(h.includes('data-acao="pc-balanco" data-ano="2026" data-mes="12"') && h.includes('data-acao="pc-pular" data-chave="2026-12"'));
+  m.r('ACOES["pc-balanco"]({ ano: "2026", mes: "12" })');
+  assert.deepEqual(m.r("[folhaAtual.P.ano, folhaAtual.P.mes]"), [2026, 12]);
+  m.r("fecharFolha()");
+  m.semTrava(); m.r('ACOES["pc-pular"]({ chave: "2026-12" })');
+  assert.deepEqual(m.r("__cfg.pop()"), { "percepcao.pulado": "2026-12" });
+  assert.ok(!m.r("telaHoje()").includes("Como foi"));
+});
+
+test("as faixas escapam o que nao e delas e nao aparecem fora da janela", () => {
+  const m = noHoje({ agoraEm: em(2026, 12, 10), cfg: { "percepcao.2025-01": nota(RUIM) } });
+  const h = m.r("telaHoje()");
+  assert.ok(!h.includes("Prepare-se") && !h.includes("Como foi") && !h.includes(RUIM));
+});

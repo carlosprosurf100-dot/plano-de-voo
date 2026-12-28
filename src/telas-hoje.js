@@ -189,6 +189,7 @@ function telaHoje() {
     hjFaixaCongestionamento(ms),
     typeof blocoAjustesDoCelular === "function" ? blocoAjustesDoCelular() : "",
     hjRevisaoAtrasada(ms),
+    hjPercepcoes(ms),
     hjEntradaVelha(ms),
     hjVencidasFora(ms),
     rotina ? `<p class="rotina-hoje">Rotina: ${esc(rotina.nome)}</p>` : "",
