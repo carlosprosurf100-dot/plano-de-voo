@@ -120,3 +120,118 @@ test("Ditar num campo das percepcoes nao mexe no rascunho da captura", () => {
   assert.equal(m.r('document.getElementById("pc-pessoal").value'), "presente da Ana");
   assert.equal(m.r("C.texto"), "rascunho da entrada");
 });
+
+/* ---------- a parte Percepcoes na Memoria ---------- */
+const naMemoria = (opts = {}, mes = "") => { const m = com(opts); m.r(`T.rota = "memoria"; T.subs.memoria = "percepcoes"; T.pcMes = ${J(mes)}`); return m; };
+const conta = (h, s) => h.split(s).length - 1;
+const ultimoItem = m => m.r('(__gravou.filter(g => g[0] === "item").pop() || [])[1] || null');
+const itensGravados = m => m.r('__gravou.filter(g => g[0] === "item").length');
+
+test("grade: os 12 meses, quantos anos cada um tem e sem a caixa de busca", () => {
+  const m = naMemoria({ cfg: { "percepcao.2026-12": nota("a"), "percepcao.2025-12": nota("b"), "percepcao.2026-03": nota("c") } });
+  const h = m.r("telaMemoria()");
+  assert.equal(conta(h, 'data-acao="pc-mes"'), 12);
+  assert.ok(h.includes('data-v="12"') && h.includes("2 anos") && h.includes("1 ano"));
+  assert.ok(h.includes('data-acao="memoria-sub"') && h.includes("Percepções"));
+  assert.ok(!h.includes('id="mem-busca"'));
+  m.r('ACOES["pc-mes"]({ v: "3" })');
+  assert.equal(m.r("T.pcMes"), 3);
+  m.r('ACOES["pc-meses"]({})');
+  assert.equal(m.r("T.pcMes"), "");
+});
+
+test("mes aberto: os anos do mais novo ao mais velho, cada linha com Virar tarefa, texto escapado e os aniversarios", () => {
+  const m = naMemoria({ cfg: { "percepcao.2026-12": nota(`- presente da Ana\n- ${RUIM}`, "caixa apertado"), "percepcao.2024-12": nota("natal em casa") },
+    itens: [{ id: "ana", titulo: "Aniversário da Ana", rota: "aniv", dia: "2026-12-20" }] }, 12);
+  const h = m.r("telaMemoria()");
+  assert.ok(h.indexOf('data-ano="2026"') < h.indexOf('data-ano="2024"'));
+  assert.ok(h.includes('data-acao="pc-tarefa" data-ano="2026" data-mes="12" data-parte="pessoal" data-n="1"'));
+  assert.ok(h.includes('data-acao="pc-tarefa" data-ano="2026" data-mes="12" data-parte="empresa" data-n="0"'));
+  assert.ok(!h.includes(RUIM) && h.includes("&lt;img"));
+  assert.ok(h.includes("Aniversários em dezembro") && h.includes('data-acao="editar" data-id="ana"'));
+  assert.ok(h.includes('data-form="pc-nova-tarefa"'));
+  assert.ok(!h.includes("Anotar 2026"));
+  const nov = naMemoria({}, 11).r("telaMemoria()");
+  assert.ok(nov.includes("Anotar 2026") && nov.includes('data-acao="pc-anotar-outro" data-mes="11"'));
+});
+
+test("configuracao estragada nao quebra a grade nem o mes", () => {
+  const m = naMemoria({ cfg: { "percepcao.2026-12": "x", "percepcao.2025-12": { pessoal: 5 } } }, 12);
+  assert.ok(m.r("telaMemoria()").includes("Dezembro"));
+  m.r('T.pcMes = ""');
+  assert.ok(m.r("telaMemoria()").includes("nada ainda"));
+});
+
+test("folha do mes: abre com o texto, salva na chave do mes e as duas vazias gravam null", () => {
+  const m = naMemoria({ cfg: { "percepcao.2026-12": nota(RUIM, "vendas") } }, 12);
+  m.r('ACOES["pc-editar"]({ ano: "2026", mes: "12" })');
+  const h = m.html();
+  assert.ok(h.includes('id="pc-pessoal"') && h.includes('id="pc-empresa"') && h.includes("Dezembro de 2026"));
+  assert.ok(!h.includes(RUIM) && h.includes("vendas"));
+  m.preencher({ "pc-pessoal": "  presentes  ", "pc-empresa": "caixa" });
+  m.semTrava(); m.r('FORMS["pc-salvar"]()');
+  assert.deepEqual(m.r('PV.cfg["percepcao.2026-12"]'), { pessoal: "presentes", empresa: "caixa", mudado: AGORA });
+  assert.equal(m.r("folhaAtual"), null);
+  m.r('ACOES["pc-editar"]({ ano: "2026", mes: "12" })');
+  m.preencher({ "pc-pessoal": "", "pc-empresa": " " });
+  m.semTrava(); m.r('FORMS["pc-salvar"]()');
+  assert.deepEqual(m.r("__cfg.pop()"), { "percepcao.2026-12": null });
+});
+
+test("folha do mes: o rascunho sobrevive a outra folha por cima", () => {
+  const m = naMemoria({}, 12);
+  m.r('ACOES["pc-editar"]({ ano: "2026", mes: "12" })');
+  m.preencher({ "pc-pessoal": "meio escrito", "pc-empresa": "" });
+  m.r('abrirFolha({ desenhar: () => "outra" })');
+  m.r("fecharFolha()");
+  assert.ok(m.html().includes("meio escrito"));
+});
+
+test("Anotar outro ano: do ano atual ate 5 para tras", () => {
+  const m = naMemoria({}, 12);
+  m.r('document.getElementById("pc-ano").value = "2025"; ACOES["pc-anotar-outro"]({ mes: "12" })');
+  assert.equal(m.r("folhaAtual && folhaAtual.P ? folhaAtual.P.ano : null"), 2025);
+  assert.ok(m.html().includes("Dezembro de 2025"));
+  m.r("fecharFolha()");
+  m.r('document.getElementById("pc-ano").value = "2020"; ACOES["pc-anotar-outro"]({ mes: "12" })');
+  assert.equal(m.r("folhaAtual"), null);
+});
+
+test("Virar tarefa: a linha vira proxima acao com prazo na vespera do mes; Empresa leva a rota trabalho", () => {
+  const m = naMemoria({ cfg: { "percepcao.2026-01": nota("presente da Ana", "- estoque de verão\n- caixa") } }, 1);
+  m.semTrava(); m.r('ACOES["pc-tarefa"]({ ano: "2026", mes: "1", parte: "empresa", n: "0" })');
+  const it = ultimoItem(m);
+  assert.equal(it.titulo, "estoque de verão");
+  assert.equal(it.lista, "proximas");
+  assert.equal(it.prazo, "2026-12-31");
+  assert.equal(it.rota, "trabalho");
+  assert.equal(m.r("folhaAtual && folhaAtual.E ? folhaAtual.id : null"), it.id);
+  m.r("fecharFolha()");
+  m.semTrava(); m.r('ACOES["pc-tarefa"]({ ano: "2026", mes: "1", parte: "pessoal", n: "0" })');
+  assert.ok(!ultimoItem(m).rota && ultimoItem(m).titulo === "presente da Ana");
+});
+
+test("Virar tarefa: toque repetido cria uma so; linha que nao existe nao cria", () => {
+  const m = naMemoria({ cfg: { "percepcao.2026-01": nota("a") } }, 1);
+  m.semTrava();
+  m.r('ACOES["pc-tarefa"]({ ano: "2026", mes: "1", parte: "pessoal", n: "0" })');
+  m.r('ACOES["pc-tarefa"]({ ano: "2026", mes: "1", parte: "pessoal", n: "0" })');
+  assert.equal(itensGravados(m), 1);
+  m.r("fecharFolha()");
+  m.semTrava(); m.r('ACOES["pc-tarefa"]({ ano: "2026", mes: "1", parte: "pessoal", n: "5" })');
+  m.semTrava(); m.r('ACOES["pc-tarefa"]({ ano: "2026", mes: "1", parte: "outra", n: "0" })');
+  assert.equal(itensGravados(m), 1);
+});
+
+test("Nova tarefa de preparacao: vazia so avisa; com texto vira proxima acao com o prazo do mes aberto", () => {
+  const m = naMemoria({}, 1);
+  m.r('var __campo = { value: "  " }, __form = { querySelector: () => __campo }');
+  m.semTrava(); m.r('FORMS["pc-nova-tarefa"](__form)');
+  assert.equal(itensGravados(m), 0);
+  m.r('__campo.value = "Comprar presente"');
+  m.semTrava(); m.r('FORMS["pc-nova-tarefa"](__form)');
+  const it = ultimoItem(m);
+  assert.equal(it.titulo, "Comprar presente");
+  assert.equal(it.prazo, "2026-12-31");
+  assert.equal(m.r("__campo.value"), "");
+});

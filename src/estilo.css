@@ -1134,3 +1134,17 @@ span.mp-rota .mp-b { flex: none; }
 .cp-membro { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cp-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cp-membro .bt { flex: none; padding: 8px 12px; }
+
+/* ---------- Percepcoes do mes (telas-percepcoes.js) ---------- */
+.pc-meses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pc-mes { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 56px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pc-mes small { color: var(--tinta-2); font-size: .8rem; }
+.pc-mes[aria-current="true"] { border-color: var(--destaque); }
+.pc-topo { display: flex; align-items: center; gap: 8px; }
+.pc-topo h2 { margin: 0; flex: 1; min-width: 0; }
+.pc-parte h3 { margin: 6px 0 2px; font-size: .9rem; color: var(--tinta-2); }
+.pc-linha { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--linha); }
+.pc-linha > span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; }
+.pc-linha .bt { flex: none; }
+.pc-anotar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 360px) { .pc-meses { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

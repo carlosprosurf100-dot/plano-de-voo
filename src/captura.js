@@ -78,7 +78,8 @@ function capDitar(alvo) {
     dito = dito.trim();
     if (!dito) return;
     const el = document.getElementById(alvo), antes = el ? el.value : C.texto;
-    const junto = (String(antes).trim() ? String(antes).replace(/\s+$/, "") + (C.tipo === "despejo" ? "\n" : " ") : "") + dito;
+    const linhas = C.tipo === "despejo" || !!(el && el.dataset && el.dataset.linhas);  // o despejo e o campo de uma ideia por linha
+    const junto = (String(antes).trim() ? String(antes).replace(/\s+$/, "") + (linhas ? "\n" : " ") : "") + dito;
     if (el) el.value = junto;
     if (alvo === "c-texto" || alvo === "entrada-texto") C.texto = junto;  // outro campo (as percepcoes) nao e o rascunho da captura
   };
@@ -88,10 +89,14 @@ function capDitar(alvo) {
   try { rec.start(); } catch (e) { capVoz = null; return brinde("Não consegui ligar o microfone agora."); }
   capMarcarMic();
 }
+/* O botao de microfone de um campo (alvo: o id do campo); sem o ditado do navegador, nada. As Percepcoes usam so ele. */
+function botaoDeDitar(alvo) {
+  const ouvindo = !!capVoz && capVoz.alvo === alvo;
+  return capTemVoz() ? `<button type="button" class="bt-icone mic${ouvindo ? " ouvindo" : ""}" data-acao="cap-mic" data-alvo="${alvo}" aria-pressed="${ouvindo}" aria-label="Ditar">${ICO.mic}</button>${ajuda("ditar")}` : "";
+}
 /* Os botoes de microfone e de anexo de um campo de captura (alvo: o id do campo). */
 function botoesDaCaptura(alvo) {
-  const ouvindo = !!capVoz && capVoz.alvo === alvo;
-  const mic = capTemVoz() ? `<button type="button" class="bt-icone mic${ouvindo ? " ouvindo" : ""}" data-acao="cap-mic" data-alvo="${alvo}" aria-pressed="${ouvindo}" aria-label="Ditar">${ICO.mic}</button>${ajuda("ditar")}` : "";
+  const mic = botaoDeDitar(alvo);
   const clipe = Cap.fotos ? `<button type="button" class="bt-icone" data-acao="cap-anexar" aria-label="Anexar foto ou arquivo">${ICO.anexo}</button>${ajuda("anexar")}` : "";
   return `<div class="midia">${mic}${clipe}</div>`;
 }
