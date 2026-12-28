@@ -143,7 +143,7 @@ test("manifesto sem backup e versao 5.3", () => {
   const gradle = ler("app/android/app/build.gradle");
   assert.match(gradle, /versionCode 39\b/);
   assert.match(gradle, /versionName "5\.3"/);
-  assert.match(ler("src/ajustes.js"), /VERSAO = "5\.2"/);
+  assert.match(ler("src/ajustes.js"), /VERSAO = "5\.3"/);
 });
 
 /* ---- banco pausado ---- */
