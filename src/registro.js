@@ -357,6 +357,10 @@ function regFrasesConfig(l) {
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];
   if (k === "registro.lugar") return [depois === false ? "Desligou o lugar no registro" : "Ligou o lugar no registro"];
+  if (k === "percepcao.visto") return ["Dispensou o aviso para se preparar"];
+  if (k === "percepcao.pulado") return ["Pulou o balanço do mês"];
+  const mes = /^percepcao\.(\d{4})-(\d{2})$/.exec(k);
+  if (mes) return [(depois ? "Anotou" : "Apagou") + " as percepções de " + pcRotulo(Number(mes[1]), Number(mes[2]))];
   return ["Mudou uma configuração"];
 }
 

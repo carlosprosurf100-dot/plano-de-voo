@@ -80,7 +80,7 @@ function capDitar(alvo) {
     const el = document.getElementById(alvo), antes = el ? el.value : C.texto;
     const junto = (String(antes).trim() ? String(antes).replace(/\s+$/, "") + (C.tipo === "despejo" ? "\n" : " ") : "") + dito;
     if (el) el.value = junto;
-    C.texto = junto;
+    if (alvo === "c-texto" || alvo === "entrada-texto") C.texto = junto;  // outro campo (as percepcoes) nao e o rascunho da captura
   };
   rec.onerror = ev => { if (ev && /not-allowed/.test(ev.error || "")) brinde("O navegador não deixou usar o microfone. Libere o microfone nas permissões do site."); };
   rec.onend = () => { capVoz = null; capMarcarMic(); };
