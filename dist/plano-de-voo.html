@@ -1138,6 +1138,20 @@ span.mp-rota .mp-b { flex: none; }
 .cp-nome { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cp-membro .bt { flex: none; padding: 8px 12px; }
 
+/* ---------- Percepcoes do mes (telas-percepcoes.js) ---------- */
+.pc-meses { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pc-mes { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 56px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--folha); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pc-mes small { color: var(--tinta-2); font-size: .8rem; }
+.pc-mes[aria-current="true"] { border-color: var(--destaque); }
+.pc-topo { display: flex; align-items: center; gap: 8px; }
+.pc-topo h2 { margin: 0; flex: 1; min-width: 0; }
+.pc-parte h3 { margin: 6px 0 2px; font-size: .9rem; color: var(--tinta-2); }
+.pc-linha { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--linha); }
+.pc-linha > span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; }
+.pc-linha .bt { flex: none; }
+.pc-anotar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 360px) { .pc-meses { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 </style>
 <div id="app"><header id="topo"></header><nav class="abas" id="abas" aria-label="Seções"></nav><main id="palco"></main></div>
 <button id="mais" type="button" aria-expanded="false" aria-label="Novo: tirar da cabeça" title="Novo (tecla N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -3316,6 +3330,113 @@ function arvoreDeAnotacoes(lista) {
   return out;
 }
 
+"use strict";
+/* percepcoes.js: as Percepcoes do mes, so as regras (testadas em testes/percepcoes.test.mjs). Sem tela e sem banco.
+
+   No fim de cada mes ele anota o que aconteceu e o que aprendeu, em duas partes (Pessoal e Empresa). Uns 15 dias antes
+   do mesmo mes no ano seguinte, o Hoje mostra essas anotacoes para ele se preparar (a tela, a folha e as faixas moram em
+   telas-percepcoes.js).
+
+   - Cada mes de cada ano e UMA chave da configuracao: cfg["percepcao.AAAA-MM"] = { pessoal, empresa, mudado }. O banco
+     junta a configuracao chave por chave (juntar_cfg), entao dois aparelhos que mexem em meses diferentes nao se pisam.
+     As duas partes vazias gravam null (o mes some da tela).
+   - cfg["percepcao.visto"] = "AAAA-MM": o Prepare-se daquele mes foi dispensado (Ja vi).
+   - cfg["percepcao.pulado"] = "AAAA-MM": o Como foi daquele mes foi pulado.
+   - Prepare-se: de PC_DIAS_ANTES dias antes do mes que vem comecar ate a vespera, se houver o que mostrar (anotacao de
+     ano anterior daquele mes, ou aniversario marcado nele). Como foi: do ultimo dia do mes ate o dia PC_DIAS_DEPOIS do
+     seguinte, enquanto o mes nao tem anotacao. */
+
+const PC_MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const PC_MAX = 5000;        // caracteres por parte
+const PC_DIAS_ANTES = 15;   // o Prepare-se aparece esses dias antes do mes comecar
+const PC_DIAS_DEPOIS = 5;   // o Como foi continua ate esse dia do mes seguinte
+const PC_CHAVE_DO_MES = /^percepcao\.(\d{4})-(\d{2})$/;
+const PC_ANO_MIN = 1900, PC_ANO_MAX = 2999;
+
+const pcMesValido = mes => Number.isInteger(mes) && mes >= 1 && mes <= 12;
+const pcAnoValido = ano => Number.isInteger(ano) && ano >= PC_ANO_MIN && ano <= PC_ANO_MAX;
+const pcMesAno = (ano, mes) => `${ano}-${dois(mes)}`;
+const pcChave = (ano, mes) => "percepcao." + pcMesAno(ano, mes);
+const pcRotulo = (ano, mes) => (pcMesValido(mes) ? PC_MESES[mes - 1].toLowerCase() : "?") + " de " + ano;
+const pcTexto = v => (typeof v === "string" ? v : "");
+
+/* A anotacao de um mes, ou null (falta, nao e objeto, ou as duas partes vazias). */
+function pcLer(ano, mes) {
+  const v = ((PV && PV.cfg) || {})[pcChave(ano, mes)];
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const pessoal = pcTexto(v.pessoal), empresa = pcTexto(v.empresa);
+  if (!pessoal.trim() && !empresa.trim()) return null;
+  return { pessoal, empresa, mudado: Number.isFinite(v.mudado) ? v.mudado : 0 };
+}
+/* Os anos anotados de um mes, do mais novo ao mais velho: [{ ano, pessoal, empresa, mudado }]. */
+function pcAnosDoMes(mes) {
+  const out = [];
+  for (const k of Object.keys((PV && PV.cfg) || {})) {
+    const m = PC_CHAVE_DO_MES.exec(k);
+    if (!m || Number(m[2]) !== mes) continue;
+    const ano = Number(m[1]), v = pcLer(ano, mes);
+    if (v) out.push(Object.assign({ ano }, v));
+  }
+  return out.sort((a, b) => b.ano - a.ano);
+}
+/* O que gravar: as partes aparadas e cortadas em PC_MAX; as duas vazias, null. */
+function pcValor(pessoal, empresa, ms) {
+  const p = pcTexto(pessoal).trim().slice(0, PC_MAX), e = pcTexto(empresa).trim().slice(0, PC_MAX);
+  return p || e ? { pessoal: p, empresa: e, mudado: ms } : null;
+}
+/* As linhas com texto, sem o marcador do comeco ("- ", "* ", "•"): cada uma pode virar tarefa. "-30%" e "*frete*" ficam. */
+const pcLinhas = texto => pcTexto(texto).split(/\r?\n/).map(l => l.trim().replace(/^(?:[-*]\s+|•\s*)/, "").trim()).filter(Boolean);
+
+/* ---------- datas ---------- */
+const pcInicio = (ano, mes) => new Date(ano, mes - 1, 1).getTime();
+/* O mes que vem: { ano, mes }. */
+function pcMesSeguinte(ms) {
+  const d = new Date(ms);
+  return d.getMonth() === 11 ? { ano: d.getFullYear() + 1, mes: 1 } : { ano: d.getFullYear(), mes: d.getMonth() + 2 };
+}
+/* A vespera da proxima vez que o mes comeca (depois de hoje), "AAAA-MM-DD": o prazo da tarefa de preparacao. */
+function pcPrazo(mes, ms) {
+  const hoje = new Date(ms), ano = hoje.getFullYear();
+  const inicio = new Date(ano, mes - 1, 1) > new Date(ano, hoje.getMonth(), hoje.getDate()) ? ano : ano + 1;
+  return diaISO(new Date(inicio, mes - 1, 0));
+}
+
+/* ---------- os aniversarios do mes (o extra aprovado) ---------- */
+/* As categorias de aniversarios: o nome, sem acento, tem "aniversar". */
+const pcRotasDeAniversario = () => new Set(rotas().filter(r => semAcento(r.nome).includes("aniversar")).map(r => r.id));
+/* As abertas (nas listas ativas, fora das anotacoes) dessas categorias com o dia naquele mes, de qualquer ano, pelo dia. */
+function pcAniversarios(mes) {
+  const ids = pcRotasDeAniversario();
+  if (!ids.size || !pcMesValido(mes)) return [];
+  const doMes = [];
+  for (const i of PV.itens.values()) {
+    if (i.feitoEm || !ATIVAS.includes(i.lista) || i.lista === "referencia" || !ids.has(rotaDoItem(i))) continue;
+    /* o dia do aniversario vale mais que o lembrete (que pode tocar na vespera, no mes de antes) */
+    const d = [i.dia, i.prazo, i.quando].find(x => typeof x === "string" && x) || "";
+    if (d && Number(d.slice(5, 7)) === mes) doMes.push({ i, dia: d.slice(8, 10), d });
+  }
+  return doMes.sort((a, b) => a.dia.localeCompare(b.dia) || a.d.localeCompare(b.d) || String(a.i.titulo || "").localeCompare(String(b.i.titulo || ""))).map(x => x.i);
+}
+
+/* ---------- os avisos do Hoje ---------- */
+/* O Prepare-se: { ano, mes } do mes que vem, ou null. */
+function pcAvisoPreparar(ms) {
+  const alvo = pcMesSeguinte(ms);
+  if (ms < pcInicio(alvo.ano, alvo.mes) - PC_DIAS_ANTES * 864e5) return null;
+  if ((PV.cfg || {})["percepcao.visto"] === pcMesAno(alvo.ano, alvo.mes)) return null;
+  const temAnotacao = pcAnosDoMes(alvo.mes).some(x => x.ano < alvo.ano);
+  return temAnotacao || pcAniversarios(alvo.mes).length ? alvo : null;
+}
+/* O Como foi: { ano, mes } do mes a anotar, ou null. */
+function pcAvisoBalanco(ms) {
+  const d = new Date(ms), amanha = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+  let alvo = null;
+  if (amanha.getDate() === 1) alvo = { ano: d.getFullYear(), mes: d.getMonth() + 1 };  // o ultimo dia do mes
+  else if (d.getDate() <= PC_DIAS_DEPOIS) alvo = d.getMonth() === 0 ? { ano: d.getFullYear() - 1, mes: 12 } : { ano: d.getFullYear(), mes: d.getMonth() };
+  if (!alvo || pcLer(alvo.ano, alvo.mes)) return null;
+  return (PV.cfg || {})["percepcao.pulado"] === pcMesAno(alvo.ano, alvo.mes) ? null : alvo;
+}
+
 /* Regras do Registro: quem fez, de onde e o que mudou, em portugues claro.
    So funcoes puras: sem tela e sem banco. Quem desenha escapa o texto (esc) antes de mostrar. */
 
@@ -3675,6 +3796,10 @@ function regFrasesConfig(l) {
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];
   if (k === "registro.lugar") return [depois === false ? "Desligou o lugar no registro" : "Ligou o lugar no registro"];
+  if (k === "percepcao.visto") return ["Dispensou o aviso para se preparar"];
+  if (k === "percepcao.pulado") return ["Pulou o balanço do mês"];
+  const mes = /^percepcao\.(\d{4})-(\d{2})$/.exec(k);
+  if (mes) return [(depois ? "Anotou" : "Apagou") + " as percepções de " + pcRotulo(Number(mes[1]), Number(mes[2]))];
   return ["Mudou uma configuração"];
 }
 
@@ -6059,7 +6184,7 @@ const AJUDA = {
   gravar: ["Gravar", "Grava um áudio aqui mesmo, quando o aparelho deixa usar o microfone. A gravação vira um anexo do acontecimento. Se o aparelho não deixar, grave no celular e use o Compartilhar para mandar o arquivo para a Caixa de entrada."],
   proximaacao: ["Próxima ação", "O passo concreto que move o processo agora: ligar, mandar um e-mail, levar um documento. Ela vai para Próximas ações; se você está esperando a resposta de alguém, vai para Aguardando, com o nome de quem."],
   resolver: ["Resolver", "Marca o processo como resolvido: ele sai de Em andamento e fica em Resolvidos, com a data. Arquivar guarda sem dizer que deu certo. Os dois voltam com Reabrir."],
-  memoria: ["Memória", "Tudo o que você guardou e o que já fez: as listas (filmes, ideias, links...), as anotações por pasta, os concluídos dia a dia com as milhas, o Progresso (as milhas da semana ou do mês, por dia, por rota e por plano), o lixo e o registro de cada mudança. Nada aqui toca nem entra em Hoje."],
+  memoria: ["Memória", "Tudo o que você guardou e o que já fez: as listas (filmes, ideias, links...), as anotações por pasta, os concluídos dia a dia com as milhas, o Progresso (as milhas da semana ou do mês, por dia, por rota e por plano), as Percepções de cada mês, o lixo e o registro de cada mudança. Nada aqui toca nem entra em Hoje, menos as Percepções: elas avisam no Hoje quando o mês está chegando e quando ele acaba."],
   busca: ["Buscar em tudo", "Procura nas tarefas abertas, nos passos, nas anotações, nos itens das listas (no grupo Listas, com o nome da lista; tocar abre o item), nos planos e nos processos. Com internet, procura também nos concluídos e no lixo. Toque num resultado para abri-lo. Acento e maiúscula não fazem diferença."],
   ajustes: ["Ajustes", "O tema da tela, as celebrações, o lugar no registro, os tipos de aviso, os ajustes do celular, a revisão semanal, os exemplos e a sua conta. A versão do app aparece no fim."],
   tema: ["Tema", "Automático segue o claro ou o escuro do aparelho. Claro e Escuro fixam um dos dois, em todos os aparelhos em que você entrou."],
@@ -7216,9 +7341,10 @@ function capDitar(alvo) {
     dito = dito.trim();
     if (!dito) return;
     const el = document.getElementById(alvo), antes = el ? el.value : C.texto;
-    const junto = (String(antes).trim() ? String(antes).replace(/\s+$/, "") + (C.tipo === "despejo" ? "\n" : " ") : "") + dito;
+    const linhas = C.tipo === "despejo" || !!(el && el.dataset && el.dataset.linhas);  // o despejo e o campo de uma ideia por linha
+    const junto = (String(antes).trim() ? String(antes).replace(/\s+$/, "") + (linhas ? "\n" : " ") : "") + dito;
     if (el) el.value = junto;
-    C.texto = junto;
+    if (alvo === "c-texto" || alvo === "entrada-texto") C.texto = junto;  // outro campo (as percepcoes) nao e o rascunho da captura
   };
   rec.onerror = ev => { if (ev && /not-allowed/.test(ev.error || "")) brinde("O navegador não deixou usar o microfone. Libere o microfone nas permissões do site."); };
   rec.onend = () => { capVoz = null; capMarcarMic(); };
@@ -7226,10 +7352,14 @@ function capDitar(alvo) {
   try { rec.start(); } catch (e) { capVoz = null; return brinde("Não consegui ligar o microfone agora."); }
   capMarcarMic();
 }
+/* O botao de microfone de um campo (alvo: o id do campo); sem o ditado do navegador, nada. As Percepcoes usam so ele. */
+function botaoDeDitar(alvo) {
+  const ouvindo = !!capVoz && capVoz.alvo === alvo;
+  return capTemVoz() ? `<button type="button" class="bt-icone mic${ouvindo ? " ouvindo" : ""}" data-acao="cap-mic" data-alvo="${alvo}" aria-pressed="${ouvindo}" aria-label="Ditar">${ICO.mic}</button>${ajuda("ditar")}` : "";
+}
 /* Os botoes de microfone e de anexo de um campo de captura (alvo: o id do campo). */
 function botoesDaCaptura(alvo) {
-  const ouvindo = !!capVoz && capVoz.alvo === alvo;
-  const mic = capTemVoz() ? `<button type="button" class="bt-icone mic${ouvindo ? " ouvindo" : ""}" data-acao="cap-mic" data-alvo="${alvo}" aria-pressed="${ouvindo}" aria-label="Ditar">${ICO.mic}</button>${ajuda("ditar")}` : "";
+  const mic = botaoDeDitar(alvo);
   const clipe = Cap.fotos ? `<button type="button" class="bt-icone" data-acao="cap-anexar" aria-label="Anexar foto ou arquivo">${ICO.anexo}</button>${ajuda("anexar")}` : "";
   return `<div class="midia">${mic}${clipe}</div>`;
 }
@@ -9702,6 +9832,7 @@ function telaHoje() {
     hjFaixaCongestionamento(ms),
     typeof blocoAjustesDoCelular === "function" ? blocoAjustesDoCelular() : "",
     hjRevisaoAtrasada(ms),
+    hjPercepcoes(ms),
     hjEntradaVelha(ms),
     hjVencidasFora(ms),
     rotina ? `<p class="rotina-hoje">Rotina: ${esc(rotina.nome)}</p>` : "",
@@ -14457,7 +14588,7 @@ if (typeof document !== "undefined" && document.addEventListener)
      nao perde a palavra que esta compondo).
    Os nomes do 3.0 ficam (telaAnotacoes, ACOES_ANOTACOES e os anot-*); o resto leva mem. */
 
-const MEM_SUBS = [["listas", "Listas"], ["anotacoes", "Anotações"], ["concluidos", "Concluídos"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
+const MEM_SUBS = [["listas", "Listas"], ["anotacoes", "Anotações"], ["percepcoes", "Percepções"], ["concluidos", "Concluídos"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
 const MEM_DICA = { listas: "Procurar na lista…", anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
 /* o arquivo (concluidos e lixo): "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok"; memPedido: o pedido no ar */
 let memArquivo = "nao", memPedido = null;
@@ -14599,13 +14730,13 @@ function memLixo() {
 
 /* ---------- a tela ---------- */
 function memCorpo(sub = memSubAtual()) {
-  return sub === "concluidos" ? memConcluidos() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : sub === "listas" ? telaListas() : memAnotacoes();
+  return sub === "concluidos" ? memConcluidos() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : sub === "percepcoes" ? telaPercepcoes() : sub === "listas" ? telaListas() : memAnotacoes();
 }
 function telaMemoria() {
   const sub = memSubAtual();
   const trilho = `<nav class="mem-subs" aria-label="Partes da memória">${pilulas(MEM_SUBS, sub, "memoria-sub")}${ajuda("memoria")}</nav>`;
-  /* Progresso so mostra numeros: nao ha o que filtrar, entao nao tem a caixa */
-  const busca = sub === "progresso" ? "" : campo("Procurar", `<input type="search" id="mem-busca" placeholder="${MEM_DICA[sub]}" autocomplete="off" enterkeyhint="search" value="${esc(T.busca)}">`, "membusca");
+  /* Progresso so mostra numeros e as Percepcoes tem a grade dos meses: nao ha o que filtrar, entao nao tem a caixa */
+  const busca = sub === "progresso" || sub === "percepcoes" ? "" : campo("Procurar", `<input type="search" id="mem-busca" placeholder="${MEM_DICA[sub]}" autocomplete="off" enterkeyhint="search" value="${esc(T.busca)}">`, "membusca");
   return trilho + busca + `<div id="mem-corpo" class="mem-corpo">${memCorpo(sub)}</div>`;
 }
 /* Digitou na busca da aba: refaz so a lista. Fora da aba (nao deveria acontecer), a pagina inteira. */
@@ -14681,6 +14812,193 @@ registrarAcoes({
   },
 });
 if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("input", memDigitou);
+
+"use strict";
+/* telas-percepcoes.js: as Percepcoes do mes na tela. As regras (a chave de cada mes, os avisos, o prazo, os aniversarios)
+   moram em percepcoes.js; aqui ficam a parte Percepcoes da aba Memoria, a folha de anotar e os toques. Todo texto do
+   usuario passa por esc(), e o Virar tarefa le a linha da configuracao, nunca do HTML.
+
+   - A parte mostra a grade dos 12 meses (T.pcMes vazio) ou o mes aberto (T.pcMes = 1..12): os anos anotados, do mais
+     novo ao mais velho, com Pessoal e Empresa linha por linha (cada linha com Virar tarefa), os aniversarios do mes, a
+     linha da Nova tarefa de preparacao e o Anotar (o ano de agora, ou outro ate PC_ANOS_ATRAS para tras).
+   - A folha do mes ({ P: { ano, mes, pessoal, empresa } }) guarda o que foi digitado quando outra folha abre por cima, e
+     Salvar grava a chave inteira do mes (as duas partes vazias: null). O microfone e o da captura (botaoDeDitar), com uma
+     ideia por linha (data-linhas).
+   - Virar tarefa: Proximas acoes, o texto da linha (ate 280), prazo na vespera da proxima vez que o mes comeca, a rota
+     trabalho na Empresa (se existir); abre a ficha para ajustar. */
+
+const PC_ANOS_ATRAS = 5;
+const PC_TITULO_MAX = 280;
+
+registrarAjuda({
+  percepcoes: ["Percepções", "No fim de cada mês, anote o que aconteceu e o que você aprendeu, no Pessoal e na Empresa. Uns 15 dias antes do mesmo mês no ano seguinte, o Hoje avisa para você se preparar e mostra essas anotações. Cada mês de cada ano fica num lugar só: mudou aqui, muda em todo lugar."],
+  pcaniversarios: ["Aniversários do mês", "As ações abertas das categorias de aniversários com data neste mês. Toque para abrir a ficha."],
+  pctarefa: ["Tarefa de preparação", "Virar tarefa (em cada linha) e Criar levam a tarefa para Próximas ações, com prazo na véspera do mês. A ficha abre em seguida para você ajustar."],
+});
+
+const pcMesAberto = () => { const mes = Number(T.pcMes); return pcMesValido(mes) ? mes : 0; };
+const pcAnoDeAgora = () => new Date(agora()).getFullYear();
+/* O ano que o Anotar oferece: o mes que ainda nao chegou neste ano so pode ser anotado do ano passado para tras. */
+const pcAnoPadrao = mes => { const d = new Date(agora()); return mes <= d.getMonth() + 1 ? d.getFullYear() : d.getFullYear() - 1; };
+/* O que foi digitado e nao salvo, por mes e ano ({ pessoal, empresa }): fechar a folha sem salvar nao perde o texto. So
+   nesta abertura do app, como os outros rascunhos; Salvar limpa. */
+const pcRascunhos = new Map();
+
+/* ---------- a parte na Memoria ---------- */
+function telaPercepcoes() {
+  const mes = pcMesAberto();
+  return mes ? pcTelaDoMes(mes) : pcGrade();
+}
+function pcGrade() {
+  const ms = agora(), atual = new Date(ms).getMonth() + 1, proximo = pcMesSeguinte(ms).mes;
+  const botoes = PC_MESES.map((nome, k) => {
+    const mes = k + 1, n = pcAnosDoMes(mes).length, marca = mes === atual ? " · este mês" : mes === proximo ? " · o próximo" : "";
+    return `<button type="button" class="pc-mes" data-acao="pc-mes" data-v="${mes}"${mes === atual ? ' aria-current="true"' : ""}>` +
+      `<b>${nome}</b><small>${n ? plural(n, "ano", "anos") : "nada ainda"}${marca}</small></button>`;
+  }).join("");
+  return secao("Percepções", "percepcoes", `<p class="sub">O que cada mês costuma trazer, ano a ano. Toque num mês.</p><div class="pc-meses">${botoes}</div>`);
+}
+function pcParte(a, mes, parte, rotulo) {
+  const linhas = pcLinhas(a[parte]);
+  if (!linhas.length) return "";
+  return `<div class="pc-parte"><h3>${rotulo}</h3>${linhas.map((l, n) => `<div class="pc-linha"><span>${esc(l)}</span>` +
+    `<button type="button" class="bt leve" data-acao="pc-tarefa" data-ano="${a.ano}" data-mes="${mes}" data-parte="${parte}" data-n="${n}">${ICO.mais}Virar tarefa</button></div>`).join("")}</div>`;
+}
+function pcTelaDoMes(mes) {
+  const nome = PC_MESES[mes - 1], anos = pcAnosDoMes(mes), aniv = pcAniversarios(mes), agoraAno = pcAnoDeAgora(), padrao = pcAnoPadrao(mes);
+  const topo = `<div class="pc-topo"><button type="button" class="bt leve" data-acao="pc-meses">${ICO.voltar}Meses</button><h2>${nome}</h2>${ajuda("percepcoes")}</div>`;
+  const blocos = anos.map(a => secao(String(a.ano), "", pcParte(a, mes, "pessoal", "Pessoal") + pcParte(a, mes, "empresa", "Empresa"),
+    `<button type="button" class="bt leve" data-acao="pc-editar" data-ano="${a.ano}" data-mes="${mes}">${ICO.lapis}Editar</button>`)).join("");
+  const nada = anos.length ? "" : vazio(`Nada anotado em ${nome.toLowerCase()}`, "Anote o que aconteceu e o que você aprendeu neste mês: no ano que vem, o Hoje mostra isso antes de ele chegar.");
+  const anivs = aniv.length ? secao(`Aniversários em ${nome.toLowerCase()}`, "pcaniversarios", fichas(aniv)) : "";
+  const preparar = secao("Preparar", "pctarefa", linhaRapida("pc-nova-tarefa", "Nova tarefa de preparação…", "Criar"));
+  const opcoes = Array.from({ length: padrao - (agoraAno - PC_ANOS_ATRAS) + 1 }, (_, k) => padrao - k).map(a => `<option value="${a}">${a}</option>`).join("");
+  const anotarAgora = anos.some(a => a.ano === padrao) ? "" : `<button type="button" class="bt forte" data-acao="pc-editar" data-ano="${padrao}" data-mes="${mes}">${ICO.mais}Anotar ${padrao}</button>`;
+  const anotar = `<div class="pc-anotar">${anotarAgora}<select id="pc-ano" aria-label="Ano">${opcoes}</select>` +
+    `<button type="button" class="bt" data-acao="pc-anotar-outro" data-mes="${mes}">Anotar outro ano</button></div>`;
+  return topo + nada + blocos + anivs + preparar + anotar;
+}
+
+/* ---------- a folha do mes ---------- */
+function pcAbrirFolha(ano, mes) {
+  if (!pcAnoValido(ano) || !pcMesValido(mes)) return;
+  const v = pcRascunhos.get(pcChave(ano, mes)) || pcLer(ano, mes) || { pessoal: "", empresa: "" };
+  const P = { ano, mes, pessoal: v.pessoal, empresa: v.empresa, salvo: false };
+  botoesMudaram();
+  abrirFolha({ P, guardar() { pcLerFolha(P); if (!P.salvo) pcGuardarRascunho(P); }, aoFechar() { if (capVoz && /^pc-/.test(capVoz.alvo)) capPararVoz(); }, desenhar: () => pcDesenharFolha(P) });
+}
+/* O rascunho fica so quando difere do que esta salvo (o que chegou de outro aparelho depois vale ao reabrir). */
+function pcGuardarRascunho(P) {
+  const salvo = pcLer(P.ano, P.mes) || { pessoal: "", empresa: "" }, igual = (a, b) => String(a || "").trim() === String(b || "").trim();
+  if (igual(P.pessoal, salvo.pessoal) && igual(P.empresa, salvo.empresa)) pcRascunhos.delete(pcChave(P.ano, P.mes));
+  else pcRascunhos.set(pcChave(P.ano, P.mes), { pessoal: String(P.pessoal || ""), empresa: String(P.empresa || "") });
+}
+function pcLerFolha(P) {
+  if (temCampo("#pc-pessoal")) P.pessoal = valor("#pc-pessoal");
+  if (temCampo("#pc-empresa")) P.empresa = valor("#pc-empresa");
+  return P;
+}
+function pcDesenharFolha(P) {
+  const area = (id, rotulo, dica, texto, foco) => campo(rotulo, `<textarea id="${id}" rows="6" maxlength="${PC_MAX}" placeholder="${dica}" data-linhas="1"${foco ? " data-foco" : ""}>${esc(texto)}</textarea>` +
+    `<div class="midia">${botaoDeDitar(id)}</div>`);
+  return cabecalhoFolha(`${PC_MESES[P.mes - 1]} de ${P.ano}`, "percepcoes") + `<form class="col" data-form="pc-salvar" autocomplete="off">` +
+    area("pc-pessoal", "Pessoal", "Aniversários, presentes, festas, gastos da família…", P.pessoal, true) +
+    area("pc-empresa", "Empresa", "Vendas, caixa, produtos que venderam, datas comerciais…", P.empresa, false) +
+    `<p class="sub">Uma ideia por linha: cada linha pode virar tarefa depois.</p>` +
+    rodape(`<button class="bt forte" type="submit">Salvar</button>`) + `</form>`;
+}
+function pcSalvar() {
+  const f = folhaAtual, P = f && f.P;
+  if (!P || toqueRepetido()) return "folha";
+  pcLerFolha(P);
+  const v = pcValor(P.pessoal, P.empresa, agora()), antes = pcLer(P.ano, P.mes);
+  if (!v && !antes) { brinde("Escreva algo no Pessoal ou na Empresa."); return "folha"; }
+  Banco.cfg({ [pcChave(P.ano, P.mes)]: v });
+  P.salvo = true;
+  pcRascunhos.delete(pcChave(P.ano, P.mes));
+  botoesMudaram();
+  fecharFolha();
+  brinde(`Percepções de ${pcRotulo(P.ano, P.mes)} ${v ? "guardadas" : "apagadas"}.`);
+  return "folha";
+}
+
+/* ---------- tarefa de preparacao ---------- */
+/* Cria em Proximas acoes e abre a ficha. parte: "empresa" leva a rota trabalho, se ela existir. */
+function pcCriarTarefa(titulo, mes, parte) {
+  const t = String(titulo || "").trim().slice(0, PC_TITULO_MAX);
+  if (!t || !pcMesValido(mes)) return null;
+  const prazo = pcPrazo(mes, agora()), campos = { titulo: t, lista: "proximas", prazo };
+  if (parte === "empresa" && rotaPorId("trabalho")) campos.rota = "trabalho";
+  const it = novoItem(campos);
+  Banco.item(it);
+  botoesMudaram();
+  abrirEdicao(it.id);
+  brinde(`Virou tarefa em Próximas ações, prazo ${dataCurta(prazo)}.`);
+  return it;
+}
+
+registrarForms({
+  "pc-salvar": pcSalvar,
+  "pc-nova-tarefa"(form) {
+    const el = form && form.querySelector ? form.querySelector('[name="t"]') : null, t = el ? String(el.value || "").trim() : "";
+    if (!t) { brinde("Escreva a tarefa de preparação."); return "folha"; }
+    if (toqueRepetido()) return "folha";
+    el.value = "";
+    pcCriarTarefa(t, pcMesAberto(), "");
+    return "folha";
+  },
+});
+registrarAcoes({
+  "pc-mes"(d) { const mes = Number(d && d.v); T.pcMes = pcMesValido(mes) ? mes : ""; desenhar(); },
+  "pc-meses"() { T.pcMes = ""; desenhar(); },
+  "pc-editar"(d) { pcAbrirFolha(Number(d && d.ano), Number(d && d.mes)); },
+  "pc-anotar-outro"(d) {
+    const mes = Number(d && d.mes), el = document.getElementById("pc-ano"), ano = Number(el && el.value);
+    if (!pcMesValido(mes)) return;
+    const ate = pcAnoPadrao(mes), de = pcAnoDeAgora() - PC_ANOS_ATRAS;
+    if (!(ano <= ate && ano >= de)) return brinde("Escolha um ano entre " + de + " e " + ate + ".");
+    pcAbrirFolha(ano, mes);
+  },
+  /* a linha vem da configuracao: o que a tela mostrou pode ter mudado em outro aparelho, e o HTML nunca e lido */
+  "pc-tarefa"(d) {
+    if (toqueRepetido()) return;
+    const ano = Number(d && d.ano), mes = Number(d && d.mes), parte = d && d.parte, n = Number(d && d.n);
+    if (parte !== "pessoal" && parte !== "empresa") return;
+    const v = pcLer(ano, mes), linha = v && Number.isInteger(n) ? pcLinhas(v[parte])[n] : "";
+    if (!linha) return brinde("Essa linha mudou. Abra o mês de novo.");
+    pcCriarTarefa(linha, mes, parte);
+  },
+});
+
+/* ---------- as faixas do Hoje ---------- */
+registrarAjuda({
+  pcpreparar: ["Prepare-se", "O mês que vem está chegando: veja o que você anotou dele nos anos anteriores e os aniversários marcados. Ver abre o mês; Já vi tira o aviso até o mês seguinte. Nada vira tarefa sozinho."],
+  pcbalanco: ["Como foi o mês", "No último dia do mês (e até o dia 5 do seguinte), anote o que aconteceu e o que você aprendeu. Pular tira o aviso deste mês."],
+});
+const pcChaveValida = c => /^\d{4}-\d{2}$/.test(String(c || "")) && pcMesValido(Number(String(c).slice(5)));
+/* O Prepare-se e o Como foi, no formato da faixa da revisao semanal; nada quando nao e a hora. */
+function hjPercepcoes(ms) {
+  const out = [], prep = pcAvisoPreparar(ms), bal = pcAvisoBalanco(ms);
+  if (prep) {
+    const nome = PC_MESES[prep.mes - 1].toLowerCase(), anos = pcAnosDoMes(prep.mes).filter(a => a.ano < prep.ano).length, aniv = pcAniversarios(prep.mes).length;
+    const oQue = [anos ? "anotações de " + plural(anos, "ano", "anos") : "", aniv ? plural(aniv, "aniversário", "aniversários") : ""].filter(Boolean).join(" e ");
+    out.push(`<div class="aviso pc-aviso"><span>Prepare-se para ${nome}: ${oQue}.</span><span class="av-botoes">${ajuda("pcpreparar")}` +
+      `<button type="button" class="bt leve" data-acao="pc-visto" data-chave="${pcMesAno(prep.ano, prep.mes)}">Já vi</button>` +
+      `<button type="button" class="bt" data-acao="pc-abrir" data-mes="${prep.mes}">Ver</button></span></div>`);
+  }
+  if (bal) {
+    out.push(`<div class="aviso pc-aviso"><span>Como foi ${PC_MESES[bal.mes - 1].toLowerCase()}? Anote o que aconteceu e o que você aprendeu.</span><span class="av-botoes">${ajuda("pcbalanco")}` +
+      `<button type="button" class="bt leve" data-acao="pc-pular" data-chave="${pcMesAno(bal.ano, bal.mes)}">Pular</button>` +
+      `<button type="button" class="bt" data-acao="pc-balanco" data-ano="${bal.ano}" data-mes="${bal.mes}">Anotar</button></span></div>`);
+  }
+  return out.join("");
+}
+registrarAcoes({
+  "pc-abrir"(d) { const mes = Number(d && d.mes); if (!pcMesValido(mes)) return; T.pcMes = mes; navegar("memoria", "percepcoes"); },
+  "pc-visto"(d) { if (toqueRepetido() || !pcChaveValida(d && d.chave)) return; Banco.cfg({ "percepcao.visto": d.chave }); botoesMudaram(); desenhar(); },
+  "pc-pular"(d) { if (toqueRepetido() || !pcChaveValida(d && d.chave)) return; Banco.cfg({ "percepcao.pulado": d.chave }); botoesMudaram(); desenhar(); },
+  "pc-balanco"(d) { pcAbrirFolha(Number(d && d.ano), Number(d && d.mes)); },
+});
 
 "use strict";
 /* telas-listas.js: a tela de uma lista (filmes, ideias, links...), a mesma em Memoria › Listas (a primeira parte da aba,
@@ -16213,7 +16531,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "5.1";
+const VERSAO = "5.2";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
