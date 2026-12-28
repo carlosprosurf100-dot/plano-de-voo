@@ -24,7 +24,8 @@ registrarAjuda({
   ficha: ["Ficha da tarefa", "Tudo sobre a tarefa numa folha só. As seções abrem sozinhas quando têm algo. Salvar grava só o que você mudou aqui: o que outro aparelho mudou enquanto a ficha estava aberta continua valendo. Concluir marca como feita. Os três pontos guardam Virar plano, Virar anotação, Virar processo e Lixo."],
   lista: ["Lista", "Onde a tarefa mora: Caixa de entrada (ainda sem decidir), Próximas ações, Aguardando (depende de alguém), Um dia, talvez, ou Anotações (material de consulta, sem data). Mudar aqui leva a tarefa ao salvar."],
   fquando: ["Quando", "A estrela de hoje, o dia marcado (não toca), o lembrete com dia e hora (toca, com o tipo de aviso), o prazo, o bloco da grade e a repetição. A seção abre sozinha quando a tarefa tem alguma data."],
-  fonde: ["Onde e quanto", "Onde dá para fazer (vários lugares), quantos minutos leva, quantas milhas vale (100, 250 ou 500), a rota e a subcategoria, e se é o sapo do dia."],
+  fonde: ["Onde e quanto", "Onde dá para fazer (vários lugares), quantos minutos leva, quantas milhas vale (100, 250 ou 500), a rota e a subcategoria, se é o sapo do dia e se é rotina."],
+  rotinamarca: ["Rotina", "Marca esta tarefa como rotina: no Hoje, ela vai para o bloco Rotina, no fim, em vez de Planos de voo ou Tarefas avulsas. O que se repete já vem marcado; desmarque se não quiser. Numa repetição, você escolhe se a mudança vale só para esta ou também para as próximas."],
   fligacoes: ["Ligações", "A que plano de voo e escala a tarefa pertence, o processo que ela acompanha, o agente de IA que a faz e de quem você está esperando algo. No alto fica a lista do que está ligado a ela (o plano, a escala, a tarefa-mãe, os passos e o processo): toque num deles para abrir."],
   maisficha: ["Mais opções", "Virar tarefa, no passo de um plano ou no item de uma lista, leva para Próximas ações. Virar plano abre o assistente com esta tarefa como destino; se um plano em voo já nasceu dela, Abrir o plano de voo leva até ele. Virar anotação guarda como material de consulta, sem data. Virar processo junta a um caso que você acompanha. Lixo manda para o lixo, com Desfazer; na lixeira, apaga de vez."],
 });
@@ -47,7 +48,7 @@ function fxTela(it) {
   const bloco = it.bloco && it.bloco.dia >= hoje && it.bloco.id ? it.bloco : null;  // de hoje em diante; nenhum = Qualquer hora
   return {
     titulo: String(it.titulo || ""), nota: String(it.nota || ""), lista: it.lista,
-    hoje: !!(it.hoje && it.hoje <= hoje), hojeDe: it.hoje && it.hoje < hoje ? it.hoje : "", sapo: !!it.sapo, dia: it.dia || "", quando: fxQuandoNoCampo(it.quando), alarme: fxAlarmeInicial(it),
+    hoje: !!(it.hoje && it.hoje <= hoje), hojeDe: it.hoje && it.hoje < hoje ? it.hoje : "", sapo: !!it.sapo, rotina: ehRotina(it), dia: it.dia || "", quando: fxQuandoNoCampo(it.quando), alarme: fxAlarmeInicial(it),
     prazo: prazo.slice(0, 10), prazoHora: prazo.slice(11, 16), minutos: it.minutos ? String(it.minutos) : "", quem: String(it.quem || ""),
     plano: it.plano || null, escala: p ? escalaValida(p, it.escala) : null,
     rota: it.rota || "", sub: it.sub || "", milhas: fxMilhas(it.milhas),
@@ -242,7 +243,8 @@ function fxCorpoOnde(E, it) {
       pil("ficha-sub", "__nova", "+ nova", !!E.novaSub)), "sub");
     if (E.novaSub) h += campo("Nome da subcategoria nova", `<form class="rapido" data-form="ficha-sub-nova" autocomplete="off"><input type="text" id="e-sub-nome" data-foco value="${esc(E.subNome)}" enterkeyhint="done"><button type="submit" class="bt">Criar</button></form>`);
   }
-  if (!anot && L !== "passo") h += `<div class="trilho" role="group" aria-label="Sapo do dia">${pil("ficha-sapo", "1", "Sapo do dia", E.sapo)}${ajuda("sapo")}</div>`;
+  if (!anot && L !== "passo") h += `<div class="trilho" role="group" aria-label="Sapo do dia">${pil("ficha-sapo", "1", "Sapo do dia", E.sapo)}${ajuda("sapo")}</div>` +
+    `<div class="trilho" role="group" aria-label="Rotina">${pil("ficha-rotina", "1", "Rotina", E.rotina)}${ajuda("rotinamarca")}</div>`;
   return h;
 }
 
@@ -428,7 +430,7 @@ const FX_AVISOS = {
   colecao: ["Item de uma lista: não toca, não entra em Hoje e não conta em nada. Para pôr data, use Virar tarefa, nos três pontos.", "listas"],
 };
 const fxTemQuando = (E, it) => !!(E.hoje || E.dia || E.quando || E.prazo || E.bloco || (E.rep && E.rep.tipo) || it.hoje);
-const fxTemOnde = E => !!((E.ctxs && E.ctxs.length) || E.minutos || E.milhas || E.rota || E.sapo);
+const fxTemOnde = E => !!((E.ctxs && E.ctxs.length) || E.minutos || E.milhas || E.rota || E.sapo || E.rotina);
 const fxTemLigacoes = (E, it) => !!(E.plano || it.processo || iaDe(it) || E.quem || maeDe(it) || temPassoAberto(it));
 function fxDesenhar(f) {
   const E = f.E, it = acharItem(f.id);
@@ -492,6 +494,7 @@ function fxConteudoMudado(E) {
   if ((Number(E.minutos) || null) !== (Number(A.minutos) || null)) m.push("minutos");
   if (E.ctxs && !mesmosLugares(E.ctxs, A.ctxs)) m.push("lugares");
   if (E.quem.trim() !== A.quem.trim()) m.push("quem");
+  if (E.rotina !== A.rotina) m.push("rotina");
   return m;
 }
 function fxPerguntaSerie(id) {
@@ -563,6 +566,7 @@ async function salvarItem(id, extra = {}) {
   if (lista !== A.lista) { itemAoTrocarDeLista(it, lista); it.lista = lista; }
   if (A.lista !== "passo" && A.lista !== "referencia" && it.lista !== "colecao") {  // o passo, a anotacao e o item de lista nao tem datas
     if (E.sapo !== A.sapo) it.sapo = E.sapo;
+    if (E.rotina !== A.rotina) it.rotina = E.rotina;  // explicita: tambem o "nao" vale (a repeticao desmarcada sai da Rotina)
     const base = E.abertaEm, quando = E.quando;  // o dia em que a ficha abriu: salvar depois da meia-noite nao troca o bloco
     const bFut = !!E.bloco && E.blocoEm > base, bFutura = bFut && !quando;  // com horario, o horario manda
     let dia = E.dia;
@@ -915,6 +919,7 @@ registrarAcoes({
     });
   },
   "ficha-sapo"() { fxMexer(E => { E.sapo = !E.sapo; }); },
+  "ficha-rotina"() { fxMexer(E => { E.rotina = !E.rotina; }); },
   /* Passos: cada passo e uma tarefa (a caixa conclui pelo concluir, o titulo abre a ficha dele) */
   "passos-ordem"(d) {
     const f = fxAberta();

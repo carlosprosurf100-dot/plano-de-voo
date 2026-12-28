@@ -166,3 +166,52 @@ test("estilo: o .pc-linha das Percepções não vaza para o cartão do Processo"
   assert.equal((css.match(/^\.pc-linha\s*[{>]/gm) || []).length, 1, "só a regra do Processo fica solta");
   assert.match(css, /^\.pc-parte \.pc-linha \{/m);
 });
+
+/* ---------- a marca Rotina na ficha (Task 3) ---------- */
+const gravouItem = (m, id) => m.r(`__gravou.filter(g => g[0] === "item" && g[1].id === ${J(id)}).map(g => g[1])`).pop();
+const pilulaRotina = h => (/data-acao="ficha-rotina"[^>]*aria-pressed="(true|false)"/.exec(h) || [])[1];
+
+test("ficha: a pílula Rotina marca e desmarca a tarefa, e ela muda de bloco no Hoje", async () => {
+  const m = com([tarefa("a")]);
+  m.r('abrirEdicao("a")');
+  assert.equal(pilulaRotina(m.html()), "false");
+  assert.match(m.html(), /data-ajuda="rotinamarca"/);
+  m.r('ACOES["ficha-rotina"]({})');
+  assert.equal(pilulaRotina(m.html()), "true");
+  assert.equal(await m.r('salvarItem("a")'), true);
+  assert.equal(gravouItem(m, "a").rotina, true);
+  assert.deepEqual(tres(m).rotina, ["a"]);
+  m.r('abrirEdicao("a"); ACOES["ficha-rotina"]({})');
+  await m.r('salvarItem("a")');
+  assert.equal(gravouItem(m, "a").rotina, false);
+  assert.deepEqual(tres(m).avulsas, ["a"]);
+});
+
+test("ficha: salvar sem tocar na pílula não grava rotina nenhuma", async () => {
+  const m = com([tarefa("a")]);
+  m.r('abrirEdicao("a")');
+  m.preencher({ "e-titulo": "Pagar a luz" });
+  await m.r('salvarItem("a")');
+  assert.equal("rotina" in gravouItem(m, "a"), false);
+});
+
+test("ficha: numa repetição a pílula já vem ligada; desligar pergunta e Esta e as próximas leva a marca para o modelo", async () => {
+  const its = ["2026-12-10", "2026-12-11"].map(d => tarefa(`r-s1-${d.replace(/-/g, "")}`, { hoje: null, dia: d, serie: { id: "s1", data: d } }));
+  const m = com(its);
+  m.r('abrirEdicao("r-s1-20261210")');
+  assert.equal(pilulaRotina(m.html()), "true");
+  m.r('ACOES["ficha-rotina"]({})');
+  assert.equal(await m.r('salvarItem("r-s1-20261210")'), false, "pergunta antes de gravar");
+  assert.match(m.html(), /Mudar só esta ou esta e as próximas\?/);
+  m.semTrava(); m.r('ACOES["serie-salvar"]({ id: "r-s1-20261210", v: "proximas" })');
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual([m.it("r-s1-20261210").rotina, m.it("r-s1-20261211").rotina, m.r('PV.cfg["serie.s1"].modelo.rotina')], [false, false, false]);
+});
+
+test("ficha: passo de plano e anotação não têm a pílula Rotina", () => {
+  const m = com([{ id: "pp", titulo: "Passo", lista: "passo", plano: "p", escala: "e1" }, tarefa("nota", { lista: "referencia", hoje: null })]);
+  m.r('abrirEdicao("pp")');
+  assert.equal(pilulaRotina(m.html()), undefined);
+  m.r('fecharTodasAsFolhas(); abrirEdicao("nota")');
+  assert.equal(pilulaRotina(m.html()), undefined);
+});
