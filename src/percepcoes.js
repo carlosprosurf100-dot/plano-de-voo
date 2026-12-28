@@ -52,8 +52,8 @@ function pcValor(pessoal, empresa, ms) {
   const p = pcTexto(pessoal).trim().slice(0, PC_MAX), e = pcTexto(empresa).trim().slice(0, PC_MAX);
   return p || e ? { pessoal: p, empresa: e, mudado: ms } : null;
 }
-/* As linhas com texto, sem o marcador do comeco ("- ", "* ", "• "): cada uma pode virar tarefa. */
-const pcLinhas = texto => pcTexto(texto).split(/\r?\n/).map(l => l.trim().replace(/^[-*•]\s*/, "").trim()).filter(Boolean);
+/* As linhas com texto, sem o marcador do comeco ("- ", "* ", "•"): cada uma pode virar tarefa. "-30%" e "*frete*" ficam. */
+const pcLinhas = texto => pcTexto(texto).split(/\r?\n/).map(l => l.trim().replace(/^(?:[-*]\s+|•\s*)/, "").trim()).filter(Boolean);
 
 /* ---------- datas ---------- */
 const pcInicio = (ano, mes) => new Date(ano, mes - 1, 1).getTime();
@@ -72,14 +72,15 @@ function pcPrazo(mes, ms) {
 /* ---------- os aniversarios do mes (o extra aprovado) ---------- */
 /* As categorias de aniversarios: o nome, sem acento, tem "aniversar". */
 const pcRotasDeAniversario = () => new Set(rotas().filter(r => semAcento(r.nome).includes("aniversar")).map(r => r.id));
-/* As abertas (nas listas ativas, fora das anotacoes) dessas categorias com data naquele mes, de qualquer ano, pelo dia. */
+/* As abertas (nas listas ativas, fora das anotacoes) dessas categorias com o dia naquele mes, de qualquer ano, pelo dia. */
 function pcAniversarios(mes) {
   const ids = pcRotasDeAniversario();
   if (!ids.size || !pcMesValido(mes)) return [];
   const doMes = [];
   for (const i of PV.itens.values()) {
     if (i.feitoEm || !ATIVAS.includes(i.lista) || i.lista === "referencia" || !ids.has(rotaDoItem(i))) continue;
-    const d = dataDoItem(i);
+    /* o dia do aniversario vale mais que o lembrete (que pode tocar na vespera, no mes de antes) */
+    const d = [i.dia, i.prazo, i.quando].find(x => typeof x === "string" && x) || "";
     if (d && Number(d.slice(5, 7)) === mes) doMes.push({ i, dia: d.slice(8, 10), d });
   }
   return doMes.sort((a, b) => a.dia.localeCompare(b.dia) || a.d.localeCompare(b.d) || String(a.i.titulo || "").localeCompare(String(b.i.titulo || ""))).map(x => x.i);

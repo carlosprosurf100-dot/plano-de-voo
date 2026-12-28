@@ -23,6 +23,11 @@ registrarAjuda({
 
 const pcMesAberto = () => { const mes = Number(T.pcMes); return pcMesValido(mes) ? mes : 0; };
 const pcAnoDeAgora = () => new Date(agora()).getFullYear();
+/* O ano que o Anotar oferece: o mes que ainda nao chegou neste ano so pode ser anotado do ano passado para tras. */
+const pcAnoPadrao = mes => { const d = new Date(agora()); return mes <= d.getMonth() + 1 ? d.getFullYear() : d.getFullYear() - 1; };
+/* O que foi digitado e nao salvo, por mes e ano ({ pessoal, empresa }): fechar a folha sem salvar nao perde o texto. So
+   nesta abertura do app, como os outros rascunhos; Salvar limpa. */
+const pcRascunhos = new Map();
 
 /* ---------- a parte na Memoria ---------- */
 function telaPercepcoes() {
@@ -45,15 +50,15 @@ function pcParte(a, mes, parte, rotulo) {
     `<button type="button" class="bt leve" data-acao="pc-tarefa" data-ano="${a.ano}" data-mes="${mes}" data-parte="${parte}" data-n="${n}">${ICO.mais}Virar tarefa</button></div>`).join("")}</div>`;
 }
 function pcTelaDoMes(mes) {
-  const nome = PC_MESES[mes - 1], anos = pcAnosDoMes(mes), aniv = pcAniversarios(mes), agoraAno = pcAnoDeAgora();
+  const nome = PC_MESES[mes - 1], anos = pcAnosDoMes(mes), aniv = pcAniversarios(mes), agoraAno = pcAnoDeAgora(), padrao = pcAnoPadrao(mes);
   const topo = `<div class="pc-topo"><button type="button" class="bt leve" data-acao="pc-meses">${ICO.voltar}Meses</button><h2>${nome}</h2>${ajuda("percepcoes")}</div>`;
   const blocos = anos.map(a => secao(String(a.ano), "", pcParte(a, mes, "pessoal", "Pessoal") + pcParte(a, mes, "empresa", "Empresa"),
     `<button type="button" class="bt leve" data-acao="pc-editar" data-ano="${a.ano}" data-mes="${mes}">${ICO.lapis}Editar</button>`)).join("");
   const nada = anos.length ? "" : vazio(`Nada anotado em ${nome.toLowerCase()}`, "Anote o que aconteceu e o que você aprendeu neste mês: no ano que vem, o Hoje mostra isso antes de ele chegar.");
   const anivs = aniv.length ? secao(`Aniversários em ${nome.toLowerCase()}`, "pcaniversarios", fichas(aniv)) : "";
   const preparar = secao("Preparar", "pctarefa", linhaRapida("pc-nova-tarefa", "Nova tarefa de preparação…", "Criar"));
-  const opcoes = Array.from({ length: PC_ANOS_ATRAS + 1 }, (_, k) => agoraAno - k).map(a => `<option value="${a}">${a}</option>`).join("");
-  const anotarAgora = anos.some(a => a.ano === agoraAno) ? "" : `<button type="button" class="bt forte" data-acao="pc-editar" data-ano="${agoraAno}" data-mes="${mes}">${ICO.mais}Anotar ${agoraAno}</button>`;
+  const opcoes = Array.from({ length: padrao - (agoraAno - PC_ANOS_ATRAS) + 1 }, (_, k) => padrao - k).map(a => `<option value="${a}">${a}</option>`).join("");
+  const anotarAgora = anos.some(a => a.ano === padrao) ? "" : `<button type="button" class="bt forte" data-acao="pc-editar" data-ano="${padrao}" data-mes="${mes}">${ICO.mais}Anotar ${padrao}</button>`;
   const anotar = `<div class="pc-anotar">${anotarAgora}<select id="pc-ano" aria-label="Ano">${opcoes}</select>` +
     `<button type="button" class="bt" data-acao="pc-anotar-outro" data-mes="${mes}">Anotar outro ano</button></div>`;
   return topo + nada + blocos + anivs + preparar + anotar;
@@ -62,10 +67,16 @@ function pcTelaDoMes(mes) {
 /* ---------- a folha do mes ---------- */
 function pcAbrirFolha(ano, mes) {
   if (!pcAnoValido(ano) || !pcMesValido(mes)) return;
-  const v = pcLer(ano, mes) || { pessoal: "", empresa: "" };
-  const P = { ano, mes, pessoal: v.pessoal, empresa: v.empresa };
+  const v = pcRascunhos.get(pcChave(ano, mes)) || pcLer(ano, mes) || { pessoal: "", empresa: "" };
+  const P = { ano, mes, pessoal: v.pessoal, empresa: v.empresa, salvo: false };
   botoesMudaram();
-  abrirFolha({ P, guardar() { pcLerFolha(P); }, aoFechar() { if (capVoz && /^pc-/.test(capVoz.alvo)) capPararVoz(); }, desenhar: () => pcDesenharFolha(P) });
+  abrirFolha({ P, guardar() { pcLerFolha(P); if (!P.salvo) pcGuardarRascunho(P); }, aoFechar() { if (capVoz && /^pc-/.test(capVoz.alvo)) capPararVoz(); }, desenhar: () => pcDesenharFolha(P) });
+}
+/* O rascunho fica so quando difere do que esta salvo (o que chegou de outro aparelho depois vale ao reabrir). */
+function pcGuardarRascunho(P) {
+  const salvo = pcLer(P.ano, P.mes) || { pessoal: "", empresa: "" }, igual = (a, b) => String(a || "").trim() === String(b || "").trim();
+  if (igual(P.pessoal, salvo.pessoal) && igual(P.empresa, salvo.empresa)) pcRascunhos.delete(pcChave(P.ano, P.mes));
+  else pcRascunhos.set(pcChave(P.ano, P.mes), { pessoal: String(P.pessoal || ""), empresa: String(P.empresa || "") });
 }
 function pcLerFolha(P) {
   if (temCampo("#pc-pessoal")) P.pessoal = valor("#pc-pessoal");
@@ -88,6 +99,8 @@ function pcSalvar() {
   const v = pcValor(P.pessoal, P.empresa, agora()), antes = pcLer(P.ano, P.mes);
   if (!v && !antes) { brinde("Escreva algo no Pessoal ou na Empresa."); return "folha"; }
   Banco.cfg({ [pcChave(P.ano, P.mes)]: v });
+  P.salvo = true;
+  pcRascunhos.delete(pcChave(P.ano, P.mes));
   botoesMudaram();
   fecharFolha();
   brinde(`Percepções de ${pcRotulo(P.ano, P.mes)} ${v ? "guardadas" : "apagadas"}.`);
@@ -125,9 +138,11 @@ registrarAcoes({
   "pc-meses"() { T.pcMes = ""; desenhar(); },
   "pc-editar"(d) { pcAbrirFolha(Number(d && d.ano), Number(d && d.mes)); },
   "pc-anotar-outro"(d) {
-    const el = document.getElementById("pc-ano"), ano = Number(el && el.value), agoraAno = pcAnoDeAgora();
-    if (!(ano <= agoraAno && ano >= agoraAno - PC_ANOS_ATRAS)) return brinde("Escolha um ano entre " + (agoraAno - PC_ANOS_ATRAS) + " e " + agoraAno + ".");
-    pcAbrirFolha(ano, Number(d && d.mes));
+    const mes = Number(d && d.mes), el = document.getElementById("pc-ano"), ano = Number(el && el.value);
+    if (!pcMesValido(mes)) return;
+    const ate = pcAnoPadrao(mes), de = pcAnoDeAgora() - PC_ANOS_ATRAS;
+    if (!(ano <= ate && ano >= de)) return brinde("Escolha um ano entre " + de + " e " + ate + ".");
+    pcAbrirFolha(ano, mes);
   },
   /* a linha vem da configuracao: o que a tela mostrou pode ter mudado em outro aparelho, e o HTML nunca e lido */
   "pc-tarefa"(d) {

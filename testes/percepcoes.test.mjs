@@ -279,3 +279,48 @@ test("as faixas escapam o que nao e delas e nao aparecem fora da janela", () => 
   const h = m.r("telaHoje()");
   assert.ok(!h.includes("Prepare-se") && !h.includes("Como foi") && !h.includes(RUIM));
 });
+
+/* ---------- correcoes da revisao final ---------- */
+test("Anotar: mes que ainda nao chegou neste ano vai para o ano passado, e o ano futuro e recusado", () => {
+  const m = naMemoria({ agoraEm: em(2027, 1, 2) }, 12);
+  const h = m.r("telaMemoria()");
+  assert.ok(h.includes("Anotar 2026") && !h.includes("Anotar 2027") && !h.includes('<option value="2027">'));
+  m.r('document.getElementById("pc-ano").value = "2027"; ACOES["pc-anotar-outro"]({ mes: "12" })');
+  assert.equal(m.r("folhaAtual"), null);
+  m.r('T.pcMes = 1');
+  assert.ok(m.r("telaMemoria()").includes("Anotar 2027"));
+});
+
+test("folha do mes: o que foi digitado volta ao reabrir depois de fechar sem salvar; salvar limpa o rascunho", () => {
+  const m = naMemoria({ cfg: { "percepcao.2026-12": nota("salvo") } }, 12);
+  m.r('ACOES["pc-editar"]({ ano: "2026", mes: "12" })');
+  m.preencher({ "pc-pessoal": "reflexão longa", "pc-empresa": "" });
+  m.r("fecharFolha()");
+  m.preencher({ "pc-pessoal": "", "pc-empresa": "" });
+  m.r('ACOES["pc-editar"]({ ano: "2026", mes: "12" })');
+  assert.ok(m.html().includes("reflexão longa"));
+  m.preencher({ "pc-pessoal": "reflexão longa", "pc-empresa": "" });
+  m.semTrava(); m.r('FORMS["pc-salvar"]()');
+  m.r('ACOES["pc-editar"]({ ano: "2026", mes: "12" })');
+  assert.ok(m.html().includes("reflexão longa"));
+  m.r("fecharFolha()");
+  m.r('Banco.cfg({ "percepcao.2026-12": { pessoal: "de outro aparelho", empresa: "", mudado: 2 } })');
+  m.r('ACOES["pc-editar"]({ ano: "2026", mes: "12" })');
+  assert.ok(m.html().includes("de outro aparelho"));
+});
+
+test("pcLinhas: sinal de menos e asterisco colados ao texto ficam", () => {
+  const m = com();
+  assert.deepEqual(m.r(`pcLinhas(${J("-30% nas vendas\n- item\n*frete* subiu\n•x")})`), ["-30% nas vendas", "item", "*frete* subiu", "x"]);
+});
+
+test("pcAniversarios: o dia do aniversario vale mais que o lembrete da vespera", () => {
+  const m = com({ itens: [{ id: "ana", titulo: "Ana", rota: "aniv", dia: "2027-01-05", quando: "2026-12-29T09:00" }] });
+  assert.deepEqual(m.r("pcAniversarios(1).map(i => i.id)"), ["ana"]);
+  assert.deepEqual(m.r("pcAniversarios(12)"), []);
+});
+
+test("ajuda da Memoria diz que as Percepcoes avisam no Hoje", () => {
+  const t = com().r("AJUDA.memoria[1]");
+  assert.ok(t.includes("Percepções") && !t.endsWith("Nada aqui toca nem entra em Hoje."));
+});
