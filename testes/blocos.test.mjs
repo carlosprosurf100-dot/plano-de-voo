@@ -211,9 +211,10 @@ test("navegacao e controles nunca sao blocos: a barra da Agenda, o Quem faz?, as
   m.r(PALCO_DE_MENTIRA);
   /* cada um e so controle: a barra de cima da Agenda (Semana/Mes, setas, Hoje, filtros), o filtro Quem faz?, Montar o dia
      1-3-5, Novo plano / Novo processo, os botoes do fim do plano e do processo, os filtros do Mapa, a captura da Entrada,
-     uma fileira de pilulas solta (o recorte da Performance) */
+     uma fileira de pilulas solta (o recorte da Performance); e o cabecalho do plano e do processo abertos, que tem o unico
+     voltar da tela (‹ Planos / ‹ Processos) */
   for (const [tag, classes] of [["div", ["ag-topo"]], ["div", ["hj-quem"]], ["div", ["hj-ferramentas"]], ["div", ["pl-novo"]], ["div", ["pl-fim"]],
-    ["div", ["mp-ctrl"]], ["form", ["cartao", "ent-captura"]], ["div", ["trilho"]], ["div", ["entrar"]]]) {
+    ["div", ["mp-ctrl"]], ["form", ["cartao", "ent-captura"]], ["div", ["trilho"]], ["div", ["entrar"]], ["header", ["pl-cab"]], ["header", ["pl-cab", "proc-cab"]]]) {
     const r = m.r(`blocosDe(__el("div", [], [__el(${JSON.stringify(tag)}, ${JSON.stringify(classes)}), __el("section", ["secao"])])).map(b => b.classList.join(".")).join(",")`);
     assert.equal(r, "secao", classes.join(".") + " nao e bloco");
   }

@@ -17,9 +17,10 @@ const blocosEscondidos = new Map();  // chave -> quando escondeu (ms)
 /* nunca sao blocos: a navegacao (abas, sub-abas, segmentos), a busca e cada fileira que e so controle ou filtro: a barra de
    cima da Agenda (Semana/Mes, setas, Hoje, filtros), o Quem faz?, Montar o dia 1-3-5, Novo plano / destino / processo,
    os botoes do fim do plano e do processo, os filtros do Mapa, o cabecalho da Memoria (+ Anotacao, Esvaziar o lixo), a
-   captura da Entrada, uma fileira de pilulas solta (o recorte da Performance); e a tela de entrar */
+   captura da Entrada, uma fileira de pilulas solta (o recorte da Performance), o cabecalho do plano e do processo abertos
+   (o unico voltar da tela, "Planos" / "Processos", mais Editar e Ver no mapa); e a tela de entrar */
 const BLOCOS_NAO = "nav, .segmentos-linha, .campo, .pg-nav, .pg-per, .pc-topo, .ls-fileira, .ag-topo, .hj-quem, .hj-ferramentas, .pl-novo, " +
-  ".pl-fim, .mp-ctrl, .mem-cab, .ent-captura, .trilho, .entrar, .blocos-escondidos";
+  ".pl-fim, .pl-cab, .mp-ctrl, .mem-cab, .ent-captura, .trilho, .entrar, .blocos-escondidos";
 const BLOCOS_EMBRULHO = "#mem-corpo, .hg";
 const BLOCOS_ROLAM = ".trilho, .av-grafico, .ls-quadro, .ls-arvore, .pg-dias.mes, .ag-rolo, canvas";
 const BLOCOS_NAO_PUXA = "[data-deslizar], [data-solta] [data-arrasta], input, textarea, select, [contenteditable], " + BLOCOS_ROLAM;

@@ -466,7 +466,18 @@ async function tudo() {
   controle("#palco > .pl-novo", "Novo plano");
   T.planoAberto = [...PV.planos.values()][0].id; desenhar(); await pausa(40);
   controle("#palco > .pl-fim", "o fim do plano (Apagar plano)");
+  /* o cabecalho do plano e do processo abertos tem o unico voltar da tela: nunca some, nem puxado de lado */
+  const nadaSumiu = () => !escondidosNaTela().length && !q(".blocos-escondidos");
+  controle("#palco > .pl-cab", "o cabecalho do plano aberto (‹ Planos, Editar, Ver no mapa)");
+  await puxa(q("#palco > .pl-cab"), -200, 0);
+  diz("puxar o cabecalho do plano de lado nao esconde nada: o ‹ Planos continua na tela", nadaSumiu() && q('#palco [data-acao="fechar-plano"]').offsetHeight > 0);
   T.planoAberto = null; desenhar(); await pausa(40);
+  __processos(); await clica('[data-acao="planos-sub"][data-v="processos"]');
+  T.processoAberto = "pr-1"; desenhar(); await pausa(40);
+  controle("#palco > .pl-cab.proc-cab", "o cabecalho do processo aberto (‹ Processos, Editar, a situacao)");
+  await puxa(q("#palco > .pl-cab"), -200, 0);
+  diz("puxar o cabecalho do processo de lado nao esconde nada: o ‹ Processos continua na tela", nadaSumiu() && q('#palco [data-acao="proc-fechar"]').offsetHeight > 0);
+  T.processoAberto = null; desenhar(); await pausa(40);
   await clica('[data-acao="planos-sub"][data-v="mapa"]');
   controle("#palco > .mp-ctrl", "os filtros do Mapa");
   await clica('[data-acao="planos-sub"][data-v="voos"]');
