@@ -9,6 +9,10 @@ Dois caminhos, cada um numa pagina limpa:
   3.0 - os passos do 3.0 que continuam valendo, sobre os exemplos: o plano pelo "+", o assistente, decolar, pousar,
         virar tarefa, o filtro Com data, a Ficha, apagar o plano, Esc e Desfazer, arrastar na matriz e nos blocos e o
         link #item=...&acao=agora.
+  5.4 - esconder blocos, sobre os exemplos: puxar o titulo de Tarefas avulsas 200 px de lado (dedo e mouse) esconde e
+        mostra a linha "Ver todos os blocos"; Desfazer; a linha de tarefa ainda conclui; puxar na vertical nao esconde; as
+        barras do mes do Progresso seguem rolando de lado; o x do PC; trocar de aba nao traz de volta; a busca da Memoria
+        mantem escondido; os 30 minutos.
 
 O Edge escondido roda com movimento (--force-prefers-no-reduced-motion): sem isso ele pede movimento reduzido e o confete
 nem comeca. A transicao de tela (startViewTransition) fica desligada nestas paginas: no Edge escondido ela nunca termina
@@ -331,6 +335,119 @@ async function tudo() {
 }
 """
 
+FLUXO_54 = r"""
+/* um puxar com ponteiro de verdade (PointerEvent), entregue no elemento onde o dedo encostou: dx, dy em px, em 6 passos */
+async function puxa(el, dx, dy, tipo = "touch", espera = 700) {
+  const r = el.getBoundingClientRect(), x0 = r.left + Math.min(40, r.width / 2), y0 = r.top + r.height / 2;
+  const ev = (t, x, y) => new PointerEvent(t, { pointerId: 11, isPrimary: true, pointerType: tipo, button: 0, buttons: t === "pointerup" ? 0 : 1, clientX: x, clientY: y, bubbles: true, cancelable: true });
+  el.dispatchEvent(ev("pointerdown", x0, y0)); await pausa(20);
+  for (let k = 1; k <= 6; k++) { el.dispatchEvent(ev("pointermove", x0 + dx * k / 6, y0 + dy * k / 6)); await pausa(16); }
+  el.dispatchEvent(ev("pointerup", x0 + dx, y0 + dy));
+  await pausa(espera);  // a saida pelo lado (180 ms) e os de baixo subindo (260 ms)
+}
+const avulsas = () => q('[data-secao="avulsas"]'), sumiu = el => !!el && el.hidden && getComputedStyle(el).display === "none" && el.offsetHeight === 0;
+const linha = () => (q("#palco > .blocos-escondidos") || { innerText: "" }).innerText.replace(/\s+/g, " ").trim();
+const escondidosNaTela = () => todos("#palco [data-bloco]").filter(b => b.hidden);
+async function tudo() {
+  await clica('#abas [data-ir="hoje"]');
+  await clica('[data-acao="seg"][data-seg="hoje"]');
+  diz("cada bloco do Hoje tem chave e o x do canto, com aria-label", todos("#palco [data-bloco]").length >= 3 && todos("#palco [data-bloco]").every(b => b.querySelector(".bloco-x")) &&
+    q('[data-secao="avulsas"] .bloco-x').getAttribute("aria-label") === "Esconder este bloco");
+  diz("a navegacao e o campo nao sao blocos", !q(".segmentos-linha[data-bloco]") && !q("nav[data-bloco]"));
+  const cab = avulsas().querySelector(":scope > header");
+  diz("o titulo de Tarefas avulsas e o puxador, com touch-action pan-y", cab.classList.contains("bloco-puxa") && getComputedStyle(cab).touchAction === "pan-y");
+  diz("a linha de tarefa nao fica pan-y por causa do bloco (o puxador e so o titulo)", !avulsas().classList.contains("bloco-puxa"));
+  // o dedo puxa o titulo 200 px para a esquerda
+  await puxa(cab, -200, 4);
+  diz("puxar o titulo de Tarefas avulsas 200 px esconde a secao", sumiu(avulsas()));
+  diz("e a linha do fim diz 1 bloco escondido · Ver todos os blocos", linha() === "1 bloco escondido · Ver todos os blocos", linha());
+  diz("o brinde e Bloco escondido, com Desfazer", !!q("#brinde") && q("#brinde").innerText.includes("Bloco escondido") && !!q('#brinde [data-acao="desfazer"]'));
+  await clica('#brinde [data-acao="desfazer"]');
+  diz("Desfazer traz a secao de volta e tira a linha", !!avulsas() && !avulsas().hidden && avulsas().offsetHeight > 0 && !q(".blocos-escondidos"));
+  // a linha de tarefa: deslizar para a direita continua concluindo (gestos.js)
+  const fi = q('[data-secao="avulsas"] .ficha[data-deslizar]'), id = fi && fi.dataset.id;
+  await puxa(fi, 140, 2);
+  diz("deslizar uma tarefa para a direita ainda conclui", !!id && !!PV.itens.get(id).feitoEm, id);
+  diz("e nao esconde bloco nenhum", !escondidosNaTela().length && !q(".blocos-escondidos"));
+  // na vertical e rolar: nada some
+  await puxa(avulsas().querySelector(":scope > header"), 3, 160);
+  diz("puxar o titulo na vertical nao esconde nada", !escondidosNaTela().length && !avulsas().hidden && !q(".blocos-escondidos"));
+  // pouco de lado: volta ao lugar
+  await puxa(avulsas().querySelector(":scope > header"), -60, 0);
+  diz("puxar so 60 px de lado: o bloco volta ao lugar", !avulsas().hidden && !avulsas().style.transform && !q(".blocos-escondidos"));
+  // o clique que sobra do arrasto nao abre nada: puxar comecando no "?" do titulo e soltar nao abre o balao
+  const aj = avulsas().querySelector(":scope > header .ajuda");
+  await puxa(aj, -60, 0, "touch", 30); aj.click(); await pausa(30);
+  diz("o clique que sobra do puxar nao abre o ? do titulo", !q("#balao"));
+  await pausa(450); aj.click(); await pausa(30);
+  diz("um toque depois abre normalmente", !!q("#balao")); fecharBalao();
+  // com o mouse, o mesmo puxador
+  await puxa(avulsas().querySelector(":scope > header"), 220, 0, "mouse");
+  diz("arrastar com o mouse pelo titulo tambem esconde", sumiu(avulsas()) && linha().startsWith("1 bloco escondido"));
+  // o x do PC: a regra que o mostra so com mouse, e o clique
+  const regras = [...document.styleSheets].flatMap(f => { try { return [...f.cssRules]; } catch (e) { return []; } });
+  const doPC = regras.filter(r => r.media && /hover:\s*hover/.test(r.media.mediaText) && /pointer:\s*fine/.test(r.media.mediaText))
+    .flatMap(r => [...r.cssRules]).some(r => /\.bloco-x/.test(r.selectorText) && /:hover/.test(r.selectorText) && /:focus-within/.test(r.selectorText) && r.style.display === "grid");
+  diz("o x so aparece com mouse: (hover: hover) and (pointer: fine), no hover e no foco do bloco", doPC);
+  const vis = todos("#palco [data-bloco]").find(b => !b.hidden && b.querySelector(".ajuda") && !b.matches(".ceu-do-dia")), xVis = vis.querySelector(".bloco-x");
+  diz("sem o mouse em cima nem o foco no bloco, o x fica escondido", getComputedStyle(xVis).display === "none");
+  /* o Edge escondido e um aparelho com mouse ((hover: hover) and (pointer: fine)): o foco dentro do bloco mostra o x */
+  const comMouse = matchMedia("(hover: hover) and (pointer: fine)").matches;
+  vis.querySelector(".ajuda").focus();
+  diz("com o foco dentro do bloco, no aparelho com mouse, o x aparece no canto", !comMouse || (getComputedStyle(xVis).display === "grid" &&
+    Math.abs(xVis.getBoundingClientRect().right - vis.getBoundingClientRect().right - 15) <= 1), "comMouse=" + comMouse + " " + vis.dataset.bloco);
+  document.activeElement.blur();
+  const outro = todos("#palco [data-bloco]").find(b => !b.hidden && b !== avulsas());
+  outro.querySelector(".bloco-x").click(); await pausa(60);
+  diz("clicar no x esconde o bloco dele", sumiu(todos("#palco [data-bloco]").find(b => b.dataset.bloco === outro.dataset.bloco)));
+  diz("a linha conta os 2 da tela, no plural", linha() === "2 blocos escondidos · Ver todos os blocos", linha());
+  // trocar de aba nao traz de volta; a linha conta so a tela de agora
+  await clica('#abas [data-ir="planos"]');
+  diz("em Planos nada escondido e sem a linha", !escondidosNaTela().length && !q(".blocos-escondidos"));
+  const plVoo = todos("#palco [data-bloco]").find(b => b.matches("section.secao"));
+  plVoo.querySelector(".bloco-x").click(); await pausa(60);
+  diz("em Planos o bloco escondido some de verdade", sumiu(todos("#palco [data-bloco]").find(b => b.dataset.bloco === plVoo.dataset.bloco)) && linha().startsWith("1 bloco escondido"));
+  await clica('#abas [data-ir="hoje"]');
+  diz("de volta ao Hoje, os 2 continuam escondidos", sumiu(avulsas()) && escondidosNaTela().length === 2 && linha().startsWith("2 blocos escondidos"));
+  // a Memoria: o bloco some, e a busca (que refaz so o #mem-corpo) nao o traz de volta
+  await clica('#abas [data-ir="memoria"]');
+  await clica('[data-acao="memoria-sub"][data-v="anotacoes"]');
+  const cabMem = () => q("#mem-corpo > .mem-cab");
+  cabMem().querySelector(".bloco-x").click(); await pausa(60);
+  diz("na Memoria o bloco escondido some de verdade", sumiu(cabMem()) && linha().startsWith("1 bloco escondido"));
+  escreve("#mem-busca", "Exa"); await pausa(60);
+  diz("digitar na busca da Memoria nao traz o bloco de volta", sumiu(cabMem()) && linha().startsWith("1 bloco escondido"), linha());
+  escreve("#mem-busca", ""); await pausa(60);
+  // "Ver todos os blocos" traz todos, de todas as abas
+  await clica("#palco > .blocos-escondidos button", "Ver todos os blocos");
+  diz("Ver todos os blocos traz o da Memoria", !escondidosNaTela().length && !q(".blocos-escondidos") && cabMem().offsetHeight > 0);
+  await clica('#abas [data-ir="hoje"]');
+  diz("e os do Hoje tambem", !escondidosNaTela().length && !q(".blocos-escondidos") && avulsas().offsetHeight > 0);
+  // Memoria > Progresso, Mes: as barras do mes rolam de lado e o puxar nelas nao esconde nada
+  for (let k = 0; k < 8; k++) Banco.item(novoItem({ titulo: "Feita " + k, lista: "feito", feitoEm: agora() - k * 864e5 * 1.5, exemplo: true }));
+  await clica('#abas [data-ir="memoria"]');
+  await clica('[data-acao="memoria-sub"][data-v="progresso"]');
+  await clica('[data-acao="progresso-modo"][data-v="mes"]');
+  const barras = q(".pg-dias.mes");
+  diz("o Progresso do mes mostra as barras que rolam de lado", !!barras && barras.scrollWidth > barras.clientWidth, barras && barras.scrollWidth + " x " + barras.clientWidth);
+  barras.scrollLeft = 80;
+  diz("as barras rolam de lado", barras.scrollLeft > 0 && getComputedStyle(barras).touchAction === "auto" && !barras.closest(".bloco-puxa"));
+  await puxa(barras.firstElementChild || barras, -220, 0);
+  diz("puxar de lado nas barras nao esconde o bloco", !escondidosNaTela().length && !q(".blocos-escondidos"));
+  // os 30 minutos: venceu, volta no proximo desenho; e na volta do segundo plano
+  await clica('#abas [data-ir="hoje"]');
+  await puxa(avulsas().querySelector(":scope > header"), -200, 0);
+  const k = [...blocosEscondidos.keys()][0];
+  blocosEscondidos.set(k, agora() - 31 * 60000); desenhar(); await pausa(40);
+  diz("30 minutos depois o bloco volta no proximo desenho", !avulsas().hidden && !blocosEscondidos.size && !q(".blocos-escondidos"));
+  await puxa(avulsas().querySelector(":scope > header"), -200, 0);
+  blocosEscondidos.set([...blocosEscondidos.keys()][0], agora() - 31 * 60000);
+  document.dispatchEvent(new Event("visibilitychange")); await pausa(40);
+  diz("e na volta do segundo plano a tela se refaz sozinha", document.visibilityState === "visible" && !avulsas().hidden && !q(".blocos-escondidos"));
+  diz("nada disso foi para o aparelho nem para as configuracoes", !Object.keys(localStorage).some(c => /bloco/i.test(c)) && !Object.keys(PV.cfg || {}).some(c => /bloco/i.test(c)));
+}
+"""
+
 
 def caminhar(nome, fluxo):
     """Roda um caminho numa pagina limpa e devolve as linhas (ok / FALHOU)."""
@@ -346,7 +463,7 @@ def caminhar(nome, fluxo):
 
 
 ruins = total = 0
-for nome, fluxo in (("4.0", FLUXO_40), ("3.0", FLUXO_30)):
+for nome, fluxo in (("4.0", FLUXO_40), ("3.0", FLUXO_30), ("5.4", FLUXO_54)):
     linhas = caminhar(nome, fluxo)
     print(f"--- caminho {nome}")
     print("\n".join(linhas))

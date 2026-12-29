@@ -179,6 +179,7 @@ function memDigitou(ev) {
   const corpo = document.getElementById("mem-corpo");
   if (!corpo || T.rota !== "memoria") return desenhar();
   corpo.innerHTML = memCorpo();
+  if (typeof aplicarBlocos === "function") aplicarBlocos(corpo);  // os blocos escondidos continuam escondidos
   preencherFotos(corpo);
   if (typeof ligarArrastar === "function") ligarArrastar();
 }

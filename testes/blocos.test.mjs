@@ -1,0 +1,192 @@
+// Esconder blocos (src/blocos.js): a digital, a chave com a tela, o relogio de 30 minutos, a linha "Ver todos os blocos"
+// e o puxar de lado. O que precisa de pagina de verdade (o hidden, a linha no fim, o x no PC) fica no caminho do navegador.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { carregar } from "./apoio-telas.mjs";
+
+const AGORA = new Date(2026, 11, 29, 15, 0).getTime(), MIN = 60 * 1000;
+
+/* um bloco de mentira: a tag, as classes e o titulo que so o seletor `sel` acha */
+const bloco = (tag, classes, sel, titulo, dataset = {}) => `({ tagName: ${JSON.stringify(tag.toUpperCase())}, classList: ${JSON.stringify(classes)},
+  dataset: ${JSON.stringify(dataset)}, id: "", querySelector: s => s === ${JSON.stringify(sel)} ? { textContent: ${JSON.stringify(titulo)} } : null })`;
+
+test("digital ignora os algarismos do titulo", () => {
+  const m = carregar({ agoraEm: AGORA });
+  const d = (titulo, classes = ["secao", "hj-rotina"]) => m.r(`digitalDoBloco(${bloco("div", classes, ":scope > details > summary", titulo)})`);
+  assert.equal(d("Rotina 2 de 5"), d("Rotina 3 de 5"), "Rotina 2 de 5 e Rotina 3 de 5 sao o mesmo bloco");
+  assert.equal(d("Rotina 2 de 5"), d("  Rotina   12  de 15 "), "os espacos se juntam");
+  assert.notEqual(d("Rotina 2 de 5"), d("Outra 2 de 5"), "outro titulo, outro bloco");
+  assert.notEqual(d("Rotina 2 de 5"), d("Rotina 2 de 5", ["secao"]), "as classes contam");
+  assert.equal(d("Rotina 2 de 5", ["secao", "hj-rotina", "bloco-puxa"]), d("Rotina 2 de 5"), "as classes que o blocos.js poe nao contam");
+  assert.match(d("Rotina 2 de 5"), /^div\.secao\.hj-rotina/);
+  assert.match(d("Rotina 2 de 5"), /Rotina de/);
+  // o titulo e o primeiro que existe, na ordem: o h2 do header ganha do header inteiro (que tem o contador e o "?")
+  const h2 = m.r(`digitalDoBloco({ tagName: "SECTION", classList: ["secao"], dataset: {}, querySelector: s => s === ":scope > header h2" ? { textContent: "Tarefas avulsas" } : s === ":scope > header" ? { textContent: "Tarefas avulsas 2 de 5 ?" } : null })`);
+  assert.match(h2, /Tarefas avulsas$/);
+  // sem titulo nenhum: so a tag e as classes
+  assert.equal(m.r(`digitalDoBloco(${bloco("div", ["aviso"], "nada", "")})`), m.r(`digitalDoBloco(${bloco("div", ["aviso"], "outro", "")})`));
+});
+
+test("blocos vencem em 30 minutos", () => {
+  const m = carregar({ agoraEm: AGORA });
+  const k = JSON.stringify("hoje|hoje||/s:avulsas#0"), tem = () => m.r(`blocosEscondidos.has(${k})`);
+  assert.equal(m.r("BLOCOS_VOLTAM_MS"), 30 * MIN);
+  m.r(`esconderBloco(${k})`);
+  assert.equal(tem(), true);
+  assert.equal(m.r(`blocosEscondidos.get(${k})`), AGORA, "guarda quando escondeu");
+  assert.equal(m.r(`vencerBlocos(${AGORA + 29 * MIN})`), false, "aos 29 minutos nada vence");
+  assert.equal(tem(), true, "e continua escondido");
+  assert.equal(m.r(`vencerBlocos(${AGORA + 30 * MIN})`), true, "aos 30 minutos vence");
+  assert.equal(tem(), false, "e volta");
+  assert.equal(m.r(`vencerBlocos(${AGORA + 60 * MIN})`), false, "sem nada escondido, nada vence");
+});
+
+test("esconder e ver todos", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r(`esconderBloco("a"); esconderBloco("b")`);
+  assert.equal(m.r("blocosEscondidos.size"), 2);
+  m.r("mostrarTodosOsBlocos()");
+  assert.equal(m.r("blocosEscondidos.size"), 0, "ver todos traz todos, de todas as abas");
+  // o x do canto (no PC): esconde o bloco dele, brinda "Bloco escondido" e o Desfazer traz de volta
+  m.r(`var __bt = { closest: s => s === "[data-bloco]" ? { dataset: { bloco: "hoje|hoje||/s:avulsas#0" } } : null };
+    __desenhou = 0; ACOES["bloco-esconder"]({}, __bt, { preventDefault() {} })`);
+  assert.equal(m.r(`blocosEscondidos.has("hoje|hoje||/s:avulsas#0")`), true);
+  assert.deepEqual(m.r("__brindes"), ["Bloco escondido"]);
+  assert.ok(m.r("__desenhou") >= 1, "a tela e refeita sem o bloco");
+  assert.equal(typeof m.r("__desfazer"), "function", "o brinde tem Desfazer");
+  m.r("__desfazer()");
+  assert.equal(m.r("blocosEscondidos.size"), 0, "Desfazer traz o bloco de volta");
+  // a linha do fim: Ver todos os blocos
+  m.r(`esconderBloco("x"); __desenhou = 0; ACOES["blocos-ver-todos"]()`);
+  assert.equal(m.r("blocosEscondidos.size"), 0);
+  assert.ok(m.r("__desenhou") >= 1);
+  // o estado e so da memoria da pagina: nada no banco nem nas configuracoes
+  assert.deepEqual(m.r("__gravou"), []);
+  assert.deepEqual(m.r("__cfg"), []);
+});
+
+test("a chave inclui a tela", () => {
+  const m = carregar({ agoraEm: AGORA });
+  const secao = bloco("section", ["secao"], ":scope > header h2", "Sem dia", { secao: "semdia" });
+  const chave = () => m.r(`chaveDoBloco(chaveDaTelaDosBlocos(), ${secao}, 0)`);
+  m.r(`T.rota = "hoje"; T.subs.hoje = "amanha"`);
+  const amanha = chave();
+  m.r(`T.subs.hoje = "semana"`);
+  const semana = chave();
+  assert.notEqual(amanha, semana, "a mesma secao em duas subs sao dois blocos");
+  assert.match(semana, /semdia/);
+  m.r(`T.subs.hoje = "amanha"`);
+  assert.equal(chave(), amanha, "a mesma tela, a mesma chave");
+  m.r(`T.rota = "planos"; T.planoAberto = "p1"`);
+  const p1 = m.r("chaveDaTelaDosBlocos()");
+  m.r(`T.planoAberto = "p2"`);
+  assert.notEqual(m.r("chaveDaTelaDosBlocos()"), p1, "cada plano aberto e uma tela");
+  // data-secao, senao id, senao a digital; e a ordem entre iguais
+  const tela = JSON.stringify("t");
+  assert.notEqual(m.r(`chaveDoBloco(${tela}, ${secao}, 0)`), m.r(`chaveDoBloco(${tela}, ${secao}, 1)`));
+  const comId = `({ tagName: "DETAILS", classList: ["dobra"], dataset: {}, id: "proc-resolvidos", querySelector: () => null })`;
+  assert.match(m.r(`chaveDoBloco(${tela}, ${comId}, 0)`), /proc-resolvidos/);
+  const sem = bloco("div", ["aviso"], ":scope > header h2", "Faz 3 dias");
+  assert.equal(m.r(`chaveDoBloco(${tela}, ${sem}, 0)`), m.r(`chaveDoBloco(${tela}, ${bloco("div", ["aviso"], ":scope > header h2", "Faz 9 dias")}, 0)`));
+});
+
+test("linha Ver todos so aparece com bloco escondido", () => {
+  const m = carregar({ agoraEm: AGORA });
+  assert.equal(m.r("linhaDosBlocosEscondidos(0)"), "");
+  const um = m.r("linhaDosBlocosEscondidos(1)"), tres = m.r("linhaDosBlocosEscondidos(3)");
+  assert.match(um, /class="blocos-escondidos"/);
+  assert.match(um, /1 bloco escondido · <button type="button"[^>]*data-acao="blocos-ver-todos"[^>]*>Ver todos os blocos<\/button>/);
+  assert.match(tres, /3 blocos escondidos · /);
+  assert.doesNotMatch(tres, /3 bloco escondido /);
+});
+
+test("o x do canto: botao com aria-label, que o desenho poe em cada bloco", () => {
+  const m = carregar({ agoraEm: AGORA });
+  const x = m.r("botaoEsconderBloco()");
+  assert.match(x, /^<button type="button" class="bloco-x" data-acao="bloco-esconder"[^>]* aria-label="Esconder este bloco"/);
+  assert.match(x, /<svg/);
+});
+
+test("o limite do puxar: max(80 px, 30% da largura)", () => {
+  const m = carregar({ agoraEm: AGORA });
+  assert.equal(m.r("blocoSaida(200)"), 80);
+  assert.equal(m.r("blocoSaida(358)"), 0.3 * 358);
+  assert.equal(m.r("blocoSaida(0)"), 80);
+});
+
+/* O puxar com ponteiro, com elementos de mentira: o mesmo jeito do gestos.test.mjs. `alvo` e onde o dedo encostou. */
+const puxar = (m, { tipo = "touch", pontos, excluido = false, arrastando = false, primario = true } = {}) => {
+  m.r(`var __arr = ${arrastando}; document.body.classList = { contains: c => c === "arrastando" && __arr };
+    var __ouve = {}; var __raiz = { dataset: {}, addEventListener(t, fn) { __ouve[t] = fn; } }; ligarBlocos(__raiz);
+    var __bloco = { dataset: { bloco: "hoje|hoje||/s:avulsas#0" }, offsetWidth: 358, style: {}, classList: { add() {}, remove() {} }, setPointerCapture() {}, hidden: false };
+    var __puxa = { closest: s => s === "[data-bloco]" ? __bloco : null };
+    var __alvo = { closest: s => s === ".bloco-puxa" ? __puxa : ${excluido} && s.includes("[data-deslizar]") ? {} : null };
+    var __ev = (x, y, type = "") => ({ target: __alvo, isPrimary: ${primario}, pointerType: ${JSON.stringify(tipo)}, button: 0, pointerId: 1, clientX: x, clientY: y, type });`);
+  const [p0, ...resto] = pontos;
+  m.r(`__ouve.pointerdown(__ev(${p0[0]}, ${p0[1]}, "pointerdown"))`);
+  for (const [x, y] of resto) m.r(`__ouve.pointermove(__ev(${x}, ${y}, "pointermove"))`);
+  const [xf, yf] = pontos.at(-1);
+  m.r(`__ouve.pointerup(__ev(${xf}, ${yf}, "pointerup"))`);
+};
+const escondido = m => m.r(`blocosEscondidos.has("hoje|hoje||/s:avulsas#0")`);
+
+test("puxar o titulo de lado alem do limite esconde; antes disso o bloco volta ao lugar", () => {
+  for (const tipo of ["touch", "mouse"]) {
+    const m = carregar({ agoraEm: AGORA });
+    puxar(m, { tipo, pontos: [[300, 100], [288, 101], [100, 104]] });
+    assert.equal(escondido(m), true, tipo + ": 200 px para a esquerda esconde");
+    assert.deepEqual(m.r("__brindes"), ["Bloco escondido"], tipo);
+    const n = carregar({ agoraEm: AGORA });
+    puxar(n, { tipo, pontos: [[100, 100], [112, 100], [200, 102]] });
+    assert.equal(escondido(n), false, tipo + ": 100 px (menos de 30% de 358) volta");
+    assert.equal(n.r("__bloco.style.transform"), "", tipo + ": e o bloco volta ao lugar");
+    assert.deepEqual(n.r("__brindes"), []);
+  }
+  const d = carregar({ agoraEm: AGORA });
+  puxar(d, { pontos: [[60, 100], [72, 100], [260, 100]] });
+  assert.equal(escondido(d), true, "para a direita tambem esconde");
+});
+
+test("puxar na vertical rola; na linha de tarefa, com arrasto ou com o segundo dedo, nada", () => {
+  const casos = [
+    ["vertical", { pontos: [[100, 100], [102, 112], [104, 300]] }],
+    ["vertical que depois vai de lado", { pontos: [[100, 100], [101, 114], [-200, 120]] }],
+    ["na linha de tarefa", { excluido: true, pontos: [[300, 100], [288, 100], [60, 100]] }],
+    ["com um arrasto em andamento", { arrastando: true, pontos: [[300, 100], [288, 100], [60, 100]] }],
+    ["o segundo dedo", { primario: false, pontos: [[300, 100], [288, 100], [60, 100]] }],
+  ];
+  for (const [nome, op] of casos) {
+    const m = carregar({ agoraEm: AGORA });
+    puxar(m, op);
+    assert.equal(escondido(m), false, nome);
+    assert.deepEqual(m.r("__brindes"), [], nome);
+  }
+});
+
+test("ligarBlocos liga uma vez so por raiz", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r(`var __n = 0; var __raiz = { dataset: {}, addEventListener() { __n++; } }; ligarBlocos(__raiz); ligarBlocos(__raiz);`);
+  const depois = m.r("__n");
+  assert.ok(depois > 0);
+  assert.equal(m.r("__raiz.dataset.blocos"), "1");
+  m.r("ligarBlocos(__raiz); ligarBlocos(null)");
+  assert.equal(m.r("__n"), depois, "sem ouvintes empilhados");
+});
+
+test("a volta do segundo plano redesenha so se algum bloco venceu", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r(`var __raiz = { dataset: {}, addEventListener() {} }; ligarBlocos(__raiz); esconderBloco("k"); __desenhou = 0;
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true })`);
+  m.noDocumento("visibilitychange", {});
+  assert.equal(m.r("__desenhou"), 0, "nada venceu: nada a refazer");
+  m.r(`blocosEscondidos.set("k", ${AGORA - 31 * MIN})`);
+  m.noDocumento("visibilitychange", {});
+  assert.equal(m.r("__desenhou"), 1, "venceu: a tela e refeita");
+  assert.equal(m.r(`blocosEscondidos.has("k")`), false);
+});
+
+test("o desenho de sempre segue com o palco sem DOM do teste (aplicarBlocos nao quebra)", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r(`esconderBloco("k"); desenhar()`);
+  m.r(`aplicarBlocos(null); aplicarBlocos({})`);
+});

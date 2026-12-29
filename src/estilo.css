@@ -496,6 +496,31 @@ textarea.tri-titulo { min-height: 44px; resize: none; field-sizing: content; fon
 .fundo-deslizar[data-lado="direita"] { background: var(--verde); justify-content: flex-start; }
 .fundo-deslizar[data-lado="esquerda"] { background: var(--tinta-2); justify-content: flex-end; }
 
+/* ---------- esconder um bloco (blocos.js): o puxador desliza de lado; no PC, o x do canto ---------- */
+:where([data-bloco]) { position: relative; }  /* o x se apoia no bloco; uma regra de classe que posicione o bloco vence esta */
+.bloco-puxa { touch-action: pan-y; }  /* de lado e do gesto; de cima para baixo continua rolando a tela */
+.bloco-puxando { z-index: 2; will-change: transform; -webkit-user-select: none; user-select: none; }
+.bloco-voltando { transition: transform .2s ease-out, opacity .2s ease-out; }
+.bloco-saindo { pointer-events: none; transition: transform .18s ease-in, opacity .18s ease-in, max-height .26s ease-in, padding .26s ease-in, margin-bottom .26s ease-in; }
+.bloco-saindo.bloco-fecha { max-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; margin-bottom: -16px; overflow: hidden; }  /* -16: o vao entre os blocos */
+/* o x fica no canto de cima, um pouco acima da borda, e o toque de 44 px sobe e vai para a esquerda: por dentro do bloco
+   ele quase nao entra, e o "?" e os botoes do canto seguem livres. A direita nao passa dos 16 px de margem do palco. So
+   aparece com mouse (abaixo) */
+.bloco-x { display: none; position: absolute; z-index: 3; top: -22px; right: -15px; width: 30px; height: 30px; padding: 0; border: 1px solid var(--linha);
+  border-radius: 50%; background: var(--folha); color: var(--tinta-2); box-shadow: var(--sombra-leve); place-items: center; cursor: pointer; }
+.bloco-x::after { content: ""; position: absolute; top: -15px; left: -15px; width: 44px; height: 44px; border-radius: 50%; }
+.bloco-x:hover { color: var(--tinta); border-color: var(--tinta-2); }
+.bloco-x svg { width: 16px; height: 16px; transform: rotate(45deg); }
+/* os blocos que cortam o que passa da borda: o x fica dentro. No ceu do Hoje, na ponta da rota (o canto e do "?") */
+.mapa > .bloco-x, .trilho > .bloco-x { top: 6px; right: 6px; }
+.ceu-do-dia > .bloco-x { top: calc(50% - 15px); right: 6px; }
+@media (hover: hover) and (pointer: fine) {
+  [data-bloco]:hover .bloco-x, [data-bloco]:focus-within .bloco-x { display: grid; }
+}
+.blocos-escondidos { margin: 0; text-align: center; font-size: .9rem; color: var(--tinta-2); }
+.blocos-escondidos button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--destaque);
+  font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
 /* ---------- a ficha da tarefa e as folhas da tarefa (ficha.js, folhas-tarefa.js) ---------- */
 .ficha-corpo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 textarea.ficha-titulo { min-height: 44px; resize: none; field-sizing: content; font: 600 1.35rem/1.25 var(--titulo); letter-spacing: .01em; overflow-wrap: anywhere; }

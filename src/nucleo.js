@@ -123,11 +123,13 @@ function pintarPagina() {
     if (el) { el.value = foco.valor; el.focus({ preventScroll: true }); try { el.setSelectionRange(foco.ini, foco.fim); } catch (e) { /* campo sem selecao */ } }
   }
   nomearFichas(palco);
+  if (typeof aplicarBlocos === "function") aplicarBlocos(palco);  // blocos.js: a chave de cada bloco e os escondidos
   mostrarEscolhidas(palco);
   preencherFotos(palco);
   preencherAnexos(palco);
   voltarPosicoes(palco);
   if (typeof ligarGestos === "function") ligarGestos(palco);  // gestos.js
+  if (typeof ligarBlocos === "function") ligarBlocos(palco);  // blocos.js
   ligarArrastar();
   avisarAndroid();
   if (typeof atualizarCronometro === "function") atualizarCronometro();  // o timer de foco
