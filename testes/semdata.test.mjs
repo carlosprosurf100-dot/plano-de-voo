@@ -80,6 +80,33 @@ test("passo de mae com prazo futuro nao entra", () => {
   assert.deepEqual(ids(m), ["b"]);
 });
 
+/* o passo do plano com passos dentro dele (a tarefa com passos que virou "Passo do plano") */
+const filho = (id, pai, mais = {}) => t(id, Object.assign({ pai, ordem: 0 }, mais));
+
+test("passo do plano com subpasso datado nao mostra nada", () => {
+  assert.deepEqual(ids(mundo([passo("s1"), filho("f1", "s1", { dia: "2027-01-05" })], { planos: [voo("p")] })), []);
+});
+
+test("passo do plano com subpasso sem data mostra so o subpasso", () => {
+  const itens = [passo("s1"), filho("f1", "s1"), filho("f2", "s1", { ordem: 1 })];
+  assert.deepEqual(ids(mundo(itens, { planos: [voo("p")] })), ["f1"]);
+  assert.deepEqual(ids(mundo([passo("s1", { dia: "2027-01-05" }), filho("f1", "s1")], { planos: [voo("p")] })), []);
+  assert.deepEqual(ids(mundo([passo("s1"), filho("f1", "s1", { lista: "umdia" })], { planos: [voo("p")] })), []);
+});
+
+test("subpasso de plano em rascunho nao entra", () => {
+  assert.deepEqual(ids(mundo([passo("s1"), filho("f1", "s1")], { planos: [voo("p", { estado: "rascunho" })] })), []);
+});
+
+test("subpasso do segundo passo do plano nao entra", () => {
+  assert.deepEqual(ids(mundo([passo("s1"), passo("s2"), filho("f1", "s2")], { planos: [voo("p")] })), ["s1"]);
+});
+
+test("passo de mae de lista que fica de fora nao entra", () => {
+  for (const lista of ["entrada", "umdia", "referencia", "colecao", "lixo", "feito"])
+    assert.deepEqual(ids(mundo([t("mae", { lista }), filho("f1", "mae"), t("b")])), ["b"], lista);
+});
+
 test("importante e parada ha 30 dias pesam mais", () => {
   const m = mundo();
   const peso = i => m.r(`pesoSemData(${J(i)}, ${AGORA})`);

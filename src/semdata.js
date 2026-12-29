@@ -12,6 +12,7 @@ const SD_DIA_MS = 86400000;
 const SD_PARADA_MS = 30 * SD_DIA_MS;
 const SD_CHAVE = "pv:semdata";
 const SD_LISTAS = ["proximas", "aguardando"];
+const SD_FORA = ["entrada", "umdia", "referencia", "colecao", "lixo", "feito"];  // a mae numa delas segura o passo fora
 
 /* Sem armazenamento (o MCP, o navegador bloqueado) ou estragado: vazio. */
 function sdDoAparelho() {
@@ -37,11 +38,16 @@ function sdProximoPasso(plano) {
 }
 function candidatosSemData(itens = [...PV.itens.values()]) {
   const todos = [...itens], naLista = i => SD_LISTAS.includes(i.lista);
-  /* a lista e conferida de novo depois da troca: o passo da vez pode estar na Entrada ou no Um dia.
-     A data ou a estrela da mae ja agenda o passo da vez dela (o Hoje o mostra): passo so entra se os dois estao livres */
-  const tarefas = trocarMaesPelaVez(todos.filter(i => naLista(i) && !i.feitoEm), todos, { soLiberados: true }).filter(naLista);
-  const passos = planosVivos().map(sdProximoPasso).filter(Boolean);
-  const livre = i => { const mae = maeDe(i); return semDataLivre(i) && (!mae || semDataLivre(mae)); };
+  const maeDoPasso = i => (i.pai ? acharItem(i.pai) : null);  // acha tambem a do lixo, que o maeDe esconde
+  /* a data ou a estrela da mae ja agenda o passo da vez dela (o Hoje o mostra): passo so entra se os dois estao livres */
+  const livre = i => { const mae = maeDoPasso(i); return semDataLivre(i) && (!mae || semDataLivre(mae)); };
+  /* a lista e conferida de novo depois da troca: o passo da vez pode estar na Entrada ou no Um dia. O passo de um passo
+     do plano so entra pelo plano, e o de uma mae de lista que fica de fora nao entra */
+  const tarefas = trocarMaesPelaVez(todos.filter(i => naLista(i) && !i.feitoEm), todos, { soLiberados: true })
+    .filter(i => { const mae = maeDoPasso(i); return naLista(i) && !(mae && (mae.lista === "passo" || SD_FORA.includes(mae.lista))); });
+  /* o proximo passo com passos dentro dele da o lugar ao passo da vez, como qualquer mae */
+  const passos = planosVivos().map(sdProximoPasso).filter(Boolean)
+    .map(p => passoDaVez(p.id, todos) || p).filter(i => i.lista === "passo" || naLista(i));
   return [...new Map([...tarefas, ...passos].filter(livre).map(i => [i.id, i])).values()];
 }
 
