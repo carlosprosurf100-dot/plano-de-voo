@@ -87,6 +87,16 @@ test("nota de referencia e item de lista no plano sao apoio: nao seguram o proxi
     assert.deepEqual(ids(mundo([doPlano("n", { lista }), passo("s2")], { planos: [voo("p")] })), ["s2"], lista);
 });
 
+test("tarefa que sobrou de escala concluida volta a seguir a lista", () => {
+  const concluir = m => (m.r(`marcarEscala("p", "e1", true)`), ids(m));
+  const com = (...itens) => mundo(itens, { planos: [voo("p")] });
+  assert.deepEqual(concluir(com(doPlano("sobra"), passo("s2", { escala: "e2" }))), ["s2", "sobra"]);
+  assert.deepEqual(concluir(com(doPlano("sobra"))), ["sobra"]);
+  assert.deepEqual(concluir(com(doPlano("sobra"), filho("f1", "sobra"), passo("s2", { escala: "e2" }))), ["f1", "s2"]);
+  assert.deepEqual(concluir(com(doPlano("sobra", { dia: "2027-01-05" }), filho("f1", "sobra"))), []);
+  assert.deepEqual(concluir(com(doPlano("solta", { escala: null }), passo("s2", { escala: "e2" }))), ["s2"]);
+});
+
 test("o passo de uma tarefa do plano conta como do plano", () => {
   const com = (...itens) => ids(mundo(itens, { planos: [voo("p")] }));
   assert.deepEqual(com(doPlano("t1"), filho("f1", "t1")), ["f1"]);

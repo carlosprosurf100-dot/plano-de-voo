@@ -37,6 +37,13 @@ function sdProximaAcao(plano) {
   }
   return null;
 }
+/* A tarefa (ou o passo dela: vale a escala da mae) de um plano em voo, fora de escala concluida. */
+function sdPresaAoPlano(i) {
+  const plano = planoVivoDe(i);
+  if (!plano || plano.estado !== "em_voo") return false;
+  const escala = escalaValida(plano, (i.plano ? i : maeDe(i)).escala);
+  return !plano.escalas.some(e => e.id === escala && e.feita);
+}
 function candidatosSemData(itens = [...PV.itens.values()]) {
   const todos = [...itens], naLista = i => SD_LISTAS.includes(i.lista);
   const maeDoPasso = i => (i.pai ? acharItem(i.pai) : null);  // acha tambem a do lixo, que o maeDe esconde
@@ -44,10 +51,11 @@ function candidatosSemData(itens = [...PV.itens.values()]) {
   const livre = i => { const mae = maeDoPasso(i); return semDataLivre(i) && (!mae || semDataLivre(mae)); };
   /* a lista e conferida de novo depois da troca: o passo da vez pode estar na Entrada ou no Um dia. O passo de um passo
      do plano so entra pelo plano, e o de uma mae de lista que fica de fora nao entra. A tarefa de um plano em voo (ou o
-     passo dela) tambem so entra pelo plano, quando e a proxima acao dele */
+     passo dela) tambem so entra pelo plano, quando e a proxima acao dele; a que sobrou de uma escala ja concluida, que a
+     caminhada do plano pula, segue a lista */
   const tarefas = trocarMaesPelaVez(todos.filter(i => naLista(i) && !i.feitoEm), todos, { soLiberados: true }).filter(i => {
-    const mae = maeDoPasso(i), plano = planoVivoDe(i);
-    return naLista(i) && !(plano && plano.estado === "em_voo") && !(mae && (mae.lista === "passo" || SD_FORA.includes(mae.lista)));
+    const mae = maeDoPasso(i);
+    return naLista(i) && !sdPresaAoPlano(i) && !(mae && (mae.lista === "passo" || SD_FORA.includes(mae.lista)));
   });
   /* a proxima acao com passos dentro dela da o lugar ao passo da vez; ela e o passo tem de estar numa lista que entra */
   const serve = i => i.lista === "passo" || naLista(i);
