@@ -12,7 +12,7 @@ const bloco = (tag, classes, sel, titulo, dataset = {}) => `({ tagName: ${JSON.s
 
 test("digital ignora os algarismos do titulo", () => {
   const m = carregar({ agoraEm: AGORA });
-  const d = (titulo, classes = ["secao", "hj-rotina"]) => m.r(`digitalDoBloco(${bloco("div", classes, ":scope > details > summary", titulo)})`);
+  const d = (titulo, classes = ["secao", "hj-rotina"]) => m.r(`digitalDoBloco(${bloco("div", classes, ":scope > details:only-of-type > summary", titulo)})`);
   assert.equal(d("Rotina 2 de 5"), d("Rotina 3 de 5"), "Rotina 2 de 5 e Rotina 3 de 5 sao o mesmo bloco");
   assert.equal(d("Rotina 2 de 5"), d("  Rotina   12  de 15 "), "os espacos se juntam");
   assert.notEqual(d("Rotina 2 de 5"), d("Outra 2 de 5"), "outro titulo, outro bloco");
@@ -264,4 +264,90 @@ test("o x nunca vai dentro de botao, link, lista ou tabela", () => {
   m.r(`var __s = __el("section", ["secao"]), __d = __el("p", ["sub"]); aplicarBlocos(__el("div", [], [__s, __d]))`);
   assert.equal(m.r("__s.html.length"), 1, "secao: com o x");
   assert.equal(m.r("__d.html.length"), 1, "paragrafo: botao dentro de p vale");
+});
+
+/* O HTML que a tela desenha, virado em elementos de mentira para a digital e a chave: tag, classes, data-*, id, o texto e
+   o querySelector dos seletores do titulo do blocos.js (tag, .classe, :scope e :only-of-type, com espaco e >). Entra no
+   app pelo texto da funcao: nao usa nada de fora dela. */
+function arvoreDeMentira(html) {
+  const VAZIOS = ["area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"];
+  const elementos = n => n.filhos.filter(f => f.tag);
+  const casaUm = (el, parte, escopo) => {
+    if (parte === ":scope") return el === escopo;
+    if (!el.tag || el.tag === "#raiz") return false;
+    const tag = /^[a-z][\w-]*/.exec(parte), classes = [...parte.matchAll(/\.([\w-]+)/g)].map(c => c[1]);
+    if ((tag && tag[0] !== el.tag) || !classes.every(c => el.classList.includes(c))) return false;
+    return !parte.includes(":only-of-type") || elementos(el.pai).filter(f => f.tag === el.tag).length === 1;
+  };
+  const casa = (el, partes, k, escopo) => {
+    if (!el || !casaUm(el, partes[k], escopo)) return false;
+    if (k === 0) return true;
+    if (partes[k - 1] === ">") return casa(el.pai, partes, k - 2, escopo);
+    for (let a = el.pai; a; a = a.pai) if (casa(a, partes, k - 1, escopo)) return true;
+    return false;
+  };
+  const descendentes = function* (n) { for (const f of elementos(n)) { yield f; yield* descendentes(f); } };
+  const texto = n => (n.tag ? n.filhos.map(texto).join("") : n.texto);
+  const no = (tag, attrs, pai) => {
+    const el = { tag, filhos: [], pai, tagName: tag.toUpperCase(), id: attrs.id || "", classList: (attrs.class || "").split(/\s+/).filter(Boolean), dataset: {} };
+    for (const [k, v] of Object.entries(attrs)) if (k.startsWith("data-")) el.dataset[k.slice(5).replace(/-(\w)/g, (_, c) => c.toUpperCase())] = v;
+    Object.defineProperty(el, "textContent", { get: () => texto(el) });
+    el.querySelector = sel => {
+      const partes = sel.trim().split(/\s*(>)\s*|\s+/).filter(Boolean);
+      for (const d of descendentes(el)) if (casa(d, partes, partes.length - 1, el)) return d;
+      return null;
+    };
+    return el;
+  };
+  const raiz = { tag: "#raiz", filhos: [], pai: null };
+  let atual = raiz;
+  for (const x of html.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/g)) {
+    if (x[5] !== undefined) { atual.filhos.push({ texto: x[5] }); continue; }
+    const tag = x[2].toLowerCase();
+    if (x[1]) { let a = atual; while (a && a.tag !== tag) a = a.pai; if (a && a.pai) atual = a.pai; continue; }
+    const attrs = {};
+    for (const a of x[3].matchAll(/([\w:-]+)(?:="([^"]*)")?/g)) attrs[a[1]] = a[2] === undefined ? "" : a[2];
+    const el = no(tag, attrs, atual);
+    atual.filhos.push(el);
+    if (!x[4] && !VAZIOS.includes(tag)) atual = el;
+  }
+  return elementos(raiz)[0];
+}
+
+test("o titulo da digital: a dobra unica da o titulo; uma lista de dobras, nao", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r(`var __html = ${arvoreDeMentira}`);
+  const d = html => m.r(`digitalDoBloco(__html(${JSON.stringify(html)}))`);
+  const dobra = (t, n) => `<details class="dobra"><summary>${t} <span class="conta">${n === 1 ? "1 anotação" : n + " anotações"}</span></summary></details>`;
+  assert.match(d(`<div class="secao">${dobra("Rotina", 2)}</div>`), /\|Rotina anotações$/, "uma dobra so: o titulo e o dela");
+  assert.equal(d(`<div class="lista">${dobra("Saúde", 1)}${dobra("Pessoal", 2)}</div>`), "div.lista|", "duas dobras: sem titulo");
+  assert.equal(d(`<div class="lista">${dobra("Saúde", 2)}${dobra("Pessoal", 2)}</div>`), d(`<div class="lista">${dobra("Saúde", 1)}${dobra("Pessoal", 2)}</div>`),
+    "o plural da primeira dobra nao muda a digital");
+});
+
+test("as pastas das Anotacoes: a mesma chave quando a primeira muda de conta ou some (a busca)", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r(`PV.cfg = ${JSON.stringify({ "rota.saude": { subs: [] }, "rota.pessoal": { subs: [] } })}; T.anotFechado.clear(); var __html = ${arvoreDeMentira}`);
+  const nota = (id, rota) => ({ id, titulo: id, lista: "referencia", plano: null, escala: null, rota, criado: 1 });
+  const pastas = notas => m.r(`telaAnotacoes(${JSON.stringify(notas)}.map(i => novoItem(i)), false)`);
+  const chave = notas => m.r(`chaveDoBloco("memoria|anotacoes||", __html(${JSON.stringify(pastas(notas))}), 0)`);
+  const s1 = nota("s1", "saude"), s2 = nota("s2", "saude"), p1 = nota("p1", "pessoal"), p2 = nota("p2", "pessoal");
+  assert.match(pastas([s1, p1]), /^<div class="mem-pastas"[^>]*><details[\s\S]*Saúde[\s\S]*Pessoal/, "Saúde é a primeira pasta");
+  const antes = chave([s1, p1, p2]);
+  assert.equal(chave([s1, s2, p1, p2]), antes, "a primeira pasta de 1 para 2 anotações");
+  assert.equal(chave([p1, p2]), antes, "a busca tira a primeira pasta (sobra uma)");
+  assert.equal(chave([p1]), antes, "e a que sobra muda de conta");
+  assert.equal(chave([s1, s2, p1]), antes);
+});
+
+test("a faixa das nao confirmadas: a mesma chave com uma e com duas", () => {
+  const tarefa = id => ({ id, titulo: id, lista: "proximas", plano: null, escala: null, quando: "2026-12-29T14:00", alarme: "urgente", criado: 1 });
+  const m = carregar({ agoraEm: AGORA, itens: [tarefa("a")] });
+  m.r(`var __html = ${arvoreDeMentira}`);
+  const chave = () => m.r(`chaveDoBloco("hoje|hoje||", __html(blocoNaoConfirmados()), 0)`);
+  assert.match(m.r("blocoNaoConfirmados()"), /<h2>Não confirmada<\/h2>/);
+  const uma = chave();
+  m.r(`PV.itens.set("b", novoItem(${JSON.stringify(tarefa("b"))}))`);
+  assert.match(m.r("blocoNaoConfirmados()"), /<h2>Não confirmadas<\/h2>/);
+  assert.equal(chave(), uma);
 });

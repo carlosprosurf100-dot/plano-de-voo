@@ -379,13 +379,13 @@ function faixaFimDeBloco(agoraMs) {
     <div class="fichas">${mostrar.map(i => linhaFimDeBloco(i, prox, agoraMs)).join("")}</div>${passar || ver ? `<div class="av-botoes">${passar}${ver}</div>` : ""}</section>`;
 }
 /* O lembrete cuja hora passou sem resposta: Feito · Adiar · Horario · Visto. A linha da Task 10 (blocoNaoConfirmada),
-   quando existir, desenha cada uma. */
+   quando existir, desenha cada uma. O data-secao e a chave do bloco (blocos.js): o titulo muda com o plural. */
 let hjAdiandoAviso = null;  // a tarefa que mostra as opcoes de Adiar
 function blocoNaoConfirmados() {
   const lista = naoConfirmados(PV.itens.values(), PV.respostas, PV.tipos, agora());
   if (!lista.length) return "";
   const linha = typeof blocoNaoConfirmada === "function" ? blocoNaoConfirmada : hjLinhaNaoConfirmada;
-  return `<section class="aviso faixa nao-confirmadas"><div class="faixa-cab"><h2>${lista.length === 1 ? "Não confirmada" : "Não confirmadas"}</h2>${ajuda("naoconfirmada")}</div>
+  return `<section class="aviso faixa nao-confirmadas" data-secao="nao-confirmadas"><div class="faixa-cab"><h2>${lista.length === 1 ? "Não confirmada" : "Não confirmadas"}</h2>${ajuda("naoconfirmada")}</div>
     <div class="fichas">${lista.map(i => linha(i)).join("")}</div></section>`;
 }
 function hjLinhaNaoConfirmada(it) {

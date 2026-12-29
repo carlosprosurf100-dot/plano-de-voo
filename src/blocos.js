@@ -25,8 +25,10 @@ const BLOCOS_EMBRULHO = "#mem-corpo, .hg";
 const BLOCOS_ROLAM = ".trilho, .av-grafico, .ls-quadro, .ls-arvore, .pg-dias.mes, .ag-rolo, canvas";
 const BLOCOS_NAO_PUXA = "[data-deslizar], [data-solta] [data-arrasta], input, textarea, select, [contenteditable], " + BLOCOS_ROLAM;
 /* o titulo da digital: o primeiro que existir, nesta ordem; o puxador e o titulo de verdade (sem os de dentro do corpo).
-   details:only-of-type: a dobra que e o bloco todo (a Rotina do Hoje); uma lista de dobras (as pastas) nao tem titulo */
-const BLOCOS_TITULO = [":scope > header h2", ":scope > header", ":scope > summary", ":scope > details > summary", ".faixa-cab", "h2", "h3", "label.rotulo"];
+   details:only-of-type: a dobra que e o bloco todo (a Rotina do Hoje); uma lista de dobras nao tem titulo (o da primeira
+   traria o contador dela, e o plural muda a digital). As pastas das Anotacoes, que podem ficar numa so (a busca), e a faixa
+   das nao confirmadas ("Não confirmada" / "Não confirmadas") tem data-secao: a chave delas nem olha o titulo */
+const BLOCOS_TITULO = [":scope > header h2", ":scope > header", ":scope > summary", ":scope > details:only-of-type > summary", ".faixa-cab", "h2", "h3", "label.rotulo"];
 const BLOCOS_PUXADOR = ":scope > header, :scope > summary, :scope > details:only-of-type > summary, .faixa-cab";
 /* classes de estado, que mudam com o uso e nao fazem outro bloco: o ceu do dia muda com a hora e ao pousar (hjCeu) */
 const BLOCOS_ESTADOS = ["madrugada", "manha", "tarde", "noite", "pousou"];

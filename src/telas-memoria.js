@@ -105,13 +105,14 @@ function memLinhaDaAnotacao(i) {
     lado: data ? `<span class="mem-data mono">${esc(data)}</span>` : "" });
 }
 /* A arvore de pastas. `abrirTudo` (busca ativa) ignora o que estava recolhido e, sem nada, diz que a busca nao achou.
-   Uma pasta que so tem "Sem subcategoria" mostra as linhas direto, sem a pasta de dentro. */
+   Uma pasta que so tem "Sem subcategoria" mostra as linhas direto, sem a pasta de dentro. O data-secao e a chave do bloco
+   (blocos.js): escondido, ele continua escondido quando a busca tira pastas ou o contador de uma muda. */
 function telaAnotacoes(lista, abrirTudo) {
   const arv = arvoreDeAnotacoes(lista);
   if (!arv.length) return abrirTudo ? vazio("Nada aqui", "Nenhuma anotação com esse texto.") : vazio("Nenhuma anotação", "Use + Anotação para tirar algo da cabeça sem virar tarefa.");
   const aberta = k => abrirTudo || !T.anotFechado.has(k);
   const linhas = itens => `<div class="fichas">${itens.map(memLinhaDaAnotacao).join("")}</div>`;
-  return `<div class="mem-pastas">${arv.map(f => {
+  return `<div class="mem-pastas" data-secao="pastas">${arv.map(f => {
     const rk = "r:" + (f.rota ? f.rota.id : "sem"), direto = f.grupos.length === 1 && !f.grupos[0].sub;
     const corpo = direto ? linhas(f.grupos[0].itens) : f.grupos.map(g => {
       const sk = rk + ":s:" + (g.sub ? g.sub.id : "nsub");
