@@ -12,6 +12,7 @@ const SD_DIA_MS = 86400000;
 const SD_PARADA_MS = 30 * SD_DIA_MS;
 const SD_CHAVE = "pv:semdata";
 const SD_LISTAS = ["proximas", "aguardando"];
+const SD_APOIO = ["referencia", "colecao"];  // no plano, material de apoio, nao um passo por fazer
 const SD_FORA = ["entrada", "umdia", "referencia", "colecao", "lixo", "feito"];  // a mae numa delas segura o passo fora
 
 /* Sem armazenamento (o MCP, o navegador bloqueado) ou estragado: vazio. */
@@ -28,10 +29,10 @@ const SD = Object.assign({ pedida: true, saiuEm: 0 }, sdDoAparelho());
 /* ---- quem entra ---- */
 const semDataLivre = i => !i.dia && !i.quando && !i.prazo && !i.hoje && !i.feitoEm;
 /* A proxima acao do plano, passo ou tarefa (o passo que virou tarefa continua no lugar dele): a primeira aberta, nas
-   escalas por fazer em ordem e depois sem escala. */
+   escalas por fazer em ordem e depois sem escala. A nota de referencia e o item de lista sao apoio do plano: nao contam. */
 function sdProximaAcao(plano) {
   for (const id of [...plano.escalas.filter(e => !e.feita).map(e => e.id), null]) {
-    const acao = acoesDoPlano(plano.id, id).find(i => !i.feitoEm);
+    const acao = acoesDoPlano(plano.id, id).find(i => !i.feitoEm && !SD_APOIO.includes(i.lista));
     if (acao) return acao;
   }
   return null;

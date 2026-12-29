@@ -82,6 +82,11 @@ test("primeira acao numa lista que fica de fora: o plano nao mostra nada", () =>
     assert.deepEqual(ids(mundo([doPlano("t1", { lista }), passo("s2"), filho("f1", "t1")], { planos: [voo("p")] })), [], lista);
 });
 
+test("nota de referencia e item de lista no plano sao apoio: nao seguram o proximo passo", () => {
+  for (const lista of ["referencia", "colecao"])
+    assert.deepEqual(ids(mundo([doPlano("n", { lista }), passo("s2")], { planos: [voo("p")] })), ["s2"], lista);
+});
+
 test("o passo de uma tarefa do plano conta como do plano", () => {
   const com = (...itens) => ids(mundo(itens, { planos: [voo("p")] }));
   assert.deepEqual(com(doPlano("t1"), filho("f1", "t1")), ["f1"]);
