@@ -70,6 +70,16 @@ test("mae com passo aberto da lugar ao passo da vez", () => {
   assert.deepEqual(ids(umdia), []);
 });
 
+test("passo de mae com estrela de hoje nao entra", () => {
+  const m = mundo([t("mae", { hoje: "2026-12-29" }), t("f1", { pai: "mae", ordem: 0 }), t("f2", { pai: "mae", ordem: 1 })]);
+  assert.deepEqual(ids(m), []);
+});
+
+test("passo de mae com prazo futuro nao entra", () => {
+  const m = mundo([t("mae", { prazo: "2027-01-05" }), t("f1", { pai: "mae", ordem: 0 }), t("b")]);
+  assert.deepEqual(ids(m), ["b"]);
+});
+
 test("importante e parada ha 30 dias pesam mais", () => {
   const m = mundo();
   const peso = i => m.r(`pesoSemData(${J(i)}, ${AGORA})`);

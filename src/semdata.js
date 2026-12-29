@@ -3,7 +3,7 @@
    escolha e o que ainda aparece; o cartao mora no telas-hoje.js.
 
    - Entram: Proximas e Aguardando sem dia, lembrete, prazo nem estrela (a mae com passo aberto da o lugar ao passo da
-     vez) e, de cada plano em voo, so o proximo passo a dar.
+     vez, se ela e o passo estao sem data) e, de cada plano em voo, so o proximo passo a dar.
    - Rodizio: nenhuma se repete antes de passarem todas; a importante e a parada ha 30 dias tem mais chance.
    - A vez troca a cada abertura do app (do zero, ou na volta depois de LB_FORA, como as lembrancas) e no "Ver outra".
    - Nada vai para o banco: a da vez e as ja vistas ficam so no aparelho (SD e uma copia no localStorage). */
@@ -37,10 +37,12 @@ function sdProximoPasso(plano) {
 }
 function candidatosSemData(itens = [...PV.itens.values()]) {
   const todos = [...itens], naLista = i => SD_LISTAS.includes(i.lista);
-  /* a lista e conferida de novo depois da troca: o passo da vez pode estar na Entrada ou no Um dia */
+  /* a lista e conferida de novo depois da troca: o passo da vez pode estar na Entrada ou no Um dia.
+     A data ou a estrela da mae ja agenda o passo da vez dela (o Hoje o mostra): passo so entra se os dois estao livres */
   const tarefas = trocarMaesPelaVez(todos.filter(i => naLista(i) && !i.feitoEm), todos, { soLiberados: true }).filter(naLista);
   const passos = planosVivos().map(sdProximoPasso).filter(Boolean);
-  return [...new Map([...tarefas, ...passos].filter(semDataLivre).map(i => [i.id, i])).values()];
+  const livre = i => { const mae = maeDe(i); return semDataLivre(i) && (!mae || semDataLivre(mae)); };
+  return [...new Map([...tarefas, ...passos].filter(livre).map(i => [i.id, i])).values()];
 }
 
 /* ---- o sorteio ---- */
