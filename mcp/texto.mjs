@@ -72,16 +72,18 @@ export const linhaDoPlano = (p, situacao = PLANO[p.estado] || p.estado) => "- Pl
   (p.escalas || []).length ? `escalas: ${p.escalas.map(escalaFalada).join("; ")}` : "sem escalas"].filter(Boolean).join(" · ");
 
 /* ---------- a Performance ---------- */
-// `r`: o que desempenhoDe devolve (desempenho.js); `p`: o relogio de Sao Paulo da conta (spPartes).
+// `r`: o que desempenhoDe devolve (desempenho.js); `p`: o relogio de Sao Paulo da conta (spPartes); `aviso`: a linha que
+// diz que os numeros podem estar incompletos (a leitura do arquivo parou no limite de paginas), logo abaixo da primeira.
 // Entre parenteses, o periodo anterior ate o mesmo ponto. As quebras dizem a ordem dos tres numeros em cada linha
 // ("hoje · semana · mês"): a IA que le o texto nao ve este comentario.
 export const ORDEM_DAS_QUEBRAS = "hoje · semana · mês";
-export function textoDaPerformance(r, p) {
+export function textoDaPerformance(r, p, aviso = "") {
   const conta = (c) => [c.hoje, c.semana, c.mes].map(({ n, antes }) => `${n} (${antes})`);
   const destaque = (c) => { const [, s, m] = conta(c); return `hoje ${c.hoje.n} (ontem até esta hora: ${c.hoje.antes}) · semana ${s} · mês ${m}`; };
   const geral = (c) => { const [h, s, m] = conta(c); return `hoje ${h} · semana ${s} · mês ${m}`; };
   const quebra = (titulo, recorte, linhas) => (linhas.length ? [`${titulo} (${recorte}; ${ORDEM_DAS_QUEBRAS}): ${linhas.map((l) => `${cortar(umaLinha(l.nome), 60)} ${conta(l).join(" · ")}`).join("; ")}`] : []);
   return [`Performance em ${p2(p.dia)}/${p2(p.mes)}/${p.ano} às ${p2(p.hora)}:${p2(p.minuto)} (fuso de São Paulo; semana começa na segunda)`,
+    ...(aviso ? [aviso] : []),
     `Planos de voo: ${destaque(r.planos)}`,
     `Geral: ${geral(r.geral)} · atrasadas agora: ${r.atrasadas}`,
     ...quebra("Por área", "geral", r.porArea.geral), ...quebra("Por lista", "geral", r.porLista.geral),

@@ -22,15 +22,19 @@ export const COM_NOMES = `(i => {
 })`;
 
 // Le as concluidas e o lixo. O que ainda esta na fila vale por cima, como no resto do app (aplicarFila, em nuvem.js):
-// sem isso, a tarefa que esta indo para o lixo nao estaria em lugar nenhum.
-export async function carregarArquivo(app) {
-  const leu = await app.r(`(async () => { PV.arquivo = []; PV.erro = ""; await Banco.buscarArquivo(); if (PV.erro) return false;
+// sem isso, a tarefa que esta indo para o lixo nao estaria em lugar nenhum. Sem `desde`, as 500 mais recentes; com ele
+// (ms), tudo o que mudou desde entao (a Performance). Devolve a janela lida (PV.arquivoJanela: { desde, completo }; null
+// sem desde).
+export async function carregarArquivo(app, { desde = null } = {}) {
+  const pedido = desde === null ? "" : `{ desde: ${Number(desde)} }`;
+  const leu = await app.r(`(async () => { PV.arquivo = []; PV.arquivoJanela = null; PV.erro = ""; await Banco.buscarArquivo(${pedido}); if (PV.erro) return false;
     for (const op of JSON.parse(localStorage.getItem("pv:fila") || "[]")) if (op.tabela === "itens") {
       PV.arquivo = PV.arquivo.filter(i => i.id !== op.id);
       if (!op.apagar && !ficaNaMemoria(op.dados)) PV.arquivo.unshift(copia(op.dados));
     }
-    return true; })()`);
+    return { janela: PV.arquivoJanela }; })()`);
   if (!leu) throw new Error("não consegui abrir as concluídas e o lixo agora; tente de novo em instantes");
+  return leu.janela;
 }
 const comNomes = (app, ids) => chamar(app, `ids => ids.map(id => { const i = acharItem(id); return i ? ${COM_NOMES}(i) : null; })`, ids);
 // As tarefas na ordem pedida; a que nao esta na memoria do app e procurada nas concluidas e no lixo.
@@ -261,10 +265,11 @@ const verPerformance = {
   descricao: `Lê os números da Performance: concluídas de hoje, da semana e do mês (planos de voo e geral), atrasadas agora, por área e por lista, cada número com o do período anterior até o mesmo ponto entre parênteses. Nas linhas Por área e Por lista, cada nome traz três números, sempre na ordem ${ORDEM_DAS_QUEBRAS}. Só leitura.`,
   entrada: z.strictObject({}),
   async ler(app) {
-    await carregarArquivo(app);
-    // a mesma conta da tela (desempenho.js), com o relogio de Sao Paulo dela
-    const { r, p } = chamar(app, "ms => ({ r: desempenhoDe([...PV.itens.values(), ...PV.arquivo], ms), p: spPartes(ms) })", Date.now());
-    return textoDaPerformance(r, p);
+    // o arquivo desde o comeco do mes passado (desdeDoDesempenho), nao so as 500 mais recentes; a mesma conta da tela
+    // (desempenho.js), com o relogio de Sao Paulo dela; parou no limite de paginas, o texto avisa como a tela
+    const ms = Date.now(), janela = await carregarArquivo(app, { desde: chamar(app, "ms => desdeDoDesempenho(ms)", ms) });
+    const { r, p, aviso } = chamar(app, "ms => ({ r: desempenhoDe([...PV.itens.values(), ...PV.arquivo], ms), p: spPartes(ms), aviso: DESEMPENHO_INCOMPLETO })", ms);
+    return textoDaPerformance(r, p, janela && janela.completo ? "" : aviso);
   },
 };
 

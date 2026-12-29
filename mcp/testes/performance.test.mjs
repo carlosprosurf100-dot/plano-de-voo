@@ -15,7 +15,7 @@ const pastaTemp = () => { const p = mkdtempSync(join(tmpdir(), "pv-perf-")); tem
 
 const semear = (sb, id, mais = {}) => {
   const dados = { id, titulo: id, nota: "", lista: "proximas", hoje: null, sapo: false, contexto: "", contextos: [], urgente: false, importante: false,
-    minutos: null, dia: null, quando: null, quem: "", plano: null, escala: null, fotos: [], criado: 1, mudado: 1, feitoEm: null, agenda: "", ...mais };
+    minutos: null, dia: null, quando: null, quem: "", plano: null, escala: null, fotos: [], criado: 1, mudado: mais.feitoEm ?? 1, feitoEm: null, agenda: "", ...mais };  // concluida: mudado >= feitoEm, como no app
   sb.tabelas.itens.set(id, { id, dono: "u1", lista: dados.lista, dados, mudado: new Date(dados.mudado).toISOString() });
 };
 const semearPlano = (sb, id) => {
@@ -60,6 +60,37 @@ test("ver_performance diz na descricao a ordem dos tres numeros das quebras", ()
   const d = FERRAMENTAS.find((f) => f.nome === "ver_performance").descricao;
   assert.match(d, /hoje · semana · mês/);
   assert.match(d, /entre parênteses/);
+});
+
+/* O banco de mentira devolve as linhas na ordem em que entraram: aqui elas entram do mudado mais novo para o mais velho,
+   como o order do buscarArquivo pede ao banco de verdade. */
+const paginas = (sb) => sb.estado.chamadas.filter((c) => c[0] === "select" && c[1] === "itens" && c[2]).map((c) => c[2]);
+
+test("ver_performance le o mes passado inteiro, mesmo com mais de 500 no arquivo (o lixo junto)", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: sp("2027-01-14T15:10") });  // uma quinta
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "jan", { lista: "feito", feitoEm: sp("2027-01-12T10:00") });
+  for (let k = 0; k < 600; k++) semear(sb, "x" + k, { lista: "lixo", mudado: sp("2027-01-11T10:00") - k * 60000 });
+  for (let k = 0; k < 3; k++) semear(sb, "dez" + k, { lista: "feito", feitoEm: sp("2026-12-05T10:00") - k * 60000 });  // as mais velhas
+  semear(sb, "novembro", { lista: "feito", feitoEm: sp("2026-11-20T10:00") });  // antes do mes passado: nem e pedida
+  await comApp(sb, async (usar) => {
+    const r = await usar("ver_performance");
+    assert.match(r, /^Geral: hoje 0 \(0\) · semana 1 \(0\) · mês 1 \(3\) · atrasadas agora: 0$/m, "as 3 de dezembro contam");
+    assert.doesNotMatch(r, /incompletos/);
+    assert.deepEqual(paginas(sb), [[0, 499], [500, 999]], "de 500 em 500, ate a pagina curta");
+  });
+});
+
+test("ver_performance avisa quando o arquivo parou no limite de paginas", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: sp("2027-01-14T15:10") });
+  const sb = bancoFalsoDoMcp();
+  for (let k = 0; k < 5001; k++) semear(sb, "x" + k, { lista: "lixo", mudado: sp("2027-01-11T10:00") - k * 1000 });
+  await comApp(sb, async (usar) => {
+    const linhas = (await usar("ver_performance")).split("\n");
+    assert.equal(linhas[1], "Números podem estar incompletos: não consegui ler todas as concluídas do mês passado.");
+    assert.match(linhas[2], /^Planos de voo: /);
+    assert.equal(paginas(sb).length, 10);
+  });
 });
 
 test("ver_performance sem nada concluido mostra zeros e nenhuma quebra", async () => {

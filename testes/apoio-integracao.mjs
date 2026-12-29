@@ -32,21 +32,25 @@ export function supabaseFalso() {
     gatilhosDePlano: true };
   const congela = o => { if (o === null || typeof o !== "object") return o; Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") congela(v); return o; };
   const resposta = data => ({ data: congela(JSON.parse(JSON.stringify(data))), error: null });
+  /* a ordem nao e aplicada: as linhas vem na ordem em que entraram. range (a pagina) entra em estado.chamadas */
   function consulta(nome) {
     const filtros = [];
-    let lim = 1000, unico = false;
+    let lim = 1000, unico = false, faixa = null;
     const q = {
       select() { return q; },
       in(campo, valores) { filtros.push(l => valores.includes(l[campo])); return q; },
+      gte(campo, valor) { filtros.push(l => l[campo] >= valor); return q; },
+      range(de, ate) { faixa = [de, ate]; return q; },
       eq(campo, valor) { filtros.push(l => l[campo] === valor); return q; },
       not(campo) { const [a, b] = campo.split("->>"); filtros.push(l => (b ? (l[a] || {})[b] : l[a]) != null); return q; },
       limit(n) { lim = n; return q; },
       order() { return q; },
       maybeSingle() { unico = true; return q; },
       then(ok, erro) {
-        estado.chamadas.push(["select", nome]);
+        estado.chamadas.push(faixa ? ["select", nome, faixa] : ["select", nome]);
         if (estado.foraDoAr) return Promise.resolve({ data: null, error: { message: "sem rede" } }).then(ok, erro);
-        const linhas = [...tabelas[nome].values()].filter(l => filtros.every(f => f(l))).slice(0, lim);
+        const todas = [...tabelas[nome].values()].filter(l => filtros.every(f => f(l)));
+        const linhas = (faixa ? todas.slice(faixa[0], faixa[1] + 1) : todas).slice(0, lim);
         const r = resposta(unico ? linhas[0] || null : linhas);     // retrato tirado AGORA
         return estado.leituras.esperar().then(() => r).then(ok, erro);  // entregue quando o portao abrir
       },
