@@ -66,15 +66,9 @@ function secoesDoHoje(agoraMs) {
   return { vence, qualquer, blocos, feitas: lista.filter(i => i.feitoEm) };
 }
 /* ---------- os tres blocos do Hoje (5.3): Planos de voo, Tarefas avulsas e Rotina ---------- */
-/* O plano da tarefa: o dela (se ainda existe) ou, no passo de uma tarefa (passos.js), o da mae. */
-function hjPlanoDe(i) {
-  const p = i && i.plano ? PV.planos.get(i.plano) : null;
-  if (p) return p;
-  const mae = i && !i.plano ? maeDe(i) : null;
-  return (mae && mae.plano && PV.planos.get(mae.plano)) || null;
-}
-/* Cada tarefa cai num bloco so: a rotina (ehRotina, recorrencia.js) fica em Rotina mesmo sendo de um plano. */
-const tipoNoHoje = i => (ehRotina(i) ? "rotina" : hjPlanoDe(i) ? "plano" : "avulsa");
+/* O tipo de cada tarefa (um bloco so) e o plano dela sao os da Performance (desempenho.js). */
+const hjPlanoDe = planoVivoDe;
+const tipoNoHoje = tipoDaTarefa;
 /* A ordem de sempre, numa fila so: com grade, o Vence hoje, os blocos pelo relogio e o Qualquer hora (secoesDoHoje); sem
    grade, a do paraHoje. As feitas de hoje vem a parte, na ordem do paraHoje. */
 function hjOrdemDoDia(agoraMs) {
