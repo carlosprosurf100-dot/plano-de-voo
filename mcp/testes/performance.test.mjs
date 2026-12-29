@@ -49,11 +49,17 @@ test("ver_performance mostra os numeros da conta, contando as concluidas do arqu
       "Performance em 14/01/2027 às 15:10 (fuso de São Paulo; semana começa na segunda)",
       "Planos de voo: hoje 1 (ontem até esta hora: 1) · semana 2 (0) · mês 2 (0)",
       "Geral: hoje 2 (1) · semana 3 (1) · mês 4 (1) · atrasadas agora: 1",
-      "Por área (geral): Pessoal 1 (1) · 2 (0) · 2 (0); Sem área 1 (0) · 1 (1) · 2 (1)",
-      "Por lista (geral): Compras 1 (0) · 1 (0) · 1 (0)",
-      "Por área (planos de voo): Pessoal 1 (1) · 2 (0) · 2 (0)",
+      "Por área (geral; hoje · semana · mês): Pessoal 1 (1) · 2 (0) · 2 (0); Sem área 1 (0) · 1 (1) · 2 (1)",
+      "Por lista (geral; hoje · semana · mês): Compras 1 (0) · 1 (0) · 1 (0)",
+      "Por área (planos de voo; hoje · semana · mês): Pessoal 1 (1) · 2 (0) · 2 (0)",
     ]);
   });
+});
+
+test("ver_performance diz na descricao a ordem dos tres numeros das quebras", () => {
+  const d = FERRAMENTAS.find((f) => f.nome === "ver_performance").descricao;
+  assert.match(d, /hoje · semana · mês/);
+  assert.match(d, /entre parênteses/);
 });
 
 test("ver_performance sem nada concluido mostra zeros e nenhuma quebra", async () => {

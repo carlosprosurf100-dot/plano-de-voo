@@ -1,7 +1,7 @@
 // As ferramentas que so leem. Quem as chama (ferramentas.mjs) ja releu o banco e transforma o erro em resposta.
 import { z } from "zod";
 import { resolverData } from "./datas.mjs";
-import { antesEDepois, comCorte, cortar, diaDeHoje, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, LISTAS, MAX_LINHAS, MAX_NOTA, MAX_TEXTO, plural, porExtenso, textoDaPerformance, TIPOS_DE_TAREFA, umaLinha } from "./texto.mjs";
+import { antesEDepois, comCorte, cortar, diaDeHoje, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, LISTAS, MAX_LINHAS, MAX_NOTA, MAX_TEXTO, ORDEM_DAS_QUEBRAS, plural, porExtenso, textoDaPerformance, TIPOS_DE_TAREFA, umaLinha } from "./texto.mjs";
 
 /* ---------- falar com o app ---------- */
 // `codigo` e sempre um texto fixo destes arquivos. O que vem de fora entra so como dado: JSON dentro de JSON.
@@ -258,7 +258,7 @@ const verComIa = {
 
 const verPerformance = {
   nome: "ver_performance",
-  descricao: "Lê os números da Performance: concluídas de hoje, da semana e do mês (planos de voo e geral), atrasadas agora, por área e por lista, cada número com o do período anterior até o mesmo ponto. Só leitura.",
+  descricao: `Lê os números da Performance: concluídas de hoje, da semana e do mês (planos de voo e geral), atrasadas agora, por área e por lista, cada número com o do período anterior até o mesmo ponto entre parênteses. Nas linhas Por área e Por lista, cada nome traz três números, sempre na ordem ${ORDEM_DAS_QUEBRAS}. Só leitura.`,
   entrada: z.strictObject({}),
   async ler(app) {
     await carregarArquivo(app);
