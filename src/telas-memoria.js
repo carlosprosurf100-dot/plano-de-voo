@@ -1,5 +1,5 @@
 "use strict";
-/* telas-memoria.js: a aba Memoria, com Listas · Anotacoes · Concluidos · Lixo · Registro (a escolha mora em
+/* telas-memoria.js: a aba Memoria, com Listas · Anotacoes · Concluidos · Performance · Lixo · Registro (a escolha mora em
    T.subs.memoria), e a busca local da aba (T.busca). O Registro (telaRegistro, carregarRegistro, Como era) mora em
    telas-registro.js; as Listas (telaListas, a fileira e a lista aberta), em telas-listas.js.
    Todo texto do usuario passa por esc().
@@ -20,7 +20,7 @@
      nao perde a palavra que esta compondo).
    Os nomes do 3.0 ficam (telaAnotacoes, ACOES_ANOTACOES e os anot-*); o resto leva mem. */
 
-const MEM_SUBS = [["listas", "Listas"], ["anotacoes", "Anotações"], ["percepcoes", "Percepções"], ["concluidos", "Concluídos"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
+const MEM_SUBS = [["listas", "Listas"], ["anotacoes", "Anotações"], ["percepcoes", "Percepções"], ["concluidos", "Concluídos"], ["performance", "Performance"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
 const MEM_DICA = { listas: "Procurar na lista…", anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
 /* o arquivo (concluidos e lixo): "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok"; memPedido: o pedido no ar */
 let memArquivo = "nao", memPedido = null;
@@ -162,13 +162,13 @@ function memLixo() {
 
 /* ---------- a tela ---------- */
 function memCorpo(sub = memSubAtual()) {
-  return sub === "concluidos" ? memConcluidos() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : sub === "percepcoes" ? telaPercepcoes() : sub === "listas" ? telaListas() : memAnotacoes();
+  return sub === "concluidos" ? memConcluidos() : sub === "performance" ? performanceCorpo() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : sub === "percepcoes" ? telaPercepcoes() : sub === "listas" ? telaListas() : memAnotacoes();
 }
 function telaMemoria() {
   const sub = memSubAtual();
   const trilho = `<nav class="mem-subs" aria-label="Partes da memória">${pilulas(MEM_SUBS, sub, "memoria-sub")}${ajuda("memoria")}</nav>`;
-  /* Progresso so mostra numeros e as Percepcoes tem a grade dos meses: nao ha o que filtrar, entao nao tem a caixa */
-  const busca = sub === "progresso" || sub === "percepcoes" ? "" : campo("Procurar", `<input type="search" id="mem-busca" placeholder="${MEM_DICA[sub]}" autocomplete="off" enterkeyhint="search" value="${esc(T.busca)}">`, "membusca");
+  /* Performance e Progresso so mostram numeros e as Percepcoes tem a grade dos meses: nao ha o que filtrar, entao nao tem a caixa */
+  const busca = sub === "performance" || sub === "progresso" || sub === "percepcoes" ? "" : campo("Procurar", `<input type="search" id="mem-busca" placeholder="${MEM_DICA[sub]}" autocomplete="off" enterkeyhint="search" value="${esc(T.busca)}">`, "membusca");
   return trilho + busca + `<div id="mem-corpo" class="mem-corpo">${memCorpo(sub)}</div>`;
 }
 /* Digitou na busca da aba: refaz so a lista. Fora da aba (nao deveria acontecer), a pagina inteira. */
@@ -212,7 +212,7 @@ const ACOES_ANOTACOES = {
    (registrarEntrada) e ao tocar na pilula; nunca ao desenhar. */
 function memAoEntrar() {
   const sub = memSubAtual();
-  if (sub === "concluidos" || sub === "progresso" || sub === "lixo") return memPedirArquivo();
+  if (sub === "concluidos" || sub === "performance" || sub === "progresso" || sub === "lixo") return memPedirArquivo();
   if (sub === "registro") return carregarRegistro();
   return null;
 }

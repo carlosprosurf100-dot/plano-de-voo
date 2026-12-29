@@ -1022,6 +1022,24 @@ a.escolha { text-decoration: none; }  /* Abrir o site: um link com cara de escol
 .pg-dia { font-size: .78rem; color: var(--tinta-2); white-space: nowrap; }
 .pg-seq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
+/* ---------- Performance (telas-performance.js): hoje, semana e mes; a seta tem sempre a cor apagada ---------- */
+.pf-cab { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pf-cab h2 { font-size: 1.05rem; }
+.pf-destaque { border-color: var(--destaque); }
+.pf-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.pf-cel { min-width: 0; display: grid; justify-items: center; gap: 4px; }
+.pf-num { display: flex; align-items: baseline; justify-content: center; gap: 4px; }
+.pf-num b { font-size: 1.6rem; }
+.pf-destaque .pf-num b { font-size: 2.2rem; }
+.pf-seta { color: var(--tinta-2); font-size: .95rem; }
+.pf-atrasadas { margin-top: 10px; }
+.pf-tabela { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.pf-tabela th, .pf-tabela td { padding: 6px 0; text-align: right; white-space: nowrap; }
+.pf-tabela thead th { width: 3.8rem; font: 600 max(12px, .72rem)/1.2 var(--titulo); letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-2); }
+.pf-tabela tbody th { text-align: left; font-weight: 400; font-size: .95rem; white-space: normal; overflow-wrap: anywhere; padding-right: 6px; }
+.pf-tabela tbody tr { border-top: 1px solid var(--linha); }
+.pf-tabela .pf-seta { margin-left: 3px; }
+
 /* ---------- Agenda (Hoje › Agenda): a semana e o mes, so para olhar ----------
    A semana rola por dentro (.ag-rolo): o cabecalho dos dias e a faixa "dia inteiro" presos no alto, as horas presas na
    esquerda. 48 px por hora (--ag-hora, o mesmo AG_HORA_PX do telas-agenda.js); todo item tem 44 px de toque. No celular
