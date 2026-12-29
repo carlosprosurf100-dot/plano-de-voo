@@ -6,7 +6,7 @@
 // mexer na tela inteira. aplicarCampos chama os mesmos ajudantes que ela; uma regra que mora so dentro do salvarItem
 // pode se afastar daqui (a lista fica no relatorio da tarefa).
 
-const OP_CAMPOS = ["titulo", "nota", "lista", "hoje", "dia", "quando", "prazo", "urgente", "importante", "sapo", "minutos", "lugares", "quem", "plano", "escala"];
+const OP_CAMPOS = ["titulo", "nota", "lista", "hoje", "dia", "quando", "prazo", "urgente", "importante", "sapo", "minutos", "lugares", "quem", "plano", "escala", "rotina"];
 const OP_LISTAS = [...ATIVAS, "passo"];
 
 function opAcharViva(id) {
@@ -40,6 +40,7 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
   if ("quem" in c) it.quem = String(c.quem == null ? "" : c.quem).trim();
   if ("urgente" in c) it.urgente = !!c.urgente;
   if ("importante" in c) it.importante = !!c.importante;
+  if ("rotina" in c) it.rotina = !!c.rotina;  // explicita, como na ficha: o "nao" tambem vale (a repeticao desmarcada sai da Rotina)
   if ("minutos" in c) it.minutos = c.minutos == null || c.minutos === "" ? null : Math.min(600, Math.max(1, Math.round(Number(c.minutos)))) || null;
   if ("lugares" in c) porLugares(it, c.lugares);
   if ("lista" in c) {

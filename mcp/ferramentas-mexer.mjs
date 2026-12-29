@@ -39,13 +39,14 @@ const CAMPOS = {
   minutos: z.number().int().min(1).max(600).describe("tempo estimado, em minutos"),
   lugares: z.array(z.string()).describe('onde dá para fazer, pelo nome ou id: "No PC", "Na rua"...'),
   quem: z.string().describe("de quem se espera, ou com quem"),
+  rotina: z.boolean().describe("true marca como rotina; false tira (volta a ser de plano ou avulsa)"),
 };
 const NO_PLANO = { plano: z.string().describe("id do plano (ver_planos mostra)"), escala: z.string().describe("id da escala do plano") };
 const lista = z.enum([...COMUNS, "referencia"]).describe("entrada (Caixa de entrada), proximas (Próximas ações), aguardando, umdia (Um dia, talvez) ou referencia (Anotações)");
 const titulo = z.string().describe("o que fazer, numa linha");
 const mapear = (campos, fn) => Object.fromEntries(Object.entries(campos).map(([k, s]) => [k, fn(s, k).optional()]));
 const opcionais = (campos) => mapear(campos, (s) => s);
-const NAO_LIMPA = ["hoje", "urgente", "importante", "sapo"];  // nestes, false ja diz "tirar"
+const NAO_LIMPA = ["hoje", "urgente", "importante", "sapo", "rotina"];  // nestes, false ja diz "tirar"
 const limpaveis = (campos) => mapear(campos, (s, k) => (NAO_LIMPA.includes(k) ? s : s.nullable().describe(s.description)));
 
 const semAcento = (t) => umaLinha(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -59,7 +60,7 @@ function idsDosLugares(app, pedidos) {
 // Do pedido para os campos do app (criarTarefa, editarTarefa). So entra o que foi pedido; null limpa.
 function camposDoApp(app, args) {
   const c = {}, hoje = diaDeHoje(), limpaOu = (v, fn) => (v === null ? null : fn(data(v)));
-  for (const k of ["titulo", "nota", "lista", "hoje", "urgente", "importante", "sapo", "minutos", "quem", "plano", "escala"]) if (args[k] !== undefined) c[k] = args[k];
+  for (const k of ["titulo", "nota", "lista", "hoje", "urgente", "importante", "sapo", "minutos", "quem", "plano", "escala", "rotina"]) if (args[k] !== undefined) c[k] = args[k];
   if (args.titulo !== undefined && !umaLinha(args.titulo)) erro("o título não pode ficar vazio");
   if (args.dia !== undefined) c.dia = limpaOu(args.dia, (d) => {
     if (d.hora) erro(`${entreAspas(args.dia, 40)} tem hora, e "dia" não toca: para um horário, use lembrete`);
@@ -87,6 +88,7 @@ function conferirCombinacao(app, c, regra, t) {
   if (final === "referencia" && antes && antes.lista !== final && t.mae) erro(`${entreAspas(antes.titulo)} é um passo de ${entreAspas(t.mae.titulo)} (id ${t.mae.id}), e um passo não vai para Anotações: ele sairia da tarefa-mãe`);
   if (final === "referencia" && (temData(c) || c.plano || c.escala || regra)) erro("Anotações não guarda data, estrela, plano nem repetição; escolha outra lista ou tire esses campos");
   if (["passo", "origem"].includes(final) && temData(c)) erro(`a tarefa está ${final === "passo" ? "como passo de um plano" : "guardada num plano"}, que não tem data; mande também lista: "proximas"`);
+  if (c.rotina !== undefined && ["referencia", "colecao", "passo"].includes(final)) erro("rotina é só de tarefa: anotação, item de lista e passo de plano não têm essa marca");
   if (antes && ["referencia", "origem"].includes(antes.lista) && (c.plano || c.escala)) erro(`a tarefa está em ${LISTAS[antes.lista]}, que não aceita plano; mude a lista antes, num pedido só para isso`);
   if (c.plano !== undefined || c.escala !== undefined) {
     const planoId = c.plano !== undefined ? c.plano : antes && antes.plano;

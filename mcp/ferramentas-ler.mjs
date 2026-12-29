@@ -1,7 +1,7 @@
 // As ferramentas que so leem. Quem as chama (ferramentas.mjs) ja releu o banco e transforma o erro em resposta.
 import { z } from "zod";
 import { resolverData } from "./datas.mjs";
-import { antesEDepois, comCorte, cortar, diaDeHoje, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, LISTAS, MAX_LINHAS, MAX_NOTA, MAX_TEXTO, plural, porExtenso, umaLinha } from "./texto.mjs";
+import { antesEDepois, comCorte, cortar, diaDeHoje, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, LISTAS, MAX_LINHAS, MAX_NOTA, MAX_TEXTO, plural, porExtenso, textoDaPerformance, TIPOS_DE_TAREFA, umaLinha } from "./texto.mjs";
 
 /* ---------- falar com o app ---------- */
 // `codigo` e sempre um texto fixo destes arquivos. O que vem de fora entra so como dado: JSON dentro de JSON.
@@ -14,7 +14,7 @@ export const COM_NOMES = `(i => {
   const mae = maeDe(i), dono = i.plano ? i : mae, p = (dono && PV.planos.get(dono.plano)) || null, e = p ? p.escalas.find(x => x.id === dono.escala) : null;
   const passos = filhosDe(i.id), serie = serieDoItem(i), segue = serie && (!ehDataISO(serie.ate) || proximasDatas(serie.regra, i.serie.data, serie.ate, 1).length > 0);
   const L = listaPorId(listaDoItem(i)), de = L && i.dentroDe ? PV.itens.get(i.dentroDe) : null;
-  return { i, lugares: nomesDosLugares(i), repete: segue ? textoDaRegra(serie.regra) : "",
+  return { i, tipo: tipoDaTarefa(i), lugares: nomesDosLugares(i), repete: segue ? textoDaRegra(serie.regra) : "",
     plano: p ? { id: p.id, destino: p.destino } : null, escala: e ? { id: e.id, nome: e.nome } : null,
     mae: mae ? { id: mae.id, titulo: mae.titulo, prazo: mae.prazo || null } : null,
     passos: { feitos: passos.filter(f => f.feitoEm).length, total: passos.length },
@@ -128,6 +128,7 @@ const verTarefa = {
         passos: filhosDe(id, new Map([...PV.arquivo, ...PV.itens.values()].map(x => [x.id, x])).values()).map(${COM_NOMES}), antigos: subtarefasDe(i).map(s => ({ texto: s.texto, feito: !!s.feito })), diasComIa: iaDe(i) ? iaDiasCom(i) : "",
         naLista: ${NA_LISTA}(i) }; }`, args.id);
     const linhas = [linhaDaTarefa({ ...t, passos: { feitos: extra.passos.filter((p) => p.i.feitoEm).length, total: extra.passos.length } })];
+    if (!["referencia", "colecao"].includes(i.lista)) linhas.push(`Tipo: ${TIPOS_DE_TAREFA[t.tipo]}`);  // anotacao e item de lista nao sao tarefa
     if (extra.aviso) linhas.push(`Tipo de aviso: ${extra.aviso}`);
     if (extra.pasta) linhas.push(`Rota: ${extra.pasta}`);
     if (extra.milhas) linhas.push(`Milhas: ${extra.milhas}`);
@@ -255,6 +256,18 @@ const verComIa = {
   },
 };
 
+const verPerformance = {
+  nome: "ver_performance",
+  descricao: "Lê os números da Performance: concluídas de hoje, da semana e do mês (planos de voo e geral), atrasadas agora, por área e por lista, cada número com o do período anterior até o mesmo ponto. Só leitura.",
+  entrada: z.strictObject({}),
+  async ler(app) {
+    await carregarArquivo(app);
+    // a mesma conta da tela (desempenho.js), com o relogio de Sao Paulo dela
+    const { r, p } = chamar(app, "ms => ({ r: desempenhoDe([...PV.itens.values(), ...PV.arquivo], ms), p: spPartes(ms) })", Date.now());
+    return textoDaPerformance(r, p);
+  },
+};
+
 const MAX_MUDANCAS = 200, DIA = 24 * 3600e3;
 const oQueAIaMudou = {
   nome: "o_que_a_ia_mudou",
@@ -282,4 +295,4 @@ const oQueAIaMudou = {
   },
 };
 
-export const DE_LER = [verHoje, verAgenda, verTarefa, listar, buscar, verPlanos, verPlano, verComIa, oQueAIaMudou];
+export const DE_LER = [verHoje, verAgenda, verTarefa, listar, buscar, verPlanos, verPlano, verComIa, oQueAIaMudou, verPerformance];

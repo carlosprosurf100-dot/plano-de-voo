@@ -5,6 +5,7 @@ export const MAX_LINHAS = 60, MAX_TEXTO = 2000, MAX_NOTA = 20000;
 export const LISTAS = { entrada: "Caixa de entrada", proximas: "Próximas ações", aguardando: "Aguardando", umdia: "Um dia, talvez", referencia: "Anotações",
   passo: "passo de um plano", origem: "guardada num plano", feito: "Concluídos", lixo: "Lixo", colecao: "item de lista" };
 const IA = { mandar: "Para mandar", com: "Com o agente", revisar: "Para revisar" };
+export const TIPOS_DE_TAREFA = { plano: "plano de voo", avulsa: "avulsa", rotina: "rotina" };
 const PLANO = { em_voo: "em voo", pousou: "pousou", rascunho: "rascunho" };
 const CAMPOS = { titulo: "título", nota: "detalhes", hoje: "estrela de hoje", quando: "lembrete", sapo: "sapo do dia", contextos: "lugares", contexto: "lugar", feitoEm: "concluída",
   ia: "com IA", porque: "porquê" };
@@ -63,12 +64,27 @@ export function linhaDaTarefa(t, hoje = diaDeHoje()) {
   if (t.mae) partes.push(`passo de ${entreAspas(t.mae.titulo, 80)} (id ${t.mae.id}${t.mae.prazo ? `, prazo ${porExtenso(t.mae.prazo)}` : ""})`);
   if (t.passos.total) partes.push(`${t.passos.feitos} de ${plural(t.passos.total, "passo feito", "passos feitos")}`);
   if (i.ia) partes.push(`IA: ${estadoIa(i.ia)}`);
-  return "- " + partes.join(" · ");
+  return "- " + partes.join(" · ") + (t.tipo === "rotina" ? " (rotina)" : "");
 }
 
 const escalaFalada = (e) => `${entreAspas(e.nome, 80)} (id ${e.id}${e.feita ? ", feita" : ""}${e.data ? `, até ${porExtenso(e.data)}` : ""})`;
 export const linhaDoPlano = (p, situacao = PLANO[p.estado] || p.estado) => "- Plano " + [entreAspas(p.destino), `id ${p.id}`, situacao, p.data ? `estimativa ${porExtenso(p.data)}` : "",
   (p.escalas || []).length ? `escalas: ${p.escalas.map(escalaFalada).join("; ")}` : "sem escalas"].filter(Boolean).join(" · ");
+
+/* ---------- a Performance ---------- */
+// `r`: o que desempenhoDe devolve (desempenho.js); `p`: o relogio de Sao Paulo da conta (spPartes).
+// Entre parenteses, o periodo anterior ate o mesmo ponto; nas quebras, na ordem hoje · semana · mes.
+export function textoDaPerformance(r, p) {
+  const conta = (c) => [c.hoje, c.semana, c.mes].map(({ n, antes }) => `${n} (${antes})`);
+  const destaque = (c) => { const [, s, m] = conta(c); return `hoje ${c.hoje.n} (ontem até esta hora: ${c.hoje.antes}) · semana ${s} · mês ${m}`; };
+  const geral = (c) => { const [h, s, m] = conta(c); return `hoje ${h} · semana ${s} · mês ${m}`; };
+  const quebra = (titulo, linhas) => (linhas.length ? [`${titulo}: ${linhas.map((l) => `${cortar(umaLinha(l.nome), 60)} ${conta(l).join(" · ")}`).join("; ")}`] : []);
+  return [`Performance em ${p2(p.dia)}/${p2(p.mes)}/${p.ano} às ${p2(p.hora)}:${p2(p.minuto)} (fuso de São Paulo; semana começa na segunda)`,
+    `Planos de voo: ${destaque(r.planos)}`,
+    `Geral: ${geral(r.geral)} · atrasadas agora: ${r.atrasadas}`,
+    ...quebra("Por área (geral)", r.porArea.geral), ...quebra("Por lista (geral)", r.porLista.geral),
+    ...quebra("Por área (planos de voo)", r.porArea.planos), ...quebra("Por lista (planos de voo)", r.porLista.planos)].join("\n");
+}
 
 /* ---------- antes e depois ---------- */
 export const vazio = (v) => v === null || v === undefined || v === "" || v === false || (Array.isArray(v) && !v.length);
