@@ -412,10 +412,10 @@ async function tudo() {
   // a Memoria: o bloco some, e a busca (que refaz so o #mem-corpo) nao o traz de volta
   await clica('#abas [data-ir="memoria"]');
   await clica('[data-acao="memoria-sub"][data-v="anotacoes"]');
-  const cabMem = () => q("#mem-corpo > .mem-cab");
-  cabMem().querySelector(".bloco-x").click(); await pausa(60);
+  const cabMem = () => q("#mem-corpo > .mem-pastas");
+  cabMem().querySelector(":scope > .bloco-x").click(); await pausa(60);
   diz("na Memoria o bloco escondido some de verdade", sumiu(cabMem()) && linha().startsWith("1 bloco escondido"));
-  escreve("#mem-busca", "Exa"); await pausa(60);
+  escreve("#mem-busca", "coles"); await pausa(60);
   diz("digitar na busca da Memoria nao traz o bloco de volta", sumiu(cabMem()) && linha().startsWith("1 bloco escondido"), linha());
   escreve("#mem-busca", ""); await pausa(60);
   // "Ver todos os blocos" traz todos, de todas as abas
@@ -444,6 +444,60 @@ async function tudo() {
   blocosEscondidos.set([...blocosEscondidos.keys()][0], agora() - 31 * 60000);
   document.dispatchEvent(new Event("visibilitychange")); await pausa(40);
   diz("e na volta do segundo plano a tela se refaz sozinha", document.visibilityState === "visible" && !avulsas().hidden && !q(".blocos-escondidos"));
+  // navegacao e controles nunca sao blocos: sem chave, sem x e sem puxador; e o x nunca dentro de botao, link, lista ou tabela
+  const xEmLugarRuim = () => !!q("#palco :is(button, a, table) .bloco-x, #palco :is(ul, ol) > .bloco-x, #palco > :is(button, a, ul, ol, table)[data-bloco]");
+  const controle = (sel, nome) => { const el = q(sel);
+    diz(nome + " nao e bloco: sem chave, sem x", !!el && !el.closest("[data-bloco]") && !el.querySelector(".bloco-x, .bloco-puxa") && !xEmLugarRuim(), el ? el.outerHTML.slice(0, 90) : "nao achei " + sel); };
+  Banco.item(novoItem({ titulo: "Pesquisar fornecedores", lista: "proximas", hoje: diaISO(), ia: { estado: "mandar" }, exemplo: true }));
+  await clica('#abas [data-ir="hoje"]'); await clica('[data-acao="seg"][data-seg="hoje"]');
+  controle("#palco > .hj-quem", "o Quem faz? do Hoje");
+  controle("#palco > .hj-ferramentas", "Montar o dia 1-3-5");
+  await clica('[data-acao="hj-quem"][data-q="ia"]');
+  diz("com Com IA ligado, o Tudo do Quem faz? continua na tela", !!q('#palco > .hj-quem [data-acao="hj-quem"][data-q=""]') && q("#palco > .hj-quem").offsetHeight > 0);
+  await clica('[data-acao="hj-quem"][data-q=""]');
+  await clica('[data-acao="seg"][data-seg="agora"]');
+  controle("#palco > .hj-quem", "o Quem faz? do Agora");
+  await clica('[data-acao="seg"][data-seg="agenda"]');
+  controle("#palco > .ag-topo", "a barra de cima da Agenda (Semana/Mes, setas, Hoje, filtros)");
+  await clica('[data-acao="seg"][data-seg="hoje"]');
+  await clica('#abas [data-ir="entrada"]');
+  controle("#palco > .ent-captura", "a captura da Entrada");
+  await clica('#abas [data-ir="planos"]'); await clica('[data-acao="planos-sub"][data-v="voos"]');
+  controle("#palco > .pl-novo", "Novo plano");
+  T.planoAberto = [...PV.planos.values()][0].id; desenhar(); await pausa(40);
+  controle("#palco > .pl-fim", "o fim do plano (Apagar plano)");
+  T.planoAberto = null; desenhar(); await pausa(40);
+  await clica('[data-acao="planos-sub"][data-v="mapa"]');
+  controle("#palco > .mp-ctrl", "os filtros do Mapa");
+  await clica('[data-acao="planos-sub"][data-v="voos"]');
+  await clica('#abas [data-ir="memoria"]'); await clica('[data-acao="memoria-sub"][data-v="anotacoes"]');
+  controle("#mem-corpo > .mem-cab", "o cabecalho da Memoria (+ Anotacao)");
+  await clica('[data-acao="memoria-sub"][data-v="performance"]');
+  controle("#mem-corpo > .trilho", "o recorte da Performance (Planos / Geral)");
+  // a tela de entrar nao e aba: sem chave, sem x e sem a linha do fim, mesmo com bloco escondido
+  await clica('#abas [data-ir="hoje"]');
+  avulsas().querySelector(":scope > .bloco-x").click(); await pausa(60);
+  PV.precisaEntrar = true; desenhar(); await pausa(60);
+  diz("a tela de entrar nao tem x, nem chave de bloco, nem a linha do fim", !!q("#palco > .entrar") && !q("#palco [data-bloco]") && !q("#palco .bloco-x") && !q("#palco .bloco-puxa") && !q(".blocos-escondidos"));
+  PV.precisaEntrar = false; desenhar(); await pausa(60);
+  diz("depois de entrar, o bloco escondido continua escondido", sumiu(avulsas()) && linha().startsWith("1 bloco escondido"), linha());
+  mostrarTodosOsBlocos(); desenhar(); await pausa(40);
+  // o ceu do dia: escondido, continua escondido quando a hora vira (tarde -> noite) e quando a ultima tarefa e concluida
+  const ceu = () => q("#palco > .ceu-do-dia"), relogio = Date.now;
+  const as = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); const ms = d.getTime(); Date.now = () => ms; };
+  as(17, 50); desenhar(); await pausa(40);
+  ceu().querySelector(":scope > .bloco-x").click(); await pausa(60);
+  diz("o x esconde o ceu do dia (a tarde)", sumiu(ceu()) && ceu().classList.contains("tarde"), ceu().className);
+  as(18, 5); desenhar(); await pausa(40);
+  diz("a hora vira (18h05, o ceu da noite): o ceu continua escondido", ceu().classList.contains("noite") && sumiu(ceu()), ceu().className);
+  const abertas = () => paraHoje().filter(i => !i.feitoEm);
+  for (const i of abertas().slice(1)) { i.feitoEm = agora(); Banco.item(i); }
+  desenhar(); await pausa(40);
+  const ultima = abertas()[0], caixa = ultima && q(`#palco .caixa[data-acao="concluir"][data-id="${ultima.id}"]`);
+  diz("sobra uma tarefa aberta no Hoje, com a caixa de concluir", abertas().length === 1 && !!caixa, abertas().length);
+  await clica(caixa); await pausa(500);
+  diz("concluir a ultima tarefa pousa o dia, e o ceu continua escondido", !abertas().length && ceu().classList.contains("pousou") && sumiu(ceu()) && linha().startsWith("1 bloco escondido"), ceu().className + " / " + linha());
+  Date.now = relogio; mostrarTodosOsBlocos(); desenhar(); await pausa(40);
   diz("nada disso foi para o aparelho nem para as configuracoes", !Object.keys(localStorage).some(c => /bloco/i.test(c)) && !Object.keys(PV.cfg || {}).some(c => /bloco/i.test(c)));
 }
 """

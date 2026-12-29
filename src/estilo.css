@@ -512,7 +512,7 @@ textarea.tri-titulo { min-height: 44px; resize: none; field-sizing: content; fon
 .bloco-x:hover { color: var(--tinta); border-color: var(--tinta-2); }
 .bloco-x svg { width: 16px; height: 16px; transform: rotate(45deg); }
 /* os blocos que cortam o que passa da borda: o x fica dentro. No ceu do Hoje, na ponta da rota (o canto e do "?") */
-.mapa > .bloco-x, .trilho > .bloco-x { top: 6px; right: 6px; }
+.mapa > .bloco-x { top: 6px; right: 6px; }
 .ceu-do-dia > .bloco-x { top: calc(50% - 15px); right: 6px; }
 @media (hover: hover) and (pointer: fine) {
   [data-bloco]:hover .bloco-x, [data-bloco]:focus-within .bloco-x { display: grid; }

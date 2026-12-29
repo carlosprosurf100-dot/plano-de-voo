@@ -190,3 +190,77 @@ test("o desenho de sempre segue com o palco sem DOM do teste (aplicarBlocos nao 
   m.r(`esconderBloco("k"); desenhar()`);
   m.r(`aplicarBlocos(null); aplicarBlocos({})`);
 });
+
+/* Um palco de mentira para o aplicarBlocos: filhos com tag, classes e id. O matches entende o que o blocos.js pergunta
+   (tag, .classe, #id e tag.classe, separados por virgula); o querySelector nao acha nada (sem titulo, sem x de antes);
+   o html que o desenho poe dentro de cada um fica em .html. */
+const PALCO_DE_MENTIRA = `var __el = (tag, classes = [], filhos = [], id = "") => {
+  const el = { tagName: tag.toUpperCase(), id, dataset: {}, hidden: false, children: filhos, html: [],
+    classList: Object.assign([...classes], { add(c) { if (!this.includes(c)) this.push(c); }, contains(c) { return this.includes(c); } }),
+    matches: sel => sel.split(",").map(s => s.trim()).some(s => {
+      if (s.startsWith("#")) return id === s.slice(1);
+      const p = /^([a-z0-9]*)((?:[.][a-z0-9-]+)*)$/.exec(s);
+      return !!p && (!p[1] || p[1] === tag) && p[2].split(".").filter(Boolean).every(c => el.classList.includes(c));
+    }),
+    querySelector: () => null, closest: () => null, insertAdjacentHTML(onde, h) { el.html.push(h); } };
+  return el;
+};`;
+
+test("navegacao e controles nunca sao blocos: a barra da Agenda, o Quem faz?, as fileiras de botoes", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r(PALCO_DE_MENTIRA);
+  /* cada um e so controle: a barra de cima da Agenda (Semana/Mes, setas, Hoje, filtros), o filtro Quem faz?, Montar o dia
+     1-3-5, Novo plano / Novo processo, os botoes do fim do plano e do processo, os filtros do Mapa, a captura da Entrada,
+     uma fileira de pilulas solta (o recorte da Performance) */
+  for (const [tag, classes] of [["div", ["ag-topo"]], ["div", ["hj-quem"]], ["div", ["hj-ferramentas"]], ["div", ["pl-novo"]], ["div", ["pl-fim"]],
+    ["div", ["mp-ctrl"]], ["form", ["cartao", "ent-captura"]], ["div", ["trilho"]], ["div", ["entrar"]]]) {
+    const r = m.r(`blocosDe(__el("div", [], [__el(${JSON.stringify(tag)}, ${JSON.stringify(classes)}), __el("section", ["secao"])])).map(b => b.classList.join(".")).join(",")`);
+    assert.equal(r, "secao", classes.join(".") + " nao e bloco");
+  }
+  // dentro do embrulho da Memoria: o cabecalho (+ Anotacao, Esvaziar o lixo) nao e bloco; as pastas sao
+  assert.equal(m.r(`blocosDe(__el("div", [], [__el("div", ["mem-corpo"], [__el("div", ["mem-cab"]), __el("div", ["mem-pastas"])], "mem-corpo")])).map(b => b.classList.join(".")).join(",")`), "mem-pastas");
+  // o desenho nao poe chave nem x neles
+  m.r(`var __agTopo = __el("div", ["ag-topo"]), __hjQuem = __el("div", ["hj-quem"]), __sec = __el("section", ["secao"]); aplicarBlocos(__el("div", [], [__agTopo, __hjQuem, __sec]))`);
+  for (const v of ["__agTopo", "__hjQuem"]) {
+    assert.equal(m.r(`${v}.dataset.bloco`), undefined, v + " sem chave");
+    assert.equal(m.r(`${v}.html.length`), 0, v + " sem x");
+  }
+  assert.ok(m.r("__sec.dataset.bloco"), "a secao continua bloco");
+  assert.equal(m.r("__sec.html.length"), 1, "com o x");
+});
+
+test("a tela de entrar e a de carregar nao tem blocos", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r(PALCO_DE_MENTIRA);
+  m.r(`esconderBloco("qualquer")`);  // com bloco escondido, a linha do fim apareceria
+  m.r(`PV.precisaEntrar = true; var __form = __el("div", ["cartao"]), __p = __el("div", [], [__form]); aplicarBlocos(__p)`);
+  assert.equal(m.r("__form.dataset.bloco"), undefined, "entrar: sem chave");
+  assert.equal(m.r("__form.html.length"), 0, "entrar: sem x");
+  assert.equal(m.r("__p.html.length"), 0, "entrar: sem a linha do fim");
+  m.r(`PV.precisaEntrar = false; PV.pronto = false; var __esq = __el("div", ["esqueleto"]); aplicarBlocos(__el("div", [], [__esq]))`);
+  assert.equal(m.r("__esq.dataset.bloco"), undefined, "carregando: sem chave");
+  m.r(`PV.pronto = true; aplicarBlocos(__el("div", [], [__esq]))`);
+  assert.ok(m.r("__esq.dataset.bloco"), "pronto e dentro: volta a valer");
+});
+
+test("o ceu do dia tem a mesma chave de manha, a noite e pousado", () => {
+  const m = carregar({ agoraEm: AGORA });
+  const ceu = classes => m.r(`digitalDoBloco(${bloco("header", classes, "nada", "")})`);
+  assert.equal(ceu(["ceu-do-dia", "tarde"]), ceu(["ceu-do-dia", "noite"]), "a hora vira: o mesmo ceu");
+  assert.equal(ceu(["ceu-do-dia", "tarde"]), ceu(["ceu-do-dia", "tarde", "pousou"]), "a ultima tarefa concluida: o mesmo ceu");
+  assert.equal(ceu(["ceu-do-dia", "manha"]), ceu(["ceu-do-dia", "madrugada", "pousou"]));
+  assert.notEqual(ceu(["ceu-do-dia", "tarde"]), ceu(["aviso", "tarde"]), "as outras classes contam");
+});
+
+test("o x nunca vai dentro de botao, link, lista ou tabela", () => {
+  const m = carregar({ agoraEm: AGORA });
+  m.r(PALCO_DE_MENTIRA);
+  for (const tag of ["button", "a", "ul", "ol", "table"]) {
+    m.r(`var __b = __el(${JSON.stringify(tag)}, ["algo"]); aplicarBlocos(__el("div", [], [__b]))`);
+    assert.ok(m.r("__b.dataset.bloco"), tag + ": continua bloco (o puxar vale)");
+    assert.equal(m.r("__b.html.length"), 0, tag + ": sem x dentro");
+  }
+  m.r(`var __s = __el("section", ["secao"]), __d = __el("p", ["sub"]); aplicarBlocos(__el("div", [], [__s, __d]))`);
+  assert.equal(m.r("__s.html.length"), 1, "secao: com o x");
+  assert.equal(m.r("__d.html.length"), 1, "paragrafo: botao dentro de p vale");
+});

@@ -5,6 +5,7 @@
    Hangar), os filhos dele. Navegacao e controles nunca somem (BLOCOS_NAO). A tela e refeita a cada mudanca, entao o bloco
    e reconhecido pela chave: a tela (aba, sub, plano ou processo aberto) + data-secao, senao id, senao a digital (tag,
    classes e o titulo sem os algarismos: "Rotina 2 de 5" e "Rotina 3 de 5" sao o mesmo bloco) + a ordem entre iguais.
+   A tela de entrar e a de carregar nao sao abas: ali nada vira bloco.
    O estado e so desta pagina (nada no banco, no localStorage ou no cfg): fechar e abrir o app traz tudo de volta, e cada
    bloco volta sozinho 30 minutos depois de escondido, no proximo desenho. Trocar de aba nao traz de volta.
 
@@ -13,7 +14,12 @@
    o eixo, como no gestos.js. No PC, o x do canto (so com mouse) faz o mesmo. */
 const BLOCOS_VOLTAM_MS = 30 * 60 * 1000;
 const blocosEscondidos = new Map();  // chave -> quando escondeu (ms)
-const BLOCOS_NAO = "nav, .segmentos-linha, .campo, .pg-nav, .pg-per, .pc-topo, .ls-fileira, .blocos-escondidos";
+/* nunca sao blocos: a navegacao (abas, sub-abas, segmentos), a busca e cada fileira que e so controle ou filtro: a barra de
+   cima da Agenda (Semana/Mes, setas, Hoje, filtros), o Quem faz?, Montar o dia 1-3-5, Novo plano / destino / processo,
+   os botoes do fim do plano e do processo, os filtros do Mapa, o cabecalho da Memoria (+ Anotacao, Esvaziar o lixo), a
+   captura da Entrada, uma fileira de pilulas solta (o recorte da Performance); e a tela de entrar */
+const BLOCOS_NAO = "nav, .segmentos-linha, .campo, .pg-nav, .pg-per, .pc-topo, .ls-fileira, .ag-topo, .hj-quem, .hj-ferramentas, .pl-novo, " +
+  ".pl-fim, .mp-ctrl, .mem-cab, .ent-captura, .trilho, .entrar, .blocos-escondidos";
 const BLOCOS_EMBRULHO = "#mem-corpo, .hg";
 const BLOCOS_ROLAM = ".trilho, .av-grafico, .ls-quadro, .ls-arvore, .pg-dias.mes, .ag-rolo, canvas";
 const BLOCOS_NAO_PUXA = "[data-deslizar], [data-solta] [data-arrasta], input, textarea, select, [contenteditable], " + BLOCOS_ROLAM;
@@ -21,11 +27,15 @@ const BLOCOS_NAO_PUXA = "[data-deslizar], [data-solta] [data-arrasta], input, te
    details:only-of-type: a dobra que e o bloco todo (a Rotina do Hoje); uma lista de dobras (as pastas) nao tem titulo */
 const BLOCOS_TITULO = [":scope > header h2", ":scope > header", ":scope > summary", ":scope > details > summary", ".faixa-cab", "h2", "h3", "label.rotulo"];
 const BLOCOS_PUXADOR = ":scope > header, :scope > summary, :scope > details:only-of-type > summary, .faixa-cab";
+/* classes de estado, que mudam com o uso e nao fazem outro bloco: o ceu do dia muda com a hora e ao pousar (hjCeu) */
+const BLOCOS_ESTADOS = ["madrugada", "manha", "tarde", "noite", "pousou"];
+/* onde um botao dentro seria invalido ou nao apareceria: o bloco continua (o puxar vale), sem o x */
+const BLOCOS_SEM_X = "button, a, ul, ol, dl, table, select, canvas";
 
 const chaveDaTelaDosBlocos = () => [T.rota, subAtual() || "", T.planoAberto || "", T.processoAberto || ""].join("|");
 function digitalDoBloco(el) {
   const t = BLOCOS_TITULO.map(s => el.querySelector(s)).find(Boolean);
-  const classes = [...el.classList].filter(c => !c.startsWith("bloco-"));
+  const classes = [...el.classList].filter(c => !c.startsWith("bloco-") && !BLOCOS_ESTADOS.includes(c));
   const titulo = t ? String(t.textContent || "").replace(/\d+/g, "").replace(/\s+/g, " ").trim() : "";
   return [String(el.tagName).toLowerCase(), ...classes].join(".") + "|" + titulo;
 }
@@ -58,6 +68,7 @@ const botaoEsconderBloco = () => `<button type="button" class="bloco-x" data-aca
 function aplicarBlocos(raiz) {
   const palco = raiz && typeof raiz.closest === "function" ? raiz.closest("#palco") || raiz : raiz;
   if (!palco || !palco.children || typeof palco.querySelector !== "function") return;
+  if (PV.precisaEntrar || !PV.pronto) return;  // entrar e carregar: nao sao abas
   vencerBlocos(agora());
   const tela = chaveDaTelaDosBlocos(), vistos = new Map();
   let escondidos = 0;
@@ -69,7 +80,7 @@ function aplicarBlocos(raiz) {
     if (puxa) puxa.classList.add("bloco-puxa");
     /* a dobra fechada so mostra o summary: o x dela mora ali */
     const ondeX = (el.tagName === "DETAILS" && el.querySelector(":scope > summary")) || el;
-    if (!ondeX.querySelector(":scope > .bloco-x")) ondeX.insertAdjacentHTML("beforeend", botaoEsconderBloco());
+    if (!el.matches(BLOCOS_SEM_X) && !ondeX.querySelector(":scope > .bloco-x")) ondeX.insertAdjacentHTML("beforeend", botaoEsconderBloco());
     if (blocosEscondidos.has(chave)) { el.hidden = true; el.dataset.blocoEscondido = "1"; escondidos++; }
     else if (el.dataset.blocoEscondido) { el.hidden = false; delete el.dataset.blocoEscondido; }
   }
