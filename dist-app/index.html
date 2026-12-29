@@ -976,6 +976,7 @@ a.escolha { text-decoration: none; }  /* Abrir o site: um link com cara de escol
 .lb-texto .titulo { font-weight: 600; overflow-wrap: anywhere; }
 .lb-botoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .lb-botoes > .bt { padding: 8px 4px; text-align: center; }
+.lb-botoes.sd-botoes { grid-template-columns: repeat(2, minmax(0, 1fr)); }  /* Sem data: quatro botoes, 2 x 2 */
 /* uma linha do Registro: a hora, quem e onde em cima; o titulo e as frases embaixo (o toque abre) */
 .ficha.log { grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .ficha.log .corpo { padding: 8px 12px; gap: 3px; overflow-wrap: anywhere; }
@@ -4833,6 +4834,117 @@ function voltarLembranca(id) {
   return true;
 }
 
+"use strict";
+/* semdata.js (5.5): o bloco "Sem data" do Hoje mostra uma tarefa sem data por vez, para ela nao ficar esquecida. So a
+   escolha e o que ainda aparece; o cartao mora no telas-hoje.js.
+
+   - Entram: Proximas e Aguardando sem dia, lembrete, prazo nem estrela (a mae com passo aberto da o lugar ao passo da
+     vez, se ela e o passo estao sem data) e, de cada plano em voo, so a proxima acao (passo ou tarefa).
+   - Rodizio: nenhuma se repete antes de passarem todas; a importante e a parada ha 30 dias tem mais chance.
+   - A vez troca a cada abertura do app (do zero, ou na volta depois de LB_FORA, como as lembrancas) e no "Ver outra".
+   - Nada vai para o banco: a da vez e as ja vistas ficam so no aparelho (SD e uma copia no localStorage). */
+
+const SD_DIA_MS = 86400000;
+const SD_PARADA_MS = 30 * SD_DIA_MS;
+const SD_CHAVE = "pv:semdata";
+const SD_LISTAS = ["proximas", "aguardando"];
+const SD_APOIO = ["referencia", "colecao"];  // no plano, material de apoio, nao um passo por fazer
+const SD_FORA = ["entrada", "umdia", "referencia", "colecao", "lixo", "feito"];  // a mae numa delas segura o passo fora
+
+/* Sem armazenamento (o MCP, o navegador bloqueado) ou estragado: vazio. */
+function sdDoAparelho() {
+  try { const v = JSON.parse(localStorage.getItem(SD_CHAVE) || "null") || {}; return { id: typeof v.id === "string" ? v.id : null, vistos: lbIds(v.vistos) }; }
+  catch (e) { return { id: null, vistos: [] }; }
+}
+function sdGuardarNoAparelho() {
+  try { localStorage.setItem(SD_CHAVE, JSON.stringify({ id: SD.id, vistos: SD.vistos })); } catch (e) { /* vale so nesta pagina */ }
+}
+/* A da vez, as ja mostradas na rodada (na ordem), a vez pedida (abrir do zero ja pede) e quando saiu da tela. */
+const SD = Object.assign({ pedida: true, saiuEm: 0 }, sdDoAparelho());
+
+/* ---- quem entra ---- */
+const semDataLivre = i => !i.dia && !i.quando && !i.prazo && !i.hoje && !i.feitoEm;
+/* A proxima acao do plano, passo ou tarefa (o passo que virou tarefa continua no lugar dele): a primeira aberta, nas
+   escalas por fazer em ordem e depois sem escala. A nota de referencia e o item de lista sao apoio do plano: nao contam. */
+function sdProximaAcao(plano) {
+  for (const id of [...plano.escalas.filter(e => !e.feita).map(e => e.id), null]) {
+    const acao = acoesDoPlano(plano.id, id).find(i => !i.feitoEm && !SD_APOIO.includes(i.lista));
+    if (acao) return acao;
+  }
+  return null;
+}
+/* A tarefa (ou o passo dela: vale a escala da mae) de um plano em voo, fora de escala concluida. */
+function sdPresaAoPlano(i) {
+  const plano = planoVivoDe(i);
+  if (!plano || plano.estado !== "em_voo") return false;
+  const escala = escalaValida(plano, (i.plano ? i : maeDe(i)).escala);
+  return !plano.escalas.some(e => e.id === escala && e.feita);
+}
+function candidatosSemData(itens = [...PV.itens.values()]) {
+  const todos = [...itens], naLista = i => SD_LISTAS.includes(i.lista);
+  const maeDoPasso = i => (i.pai ? acharItem(i.pai) : null);  // acha tambem a do lixo, que o maeDe esconde
+  /* a data ou a estrela da mae ja agenda o passo da vez dela (o Hoje o mostra): passo so entra se os dois estao livres */
+  const livre = i => { const mae = maeDoPasso(i); return semDataLivre(i) && (!mae || semDataLivre(mae)); };
+  /* a lista e conferida de novo depois da troca: o passo da vez pode estar na Entrada ou no Um dia. O passo de um passo
+     do plano so entra pelo plano, e o de uma mae de lista que fica de fora nao entra. A tarefa de um plano em voo (ou o
+     passo dela) tambem so entra pelo plano, quando e a proxima acao dele; a que sobrou de uma escala ja concluida, que a
+     caminhada do plano pula, segue a lista */
+  const tarefas = trocarMaesPelaVez(todos.filter(i => naLista(i) && !i.feitoEm), todos, { soLiberados: true }).filter(i => {
+    const mae = maeDoPasso(i);
+    return naLista(i) && !sdPresaAoPlano(i) && !(mae && (mae.lista === "passo" || SD_FORA.includes(mae.lista)));
+  });
+  /* a proxima acao com passos dentro dela da o lugar ao passo da vez; ela e o passo tem de estar numa lista que entra */
+  const serve = i => i.lista === "passo" || naLista(i);
+  const doPlano = planosVivos().map(sdProximaAcao).filter(a => a && serve(a))
+    .map(a => passoDaVez(a.id, todos) || a).filter(serve);
+  return [...new Map([...tarefas, ...doPlano].filter(livre).map(i => [i.id, i])).values()];
+}
+
+/* ---- o sorteio ---- */
+const pesoSemData = (i, agoraMs) => 1 + (i.importante ? 1 : 0) + (agoraMs - Math.max(i.mudado || 0, i.criado || 0) >= SD_PARADA_MS ? 1 : 0);
+/* { id, vistos }: sorteia, pelo peso, uma que ainda nao saiu nesta rodada. Passadas todas, a rodada recomeca, sem
+   repetir na virada a ultima mostrada. So contas: nao mexe no aparelho. */
+function escolherSemData(cands, vistos, sorteio = Math.random, agoraMs = agora()) {
+  if (!cands.length) return { id: null, vistos };
+  let resto = cands.filter(c => !vistos.includes(c.id)), antes = vistos;
+  if (!resto.length) {
+    antes = [];
+    resto = cands.length > 1 ? cands.filter(c => c.id !== vistos[vistos.length - 1]) : cands;
+  }
+  let ponto = sorteio() * resto.reduce((s, c) => s + pesoSemData(c, agoraMs), 0);
+  const saiu = resto.find(c => (ponto -= pesoSemData(c, agoraMs)) < 0) || resto[resto.length - 1];
+  return { id: saiu.id, vistos: antes.concat(saiu.id) };
+}
+
+/* ---- na pagina ---- */
+/* { item, total } ou null. A da vez fica enquanto ainda entra e ninguem pediu outra. */
+function semDataDaVez(agoraMs = agora()) {
+  const cands = candidatosSemData();
+  if (!cands.length) return null;  // nada muda: a leitura do banco pode nao ter chegado
+  let item = SD.pedida ? null : cands.find(c => c.id === SD.id);
+  if (!item) {
+    const novo = escolherSemData(cands, SD.vistos, Math.random, agoraMs);
+    SD.id = novo.id; SD.vistos = novo.vistos; SD.pedida = false;
+    sdGuardarNoAparelho();
+    item = cands.find(c => c.id === novo.id);
+  }
+  return { item, total: cands.length };
+}
+/* O "Ver outra": sorteia de novo agora (com uma so, ela mesma). */
+function verOutraSemData() {
+  SD.pedida = true;
+  return semDataDaVez();
+}
+/* A tela saiu ou voltou, como no lbAoMudarVisibilidade: a volta depois de LB_FORA pede outra e devolve true. */
+function sdAoMudarVisibilidade(estado, agoraMs) {
+  if (estado === "hidden") { SD.saiuEm = agoraMs; return false; }
+  if (estado !== "visible") return false;
+  const voltou = SD.saiuEm > 0 && agoraMs - SD.saiuEm >= LB_FORA;
+  SD.saiuEm = 0;
+  if (voltou) SD.pedida = true;
+  return voltou;
+}
+
 // As acoes sobre uma tarefa, so a parte dos dados: criar, editar, concluir, adiar, lixo e repetir.
 // Sem tela: nada de brinde, celebracao, desenhar nem pergunta. As telas (ficha.js, folhas-tarefa.js, agente-ia.js)
 // guardam a parte visual e chamam estas funcoes para gravar; o servidor MCP chama as mesmas, sem pagina nenhuma.
@@ -6371,6 +6483,7 @@ const AJUDA = {
   compartilhar: ["Compartilhar", "Convide alguém pelo e-mail da conta dele no Plano de Voo. Quando ele aceitar, a lista aparece para ele e ele guarda itens nela. Só quem criou a lista muda o nome, o formato, as colunas e apaga. Só os itens da lista são compartilhados: tarefas, planos e anotações continuam só seus. Um dia não se compartilha."],
   relembrar: ["Relembrar", "Ligado, os itens desta lista aparecem no Hoje, revezando com as outras listas ligadas, e trocam toda vez que você abre o app. Sem hora e sem cobrança: é só para a lista não ficar esquecida. Desligado, a lista só aparece quando você abre. Vale para esta lista, em todos os aparelhos."],
   lembranca: ["Para relembrar", "2 itens de cada vez das listas com o Relembrar ligado, para nada ficar esquecido nelas. Eles trocam toda vez que você abre o app, ou volta para ele depois de 15 minutos ou mais. Cada lista vai na ordem dela, um item de cada vez, e as listas se revezam; no fim da lista, ela recomeça. O PC e o celular seguem a mesma fila: um continua de onde o outro parou. Fazer hoje vira tarefa de hoje, e Marcar data, tarefa com o dia que você escolher: nos dois casos o item continua na lista, com a marca. Agora não tira o item desta tela, e outro não entra no lugar. Tocar no texto abre o item."],
+  semdata: ["Sem data", "Uma tarefa sem data por vez, para nenhuma ficar esquecida. Entram as de Próximas e de Aguardando sem dia, lembrete, prazo nem estrela e, de cada plano em voo, só o próximo passo. A cada abertura do app (ou volta depois de 15 minutos) aparece outra, e Ver outra troca na hora; nenhuma se repete antes de passarem todas. Mostrar não muda nada: só Dar data, Concluir e Lixeira mexem na tarefa."],
   formatos: ["Formatos", "Quatro jeitos de ver a mesma lista. Lista: um embaixo do outro. Com tick: cada item ganha uma caixa para ticar, e os ticados descem para o fim. Kanban: colunas lado a lado, como etapas (quero ver, vendo, visto). Organograma: a árvore de quem está dentro de quem. Trocar o formato não muda nenhum item."],
   colunas: ["Colunas do kanban", "Cada coluna é uma etapa, da esquerda para a direita. Leve o item com os botões do cartão ou arrastando. A última coluna é a dos feitos: levar um item para ela o tica, e ticar em outro formato também o leva para lá. Mude os nomes, a ordem e quantas são (de 2 a 6) em ⋯ › Colunas do kanban."],
   organograma: ["Organograma", "A lista como uma árvore: cada item com os que estão dentro dele logo abaixo, ligados por uma linha. Toque na seta para recolher ou abrir um ramo. Para pôr um item dentro de outro, arraste-o para o meio dos que já estão dentro dele, ou toque no item e use Colocar dentro de… No celular, a árvore larga rola de lado dentro da própria caixa."],
@@ -10489,6 +10602,7 @@ function hjCorpoEmTres(ms) {
     `<section class="secao hj-avulsas" data-secao="avulsas">${cab("Tarefas avulsas", "hjavulsas", t.avulsas)}` +
       `${t.avulsas.length ? linhas(t.avulsas) : diaVazio ? vazio(...HJ_NADA) : ""}${linhaRapida("hoje", "Algo para fazer hoje…")}</section>`,
     hjLembranca(),
+    hjSemData(),
     t.rotina.length ? `<div class="secao hj-rotina" data-secao="rotina">${secaoRecolhivel("hj-rotina", `Rotina ${conta(t.rotina)}`, linhas(t.rotina), true, "hjrotina")}</div>` : "",
   ].filter(Boolean).join("\n");
 }
@@ -10704,6 +10818,32 @@ function hjConferirHorarios() {
   if (marcaDosHorarios() !== hjMarcaVista) desenhar();
 }
 
+/* Sem data (semdata.js), logo depois de Para relembrar: uma tarefa sem data por vez e o total. O texto abre a ficha;
+   Concluir e o da linha de tarefa, a Lixeira e a da ficha. Sem os dados (ou antes de entrar) nao sorteia: uma leitura
+   pela metade recomecaria o rodizio. Sem nenhuma, nada. */
+function hjSemData() {
+  const vez = PV.pronto && !PV.precisaEntrar ? semDataDaVez() : null;
+  return vez ? hjSecao("semdata", "Sem data", "semdata", hjCartaoSemData(vez)) : "";
+}
+function hjCartaoSemData({ item: it, total }) {
+  const id = esc(it.id), p = hjPlanoDe(it);
+  const onde = p ? String(p.destino || "").replace(/^Exemplo: /, "") : it.lista === "aguardando" ? "Aguardando" : "Próximas";
+  const botao = (acao, nome, mais = "", forte) => `<button type="button" class="bt${forte ? " forte" : ""}" data-acao="${acao}" data-id="${id}"${mais}>${nome}</button>`;
+  return `<div class="cartao lb-cartao"><button type="button" class="lb-texto" data-acao="editar" data-id="${id}">` +
+    `<small class="lb-lista">${esc(onde)}</small>${linhaDaMae(it)}<span class="titulo">${esc(it.titulo) || '<span class="apagado">(sem título)</span>'}</span></button>` +
+    `<small class="lb-lista">${plural(total, "tarefa sem data", "tarefas sem data")}</small>` +
+    `<div class="lb-botoes sd-botoes">${botao("hj-sd-data", "Dar data", "", true)}${botao("concluir", "Concluir", ' data-para="feita"')}` +
+    `${botao("hj-sd-lixo", "Lixeira")}${botao("hj-sd-outra", "Ver outra")}</div></div>`;
+}
+/* Dar data: o Agendar do menu rapido; o passo do plano nao tem data, entao abre o Virar tarefa. */
+function hjDarData(id) {
+  const it = acharItem(id);
+  if (!it) return desenhar();
+  if (it.lista === "passo") return abrirVirarTarefa(id);
+  abrirMenuRapido(id);
+  ACOES["rapido-agendar"]({ id });
+}
+
 registrarTela("hoje", telaHoje);
 registrarAba("hoje", "Hoje", ICO.hoje, 1);
 registrarAcoes({
@@ -10734,6 +10874,10 @@ registrarAcoes({
   "hj-lemb-hoje"(d) { if (!toqueRepetido()) hjFazerHojeDaLembranca(d.id); },
   "hj-lemb-data"(d) { if (!toqueRepetido()) abrirVirarTarefa(d.id); },
   "hj-lemb-nao"(d) { if (!toqueRepetido()) hjDispensarLembranca(d.id); },
+  /* o bloco Sem data: a proxima tarefa entra no mesmo lugar, entao a Lixeira e o Ver outra travam o toque repetido */
+  "hj-sd-data"(d) { if (!toqueRepetido()) hjDarData(d.id); },
+  "hj-sd-lixo"(d) { if (toqueRepetido()) return; botoesMudaram(); fxLixo(d.id); },
+  "hj-sd-outra"() { if (toqueRepetido()) return; botoesMudaram(); verOutraSemData(); desenhar(); },
   /* nao confirmadas */
   "hj-aviso-resp"(d) {
     if (toqueRepetido() || !["feito", "adiado", "visto"].includes(d.r) || (d.r === "adiado" && !["10", "60", "amanha"].includes(d.o))) return;
@@ -16999,7 +17143,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "5.4";
+const VERSAO = "5.5";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
@@ -19158,6 +19302,9 @@ window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); 
   /* a volta para a tela depois de 15 min conta como abertura: troca os cartoes da lembranca (lembranca.js). Sem nuvem
      escolhe ja; na nuvem, quem escolhe e o aoMudarDados da releitura do voltouRede (o ouvinte abaixo) */
   document.addEventListener("visibilitychange", () => { if (lbAoMudarVisibilidade(document.visibilityState, agora()) && !Banco.nuvem && lembrarSePuder(agora())) desenhar(); });
+  /* o mesmo para o bloco Sem data (semdata.js): a volta pede outra tarefa e redesenha na hora, tambem na nuvem (a
+     releitura pode demorar ou nao vir, e o cartao nao deve trocar debaixo do dedo) */
+  document.addEventListener("visibilitychange", () => { if (sdAoMudarVisibilidade(document.visibilityState, agora())) desenhar(); });
   if (Banco.nuvem) {
     Cap.fotos = Banco.fotos;
     window.addEventListener("online", () => Banco.voltouRede());
