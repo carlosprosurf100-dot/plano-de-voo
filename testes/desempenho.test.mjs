@@ -130,3 +130,14 @@ test("tipoNoHoje continua igual", () => {
   assert.equal(m.r('planoVivoDe(PV.itens.get("passo")).id'), "p");
   assert.equal(m.r('hjPlanoDe(PV.itens.get("avu"))'), null);
 });
+
+test("passo herda a area da mae pelo plano", () => {
+  const m = carregar({ agoraEm: AGORA, planos: [Object.assign({}, PLANO, { rota: "saude" })], itens: [
+    tarefa("mae", { lista: "feito", feitoEm: sp(2026, 12, 9, 9), plano: "p", escala: "e1" }),
+    feita("passo", { pai: "mae", ordem: 0 }),
+  ] });
+  m.r('PV.arquivo = [PV.itens.get("mae")]; PV.itens.delete("mae")');  // a mae ja saiu para o arquivo
+  const d = m.r(`desempenhoDe([...PV.itens.values(), ...PV.arquivo], ${AGORA})`);
+  for (const chave of ["planos", "geral"])
+    assert.deepEqual(d.porArea[chave].map(l => [l.id, l.hoje.n, l.hoje.antes]), [["saude", 1, 1]], chave);
+});

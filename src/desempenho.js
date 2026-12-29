@@ -89,7 +89,8 @@ function desempenhoDe(itens, ms) {
       else if (feito >= p.antesDe && feito <= p.antesAte) marcas.push([k, "antes"]);
     }
     if (!marcas.length) continue;
-    const rota = rotaDoItem(i) || null, nomeDaRota = () => (rota ? rotaPorId(rota).nome : "Sem área");
+    /* o passo sem area propria fica na da mae (que pode vir do plano dela) */
+    const rota = rotaDoItem(i) || rotaDoItem(maeDe(i)) || null, nomeDaRota = () => (rota ? rotaPorId(rota).nome : "Sem área");
     const daLista = listaDoItemEm(i, listas), temLista = daLista !== "" && daLista !== LISTA_UMDIA;
     for (const [chave, conta] of tipoDaTarefa(i) === "plano" ? [["planos", planos], ["geral", geral]] : [["geral", geral]]) {
       somarNaConta(conta, marcas);
