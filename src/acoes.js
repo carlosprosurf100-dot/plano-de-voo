@@ -97,8 +97,9 @@ window.addEventListener("popstate", () => { if ($("#visor")) fecharVisor(true); 
   /* a volta para a tela depois de 15 min conta como abertura: troca os cartoes da lembranca (lembranca.js). Sem nuvem
      escolhe ja; na nuvem, quem escolhe e o aoMudarDados da releitura do voltouRede (o ouvinte abaixo) */
   document.addEventListener("visibilitychange", () => { if (lbAoMudarVisibilidade(document.visibilityState, agora()) && !Banco.nuvem && lembrarSePuder(agora())) desenhar(); });
-  /* o mesmo para o bloco Sem data (semdata.js): a volta pede outra tarefa; na nuvem, o desenho vem da releitura */
-  document.addEventListener("visibilitychange", () => { if (sdAoMudarVisibilidade(document.visibilityState, agora()) && !Banco.nuvem) desenhar(); });
+  /* o mesmo para o bloco Sem data (semdata.js): a volta pede outra tarefa e redesenha na hora, tambem na nuvem (a
+     releitura pode demorar ou nao vir, e o cartao nao deve trocar debaixo do dedo) */
+  document.addEventListener("visibilitychange", () => { if (sdAoMudarVisibilidade(document.visibilityState, agora())) desenhar(); });
   if (Banco.nuvem) {
     Cap.fotos = Banco.fotos;
     window.addEventListener("online", () => Banco.voltouRede());

@@ -482,6 +482,7 @@ function hjCorpoEmTres(ms) {
     `<section class="secao hj-avulsas" data-secao="avulsas">${cab("Tarefas avulsas", "hjavulsas", t.avulsas)}` +
       `${t.avulsas.length ? linhas(t.avulsas) : diaVazio ? vazio(...HJ_NADA) : ""}${linhaRapida("hoje", "Algo para fazer hoje…")}</section>`,
     hjLembranca(),
+    hjSemData(),
     t.rotina.length ? `<div class="secao hj-rotina" data-secao="rotina">${secaoRecolhivel("hj-rotina", `Rotina ${conta(t.rotina)}`, linhas(t.rotina), true, "hjrotina")}</div>` : "",
   ].filter(Boolean).join("\n");
 }
@@ -697,6 +698,32 @@ function hjConferirHorarios() {
   if (marcaDosHorarios() !== hjMarcaVista) desenhar();
 }
 
+/* Sem data (semdata.js), logo depois de Para relembrar: uma tarefa sem data por vez e o total. O texto abre a ficha;
+   Concluir e o da linha de tarefa, a Lixeira e a da ficha. Sem os dados (ou antes de entrar) nao sorteia: uma leitura
+   pela metade recomecaria o rodizio. Sem nenhuma, nada. */
+function hjSemData() {
+  const vez = PV.pronto && !PV.precisaEntrar ? semDataDaVez() : null;
+  return vez ? hjSecao("semdata", "Sem data", "semdata", hjCartaoSemData(vez)) : "";
+}
+function hjCartaoSemData({ item: it, total }) {
+  const id = esc(it.id), p = hjPlanoDe(it);
+  const onde = p ? String(p.destino || "").replace(/^Exemplo: /, "") : it.lista === "aguardando" ? "Aguardando" : "Próximas";
+  const botao = (acao, nome, mais = "", forte) => `<button type="button" class="bt${forte ? " forte" : ""}" data-acao="${acao}" data-id="${id}"${mais}>${nome}</button>`;
+  return `<div class="cartao lb-cartao"><button type="button" class="lb-texto" data-acao="editar" data-id="${id}">` +
+    `<small class="lb-lista">${esc(onde)}</small>${linhaDaMae(it)}<span class="titulo">${esc(it.titulo) || '<span class="apagado">(sem título)</span>'}</span></button>` +
+    `<small class="lb-lista">${plural(total, "tarefa sem data", "tarefas sem data")}</small>` +
+    `<div class="lb-botoes sd-botoes">${botao("hj-sd-data", "Dar data", "", true)}${botao("concluir", "Concluir", ' data-para="feita"')}` +
+    `${botao("hj-sd-lixo", "Lixeira")}${botao("hj-sd-outra", "Ver outra")}</div></div>`;
+}
+/* Dar data: o Agendar do menu rapido; o passo do plano nao tem data, entao abre o Virar tarefa. */
+function hjDarData(id) {
+  const it = acharItem(id);
+  if (!it) return desenhar();
+  if (it.lista === "passo") return abrirVirarTarefa(id);
+  abrirMenuRapido(id);
+  ACOES["rapido-agendar"]({ id });
+}
+
 registrarTela("hoje", telaHoje);
 registrarAba("hoje", "Hoje", ICO.hoje, 1);
 registrarAcoes({
@@ -727,6 +754,10 @@ registrarAcoes({
   "hj-lemb-hoje"(d) { if (!toqueRepetido()) hjFazerHojeDaLembranca(d.id); },
   "hj-lemb-data"(d) { if (!toqueRepetido()) abrirVirarTarefa(d.id); },
   "hj-lemb-nao"(d) { if (!toqueRepetido()) hjDispensarLembranca(d.id); },
+  /* o bloco Sem data: a proxima tarefa entra no mesmo lugar, entao a Lixeira e o Ver outra travam o toque repetido */
+  "hj-sd-data"(d) { if (!toqueRepetido()) hjDarData(d.id); },
+  "hj-sd-lixo"(d) { if (toqueRepetido()) return; botoesMudaram(); fxLixo(d.id); },
+  "hj-sd-outra"() { if (toqueRepetido()) return; botoesMudaram(); verOutraSemData(); desenhar(); },
   /* nao confirmadas */
   "hj-aviso-resp"(d) {
     if (toqueRepetido() || !["feito", "adiado", "visto"].includes(d.r) || (d.r === "adiado" && !["10", "60", "amanha"].includes(d.o))) return;

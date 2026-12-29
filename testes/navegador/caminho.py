@@ -13,6 +13,8 @@ Dois caminhos, cada um numa pagina limpa:
         mostra a linha "Ver todos os blocos"; Desfazer; a linha de tarefa ainda conclui; puxar na vertical nao esconde; as
         barras do mes do Progresso seguem rolando de lado; o x do PC; trocar de aba nao traz de volta; a busca da Memoria
         mantem escondido; os 30 minutos.
+  5.5 - o bloco Sem data: uma tarefa e o total; o texto abre a ficha; Ver outra; Concluir; Lixeira e Desfazer; Dar data;
+        esconder o bloco e trazer de volta; a volta depois de 15 minutos fora.
 
 O Edge escondido roda com movimento (--force-prefers-no-reduced-motion): sem isso ele pede movimento reduzido e o confete
 nem comeca. A transicao de tela (startViewTransition) fica desligada nestas paginas: no Edge escondido ela nunca termina
@@ -512,6 +514,56 @@ async function tudo() {
   diz("nada disso foi para o aparelho nem para as configuracoes", !Object.keys(localStorage).some(c => /bloco/i.test(c)) && !Object.keys(PV.cfg || {}).some(c => /bloco/i.test(c)));
 }
 """
+FLUXO_55 = FLUXO_54.split("async function tudo()")[0] + r"""
+async function tudo() {
+  await clica('#abas [data-ir="hoje"]');
+  await clica('[data-acao="seg"][data-seg="hoje"]');
+  // os exemplos sem data ganham um dia: sobram so as quatro daqui
+  for (let k = 0; k < 20 && candidatosSemData().length; k++) for (const i of candidatosSemData()) { i.dia = diaMais(agora(), 30); Banco.item(i); }
+  for (const n of ["Sem data um", "Sem data dois", "Sem data três", "Sem data quatro"]) Banco.item(novoItem({ titulo: n, lista: "proximas", exemplo: true }));
+  desenhar(); await pausa(40);
+  const bloco = () => q('#palco [data-secao="semdata"]'), titulo = () => bloco() && bloco().querySelector(".titulo").textContent;
+  const daVez = () => bloco() && bloco().querySelector('[data-acao="editar"]').dataset.id, botao = a => bloco().querySelector(`[data-acao="${a}"]`);
+  const total = n => !!bloco() && bloco().innerText.includes(n === 1 ? "1 tarefa sem data" : n + " tarefas sem data");
+  diz("o bloco Sem data mostra uma tarefa e o total", !!bloco() && bloco().querySelectorAll(".lb-cartao").length === 1 && total(4), bloco() && bloco().innerText);
+  diz("os quatro botoes cabem no cartao, sem rolar de lado", [...bloco().querySelectorAll(".lb-botoes .bt")].every(b => b.scrollWidth <= b.clientWidth && b.offsetHeight >= 44) &&
+    document.documentElement.scrollWidth <= innerWidth);
+  await clica(botao("editar"));
+  diz("tocar no texto abre a ficha da tarefa", !!q("#folha.ficha-tarefa") && q("#e-titulo").value === titulo());
+  await clica("#folha .fechar");
+  let antes = titulo();
+  await clica(botao("hj-sd-outra"));
+  diz("Ver outra troca a tarefa", titulo() !== antes && total(4), antes + " / " + titulo());
+  let id = daVez();
+  await clica(botao("concluir")); await pausa(300);
+  diz("Concluir tira a tarefa do cartao e o total cai 1", !!PV.itens.get(id).feitoEm && daVez() !== id && total(3), bloco() && bloco().innerText);
+  id = daVez();
+  await clica(botao("hj-sd-lixo"));
+  diz("Lixeira tira a tarefa e o total cai 1", daVez() !== id && total(2) && q("#brinde").innerText.includes("Foi para o lixo"), bloco() && bloco().innerText);
+  await clica('#brinde [data-acao="desfazer"]');
+  diz("Desfazer traz a tarefa de volta", PV.itens.get(id).lista === "proximas" && total(3), bloco() && bloco().innerText);
+  id = daVez();
+  await clica(botao("hj-sd-data"));
+  diz("Dar data abre a escolha de dia", !!q('#folha [data-form="rapido-data"] #r-dia'));
+  escreve("#r-dia", diaMais(agora(), 2));
+  await envia("#r-dia");
+  diz("escolhido o dia, a tarefa sai do cartao", !q("#veu") && PV.itens.get(id).dia === diaMais(agora(), 2) && daVez() !== id && total(2), bloco() && bloco().innerText);
+  await puxa(bloco().querySelector(":scope > header"), -200, 0);
+  diz("puxar o titulo de lado esconde o bloco", sumiu(bloco()) && linha().startsWith("1 bloco escondido"), linha());
+  await clica("#palco > .blocos-escondidos button", "Ver todos os blocos");
+  diz("Ver todos os blocos traz o bloco de volta", !!bloco() && bloco().offsetHeight > 0 && !q(".blocos-escondidos"));
+  // a volta depois de 16 minutos fora (o ouvinte de verdade, do acoes.js)
+  antes = titulo();
+  let estado = "hidden";
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => estado });
+  document.dispatchEvent(new Event("visibilitychange"));
+  const relogio = Date.now, depois = relogio() + 16 * 60000;
+  Date.now = () => depois;
+  estado = "visible"; document.dispatchEvent(new Event("visibilitychange")); await pausa(60);
+  diz("a volta depois de 16 minutos mostra outra tarefa, sem tocar em nada", titulo() !== antes, antes + " / " + titulo());
+  Date.now = relogio; delete document.visibilityState;
+}
+"""
 
 
 def caminhar(nome, fluxo):
@@ -528,7 +580,7 @@ def caminhar(nome, fluxo):
 
 
 ruins = total = 0
-for nome, fluxo in (("4.0", FLUXO_40), ("3.0", FLUXO_30), ("5.4", FLUXO_54)):
+for nome, fluxo in (("4.0", FLUXO_40), ("3.0", FLUXO_30), ("5.4", FLUXO_54), ("5.5", FLUXO_55)):
     linhas = caminhar(nome, fluxo)
     print(f"--- caminho {nome}")
     print("\n".join(linhas))

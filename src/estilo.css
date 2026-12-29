@@ -973,6 +973,7 @@ a.escolha { text-decoration: none; }  /* Abrir o site: um link com cara de escol
 .lb-texto .titulo { font-weight: 600; overflow-wrap: anywhere; }
 .lb-botoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .lb-botoes > .bt { padding: 8px 4px; text-align: center; }
+.lb-botoes.sd-botoes { grid-template-columns: repeat(2, minmax(0, 1fr)); }  /* Sem data: quatro botoes, 2 x 2 */
 /* uma linha do Registro: a hora, quem e onde em cima; o titulo e as frases embaixo (o toque abre) */
 .ficha.log { grid-template-columns: minmax(0, 1fr); min-height: 0; }
 .ficha.log .corpo { padding: 8px 12px; gap: 3px; overflow-wrap: anywhere; }

@@ -138,7 +138,7 @@ test("Mapa: com o que estava guardado e o aparelho recusando gravar, o toque e o
 
 test("Mapa: Fechar tudo grava uma vez so, so com as rotas fechadas", () => {
   const ls = guarda(), conta = { n: 0 }, gravar = ls.setItem;
-  ls.setItem = (k, v) => { conta.n++; gravar(k, v); };
+  ls.setItem = (k, v) => { if (k === "pv:mapa") conta.n++; gravar(k, v); };  // o redesenho (no Hoje) tambem guarda a vez do Sem data
   const m = carregar({ ...MUNDO(), globais: { localStorage: ls } });
   m.r('for (const c of mapaChaves(mapaArvore(""))) mpLembrar(c, true)');
   conta.n = 0;

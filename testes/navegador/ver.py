@@ -225,6 +225,11 @@ CENAS = {
     "listas-levar": ('__lista("lista"); virarPlano(itensDaLista(lsAberta()).find(i => i.titulo === "Breaking Bad").id);',
                      ["#folha #w-levar", "#folha .as-levar|Levar o item de dentro como passo"]),
     # a lembranca no Hoje: um item de dentro (com o nome do de cima) e o nome comprido. Os cartoes da vez moram na pagina (LB)
+    # o bloco Sem data: a de Proximas, com o titulo comprido; a ajuda e o total
+    "hoje-semdata": ('Banco.item(novoItem({ id: "sd-1", titulo: "%s", lista: "proximas", importante: true, exemplo: true })); SD.pedida = false; SD.id = "sd-1"; T.subs.hoje = "hoje"; __ir("hoje"); '
+                     'document.querySelector(\'[data-secao="semdata"]\').scrollIntoView();' % LONGO,
+                     ['[data-secao="semdata"] h2|Sem data', '[data-secao="semdata"] .lb-cartao|sem data', '[data-secao="semdata"] [data-acao="hj-sd-data"]|Dar data',
+                      '[data-secao="semdata"] [data-acao="hj-sd-outra"]|Ver outra']),
     "hoje-lembranca": ('__lista("lista"); var __L = itensDaLista(lsAberta()); LB.pedida = false; LB.dispensados = []; '
                        'LB.ids = [__L.find(i => i.titulo === "Os bastidores").id, __L.find(i => i.titulo.startsWith("Um nome")).id]; T.subs.hoje = "hoje"; __ir("hoje");',
                        ['[data-secao="lembranca"] h2|Para relembrar', ".lb-cartao .de-mae|Episódio final", '.lb-cartao [data-acao="hj-lemb-hoje"]|Fazer hoje',
