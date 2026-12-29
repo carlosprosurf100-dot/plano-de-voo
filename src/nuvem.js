@@ -46,6 +46,10 @@ function criarRetratos() {
 /* A hora da mudanca, sempre depois da versao que ela substitui: se o relogio do outro aparelho estava
    adiantado, o banco recusaria esta mudanca sem avisar. */
 const depoisDe = anterior => Math.max(agora(), (anterior || 0) + 1);
+/* o arquivo com `desde` (buscarArquivo): paginas de 500 (abaixo do teto de 1000 linhas por pedido do banco), no maximo 10.
+   O dono conclui umas 230 tarefas por mes: 5000 linhas em dois meses sobra; passou disso, a tela avisa. */
+const ARQUIVO_PAGINA = 500, ARQUIVO_PAGINAS = 10;
+const ERRO_DO_ARQUIVO = "Não consegui abrir o arquivo agora (sem conexão?).";
 const novaResposta = (dono, r) => Object.assign({ id: "pg-" + novoId(), dono, ate: null, aplicar: false, em: agora() }, r);
 /* O recado da mudanca (lugar.js) vai nos cabecalhos do pedido; o banco o anota no historico. Valor vazio
    ou estranho fica de fora: um cabecalho que o navegador recusasse travaria a fila. */
@@ -634,10 +638,32 @@ function criarBanco(cliente, guarda, opcoes) {
       const op = lerFila().find(o => o.tabela === "config" && o.id === dono);
       enfileirar({ tabela: "config", id: dono, dados: Object.assign({}, op && op.dados, copia(parcial)) });
     },
-    async buscarArquivo() {
-      const r = await cliente.from("itens").select("id,dono,dados").in("lista", ["feito", "lixo"]).order("mudado", { ascending: false }).limit(500);
-      if (r.error) { PV.erro = "Não consegui abrir o arquivo agora (sem conexão?)."; return; }
-      PV.arquivo = r.data.filter(l => !l.dono || l.dono === dono).map(l => copia(l.dados));  // o lixo da lista compartilhada e da dona dela
+    /* O arquivo (feitos e lixo). Sem `desde`: os 500 mais recentes, num pedido so (Concluidos, Lixo, o Hangar...). Com
+       `desde` (ms): tudo o que mudou de la para ca, de ARQUIVO_PAGINA em ARQUIVO_PAGINA, ate a pagina que vem curta ou
+       ARQUIVO_PAGINAS paginas (a Performance: o mes passado inteiro nao cabe nos 500 quando o lixo entra junto). O id
+       desempata o mudado igual (a arrumacao do dia grava muitos no mesmo ms): sem ele as paginas pulariam ou repetiriam
+       linha. PV.arquivoJanela diz o que veio (dados.js). Na falha, ate no meio das paginas: PV.erro, e nada muda. */
+    async buscarArquivo({ desde = null } = {}) {
+      const pedir = () => cliente.from("itens").select("id,dono,dados").in("lista", ["feito", "lixo"]);
+      let linhas, janela = null;
+      if (desde === null) {
+        const r = await pedir().order("mudado", { ascending: false }).limit(500);
+        if (r.error) { PV.erro = ERRO_DO_ARQUIVO; return; }
+        linhas = r.data;
+      } else {
+        linhas = [];
+        janela = { desde, completo: false };
+        for (let k = 0; k < ARQUIVO_PAGINAS && !janela.completo; k++) {
+          const r = await pedir().gte("mudado", new Date(desde).toISOString()).order("mudado", { ascending: false }).order("id", { ascending: true })
+            .range(k * ARQUIVO_PAGINA, (k + 1) * ARQUIVO_PAGINA - 1);
+          if (r.error) { PV.erro = ERRO_DO_ARQUIVO; return; }
+          linhas.push(...r.data);
+          janela.completo = r.data.length < ARQUIVO_PAGINA;
+        }
+      }
+      const vistos = new Set();  // uma linha que mudou entre duas paginas pode vir duas vezes
+      PV.arquivo = linhas.filter(l => (!l.dono || l.dono === dono) && !vistos.has(l.id) && vistos.add(l.id)).map(l => copia(l.dados));  // o lixo da lista compartilhada e da dona dela
+      PV.arquivoJanela = janela;
       for (const i of PV.arquivo) retratos.guardar(i);
     },
     /* ---- o registro (historico): o banco anota sozinho; a pagina so le ----
@@ -709,7 +735,7 @@ function criarBanco(cliente, guarda, opcoes) {
       primeiras.clear();
       PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
       PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
-      PV.arquivo = []; PV.email = ""; PV.erro = ""; PV.pendentes = 0;  // nada do dono anterior fica na memoria da pagina
+      PV.arquivo = []; PV.arquivoJanela = null; PV.email = ""; PV.erro = ""; PV.pendentes = 0;  // nada do dono anterior fica na memoria da pagina
       PV.eu = null; PV.compartilhamentos = []; PV.pessoas = new Map(); PV.donoDe = new Map();
       URLS_DE_FOTO.clear();
       avisar();
@@ -795,7 +821,8 @@ function criarBancoLocal() {
     processo(p) { p.mudado = agora(); PV.processos.set(p.id, p); gravarLocal(); },
     apagarProcesso(id) { PV.processos.delete(id); gravarLocal(); },
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
-    async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); },
+    /* aqui o aparelho tem tudo: o `desde` da Performance nao muda nada, e o arquivo vem inteiro (desde o comeco) */
+    async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); PV.arquivoJanela = { desde: 0, completo: true }; },
     /* a previa nao tem banco: o Historico e o Registro dizem "com internet" */
     historico() { return Promise.resolve(null); },
     primeiraVezDoAparelho() { return Promise.resolve(null); },

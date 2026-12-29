@@ -13,31 +13,38 @@ function guardaFalsa(inicial = {}) {
 }
 
 /* Supabase de mentira: guarda tabelas em memoria, devolve dados CONGELADOS (como o real),
-   pode ficar "fora do ar" e deixa o teste simular um evento ao vivo de outro aparelho. */
+   pode ficar "fora do ar" e deixa o teste simular um evento ao vivo de outro aparelho. Cada leitura fica em
+   estado.consultas ({ tabela, limite, faixa, gte, ordens }); estado.aoConsultar(consulta) = true faz so ela falhar. */
 function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {}) {
   const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), historico: new Map(), processos: new Map(),
     compartilhamentos: new Map(), pessoas: new Map() };
   /* rpcs: as funcoes do banco chamadas ([nome, args]); aoRpc(nome, args): a resposta delas; recusar(nome, linha): o erro do upsert */
   const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, juntarCfg: false, aoSubir: null, semRetorno: false, cabecalhos: [],
-    rpcs: [], aoRpc: null, recusar: null, canais: [] };
+    rpcs: [], aoRpc: null, recusar: null, canais: [], consultas: [], aoConsultar: null };
   const congela = o => { if (o === null || typeof o !== "object") return o; Object.freeze(o); for (const v of Object.values(o)) if (v && typeof v === "object") congela(v); return o; };
   const resposta = data => (estado.foraDoAr ? { data: null, error: { message: "sem rede" } } : { data: congela(JSON.parse(JSON.stringify(data))), error: null });
   function consulta(nome) {
     const filtros = [];
-    let lim = 1000, unico = false, ordem = null;
+    let lim = 1000, unico = false, faixa = null, gte = null;
+    const ordens = [];
     const q = {
       select() { return q; },
       in(campo, valores) { filtros.push(l => valores.includes(l[campo])); return q; },
       eq(campo, valor) { filtros.push(l => l[campo] === valor); return q; },
       lt(campo, valor) { filtros.push(l => l[campo] < valor); return q; },
+      gte(campo, valor) { filtros.push(l => l[campo] >= valor); gte = [campo, valor]; return q; },
+      range(de, ate) { faixa = [de, ate]; return q; },
       not(campo) { const [a, b] = campo.split("->>"); filtros.push(l => (b ? (l[a] || {})[b] : l[a]) != null); return q; },  // so "is null"
       limit(n) { lim = n; return q; },
-      order(campo, { ascending = true } = {}) { ordem = [campo, ascending]; return q; },
+      order(campo, { ascending = true } = {}) { ordens.push([campo, ascending]); return q; },  // a segunda desempata a primeira
       maybeSingle() { unico = true; return q; },
       then(ok, erro) {
+        const consulta = { tabela: nome, limite: lim, faixa, gte, ordens: ordens.slice() };
+        estado.consultas.push(consulta);
+        if (estado.aoConsultar && estado.aoConsultar(consulta)) return Promise.resolve({ data: null, error: { message: "sem rede" } }).then(ok, erro);
         const todas = [...tabelas[nome].values()].filter(l => filtros.every(f => f(l)));
-        if (ordem) todas.sort((a, b) => (a[ordem[0]] > b[ordem[0]] ? 1 : a[ordem[0]] < b[ordem[0]] ? -1 : 0) * (ordem[1] ? 1 : -1));
-        const linhas = todas.slice(0, lim);
+        todas.sort((a, b) => { for (const [c, sobe] of ordens) { const d = a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0; if (d) return sobe ? d : -d; } return 0; });
+        const linhas = (faixa ? todas.slice(faixa[0], faixa[1] + 1) : todas).slice(0, lim);
         return Promise.resolve(resposta(unico ? linhas[0] || null : linhas)).then(ok, erro);
       },
     };
@@ -353,6 +360,82 @@ test("o arquivo traz os 500 mais recentes (ordem por mudado, do mais novo ao mai
   await B.buscarArquivo();
   const ids = new Set(PV.arquivo.map(i => i.id));
   assert.deepEqual([PV.arquivo.length, ids.has("f501"), ids.has("f2"), ids.has("f1"), ids.has("f0")], [500, true, true, false, false]);
+});
+
+/* ---------- o arquivo da Performance (5.4): com `desde`, tudo o que mudou desde entao, de pagina em pagina ---------- */
+const consultasDoArquivo = sb => sb.estado.consultas.filter(c => c.tabela === "itens").map(c => JSON.parse(JSON.stringify(c)));
+const janela = r => JSON.parse(JSON.stringify(r("PV.arquivoJanela")));
+const DESDE = Date.UTC(2026, 10, 1, 3);  // 01/11/2026 00h em Sao Paulo: o comeco do mes passado em dezembro
+const HORA = 3600000;
+
+test("o arquivo sem desde continua um pedido so, os 500 mais recentes, e a janela fica vazia", async () => {
+  const sb = supabaseFalso();
+  for (let k = 0; k < 502; k++) sb.tabelas.itens.set("f" + k, linhaItem("f" + k, { lista: "feito", mudado: 1000 + k }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("PV.arquivoJanela = { desde: 0, completo: true }");  // de uma leitura com janela de antes: a de 500 nao cobre nada
+  sb.estado.consultas.length = 0;
+  await B.buscarArquivo();
+  assert.deepEqual(consultasDoArquivo(sb).map(c => [c.limite, c.faixa, c.gte, c.ordens]), [[500, null, null, [["mudado", false]]]]);
+  assert.equal(PV.arquivo.length, 500);
+  assert.equal(janela(r), null);
+});
+
+test("o arquivo com desde traz tudo desde entao, mesmo passando de 500: os do mes passado, os mais velhos, vem", async () => {
+  const sb = supabaseFalso();
+  // 1100 feitos e no lixo deste mes (os mais novos), 40 concluidos do mes passado (os mais velhos da janela), 5 de antes dela
+  for (let k = 0; k < 1100; k++) sb.tabelas.itens.set("n" + k, linhaItem("n" + k, { lista: k % 2 ? "lixo" : "feito", mudado: Date.UTC(2026, 11, 2) + k * 60000 }));
+  for (let k = 0; k < 40; k++) sb.tabelas.itens.set("m" + k, linhaItem("m" + k, { lista: "feito", feitoEm: DESDE + k * HORA, mudado: DESDE + k * HORA }));
+  for (let k = 0; k < 5; k++) sb.tabelas.itens.set("v" + k, linhaItem("v" + k, { lista: "feito", feitoEm: DESDE - (k + 1) * HORA, mudado: DESDE - (k + 1) * HORA }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.consultas.length = 0;
+  await B.buscarArquivo({ desde: DESDE });
+  const ids = new Set(PV.arquivo.map(i => i.id));
+  assert.equal(PV.arquivo.length, 1140);
+  assert.equal([...Array(40).keys()].filter(k => ids.has("m" + k)).length, 40, "os 40 do mes passado vieram");
+  assert.equal([...Array(5).keys()].filter(k => ids.has("v" + k)).length, 0, "os de antes da janela, nao");
+  const cs = consultasDoArquivo(sb);
+  assert.deepEqual(cs.map(c => c.faixa), [[0, 499], [500, 999], [1000, 1499]], "de 500 em 500, ate a pagina que veio curta");
+  assert.ok(cs.every(c => c.gte && c.gte[0] === "mudado" && c.gte[1] === new Date(DESDE).toISOString()), "so o que mudou desde entao");
+  assert.deepEqual(cs[0].ordens, [["mudado", false], ["id", true]], "o id desempata: as paginas nao pulam nem repetem linha");
+  assert.deepEqual(janela(r), { desde: DESDE, completo: true });
+});
+
+test("o arquivo com desde para no limite de paginas e diz que veio incompleto", async () => {
+  const sb = supabaseFalso();
+  for (let k = 0; k < 5001; k++) sb.tabelas.itens.set("n" + k, linhaItem("n" + k, { lista: "lixo", mudado: DESDE + k * 1000 }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.consultas.length = 0;
+  await B.buscarArquivo({ desde: DESDE });
+  assert.equal(consultasDoArquivo(sb).length, 10, "dez paginas e para");
+  assert.equal(PV.arquivo.length, 5000);
+  assert.deepEqual(janela(r), { desde: DESDE, completo: false });
+});
+
+test("o arquivo com desde: a falha no meio das paginas e a falha de sempre (PV.erro, nada trocado)", async () => {
+  const sb = supabaseFalso();
+  for (let k = 0; k < 1200; k++) sb.tabelas.itens.set("n" + k, linhaItem("n" + k, { lista: "feito", mudado: DESDE + k * 1000 }));
+  const { B, r } = carregar(sb);
+  await B.ligar(() => {});
+  r("PV.arquivo = [novoItem({ id: 'antes', lista: 'feito' })]; PV.arquivoJanela = null; PV.erro = ''");
+  const antes = r("PV.arquivo");
+  sb.estado.aoConsultar = c => c.tabela === "itens" && !!c.faixa && c.faixa[0] === 500;
+  await B.buscarArquivo({ desde: DESDE });
+  assert.equal(r("PV.erro"), "Não consegui abrir o arquivo agora (sem conexão?).");
+  assert.equal(r("PV.arquivo"), antes, "a metade lida nao entra");
+  assert.equal(janela(r), null, "nem conta como completa");
+});
+
+test("o banco local aceita o desde e o ignora: o arquivo e tudo o que esta no aparelho", async () => {
+  const { r } = carregar(supabaseFalso());
+  r("var L = criarBancoLocal(); var localStorage = { getItem: () => null, setItem() {} };");
+  await r("L.ligar(() => {})");
+  r("L.item(novoItem({ id: 'velho', lista: 'feito', feitoEm: 5 })); L.item(novoItem({ id: 'fora', lista: 'lixo' })); L.item(novoItem({ id: 'aberta' }))");
+  await r(`L.buscarArquivo({ desde: ${DESDE} })`);
+  assert.equal(r("PV.arquivo.map(i => i.id).sort().join()"), "fora,velho");
+  assert.deepEqual(janela(r), { desde: 0, completo: true });
 });
 
 test("erro permanente (ex.: foto grande demais) nao trava a fila: sai dela e avisa", async () => {

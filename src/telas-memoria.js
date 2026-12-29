@@ -22,8 +22,10 @@
 
 const MEM_SUBS = [["listas", "Listas"], ["anotacoes", "Anotações"], ["percepcoes", "Percepções"], ["concluidos", "Concluídos"], ["performance", "Performance"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
 const MEM_DICA = { listas: "Procurar na lista…", anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
-/* o arquivo (concluidos e lixo): "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok"; memPedido: o pedido no ar */
-let memArquivo = "nao", memPedido = null;
+/* o arquivo (concluidos e lixo): "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok"; memPedido: o pedido no ar, memNoAr
+   o desde dele (null = os 500 mais recentes; so a Performance pede com desde) e memEsperam quantos esperam ele acabar para
+   pedir o seu */
+let memArquivo = "nao", memPedido = null, memNoAr = null, memEsperam = 0;
 /* id da anotacao -> quando ele a abriu por aqui. So na tela: nunca vai para o banco */
 const memVistas = new Map();
 
@@ -62,31 +64,46 @@ function memVista(ms) {
 }
 
 /* ---------- o arquivo (concluidos e lixo) ---------- */
-/* Pede o arquivo ao banco, sem esperar: a aba se refaz quando ele chega (ou falha). Com um pedido no ar, devolve o
-   mesmo. Chegou = o banco trocou PV.arquivo; na falha, o banco poe o motivo em PV.erro, que apareceria no topo de toda
-   aba: aqui a falha so vira a dica da parte, e o proximo pedido tenta de novo. Resolve com true quando chegou. */
-function memPedirArquivo() {
-  if (memPedido) return memPedido;
+/* Pede o arquivo ao banco, sem esperar: a aba se refaz quando ele chega (ou falha). desde: o da Performance
+   (desdeDoDesempenho); sem ele, os 500 mais recentes. Com um pedido no ar que serve (o mesmo, ou uma janela que comeca
+   antes) e ninguem na fila, devolve o mesmo; senao entra na fila e pede o seu na vez dele. Dois no ar, o que chegasse
+   por ultimo valeria (a Performance contaria os 500 dos Concluidos); na fila, o ultimo pedido e o ultimo a chegar
+   (Concluidos, Performance e Concluidos de novo: ficam os 500). Chegou = o banco trocou PV.arquivo; na falha, o banco
+   poe o motivo em PV.erro, que apareceria no topo de toda aba: aqui a falha so vira a dica da parte, e o proximo pedido
+   tenta de novo. Resolve com true quando chegou. */
+function memPedirArquivo({ desde = null } = {}) {
+  if (memPedido) {
+    if (!memEsperam && (desde === null ? memNoAr === null : memNoAr !== null && memNoAr <= desde)) return memPedido;
+    memEsperam++;
+    const depois = () => { memEsperam--; return memPedirArquivo({ desde }); };
+    return memPedido.then(depois, depois);
+  }
   if (!Banco.buscarArquivo) return Promise.resolve(false);
   memArquivo = "pedindo";
+  memNoAr = desde;
   const antes = PV.arquivo, erroAntes = PV.erro;
   const fim = () => {
     const chegou = PV.arquivo !== antes;
     if (!chegou && PV.erro !== erroAntes) PV.erro = erroAntes;
-    memArquivo = chegou ? "ok" : "nao";
     memPedido = null;
+    if (memEsperam) return chegou;  // quem espera pede o seu agora: a aba se refaz quando ele acabar
+    memArquivo = chegou ? "ok" : "nao";
     if (T.rota === "memoria") desenhar();
     return chegou;
   };
   let pedido;
-  try { pedido = Promise.resolve(Banco.buscarArquivo()); } catch (e) { pedido = Promise.reject(e); }
+  try { pedido = Promise.resolve(desde === null ? Banco.buscarArquivo() : Banco.buscarArquivo({ desde })); } catch (e) { pedido = Promise.reject(e); }
   memPedido = pedido.then(fim, fim);
   return memPedido;
 }
-/* enquanto o arquivo nao chegou: so o que esta no aparelho, e o botao que pede de novo */
-function memParcial() {
-  if (memArquivo === "ok") return "";
-  if (memArquivo === "pedindo") return '<p class="sub mem-parcial" role="status">Buscando os mais antigos…</p>';
+/* O arquivo que a parte precisa: a Performance, tudo desde o comeco do mes passado (desempenho.js); as outras, os 500
+   mais recentes, como sempre. */
+const memPedirDaParte = (sub = memSubAtual()) => memPedirArquivo(sub === "performance" ? { desde: desdeDoDesempenho(agora()) } : {});
+/* enquanto o arquivo nao chegou: so o que esta no aparelho, e o botao que pede de novo. estado: o da Performance, que
+   olha tambem a janela (pfParcial) */
+function memParcial(estado = memArquivo) {
+  if (estado === "ok") return "";
+  if (estado === "pedindo") return '<p class="sub mem-parcial" role="status">Buscando os mais antigos…</p>';
   return '<div class="mem-parcial"><p class="sub">Mostrando só o que está neste aparelho.</p><button type="button" class="bt" data-acao="mem-arquivo">Buscar mais antigos</button></div>';
 }
 
@@ -210,11 +227,11 @@ const ACOES_ANOTACOES = {
 };
 
 /* O que a parte escolhida precisa e nao fica na memoria: Concluidos e Lixo pedem o arquivo (de novo, mesmo ja chegado:
-   o que foi para o lixo em outra aba so aparece assim), o Registro le a primeira pagina. Ao entrar na aba
-   (registrarEntrada) e ao tocar na pilula; nunca ao desenhar. */
+   o que foi para o lixo em outra aba so aparece assim; a Performance, o dela: memPedirDaParte), o Registro le a primeira
+   pagina. Ao entrar na aba (registrarEntrada) e ao tocar na pilula; nunca ao desenhar. */
 function memAoEntrar() {
   const sub = memSubAtual();
-  if (sub === "concluidos" || sub === "performance" || sub === "progresso" || sub === "lixo") return memPedirArquivo();
+  if (sub === "concluidos" || sub === "performance" || sub === "progresso" || sub === "lixo") return memPedirDaParte(sub);
   if (sub === "registro") return carregarRegistro();
   return null;
 }
@@ -230,7 +247,7 @@ registrarAcoes({
     memAoEntrar();
     desenhar();
   },
-  "mem-arquivo"() { if (toqueRepetido()) return; memPedirArquivo(); botoesMudaram(); desenhar(); },
+  "mem-arquivo"() { if (toqueRepetido()) return; memPedirDaParte(); botoesMudaram(); desenhar(); },
   /* Apaga de vez o que esta no lixo (o que esta aqui: o aparelho e o arquivo que chegou). Um brinde so, depois. */
   "esvaziar-lixo"() {
     if (toqueRepetido()) return;

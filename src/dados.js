@@ -4,7 +4,9 @@
    proprio dono le; o PC e o celular enxergam os mesmos dados. Sem banco (pagina
    aberta fora do Claude) roda em modo local, no navegador. */
 
-const PV = { itens: new Map(), planos: new Map(), processos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "",
+/* arquivoJanela: o que PV.arquivo tem (Banco.buscarArquivo): { desde, completo } = tudo o que mudou desde `desde` (ms),
+   completo = false quando a leitura parou no limite de paginas; null = os 500 mais recentes, ou nada lido ainda */
+const PV = { itens: new Map(), planos: new Map(), processos: new Map(), cfg: {}, arquivo: [], arquivoJanela: null, pronto: false, local: false, erro: "",
   precisaEntrar: false, email: "", pendentes: 0,
   tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0,
   eu: null, compartilhamentos: [], pessoas: new Map(), donoDe: new Map() };  // eu: quem esta na conta; donoDe: item de OUTRA pessoa -> dono  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro

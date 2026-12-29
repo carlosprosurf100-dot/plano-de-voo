@@ -103,3 +103,10 @@ function desempenhoDe(itens, ms) {
 }
 /* A seta ao lado do numero: fez mais, fez menos ou igual ao periodo anterior. */
 const setaDe = ({ n, antes }) => (n > antes ? "↑" : n < antes ? "↓" : "=");
+
+/* ---------- o arquivo que a conta precisa ---------- */
+/* Desde quando: o comeco do periodo anterior mais velho (o mes passado). A tela e o MCP pedem ao banco tudo o que mudou
+   desde entao (buscarArquivo com desde, nuvem.js), e nao os 500 mais recentes: a concluida sempre tem mudado >= feitoEm. */
+const desdeDoDesempenho = ms => { const p = periodosSP(ms); return Math.min(...PERIODOS_DA_CONTA.map(k => p[k].antesDe)); };
+/* A leitura parou no limite de paginas (PV.arquivoJanela.completo = false): a tela e o MCP dizem isto. */
+const DESEMPENHO_INCOMPLETO = "Números podem estar incompletos: não consegui ler todas as concluídas do mês passado.";

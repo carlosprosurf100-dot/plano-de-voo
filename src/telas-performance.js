@@ -2,8 +2,9 @@
 /* telas-performance.js: Memoria › Performance. Quantas tarefas foram concluidas hoje, na semana e no mes, cada numero
    com uma seta contra o mesmo pedaco do periodo anterior, nos Planos de voo e no Geral, e a quebra por area e por
    lista. As contas sao as do desempenho.js. So leitura: o recorte das quebras (T.performance = { recorte }) nunca vai
-   para o banco. Conta PV.itens e o arquivo (PV.arquivo, pedido por memAoEntrar como no Progresso). Sem meta e sem
-   verde ou vermelho: a seta tem a cor apagada. Todo texto do usuario passa por esc(). */
+   para o banco. Conta PV.itens e o arquivo (PV.arquivo, pedido por memAoEntrar como no Progresso, mas desde o comeco
+   do mes passado e nao so os 500 mais recentes: memPedirDaParte). Sem meta e sem verde ou vermelho: a seta tem a cor
+   apagada. Todo texto do usuario passa por esc(). */
 
 const PF_RECORTES = [["planos", "Planos de voo"], ["geral", "Geral"]];
 /* [campo da conta, rotulo, o que e o numero anterior] */
@@ -32,9 +33,16 @@ function pfTabela(linhas) {
   const linha = l => `<tr><th scope="row">${esc(l.nome)}</th>${PF_PERIODOS.map(([k, , anterior]) => `<td>${pfNumero(l[k], anterior)}</td>`).join("")}</tr>`;
   return `<div class="cartao"><table class="pf-tabela"><thead><tr><td></td>${PF_PERIODOS.map(([, nome]) => `<th scope="col">${nome}</th>`).join("")}</tr></thead><tbody>${linhas.map(linha).join("")}</tbody></table></div>`;
 }
+/* A linha de cima, a das outras partes (memParcial), mas pela janela que a conta precisa (PV.arquivoJanela, dados.js): o
+   arquivo de 500 que outro pedido trouxe nao conta como chegado, e a janela que parou no limite de paginas avisa. */
+function pfParcial(ms) {
+  const j = PV.arquivoJanela, cobre = memArquivo === "ok" && !!j && j.desde <= desdeDoDesempenho(ms);
+  if (!cobre) return memParcial(memArquivo === "pedindo" ? "pedindo" : "nao");
+  return j.completo ? "" : `<p class="sub mem-parcial pf-incompleto" role="status">${DESEMPENHO_INCOMPLETO}</p>`;
+}
 function performanceCorpo() {
-  const { recorte } = pfEstado(), r = desempenhoDe([...PV.itens.values(), ...PV.arquivo], agora());
-  const cab = `<div class="mem-cab"><p class="sub">O que você concluiu, sem meta.</p>${ajuda("performance")}</div>` + memParcial();
+  const ms = agora(), { recorte } = pfEstado(), r = desempenhoDe([...PV.itens.values(), ...PV.arquivo], ms);
+  const cab = `<div class="mem-cab"><p class="sub">O que você concluiu, sem meta.</p>${ajuda("performance")}</div>` + pfParcial(ms);
   const algum = r.atrasadas > 0 || PF_PERIODOS.some(([k]) => r.geral[k].n || r.geral[k].antes);
   if (!algum) return cab + vazio("Nada concluído ainda", "O que você concluir aparece aqui, comparado com o mesmo pedaço do período anterior.");
   const quebra = (titulo, chave, linhas) => (linhas.length ? secao(titulo, chave, pfTabela(linhas)) : "");
