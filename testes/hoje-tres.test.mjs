@@ -215,3 +215,22 @@ test("ficha: passo de plano e anotação não têm a pílula Rotina", () => {
   m.r('fecharTodasAsFolhas(); abrirEdicao("nota")');
   assert.equal(pilulaRotina(m.html()), undefined);
 });
+
+/* ---------- revisao final ---------- */
+test("o passo de uma tarefa de rotina fica em Rotina, mesmo com a mãe num plano", () => {
+  const m = com([
+    ocorrencia("regar", { titulo: "Regar" }), tarefa("pr1", { hoje: null, pai: "regar", ordem: 0 }),
+    tarefa("mae", { rotina: true, plano: "p", escala: "e1" }), tarefa("pr2", { hoje: null, pai: "mae", ordem: 0 }),
+  ]);
+  assert.deepEqual(["pr1", "pr2"].map(id => m.r(`tipoNoHoje(PV.itens.get(${J(id)}))`)), ["rotina", "rotina"]);
+  const rot = trecho(tela(m), 'data-secao="rotina"');
+  assert.match(rot, /data-id="pr2"[\s\S]*<span class="etq mag">Plano P<\/span>/, "com o nome do plano da mãe");
+});
+
+test("estilo: a linha das Percepções fica lado a lado com o Virar tarefa (a regra do Processo não a empilha)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../src/estilo.css", import.meta.url), "utf8");
+  const regra = (/^\.pc-parte \.pc-linha \{([^}]*)\}/m.exec(css) || [])[1] || "";
+  assert.match(regra, /flex-direction: row/);
+  assert.match(regra, /font-size: inherit/);
+});

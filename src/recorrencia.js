@@ -156,8 +156,11 @@ const ehOcorrencia = it => !!(it && it.serie && typeof it.serie === "object" && 
 /* A serie de uma ocorrencia, se ela ainda existe. */
 const serieDoItem = it => (ehOcorrencia(it) ? serieDe(it.serie.id) : null);
 /* Rotina (5.3): o bloco discreto do fim do Hoje. E rotina a tarefa que ele marcou na ficha (rotina: true) ou a repeticao de uma
-   serie viva que ele nao desmarcou (rotina: false). A marca entra no modelo: as repeticoes que nascem depois a copiam. */
-const ehRotina = it => !!it && (it.rotina === true || (it.rotina !== false && !!serieDoItem(it)));
+   serie viva que ele nao desmarcou (rotina: false). O passo de uma tarefa (passos.js) sem marca propria segue a mae, como segue
+   o plano e o Vence hoje dela (so um nivel: um pai em circulo nao prende a conta). A marca entra no modelo: as repeticoes que
+   nascem depois a copiam. */
+const ehRotinaPropria = it => !!it && (it.rotina === true || (it.rotina !== false && !!serieDoItem(it)));
+const ehRotina = it => !!it && (it.rotina === true || (it.rotina !== false && (!!serieDoItem(it) || (!!it.pai && ehRotinaPropria(maeDe(it))))));
 function seriesGuardadas() {
   const cfg = PV.cfg || {};
   return Object.keys(cfg).filter(k => k.startsWith("serie.")).map(k => [k.slice(6), serieDe(k.slice(6))]).filter(([, s]) => s);

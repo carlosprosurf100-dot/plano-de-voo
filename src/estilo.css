@@ -1143,7 +1143,7 @@ span.mp-rota .mp-b { flex: none; }
 .pc-topo { display: flex; align-items: center; gap: 8px; }
 .pc-topo h2 { margin: 0; flex: 1; min-width: 0; }
 .pc-parte h3 { margin: 6px 0 2px; font-size: .9rem; color: var(--tinta-2); }
-.pc-parte .pc-linha { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--linha); }
+.pc-parte .pc-linha { display: flex; flex-direction: row; font-size: inherit; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--linha); }
 .pc-parte .pc-linha > span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; }
 .pc-parte .pc-linha .bt { flex: none; }
 .pc-anotar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
