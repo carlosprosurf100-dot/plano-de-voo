@@ -3,7 +3,7 @@
    escolha e o que ainda aparece; o cartao mora no telas-hoje.js.
 
    - Entram: Proximas e Aguardando sem dia, lembrete, prazo nem estrela (a mae com passo aberto da o lugar ao passo da
-     vez, se ela e o passo estao sem data) e, de cada plano em voo, so o proximo passo a dar.
+     vez, se ela e o passo estao sem data) e, de cada plano em voo, so a proxima acao (passo ou tarefa).
    - Rodizio: nenhuma se repete antes de passarem todas; a importante e a parada ha 30 dias tem mais chance.
    - A vez troca a cada abertura do app (do zero, ou na volta depois de LB_FORA, como as lembrancas) e no "Ver outra".
    - Nada vai para o banco: a da vez e as ja vistas ficam so no aparelho (SD e uma copia no localStorage). */
@@ -27,14 +27,14 @@ const SD = Object.assign({ pedida: true, saiuEm: 0 }, sdDoAparelho());
 
 /* ---- quem entra ---- */
 const semDataLivre = i => !i.dia && !i.quando && !i.prazo && !i.hoje && !i.feitoEm;
-/* O proximo passo do plano: o primeiro aberto, nas escalas por fazer em ordem e depois sem escala. */
-function sdProximoPasso(plano) {
-  for (const e of plano.escalas) {
-    if (e.feita) continue;
-    const passo = passosAbertos(plano.id, e.id)[0];
-    if (passo) return passo;
+/* A proxima acao do plano, passo ou tarefa (o passo que virou tarefa continua no lugar dele): a primeira aberta, nas
+   escalas por fazer em ordem e depois sem escala. */
+function sdProximaAcao(plano) {
+  for (const id of [...plano.escalas.filter(e => !e.feita).map(e => e.id), null]) {
+    const acao = acoesDoPlano(plano.id, id).find(i => !i.feitoEm);
+    if (acao) return acao;
   }
-  return passosAbertos(plano.id, null)[0] || null;
+  return null;
 }
 function candidatosSemData(itens = [...PV.itens.values()]) {
   const todos = [...itens], naLista = i => SD_LISTAS.includes(i.lista);
@@ -42,13 +42,17 @@ function candidatosSemData(itens = [...PV.itens.values()]) {
   /* a data ou a estrela da mae ja agenda o passo da vez dela (o Hoje o mostra): passo so entra se os dois estao livres */
   const livre = i => { const mae = maeDoPasso(i); return semDataLivre(i) && (!mae || semDataLivre(mae)); };
   /* a lista e conferida de novo depois da troca: o passo da vez pode estar na Entrada ou no Um dia. O passo de um passo
-     do plano so entra pelo plano, e o de uma mae de lista que fica de fora nao entra */
-  const tarefas = trocarMaesPelaVez(todos.filter(i => naLista(i) && !i.feitoEm), todos, { soLiberados: true })
-    .filter(i => { const mae = maeDoPasso(i); return naLista(i) && !(mae && (mae.lista === "passo" || SD_FORA.includes(mae.lista))); });
-  /* o proximo passo com passos dentro dele da o lugar ao passo da vez, como qualquer mae */
-  const passos = planosVivos().map(sdProximoPasso).filter(Boolean)
-    .map(p => passoDaVez(p.id, todos) || p).filter(i => i.lista === "passo" || naLista(i));
-  return [...new Map([...tarefas, ...passos].filter(livre).map(i => [i.id, i])).values()];
+     do plano so entra pelo plano, e o de uma mae de lista que fica de fora nao entra. A tarefa de um plano em voo (ou o
+     passo dela) tambem so entra pelo plano, quando e a proxima acao dele */
+  const tarefas = trocarMaesPelaVez(todos.filter(i => naLista(i) && !i.feitoEm), todos, { soLiberados: true }).filter(i => {
+    const mae = maeDoPasso(i), plano = planoVivoDe(i);
+    return naLista(i) && !(plano && plano.estado === "em_voo") && !(mae && (mae.lista === "passo" || SD_FORA.includes(mae.lista)));
+  });
+  /* a proxima acao com passos dentro dela da o lugar ao passo da vez; ela e o passo tem de estar numa lista que entra */
+  const serve = i => i.lista === "passo" || naLista(i);
+  const doPlano = planosVivos().map(sdProximaAcao).filter(a => a && serve(a))
+    .map(a => passoDaVez(a.id, todos) || a).filter(serve);
+  return [...new Map([...tarefas, ...doPlano].filter(livre).map(i => [i.id, i])).values()];
 }
 
 /* ---- o sorteio ---- */

@@ -50,9 +50,48 @@ test("escala feita fica para tras e o passo sem escala vem por ultimo", () => {
   assert.deepEqual(ids(mundo([passo("velho"), passo("solto", { escala: null })], { planos: [feita] })), ["solto"]);
 });
 
-test("proximo passo com data esconde os seguintes", () => {
-  const m = mundo([passo("s1", { dia: "2027-01-05" }), passo("s2"), passo("s3", { escala: "e2" })], { planos: [voo("p")] });
+/* passo nao guarda data: "o proximo passo tem data" e o passo que virou tarefa (virarTarefa), com o plano e a escala */
+const virar = (m, id, escolha) => assert.equal(m.r(`virarTarefa(PV.itens.get(${J(id)}), ${J(escolha)})`), "");
+const tresPassos = () => mundo([passo("s1"), passo("s2"), passo("s3", { escala: "e2" })], { planos: [voo("p")] });
+/* tarefa do plano: fica em Proximas com o plano e a escala */
+const doPlano = (id, mais = {}) => t(id, Object.assign({ plano: "p", escala: "e1" }, mais));
+
+test("proximo passo virado tarefa com data esconde os seguintes", () => {
+  const m = tresPassos();
+  virar(m, "s1", { modo: "data", dia: "2027-01-05" });
   assert.deepEqual(ids(m), []);
+});
+
+test("proximo passo virado tarefa sem data e o unico do plano", () => {
+  const m = tresPassos();
+  virar(m, "s1", { modo: "sem" });
+  assert.deepEqual(ids(m), ["s1"]);
+});
+
+test("tarefa de escala mais adiante nao entra junto do proximo passo", () => {
+  assert.deepEqual(ids(mundo([passo("s1"), doPlano("t3", { escala: "e2" })], { planos: [voo("p")] })), ["s1"]);
+});
+
+test("a primeira acao do plano pode ser uma tarefa, e o passo seguinte fica de fora", () => {
+  for (const lista of ["proximas", "aguardando"])
+    assert.deepEqual(ids(mundo([doPlano("t1", { lista }), passo("s2")], { planos: [voo("p")] })), ["t1"], lista);
+});
+
+test("primeira acao numa lista que fica de fora: o plano nao mostra nada", () => {
+  for (const lista of ["entrada", "umdia"])
+    assert.deepEqual(ids(mundo([doPlano("t1", { lista }), passo("s2"), filho("f1", "t1")], { planos: [voo("p")] })), [], lista);
+});
+
+test("o passo de uma tarefa do plano conta como do plano", () => {
+  const com = (...itens) => ids(mundo(itens, { planos: [voo("p")] }));
+  assert.deepEqual(com(doPlano("t1"), filho("f1", "t1")), ["f1"]);
+  assert.deepEqual(com(passo("s1"), doPlano("t3", { escala: "e2" }), filho("f3", "t3")), ["s1"]);
+  assert.deepEqual(com(doPlano("t1", { dia: "2027-01-05" }), filho("f1", "t1"), passo("s2")), []);
+});
+
+test("tarefa de plano que nao esta em voo segue a lista", () => {
+  for (const estado of ["rascunho", "pousou"])
+    assert.deepEqual(ids(mundo([doPlano("t1"), doPlano("t2", { escala: "e2" })], { planos: [voo("p", { estado })] })), ["t1", "t2"], estado);
 });
 
 test("plano que nao esta em voo nao entra", () => {
