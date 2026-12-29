@@ -1,0 +1,175 @@
+// O bloco "Sem data" do Hoje (src/semdata.js): quem entra, os pesos, o rodizio e o estado do aparelho.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { carregar } from "./apoio-telas.mjs";
+
+const J = JSON.stringify;
+const AGORA = new Date(2026, 11, 29, 12, 0).getTime();
+const DIA = 864e5, MIN = 60000;
+/* tarefa solta e recente (o apoio poe os itens de teste num plano) */
+const t = (id, mais = {}) => Object.assign({ id, lista: "proximas", plano: null, escala: null, criado: AGORA - DIA }, mais);
+const passo = (id, mais = {}) => Object.assign({ id, lista: "passo", criado: AGORA - DIA }, mais);
+const voo = (id, mais = {}) => Object.assign({ id, estado: "em_voo", escalas: [{ id: "e1", nome: "Um", feita: false }, { id: "e2", nome: "Dois", feita: false }] }, mais);
+const mundo = (itens = [], mais = {}) => carregar(Object.assign({ agoraEm: AGORA, itens }, mais));
+const ids = m => m.r("candidatosSemData().map(i => i.id)").sort();
+const vez = m => { const v = m.r("semDataDaVez(agora())"); return v && v.item.id; };
+const outra = m => { m.r("verOutraSemData()"); return vez(m); };
+const disco = (inicial) => {
+  const d = new Map(inicial === undefined ? [] : [["pv:semdata", inicial]]);
+  return { d, globais: { localStorage: { getItem: k => (d.has(k) ? d.get(k) : null), setItem: (k, v) => d.set(k, String(v)), removeItem: k => d.delete(k) } } };
+};
+
+test("entra so proximas e aguardando sem data", () => {
+  const m = mundo([t("a"), t("b", { lista: "aguardando" }), t("dia", { dia: "2027-01-05" }),
+    t("quando", { quando: "2027-01-05T09:00" }), t("prazo", { prazo: "2027-01-05" })]);
+  assert.deepEqual(ids(m), ["a", "b"]);
+});
+
+test("fica de fora entrada um dia referencia lista lixo e concluida", () => {
+  const m = mundo([t("e", { lista: "entrada" }), t("u", { lista: "umdia" }), t("r", { lista: "referencia" }),
+    t("c", { lista: "colecao", colecao: "x" }), t("l", { lista: "lixo" }), t("f", { lista: "feito", feitoEm: AGORA }),
+    t("pf", { feitoEm: AGORA })]);
+  assert.deepEqual(ids(m), []);
+});
+
+test("estrela de hoje tira do bloco", () => {
+  const m = mundo([t("a", { hoje: "2026-12-29" }), t("velha", { hoje: "2026-12-01" }), t("b")]);
+  assert.deepEqual(ids(m), ["b"]);
+});
+
+test("do plano so o proximo passo sem data", () => {
+  const m = mundo([passo("s2", { escala: "e2" }), passo("feito", { feitoEm: AGORA }), passo("s1"), passo("s1b"),
+    passo("solto", { escala: null })], { planos: [voo("p")] });
+  assert.deepEqual(ids(m), ["s1"]);
+});
+
+test("escala feita fica para tras e o passo sem escala vem por ultimo", () => {
+  const feita = voo("p", { escalas: [{ id: "e1", nome: "Um", feita: true }, { id: "e2", nome: "Dois", feita: false }] });
+  assert.deepEqual(ids(mundo([passo("velho"), passo("solto", { escala: null }), passo("s2", { escala: "e2" })], { planos: [feita] })), ["s2"]);
+  assert.deepEqual(ids(mundo([passo("velho"), passo("solto", { escala: null })], { planos: [feita] })), ["solto"]);
+});
+
+test("proximo passo com data esconde os seguintes", () => {
+  const m = mundo([passo("s1", { dia: "2027-01-05" }), passo("s2"), passo("s3", { escala: "e2" })], { planos: [voo("p")] });
+  assert.deepEqual(ids(m), []);
+});
+
+test("plano que nao esta em voo nao entra", () => {
+  const m = mundo([passo("r", { plano: "r" }), passo("x", { plano: "x" })],
+    { planos: [voo("r", { estado: "rascunho" }), voo("x", { estado: "pousou" })] });
+  assert.deepEqual(ids(m), []);
+});
+
+test("mae com passo aberto da lugar ao passo da vez", () => {
+  const m = mundo([t("mae"), t("f1", { pai: "mae", ordem: 0 }), t("f2", { pai: "mae", ordem: 1 })]);
+  assert.deepEqual(ids(m), ["f1"]);
+  const datado = mundo([t("mae"), t("f1", { pai: "mae", ordem: 0, dia: "2027-01-05" }), t("f2", { pai: "mae", ordem: 1 })]);
+  assert.deepEqual(ids(datado), []);
+  const umdia = mundo([t("mae"), t("f1", { pai: "mae", ordem: 0, lista: "umdia" }), t("f2", { pai: "mae", ordem: 1 })]);
+  assert.deepEqual(ids(umdia), []);
+});
+
+test("importante e parada ha 30 dias pesam mais", () => {
+  const m = mundo();
+  const peso = i => m.r(`pesoSemData(${J(i)}, ${AGORA})`);
+  const velha = AGORA - 30 * DIA;
+  assert.equal(peso({ criado: AGORA - DIA }), 1);
+  assert.equal(peso({ criado: AGORA - DIA, importante: true }), 2);
+  assert.equal(peso({ criado: velha }), 2);
+  assert.equal(peso({ criado: velha, mudado: AGORA - DIA }), 1);
+  assert.equal(peso({ criado: velha + 1 }), 1);
+  assert.equal(peso({ criado: velha, mudado: velha, importante: true }), 3);
+});
+
+test("o sorteio segue os pesos", () => {
+  const m = mundo();
+  const c = [{ id: "a", criado: AGORA }, { id: "b", criado: AGORA, importante: true }];
+  const sai = x => m.r(`escolherSemData(${J(c)}, [], () => ${x}, ${AGORA}).id`);
+  assert.equal(sai(0.33), "a");
+  assert.equal(sai(0.34), "b");
+  assert.equal(sai(0.999999), "b");
+});
+
+test("rodizio nao repete antes de passar todas", () => {
+  const m = mundo(["a", "b", "c", "d"].map(id => t(id)));
+  for (const s of [0, 0.999999]) {
+    const r = m.r(`(() => { let v = []; const sai = [];
+      for (let k = 0; k < 12; k++) { const e = escolherSemData(candidatosSemData(), v, () => ${s}); v = e.vistos; sai.push(e.id); }
+      return sai; })()`);
+    for (let k = 0; k < 12; k += 4) assert.equal(new Set(r.slice(k, k + 4)).size, 4);
+    for (let k = 1; k < 12; k++) assert.notEqual(r[k], r[k - 1]);  // nem na virada da rodada
+  }
+});
+
+test("a da vez fica ate pedirem outra", () => {
+  const m = mundo(["a", "b", "c"].map(id => t(id)));
+  const primeira = vez(m);
+  assert.equal(vez(m), primeira);
+  assert.equal(m.r("semDataDaVez(agora()).total"), 3);
+  assert.notEqual(outra(m), primeira);
+});
+
+test("a da vez que deixa de entrar da lugar a outra", () => {
+  const m = mundo(["a", "b"].map(id => t(id)));
+  const primeira = vez(m);
+  m.r(`PV.itens.get(${J(primeira)}).dia = "2027-01-05"`);
+  assert.equal(vez(m), primeira === "a" ? "b" : "a");
+});
+
+test("nova candidata entra na rodada", () => {
+  const m = mundo(["a", "b"].map(id => t(id)));
+  const sai = [vez(m)];
+  m.r(`PV.itens.set("n", novoItem(${J(t("n", { titulo: "n" }))}))`);
+  sai.push(outra(m), outra(m));
+  assert.deepEqual(sai.sort(), ["a", "b", "n"]);
+});
+
+test("o aparelho guarda a da vez e as vistas; abrir do zero segue o rodizio", () => {
+  const { d, globais } = disco();
+  const itens = ["a", "b", "c"].map(id => t(id));
+  const sai = [0, 1, 2].map(() => vez(mundo(itens, { globais })));
+  assert.deepEqual(sai.sort(), ["a", "b", "c"]);
+  assert.equal(JSON.parse(d.get("pv:semdata")).vistos.length, 3);
+});
+
+test("estado do aparelho estragado vale vazio", () => {
+  for (const cru of ["{", "5", "null", J({ id: 7, vistos: "a" }), J({ id: "sumiu", vistos: [1, null, "sumiu"] })]) {
+    assert.equal(vez(mundo([t("a")], { globais: disco(cru).globais })), "a", cru);
+  }
+});
+
+test("volta depois de 15 min fora pede outra", () => {
+  const m = mundo(["a", "b"].map(id => t(id)));
+  const primeira = vez(m);
+  const sair = min => m.r(`sdAoMudarVisibilidade("hidden", agora()); __agora += ${min * MIN}; sdAoMudarVisibilidade("visible", agora())`);
+  assert.equal(sair(14), false);
+  assert.equal(vez(m), primeira);
+  assert.equal(sair(15), true);
+  assert.notEqual(vez(m), primeira);
+});
+
+test("a partida liga a volta para a tela", () => {
+  const acoes = readFileSync(new URL("../src/acoes.js", import.meta.url), "utf8");
+  assert.match(acoes, /sdAoMudarVisibilidade\(document\.visibilityState, agora\(\)\)/);
+});
+
+test("uma candidata so: ver outra mostra a mesma", () => {
+  const m = mundo([t("a")]);
+  assert.equal(vez(m), "a");
+  assert.equal(outra(m), "a");
+  assert.equal(outra(m), "a");
+});
+
+test("sem candidata: null", () => {
+  const m = mundo([]);
+  assert.equal(m.r("semDataDaVez(agora())"), null);
+  assert.equal(m.r("verOutraSemData()"), null);
+  assert.equal(m.r("escolherSemData([], ['x']).id"), null);
+});
+
+test("mostrar nao grava no banco", () => {
+  const m = mundo([t("a"), t("b"), passo("s1")], { planos: [voo("p")] });
+  vez(m); outra(m); outra(m); outra(m);
+  assert.equal(m.r("__gravou.length + __cfg.length"), 0);
+});
