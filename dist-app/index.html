@@ -499,6 +499,31 @@ textarea.tri-titulo { min-height: 44px; resize: none; field-sizing: content; fon
 .fundo-deslizar[data-lado="direita"] { background: var(--verde); justify-content: flex-start; }
 .fundo-deslizar[data-lado="esquerda"] { background: var(--tinta-2); justify-content: flex-end; }
 
+/* ---------- esconder um bloco (blocos.js): o puxador desliza de lado; no PC, o x do canto ---------- */
+:where([data-bloco]) { position: relative; }  /* o x se apoia no bloco; uma regra de classe que posicione o bloco vence esta */
+.bloco-puxa { touch-action: pan-y; }  /* de lado e do gesto; de cima para baixo continua rolando a tela */
+.bloco-puxando { z-index: 2; will-change: transform; -webkit-user-select: none; user-select: none; }
+.bloco-voltando { transition: transform .2s ease-out, opacity .2s ease-out; }
+.bloco-saindo { pointer-events: none; transition: transform .18s ease-in, opacity .18s ease-in, max-height .26s ease-in, padding .26s ease-in, margin-bottom .26s ease-in; }
+.bloco-saindo.bloco-fecha { max-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; margin-bottom: -16px; overflow: hidden; }  /* -16: o vao entre os blocos */
+/* o x fica no canto de cima, um pouco acima da borda, e o toque de 44 px sobe e vai para a esquerda: por dentro do bloco
+   ele quase nao entra, e o "?" e os botoes do canto seguem livres. A direita nao passa dos 16 px de margem do palco. So
+   aparece com mouse (abaixo) */
+.bloco-x { display: none; position: absolute; z-index: 3; top: -22px; right: -15px; width: 30px; height: 30px; padding: 0; border: 1px solid var(--linha);
+  border-radius: 50%; background: var(--folha); color: var(--tinta-2); box-shadow: var(--sombra-leve); place-items: center; cursor: pointer; }
+.bloco-x::after { content: ""; position: absolute; top: -15px; left: -15px; width: 44px; height: 44px; border-radius: 50%; }
+.bloco-x:hover { color: var(--tinta); border-color: var(--tinta-2); }
+.bloco-x svg { width: 16px; height: 16px; transform: rotate(45deg); }
+/* os blocos que cortam o que passa da borda: o x fica dentro. No ceu do Hoje, na ponta da rota (o canto e do "?") */
+.mapa > .bloco-x { top: 6px; right: 6px; }
+.ceu-do-dia > .bloco-x { top: calc(50% - 15px); right: 6px; }
+@media (hover: hover) and (pointer: fine) {
+  [data-bloco]:hover .bloco-x, [data-bloco]:focus-within .bloco-x { display: grid; }
+}
+.blocos-escondidos { margin: 0; text-align: center; font-size: .9rem; color: var(--tinta-2); }
+.blocos-escondidos button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; border: 0; background: none; color: var(--destaque);
+  font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
 /* ---------- a ficha da tarefa e as folhas da tarefa (ficha.js, folhas-tarefa.js) ---------- */
 .ficha-corpo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 textarea.ficha-titulo { min-height: 44px; resize: none; field-sizing: content; font: 600 1.35rem/1.25 var(--titulo); letter-spacing: .01em; overflow-wrap: anywhere; }
@@ -1025,6 +1050,24 @@ a.escolha { text-decoration: none; }  /* Abrir o site: um link com cara de escol
 .pg-dia { font-size: .78rem; color: var(--tinta-2); white-space: nowrap; }
 .pg-seq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
+/* ---------- Performance (telas-performance.js): hoje, semana e mes; a seta tem sempre a cor apagada ---------- */
+.pf-cab { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pf-cab h2 { font-size: 1.05rem; }
+.pf-destaque { border-color: var(--destaque); }
+.pf-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; }
+.pf-cel { min-width: 0; display: grid; justify-items: center; gap: 4px; }
+.pf-num { display: flex; align-items: baseline; justify-content: center; gap: 4px; }
+.pf-num b { font-size: 1.6rem; }
+.pf-destaque .pf-num b { font-size: 2.2rem; }
+.pf-seta { color: var(--tinta-2); font-size: .95rem; }
+.pf-atrasadas { margin-top: 10px; }
+.pf-tabela { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.pf-tabela th, .pf-tabela td { padding: 6px 0; text-align: right; white-space: nowrap; }
+.pf-tabela thead th { width: 3.8rem; font: 600 max(12px, .72rem)/1.2 var(--titulo); letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-2); }
+.pf-tabela tbody th { text-align: left; font-weight: 400; font-size: .95rem; white-space: normal; overflow-wrap: anywhere; padding-right: 6px; }
+.pf-tabela tbody tr { border-top: 1px solid var(--linha); }
+.pf-tabela .pf-seta { margin-left: 3px; }
+
 /* ---------- Agenda (Hoje › Agenda): a semana e o mes, so para olhar ----------
    A semana rola por dentro (.ag-rolo): o cabecalho dos dias e a faixa "dia inteiro" presos no alto, as horas presas na
    esquerda. 48 px por hora (--ag-hora, o mesmo AG_HORA_PX do telas-agenda.js); todo item tem 44 px de toque. No celular
@@ -1351,7 +1394,9 @@ const NUVEM = conexaoNaPartida({ url: "https://nuwspqbuemkwinrfwqri.supabase.co"
    proprio dono le; o PC e o celular enxergam os mesmos dados. Sem banco (pagina
    aberta fora do Claude) roda em modo local, no navegador. */
 
-const PV = { itens: new Map(), planos: new Map(), processos: new Map(), cfg: {}, arquivo: [], pronto: false, local: false, erro: "",
+/* arquivoJanela: o que PV.arquivo tem (Banco.buscarArquivo): { desde, completo } = tudo o que mudou desde `desde` (ms),
+   completo = false quando a leitura parou no limite de paginas; null = os 500 mais recentes, ou nada lido ainda */
+const PV = { itens: new Map(), planos: new Map(), processos: new Map(), cfg: {}, arquivo: [], arquivoJanela: null, pronto: false, local: false, erro: "",
   precisaEntrar: false, email: "", pendentes: 0,
   tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0,
   eu: null, compartilhamentos: [], pessoas: new Map(), donoDe: new Map() };  // eu: quem esta na conta; donoDe: item de OUTRA pessoa -> dono  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
@@ -4325,6 +4370,119 @@ function enderecoDoItem(it) {
 }
 
 "use strict";
+/* desempenho.js: as contas da Performance (5.4), so contas, sem tela. Quantas tarefas foram concluidas hoje, na semana
+   (segunda a domingo) e no mes, cada uma ao lado do periodo anterior ate o mesmo ponto, e quantas estao atrasadas
+   agora. Os dias e as horas sao os de Sao Paulo, qualquer que seja o fuso do aparelho. A tela e o MCP usam as mesmas. */
+
+/* ---------- o relogio de Sao Paulo ---------- */
+let spFormato = null;  // um so Intl.DateTimeFormat, criado na primeira conta
+/* O relogio de parede de Sao Paulo no instante ms: mes de 1 a 12, semana 0 = domingo. */
+function spPartes(ms) {
+  spFormato = spFormato || new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const p = {};
+  for (const x of spFormato.formatToParts(ms)) p[x.type] = Number(x.value);
+  return { ano: p.year, mes: p.month, dia: p.day, hora: p.hour, minuto: p.minute, segundo: p.second,
+    semana: new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() };
+}
+/* O inverso: o instante em que Sao Paulo marca essa data e hora. Dia e mes fora da faixa andam no calendario (dia 0 =
+   o ultimo do mes anterior). Chuta -03:00 e acerta uma vez pelo que o spPartes mostrar. */
+function msDeSP(ano, mes, dia, hora = 0, minuto = 0, segundo = 0) {
+  const parede = Date.UTC(ano, mes - 1, dia, hora, minuto, segundo), chute = parede + 3 * 3600000, p = spPartes(chute);
+  return chute + parede - Date.UTC(p.ano, p.mes - 1, p.dia, p.hora, p.minuto, p.segundo);
+}
+/* { hoje, semana, mes }, cada um { de, ate, antesDe, antesAte } em ms, pontas inclusive. O anterior vai ate o mesmo dia
+   e hora; no mes, para no ultimo instante do mes anterior (31/03 contra fevereiro). */
+function periodosSP(ms) {
+  const p = spPartes(ms), resto = ((ms % 1000) + 1000) % 1000;
+  const mesmaHora = (mes, dia) => msDeSP(p.ano, mes, dia, p.hora, p.minuto, p.segundo) + resto;
+  const periodo = (mes, dia, mesAntes, diaAntes) => ({ de: msDeSP(p.ano, mes, dia), ate: ms, antesDe: msDeSP(p.ano, mesAntes, diaAntes) });
+  const segunda = p.dia - (p.semana + 6) % 7;
+  const hoje = periodo(p.mes, p.dia, p.mes, p.dia - 1), semana = periodo(p.mes, segunda, p.mes, segunda - 7), mes = periodo(p.mes, 1, p.mes - 1, 1);
+  hoje.antesAte = mesmaHora(p.mes, p.dia - 1);
+  semana.antesAte = mesmaHora(p.mes, p.dia - 7);
+  mes.antesAte = Math.min(mesmaHora(p.mes - 1, p.dia), mes.de - 1);
+  return { hoje, semana, mes };
+}
+
+/* ---------- de que tipo e a tarefa ---------- */
+/* O plano da tarefa: o dela (se ainda existe) ou, no passo de uma tarefa (passos.js), o da mae. */
+function planoVivoDe(i) {
+  const p = i && i.plano ? PV.planos.get(i.plano) : null;
+  if (p) return p;
+  const mae = i && !i.plano ? maeDe(i) : null;
+  return (mae && mae.plano && PV.planos.get(mae.plano)) || null;
+}
+/* Um tipo so por tarefa: a rotina (ehRotina, recorrencia.js) e rotina mesmo sendo de um plano. */
+const tipoDaTarefa = i => (ehRotina(i) ? "rotina" : planoVivoDe(i) ? "plano" : "avulsa");
+
+/* ---------- atrasada ---------- */
+const SEM_ATRASO = ["lixo", "feito", "colecao", "referencia"];
+const diaDeSP = ms => { const p = spPartes(ms); return `${p.ano}-${dois(p.mes)}-${dois(p.dia)}`; };
+const passouDoDia = (i, hojeISO) => !i.feitoEm && !SEM_ATRASO.includes(i.lista) &&
+  [i.prazo, i.dia].some(v => { const d = String(v || "").slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < hojeISO; });
+/* Aberta, com o prazo ou o dia antes de hoje em Sao Paulo. */
+const atrasadaAgora = (i, ms) => !!i && passouDoDia(i, diaDeSP(ms));
+
+/* ---------- a conta ---------- */
+const PERIODOS_DA_CONTA = ["hoje", "semana", "mes"];
+const contaZerada = () => ({ hoje: { n: 0, antes: 0 }, semana: { n: 0, antes: 0 }, mes: { n: 0, antes: 0 } });
+function somarNaConta(conta, marcas) {
+  for (const [periodo, campo] of marcas) conta[periodo][campo]++;
+}
+/* A linha de uma area ou lista (criada na primeira tarefa dela). */
+function somarNaLinha(linhas, id, nome, marcas) {
+  if (!linhas.has(id)) linhas.set(id, Object.assign({ id, nome: nome() }, contaZerada()));
+  somarNaConta(linhas.get(id), marcas);
+}
+/* Mais feitas no mes primeiro, no empate pelo nome; "Sem area" (id null) sempre no fim. */
+const linhasEmOrdem = linhas => [...linhas.values()].sort((a, b) =>
+  ((a.id === null) - (b.id === null)) || (b.mes.n - a.mes.n) || String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+/* itens: qualquer iteravel (a tela junta PV.itens e PV.arquivo). O id repetido vale uma vez, a primeira copia. Conta a
+   concluida (contaComoFeita) fora do lixo, a mae com passos tambem. Devolve { planos, geral, atrasadas, porArea,
+   porLista }: cada conta e { hoje, semana, mes } de { n, antes }; porArea e porLista tem { planos, geral }, so com as
+   linhas que tem algum numero. */
+function desempenhoDe(itens, ms) {
+  const periodos = periodosSP(ms), hojeISO = diaDeSP(ms), vistos = new Set();
+  const listas = new Map(listasVisiveis().map(l => [l.id, l]));
+  const planos = contaZerada(), geral = contaZerada();
+  const area = { planos: new Map(), geral: new Map() }, lista = { planos: new Map(), geral: new Map() };
+  let atrasadas = 0;
+  for (const i of itens) {
+    if (!i || vistos.has(i.id)) continue;
+    vistos.add(i.id);
+    if (passouDoDia(i, hojeISO)) atrasadas++;
+    if (!contaComoFeita(i) || i.lista === "lixo") continue;
+    const feito = Number(i.feitoEm), marcas = [];
+    for (const k of PERIODOS_DA_CONTA) {
+      const p = periodos[k];
+      if (feito >= p.de && feito <= p.ate) marcas.push([k, "n"]);
+      else if (feito >= p.antesDe && feito <= p.antesAte) marcas.push([k, "antes"]);
+    }
+    if (!marcas.length) continue;
+    /* o passo sem area propria fica na da mae (que pode vir do plano dela) */
+    const rota = rotaDoItem(i) || rotaDoItem(maeDe(i)) || null, nomeDaRota = () => (rota ? rotaPorId(rota).nome : "Sem área");
+    const daLista = listaDoItemEm(i, listas), temLista = daLista !== "" && daLista !== LISTA_UMDIA;
+    for (const [chave, conta] of tipoDaTarefa(i) === "plano" ? [["planos", planos], ["geral", geral]] : [["geral", geral]]) {
+      somarNaConta(conta, marcas);
+      somarNaLinha(area[chave], rota, nomeDaRota, marcas);
+      if (temLista) somarNaLinha(lista[chave], daLista, () => listas.get(daLista).nome, marcas);
+    }
+  }
+  const emOrdem = q => ({ planos: linhasEmOrdem(q.planos), geral: linhasEmOrdem(q.geral) });
+  return { planos, geral, atrasadas, porArea: emOrdem(area), porLista: emOrdem(lista) };
+}
+/* A seta ao lado do numero: fez mais, fez menos ou igual ao periodo anterior. */
+const setaDe = ({ n, antes }) => (n > antes ? "↑" : n < antes ? "↓" : "=");
+
+/* ---------- o arquivo que a conta precisa ---------- */
+/* Desde quando: o comeco do periodo anterior mais velho (o mes passado). A tela e o MCP pedem ao banco tudo o que mudou
+   desde entao (buscarArquivo com desde, nuvem.js), e nao os 500 mais recentes: a concluida sempre tem mudado >= feitoEm. */
+const desdeDoDesempenho = ms => { const p = periodosSP(ms); return Math.min(...PERIODOS_DA_CONTA.map(k => p[k].antesDe)); };
+/* A leitura parou no limite de paginas (PV.arquivoJanela.completo = false): a tela e o MCP dizem isto. */
+const DESEMPENHO_INCOMPLETO = "Números podem estar incompletos: não consegui ler todas as concluídas do mês passado.";
+
+"use strict";
 /* compartilhar.js: as regras das listas compartilhadas. De quem e cada lista e cada item, a partir do que a camada de
    rede poe em PV.compartilhamentos, PV.pessoas e PV.donoDe. So contas, sem tela e sem banco (nao le o Banco). */
 
@@ -4683,7 +4841,7 @@ function voltarLembranca(id) {
 // mexer na tela inteira. aplicarCampos chama os mesmos ajudantes que ela; uma regra que mora so dentro do salvarItem
 // pode se afastar daqui (a lista fica no relatorio da tarefa).
 
-const OP_CAMPOS = ["titulo", "nota", "lista", "hoje", "dia", "quando", "prazo", "urgente", "importante", "sapo", "minutos", "lugares", "quem", "plano", "escala"];
+const OP_CAMPOS = ["titulo", "nota", "lista", "hoje", "dia", "quando", "prazo", "urgente", "importante", "sapo", "minutos", "lugares", "quem", "plano", "escala", "rotina"];
 const OP_LISTAS = [...ATIVAS, "passo"];
 
 function opAcharViva(id) {
@@ -4717,6 +4875,7 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
   if ("quem" in c) it.quem = String(c.quem == null ? "" : c.quem).trim();
   if ("urgente" in c) it.urgente = !!c.urgente;
   if ("importante" in c) it.importante = !!c.importante;
+  if ("rotina" in c) it.rotina = !!c.rotina;  // explicita, como na ficha: o "nao" tambem vale (a repeticao desmarcada sai da Rotina)
   if ("minutos" in c) it.minutos = c.minutos == null || c.minutos === "" ? null : Math.min(600, Math.max(1, Math.round(Number(c.minutos)))) || null;
   if ("lugares" in c) porLugares(it, c.lugares);
   if ("lista" in c) {
@@ -6094,7 +6253,7 @@ function gatGravar(lista) {
 const AJUDA = {
   entrada: ["Caixa de entrada", "Tudo o que passar pela sua cabeça cai aqui primeiro, sem organizar: ideia, pendência, print, recado. O único trabalho é tirar da cabeça. Organizar vem depois, na triagem. Começou com o nome de uma lista, como \"lista filmes, Interestelar\", vai direto para ela."],
   triagem: ["Triagem", "Você olha um item por vez e responde: isso pede uma ação? Se não, vai para o lixo, para uma lista (Um dia ou outra) ou para Anotações. Se sim e leva menos de 2 minutos, faça já. Senão vira próxima ação, espera de alguém, compromisso com data ou um plano. Cada escolha abre só o essencial dela; Mais detalhes abre a ficha completa."],
-  hoje: ["Hoje", "As ações que você escolheu fazer hoje e as que têm hoje como dia marcado, em três blocos: Planos de voo, Tarefas avulsas e Rotina. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui."],
+  hoje: ["Hoje", "As ações que você escolheu fazer hoje e as que têm hoje como dia marcado, em três blocos: Planos de voo, Tarefas avulsas e Rotina. O que não foi feito ontem continua aqui até você concluir ou tirar. O avião anda conforme você conclui. Em qualquer aba, arraste o título de um bloco para o lado (no computador, use o × do canto) e ele some por 30 minutos."],
   sapo: ["Sapo do dia", "A tarefa mais importante ou mais chata do dia. A ideia é fazer primeiro, antes de qualquer outra, porque depois dela o dia fica leve."],
   proximas: ["Próximas ações", "Ações concretas que só dependem de você e podem ser feitas a qualquer momento. Cada uma é um passo físico: ligar, escrever, comprar."],
   aguardando: ["Aguardando", "O que você pediu ou delegou e está esperando alguém devolver. Anote de quem, para saber quem cobrar."],
@@ -6200,7 +6359,7 @@ const AJUDA = {
   gravar: ["Gravar", "Grava um áudio aqui mesmo, quando o aparelho deixa usar o microfone. A gravação vira um anexo do acontecimento. Se o aparelho não deixar, grave no celular e use o Compartilhar para mandar o arquivo para a Caixa de entrada."],
   proximaacao: ["Próxima ação", "O passo concreto que move o processo agora: ligar, mandar um e-mail, levar um documento. Ela vai para Próximas ações; se você está esperando a resposta de alguém, vai para Aguardando, com o nome de quem."],
   resolver: ["Resolver", "Marca o processo como resolvido: ele sai de Em andamento e fica em Resolvidos, com a data. Arquivar guarda sem dizer que deu certo. Os dois voltam com Reabrir."],
-  memoria: ["Memória", "Tudo o que você guardou e o que já fez: as listas (filmes, ideias, links...), as anotações por pasta, os concluídos dia a dia com as milhas, o Progresso (as milhas da semana ou do mês, por dia, por rota e por plano), as Percepções de cada mês, o lixo e o registro de cada mudança. Nada aqui toca nem entra em Hoje, menos as Percepções: elas avisam no Hoje quando o mês está chegando e quando ele acaba."],
+  memoria: ["Memória", "Tudo o que você guardou e o que já fez: as listas (filmes, ideias, links...), as anotações por pasta, os concluídos dia a dia com as milhas, a Performance (quantas tarefas você concluiu hoje, na semana e no mês), o Progresso (as milhas da semana ou do mês, por dia, por rota e por plano), as Percepções de cada mês, o lixo e o registro de cada mudança. Nada aqui toca nem entra em Hoje, menos as Percepções: elas avisam no Hoje quando o mês está chegando e quando ele acaba."],
   busca: ["Buscar em tudo", "Procura nas tarefas abertas, nos passos, nas anotações, nos itens das listas (no grupo Listas, com o nome da lista; tocar abre o item), nos planos e nos processos. Com internet, procura também nos concluídos e no lixo. Toque num resultado para abri-lo. Acento e maiúscula não fazem diferença."],
   ajustes: ["Ajustes", "O tema da tela, as celebrações, o lugar no registro, os tipos de aviso, os ajustes do celular, a revisão semanal, os exemplos e a sua conta. A versão do app aparece no fim."],
   tema: ["Tema", "Automático segue o claro ou o escuro do aparelho. Claro e Escuro fixam um dos dois, em todos os aparelhos em que você entrou."],
@@ -6394,11 +6553,13 @@ function pintarPagina() {
     if (el) { el.value = foco.valor; el.focus({ preventScroll: true }); try { el.setSelectionRange(foco.ini, foco.fim); } catch (e) { /* campo sem selecao */ } }
   }
   nomearFichas(palco);
+  if (typeof aplicarBlocos === "function") aplicarBlocos(palco);  // blocos.js: a chave de cada bloco e os escondidos
   mostrarEscolhidas(palco);
   preencherFotos(palco);
   preencherAnexos(palco);
   voltarPosicoes(palco);
   if (typeof ligarGestos === "function") ligarGestos(palco);  // gestos.js
+  if (typeof ligarBlocos === "function") ligarBlocos(palco);  // blocos.js
   ligarArrastar();
   avisarAndroid();
   if (typeof atualizarCronometro === "function") atualizarCronometro();  // o timer de foco
@@ -7055,6 +7216,188 @@ function ligarGestos(raiz) {
   raiz.addEventListener("pointerup", fim);
   raiz.addEventListener("pointercancel", fim);
   raiz.addEventListener("click", ev => { if (Date.now() - engoliu < 400) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+}
+
+"use strict";
+/* blocos.js: arrastar um bloco da tela para o lado o esconde por 30 minutos (5.4).
+
+   Bloco: cada peca de cima da tela, os filhos de #palco; quando o filho e so um embrulho (#mem-corpo na Memoria, .hg no
+   Hangar), os filhos dele. Navegacao e controles nunca somem (BLOCOS_NAO). A tela e refeita a cada mudanca, entao o bloco
+   e reconhecido pela chave: a tela (aba, sub, plano ou processo aberto) + data-secao, senao id, senao a digital (tag,
+   classes e o titulo sem os algarismos: "Rotina 2 de 5" e "Rotina 3 de 5" sao o mesmo bloco) + a ordem entre iguais.
+   A tela de entrar e a de carregar nao sao abas: ali nada vira bloco.
+   O estado e so desta pagina (nada no banco, no localStorage ou no cfg): fechar e abrir o app traz tudo de volta, e cada
+   bloco volta sozinho 30 minutos depois de escondido, no proximo desenho. Trocar de aba nao traz de volta.
+
+   O gesto comeca no puxador (o titulo; sem titulo nem area que role de lado, o bloco inteiro), nunca numa linha de tarefa
+   (gestos.js), num item que se arrasta (arrastar.js), num campo ou numa area que rola de lado. Os primeiros 10 px escolhem
+   o eixo, como no gestos.js. No PC, o x do canto (so com mouse) faz o mesmo. */
+const BLOCOS_VOLTAM_MS = 30 * 60 * 1000;
+const blocosEscondidos = new Map();  // chave -> quando escondeu (ms)
+/* nunca sao blocos: a navegacao (abas, sub-abas, segmentos), a busca e cada fileira que e so controle ou filtro: a barra de
+   cima da Agenda (Semana/Mes, setas, Hoje, filtros), o Quem faz?, Montar o dia 1-3-5, Novo plano / destino / processo,
+   os botoes do fim do plano e do processo, os filtros do Mapa, o cabecalho da Memoria (+ Anotacao, Esvaziar o lixo), a
+   captura da Entrada, uma fileira de pilulas solta (o recorte da Performance), o cabecalho do plano e do processo abertos
+   (o unico voltar da tela, "Planos" / "Processos", mais Editar e Ver no mapa); e a tela de entrar */
+const BLOCOS_NAO = "nav, .segmentos-linha, .campo, .pg-nav, .pg-per, .pc-topo, .ls-fileira, .ag-topo, .hj-quem, .hj-ferramentas, .pl-novo, " +
+  ".pl-fim, .pl-cab, .mp-ctrl, .mem-cab, .ent-captura, .trilho, .entrar, .blocos-escondidos";
+const BLOCOS_EMBRULHO = "#mem-corpo, .hg";
+const BLOCOS_ROLAM = ".trilho, .av-grafico, .ls-quadro, .ls-arvore, .pg-dias.mes, .ag-rolo, canvas";
+const BLOCOS_NAO_PUXA = "[data-deslizar], [data-solta] [data-arrasta], input, textarea, select, [contenteditable], " + BLOCOS_ROLAM;
+/* o titulo da digital: o primeiro que existir, nesta ordem; o puxador e o titulo de verdade (sem os de dentro do corpo).
+   details:only-of-type: a dobra que e o bloco todo (a Rotina do Hoje); uma lista de dobras nao tem titulo (o da primeira
+   traria o contador dela, e o plural muda a digital). As pastas das Anotacoes, que podem ficar numa so (a busca), e a faixa
+   das nao confirmadas ("Não confirmada" / "Não confirmadas") tem data-secao: a chave delas nem olha o titulo */
+const BLOCOS_TITULO = [":scope > header h2", ":scope > header", ":scope > summary", ":scope > details:only-of-type > summary", ".faixa-cab", "h2", "h3", "label.rotulo"];
+const BLOCOS_PUXADOR = ":scope > header, :scope > summary, :scope > details:only-of-type > summary, .faixa-cab";
+/* classes de estado, que mudam com o uso e nao fazem outro bloco: o ceu do dia muda com a hora e ao pousar (hjCeu) */
+const BLOCOS_ESTADOS = ["madrugada", "manha", "tarde", "noite", "pousou"];
+/* onde um botao dentro seria invalido ou nao apareceria: o bloco continua (o puxar vale), sem o x */
+const BLOCOS_SEM_X = "button, a, ul, ol, dl, table, select, canvas";
+
+const chaveDaTelaDosBlocos = () => [T.rota, subAtual() || "", T.planoAberto || "", T.processoAberto || ""].join("|");
+function digitalDoBloco(el) {
+  const t = BLOCOS_TITULO.map(s => el.querySelector(s)).find(Boolean);
+  const classes = [...el.classList].filter(c => !c.startsWith("bloco-") && !BLOCOS_ESTADOS.includes(c));
+  const titulo = t ? String(t.textContent || "").replace(/\d+/g, "").replace(/\s+/g, " ").trim() : "";
+  return [String(el.tagName).toLowerCase(), ...classes].join(".") + "|" + titulo;
+}
+const baseDoBloco = el => (el.dataset && el.dataset.secao ? "s:" + el.dataset.secao : el.id ? "i:" + el.id : "d:" + digitalDoBloco(el));
+/* n: quantos blocos com a mesma base vieram antes deste na tela */
+const chaveDoBloco = (tela, el, n, base = baseDoBloco(el)) => tela + "/" + base + "#" + n;
+function blocosDe(raiz) {
+  const filhos = el => (el && el.children ? [...el.children] : []), blocos = [];
+  for (const f of filhos(raiz)) {
+    if (f.matches(BLOCOS_EMBRULHO)) blocos.push(...filhos(f).filter(d => !d.matches(BLOCOS_NAO)));
+    else if (!f.matches(BLOCOS_NAO)) blocos.push(f);
+  }
+  return blocos;
+}
+function vencerBlocos(ms) {
+  let venceu = false;
+  for (const [k, quando] of blocosEscondidos) if (ms - quando >= BLOCOS_VOLTAM_MS) { blocosEscondidos.delete(k); venceu = true; }
+  return venceu;
+}
+const esconderBloco = chave => { blocosEscondidos.set(chave, agora()); };
+const mostrarTodosOsBlocos = () => { blocosEscondidos.clear(); };
+const blocoSaida = largura => Math.max(80, 0.3 * (Number(largura) || 0));
+const linhaDosBlocosEscondidos = n => (n > 0 ? `<p class="blocos-escondidos">${plural(n, "bloco escondido", "blocos escondidos")} · ` +
+  `<button type="button" data-acao="blocos-ver-todos">Ver todos os blocos</button></p>` : "");
+const botaoEsconderBloco = () => `<button type="button" class="bloco-x" data-acao="bloco-esconder" title="Esconder este bloco" aria-label="Esconder este bloco">${ICO.mais}</button>`;
+
+/* Depois de todo desenho (pintarPagina, e a busca da Memoria, que refaz so o #mem-corpo): chave, puxador e x em cada bloco,
+   o hidden nos escondidos e a linha do fim. Vale sempre para o palco inteiro, para a ordem entre iguais nao mudar. So
+   mexe no hidden que ele mesmo pos (data-bloco-escondido). */
+function aplicarBlocos(raiz) {
+  const palco = raiz && typeof raiz.closest === "function" ? raiz.closest("#palco") || raiz : raiz;
+  if (!palco || !palco.children || typeof palco.querySelector !== "function") return;
+  if (PV.precisaEntrar || !PV.pronto) return;  // entrar e carregar: nao sao abas
+  vencerBlocos(agora());
+  const tela = chaveDaTelaDosBlocos(), vistos = new Map();
+  let escondidos = 0;
+  for (const el of blocosDe(palco)) {
+    const base = baseDoBloco(el), n = vistos.get(base) || 0, chave = chaveDoBloco(tela, el, n, base);
+    vistos.set(base, n + 1);
+    el.dataset.bloco = chave;
+    const puxa = el.querySelector(BLOCOS_PUXADOR) || (el.matches(BLOCOS_ROLAM) || el.querySelector(BLOCOS_ROLAM) ? null : el);
+    if (puxa) puxa.classList.add("bloco-puxa");
+    /* a dobra fechada so mostra o summary: o x dela mora ali */
+    const ondeX = (el.tagName === "DETAILS" && el.querySelector(":scope > summary")) || el;
+    if (!el.matches(BLOCOS_SEM_X) && !ondeX.querySelector(":scope > .bloco-x")) ondeX.insertAdjacentHTML("beforeend", botaoEsconderBloco());
+    if (blocosEscondidos.has(chave)) { el.hidden = true; el.dataset.blocoEscondido = "1"; escondidos++; }
+    else if (el.dataset.blocoEscondido) { el.hidden = false; delete el.dataset.blocoEscondido; }
+  }
+  const linha = palco.querySelector(":scope > .blocos-escondidos");
+  if (linha) linha.remove();
+  if (escondidos) palco.insertAdjacentHTML("beforeend", linhaDosBlocosEscondidos(escondidos));
+}
+
+/* esconder pelo gesto ou pelo x: o brinde de sempre, com Desfazer */
+function esconderComBrinde(chave) {
+  esconderBloco(chave);
+  desenhar();
+  brinde("Bloco escondido", () => { blocosEscondidos.delete(chave); desenhar(); });
+}
+registrarAcoes({
+  "bloco-esconder"(d, bt, ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();  // o x de uma dobra mora no summary: o toque nao abre nem fecha
+    const b = bt && bt.closest && bt.closest("[data-bloco]");
+    if (b && b.dataset.bloco) esconderComBrinde(b.dataset.bloco);
+  },
+  "blocos-ver-todos"() { mostrarTodosOsBlocos(); desenhar(); },
+});
+
+/* ---------- o gesto ---------- */
+const blocosSemMovimento = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function blocoVoltar(el) {
+  el.classList.remove("bloco-puxando");
+  if (!blocosSemMovimento()) { el.classList.add("bloco-voltando"); setTimeout(() => el.classList.remove("bloco-voltando"), 220); }
+  el.style.transform = ""; el.style.opacity = "";
+}
+/* sai pelo lado e os de baixo sobem; com "reduzir movimento", some na hora */
+function blocoSair(el, chave, lado) {
+  el.classList.remove("bloco-puxando");
+  if (blocosSemMovimento() || !el.isConnected) return esconderComBrinde(chave);
+  el.classList.add("bloco-saindo");
+  el.style.transform = `translateX(${lado * (el.offsetWidth + 24)}px)`;
+  el.style.opacity = "0";
+  setTimeout(() => {
+    if (el.isConnected) { el.style.maxHeight = el.offsetHeight + "px"; void el.offsetHeight; el.classList.add("bloco-fecha"); }
+    setTimeout(() => esconderComBrinde(chave), 260);
+  }, 180);
+}
+
+let blocosOuvemAVolta = false;
+function ligarBlocos(raiz) {
+  if (!raiz || !raiz.dataset || raiz.dataset.blocos === "1") return;
+  raiz.dataset.blocos = "1";
+  let g = null, engoliu = 0;
+  const soltar = () => { if (g && g.eixo === "lado") blocoVoltar(g.el); g = null; };
+
+  raiz.addEventListener("pointerdown", ev => {
+    soltar();
+    if (ev.isPrimary === false || (ev.pointerType === "mouse" && ev.button !== 0) || gesArrastando()) return;
+    const alvo = ev.target, puxa = alvo && alvo.closest && alvo.closest(".bloco-puxa");
+    if (!puxa || alvo.closest(BLOCOS_NAO_PUXA)) return;
+    const el = puxa.closest("[data-bloco]");
+    if (!el || el.hidden) return;
+    g = { el, chave: el.dataset.bloco, x0: ev.clientX, y0: ev.clientY, eixo: null, pointerId: ev.pointerId, largura: el.offsetWidth };
+  });
+
+  raiz.addEventListener("pointermove", ev => {
+    if (!g || ev.pointerId !== g.pointerId) return;
+    if (gesArrastando()) { soltar(); return; }  // o arrasto de uma ficha ganhou
+    const dx = ev.clientX - g.x0, dy = ev.clientY - g.y0;
+    if (!g.eixo) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < GES_TRAVA) return;
+      if (Math.abs(dy) > Math.abs(dx)) { g = null; return; }  // vertical: e rolar a tela, e o gesto sai
+      g.eixo = "lado";
+      g.el.classList.add("bloco-puxando");
+      try { g.el.setPointerCapture(ev.pointerId); } catch (e) { /* ponteiro ja solto */ }
+      try { const s = window.getSelection && window.getSelection(); if (s) s.removeAllRanges(); } catch (e) { /* sem selecao */ }
+    }
+    g.el.style.transform = `translateX(${dx}px)`;
+    g.el.style.opacity = String(Math.max(0.3, 1 - Math.abs(dx) / ((g.largura || 1) * 1.2)));
+  });
+
+  const fim = ev => {
+    if (!g || ev.pointerId !== g.pointerId) return;
+    const { el, chave, largura, eixo } = g, dx = ev.clientX - g.x0;
+    g = null;
+    if (eixo !== "lado") return;
+    engoliu = Date.now();  // o clique que sobra do arrasto nao abre nada
+    if (ev.type === "pointerup" && Math.abs(dx) >= blocoSaida(largura)) blocoSair(el, chave, dx > 0 ? 1 : -1);
+    else blocoVoltar(el);
+  };
+  raiz.addEventListener("pointerup", fim);
+  raiz.addEventListener("pointercancel", fim);
+  raiz.addEventListener("click", ev => { if (Date.now() - engoliu < 400) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+
+  /* a volta do segundo plano: se algum bloco venceu enquanto o app estava fechado na mao, a tela se refaz */
+  if (!blocosOuvemAVolta && typeof document !== "undefined" && document.addEventListener) {
+    blocosOuvemAVolta = true;
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && vencerBlocos(agora())) desenhar(); });
+  }
 }
 
 "use strict";
@@ -9730,15 +10073,9 @@ function secoesDoHoje(agoraMs) {
   return { vence, qualquer, blocos, feitas: lista.filter(i => i.feitoEm) };
 }
 /* ---------- os tres blocos do Hoje (5.3): Planos de voo, Tarefas avulsas e Rotina ---------- */
-/* O plano da tarefa: o dela (se ainda existe) ou, no passo de uma tarefa (passos.js), o da mae. */
-function hjPlanoDe(i) {
-  const p = i && i.plano ? PV.planos.get(i.plano) : null;
-  if (p) return p;
-  const mae = i && !i.plano ? maeDe(i) : null;
-  return (mae && mae.plano && PV.planos.get(mae.plano)) || null;
-}
-/* Cada tarefa cai num bloco so: a rotina (ehRotina, recorrencia.js) fica em Rotina mesmo sendo de um plano. */
-const tipoNoHoje = i => (ehRotina(i) ? "rotina" : hjPlanoDe(i) ? "plano" : "avulsa");
+/* O tipo de cada tarefa (um bloco so) e o plano dela sao os da Performance (desempenho.js). */
+const hjPlanoDe = planoVivoDe;
+const tipoNoHoje = tipoDaTarefa;
 /* A ordem de sempre, numa fila so: com grade, o Vence hoje, os blocos pelo relogio e o Qualquer hora (secoesDoHoje); sem
    grade, a do paraHoje. As feitas de hoje vem a parte, na ordem do paraHoje. */
 function hjOrdemDoDia(agoraMs) {
@@ -10049,13 +10386,13 @@ function faixaFimDeBloco(agoraMs) {
     <div class="fichas">${mostrar.map(i => linhaFimDeBloco(i, prox, agoraMs)).join("")}</div>${passar || ver ? `<div class="av-botoes">${passar}${ver}</div>` : ""}</section>`;
 }
 /* O lembrete cuja hora passou sem resposta: Feito · Adiar · Horario · Visto. A linha da Task 10 (blocoNaoConfirmada),
-   quando existir, desenha cada uma. */
+   quando existir, desenha cada uma. O data-secao e a chave do bloco (blocos.js): o titulo muda com o plural. */
 let hjAdiandoAviso = null;  // a tarefa que mostra as opcoes de Adiar
 function blocoNaoConfirmados() {
   const lista = naoConfirmados(PV.itens.values(), PV.respostas, PV.tipos, agora());
   if (!lista.length) return "";
   const linha = typeof blocoNaoConfirmada === "function" ? blocoNaoConfirmada : hjLinhaNaoConfirmada;
-  return `<section class="aviso faixa nao-confirmadas"><div class="faixa-cab"><h2>${lista.length === 1 ? "Não confirmada" : "Não confirmadas"}</h2>${ajuda("naoconfirmada")}</div>
+  return `<section class="aviso faixa nao-confirmadas" data-secao="nao-confirmadas"><div class="faixa-cab"><h2>${lista.length === 1 ? "Não confirmada" : "Não confirmadas"}</h2>${ajuda("naoconfirmada")}</div>
     <div class="fichas">${lista.map(i => linha(i)).join("")}</div></section>`;
 }
 function hjLinhaNaoConfirmada(it) {
@@ -14618,7 +14955,7 @@ if (typeof document !== "undefined" && document.addEventListener)
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") procEnviarGuardadas({ calado: true, porTempo: true }); });
 
 "use strict";
-/* telas-memoria.js: a aba Memoria, com Listas · Anotacoes · Concluidos · Lixo · Registro (a escolha mora em
+/* telas-memoria.js: a aba Memoria, com Listas · Anotacoes · Concluidos · Performance · Lixo · Registro (a escolha mora em
    T.subs.memoria), e a busca local da aba (T.busca). O Registro (telaRegistro, carregarRegistro, Como era) mora em
    telas-registro.js; as Listas (telaListas, a fileira e a lista aberta), em telas-listas.js.
    Todo texto do usuario passa por esc().
@@ -14639,10 +14976,12 @@ if (typeof document !== "undefined" && document.addEventListener)
      nao perde a palavra que esta compondo).
    Os nomes do 3.0 ficam (telaAnotacoes, ACOES_ANOTACOES e os anot-*); o resto leva mem. */
 
-const MEM_SUBS = [["listas", "Listas"], ["anotacoes", "Anotações"], ["percepcoes", "Percepções"], ["concluidos", "Concluídos"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
+const MEM_SUBS = [["listas", "Listas"], ["anotacoes", "Anotações"], ["percepcoes", "Percepções"], ["concluidos", "Concluídos"], ["performance", "Performance"], ["progresso", "Progresso"], ["lixo", "Lixo"], ["registro", "Registro"]];
 const MEM_DICA = { listas: "Procurar na lista…", anotacoes: "Procurar nas anotações…", concluidos: "Procurar nos concluídos…", lixo: "Procurar no lixo…", registro: "Procurar no registro…" };
-/* o arquivo (concluidos e lixo): "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok"; memPedido: o pedido no ar */
-let memArquivo = "nao", memPedido = null;
+/* o arquivo (concluidos e lixo): "nao" (ainda nao chegou, ou falhou), "pedindo" ou "ok"; memPedido: o pedido no ar, memNoAr
+   o desde dele (null = os 500 mais recentes; so a Performance pede com desde) e memEsperam quantos esperam ele acabar para
+   pedir o seu */
+let memArquivo = "nao", memPedido = null, memNoAr = null, memEsperam = 0;
 /* id da anotacao -> quando ele a abriu por aqui. So na tela: nunca vai para o banco */
 const memVistas = new Map();
 
@@ -14681,31 +15020,46 @@ function memVista(ms) {
 }
 
 /* ---------- o arquivo (concluidos e lixo) ---------- */
-/* Pede o arquivo ao banco, sem esperar: a aba se refaz quando ele chega (ou falha). Com um pedido no ar, devolve o
-   mesmo. Chegou = o banco trocou PV.arquivo; na falha, o banco poe o motivo em PV.erro, que apareceria no topo de toda
-   aba: aqui a falha so vira a dica da parte, e o proximo pedido tenta de novo. Resolve com true quando chegou. */
-function memPedirArquivo() {
-  if (memPedido) return memPedido;
+/* Pede o arquivo ao banco, sem esperar: a aba se refaz quando ele chega (ou falha). desde: o da Performance
+   (desdeDoDesempenho); sem ele, os 500 mais recentes. Com um pedido no ar que serve (o mesmo, ou uma janela que comeca
+   antes) e ninguem na fila, devolve o mesmo; senao entra na fila e pede o seu na vez dele. Dois no ar, o que chegasse
+   por ultimo valeria (a Performance contaria os 500 dos Concluidos); na fila, o ultimo pedido e o ultimo a chegar
+   (Concluidos, Performance e Concluidos de novo: ficam os 500). Chegou = o banco trocou PV.arquivo; na falha, o banco
+   poe o motivo em PV.erro, que apareceria no topo de toda aba: aqui a falha so vira a dica da parte, e o proximo pedido
+   tenta de novo. Resolve com true quando chegou. */
+function memPedirArquivo({ desde = null } = {}) {
+  if (memPedido) {
+    if (!memEsperam && (desde === null ? memNoAr === null : memNoAr !== null && memNoAr <= desde)) return memPedido;
+    memEsperam++;
+    const depois = () => { memEsperam--; return memPedirArquivo({ desde }); };
+    return memPedido.then(depois, depois);
+  }
   if (!Banco.buscarArquivo) return Promise.resolve(false);
   memArquivo = "pedindo";
+  memNoAr = desde;
   const antes = PV.arquivo, erroAntes = PV.erro;
   const fim = () => {
     const chegou = PV.arquivo !== antes;
     if (!chegou && PV.erro !== erroAntes) PV.erro = erroAntes;
-    memArquivo = chegou ? "ok" : "nao";
     memPedido = null;
+    if (memEsperam) return chegou;  // quem espera pede o seu agora: a aba se refaz quando ele acabar
+    memArquivo = chegou ? "ok" : "nao";
     if (T.rota === "memoria") desenhar();
     return chegou;
   };
   let pedido;
-  try { pedido = Promise.resolve(Banco.buscarArquivo()); } catch (e) { pedido = Promise.reject(e); }
+  try { pedido = Promise.resolve(desde === null ? Banco.buscarArquivo() : Banco.buscarArquivo({ desde })); } catch (e) { pedido = Promise.reject(e); }
   memPedido = pedido.then(fim, fim);
   return memPedido;
 }
-/* enquanto o arquivo nao chegou: so o que esta no aparelho, e o botao que pede de novo */
-function memParcial() {
-  if (memArquivo === "ok") return "";
-  if (memArquivo === "pedindo") return '<p class="sub mem-parcial" role="status">Buscando os mais antigos…</p>';
+/* O arquivo que a parte precisa: a Performance, tudo desde o comeco do mes passado (desempenho.js); as outras, os 500
+   mais recentes, como sempre. */
+const memPedirDaParte = (sub = memSubAtual()) => memPedirArquivo(sub === "performance" ? { desde: desdeDoDesempenho(agora()) } : {});
+/* enquanto o arquivo nao chegou: so o que esta no aparelho, e o botao que pede de novo. estado: o da Performance, que
+   olha tambem a janela (pfParcial) */
+function memParcial(estado = memArquivo) {
+  if (estado === "ok") return "";
+  if (estado === "pedindo") return '<p class="sub mem-parcial" role="status">Buscando os mais antigos…</p>';
   return '<div class="mem-parcial"><p class="sub">Mostrando só o que está neste aparelho.</p><button type="button" class="bt" data-acao="mem-arquivo">Buscar mais antigos</button></div>';
 }
 
@@ -14724,13 +15078,14 @@ function memLinhaDaAnotacao(i) {
     lado: data ? `<span class="mem-data mono">${esc(data)}</span>` : "" });
 }
 /* A arvore de pastas. `abrirTudo` (busca ativa) ignora o que estava recolhido e, sem nada, diz que a busca nao achou.
-   Uma pasta que so tem "Sem subcategoria" mostra as linhas direto, sem a pasta de dentro. */
+   Uma pasta que so tem "Sem subcategoria" mostra as linhas direto, sem a pasta de dentro. O data-secao e a chave do bloco
+   (blocos.js): escondido, ele continua escondido quando a busca tira pastas ou o contador de uma muda. */
 function telaAnotacoes(lista, abrirTudo) {
   const arv = arvoreDeAnotacoes(lista);
   if (!arv.length) return abrirTudo ? vazio("Nada aqui", "Nenhuma anotação com esse texto.") : vazio("Nenhuma anotação", "Use + Anotação para tirar algo da cabeça sem virar tarefa.");
   const aberta = k => abrirTudo || !T.anotFechado.has(k);
   const linhas = itens => `<div class="fichas">${itens.map(memLinhaDaAnotacao).join("")}</div>`;
-  return `<div class="mem-pastas">${arv.map(f => {
+  return `<div class="mem-pastas" data-secao="pastas">${arv.map(f => {
     const rk = "r:" + (f.rota ? f.rota.id : "sem"), direto = f.grupos.length === 1 && !f.grupos[0].sub;
     const corpo = direto ? linhas(f.grupos[0].itens) : f.grupos.map(g => {
       const sk = rk + ":s:" + (g.sub ? g.sub.id : "nsub");
@@ -14781,13 +15136,13 @@ function memLixo() {
 
 /* ---------- a tela ---------- */
 function memCorpo(sub = memSubAtual()) {
-  return sub === "concluidos" ? memConcluidos() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : sub === "percepcoes" ? telaPercepcoes() : sub === "listas" ? telaListas() : memAnotacoes();
+  return sub === "concluidos" ? memConcluidos() : sub === "performance" ? performanceCorpo() : sub === "progresso" ? progressoCorpo() : sub === "lixo" ? memLixo() : sub === "registro" ? telaRegistro() : sub === "percepcoes" ? telaPercepcoes() : sub === "listas" ? telaListas() : memAnotacoes();
 }
 function telaMemoria() {
   const sub = memSubAtual();
   const trilho = `<nav class="mem-subs" aria-label="Partes da memória">${pilulas(MEM_SUBS, sub, "memoria-sub")}${ajuda("memoria")}</nav>`;
-  /* Progresso so mostra numeros e as Percepcoes tem a grade dos meses: nao ha o que filtrar, entao nao tem a caixa */
-  const busca = sub === "progresso" || sub === "percepcoes" ? "" : campo("Procurar", `<input type="search" id="mem-busca" placeholder="${MEM_DICA[sub]}" autocomplete="off" enterkeyhint="search" value="${esc(T.busca)}">`, "membusca");
+  /* Performance e Progresso so mostram numeros e as Percepcoes tem a grade dos meses: nao ha o que filtrar, entao nao tem a caixa */
+  const busca = sub === "performance" || sub === "progresso" || sub === "percepcoes" ? "" : campo("Procurar", `<input type="search" id="mem-busca" placeholder="${MEM_DICA[sub]}" autocomplete="off" enterkeyhint="search" value="${esc(T.busca)}">`, "membusca");
   return trilho + busca + `<div id="mem-corpo" class="mem-corpo">${memCorpo(sub)}</div>`;
 }
 /* Digitou na busca da aba: refaz so a lista. Fora da aba (nao deveria acontecer), a pagina inteira. */
@@ -14798,6 +15153,7 @@ function memDigitou(ev) {
   const corpo = document.getElementById("mem-corpo");
   if (!corpo || T.rota !== "memoria") return desenhar();
   corpo.innerHTML = memCorpo();
+  if (typeof aplicarBlocos === "function") aplicarBlocos(corpo);  // os blocos escondidos continuam escondidos
   preencherFotos(corpo);
   if (typeof ligarArrastar === "function") ligarArrastar();
 }
@@ -14827,11 +15183,11 @@ const ACOES_ANOTACOES = {
 };
 
 /* O que a parte escolhida precisa e nao fica na memoria: Concluidos e Lixo pedem o arquivo (de novo, mesmo ja chegado:
-   o que foi para o lixo em outra aba so aparece assim), o Registro le a primeira pagina. Ao entrar na aba
-   (registrarEntrada) e ao tocar na pilula; nunca ao desenhar. */
+   o que foi para o lixo em outra aba so aparece assim; a Performance, o dela: memPedirDaParte), o Registro le a primeira
+   pagina. Ao entrar na aba (registrarEntrada) e ao tocar na pilula; nunca ao desenhar. */
 function memAoEntrar() {
   const sub = memSubAtual();
-  if (sub === "concluidos" || sub === "progresso" || sub === "lixo") return memPedirArquivo();
+  if (sub === "concluidos" || sub === "performance" || sub === "progresso" || sub === "lixo") return memPedirDaParte(sub);
   if (sub === "registro") return carregarRegistro();
   return null;
 }
@@ -14847,7 +15203,7 @@ registrarAcoes({
     memAoEntrar();
     desenhar();
   },
-  "mem-arquivo"() { if (toqueRepetido()) return; memPedirArquivo(); botoesMudaram(); desenhar(); },
+  "mem-arquivo"() { if (toqueRepetido()) return; memPedirDaParte(); botoesMudaram(); desenhar(); },
   /* Apaga de vez o que esta no lixo (o que esta aqui: o aparelho e o arquivo que chegou). Um brinde so, depois. */
   "esvaziar-lixo"() {
     if (toqueRepetido()) return;
@@ -15859,6 +16215,67 @@ registrarForms({
 });
 
 "use strict";
+/* telas-performance.js: Memoria › Performance. Quantas tarefas foram concluidas hoje, na semana e no mes, cada numero
+   com uma seta contra o mesmo pedaco do periodo anterior, nos Planos de voo e no Geral, e a quebra por area e por
+   lista. As contas sao as do desempenho.js. So leitura: o recorte das quebras (T.performance = { recorte }) nunca vai
+   para o banco. Conta PV.itens e o arquivo (PV.arquivo, pedido por memAoEntrar como no Progresso, mas desde o comeco
+   do mes passado e nao so os 500 mais recentes: memPedirDaParte). Sem meta e sem verde ou vermelho: a seta tem a cor
+   apagada. Todo texto do usuario passa por esc(). */
+
+const PF_RECORTES = [["planos", "Planos de voo"], ["geral", "Geral"]];
+/* [campo da conta, rotulo, o que e o numero anterior] */
+const PF_PERIODOS = [["hoje", "Hoje", "ontem até esta hora"], ["semana", "Semana", "semana passada até este ponto"], ["mes", "Mês", "mês passado até este ponto"]];
+
+registrarAjuda({
+  performance: ["Performance", "Quantas tarefas você concluiu hoje, nesta semana (de segunda a domingo) e neste mês, cada número comparado com o mesmo pedaço do período anterior. É só um retrato, sem meta. Os dias e as horas são os de São Paulo."],
+  performancedestaque: ["Planos de voo e Geral", "Planos de voo conta só as tarefas e os passos dos seus planos; rotina não entra. Geral conta tudo o que você concluiu, e mostra quantas tarefas abertas estão com o prazo ou o dia vencido agora."],
+  performanceseta: ["A seta", "↑ fez mais, ↓ fez menos, = igual, sempre comparado com o mesmo pedaço do período anterior: ontem até a mesma hora, a semana ou o mês passado até o mesmo ponto. No computador, parar o mouse na seta mostra o número de antes. É sem meta: nenhuma seta é boa ou ruim."],
+  performancerecorte: ["O que as listas quebram", "Escolha o que aparece em Por área e em Por lista: só as tarefas dos Planos de voo ou tudo (Geral). Isto só muda a tela: nada é gravado."],
+  performancearea: ["Por área", "As tarefas concluídas divididas pelas suas áreas (Saúde, Pessoal e as outras); Sem área fica no fim. Cada número é comparado com o mesmo pedaço do período anterior, sem meta."],
+  performancelista: ["Por lista", "As tarefas concluídas que estão em uma lista sua, uma linha por lista (Um dia não entra). Cada número é comparado com o mesmo pedaço do período anterior, sem meta."],
+});
+
+const pfEstado = () => (T.performance && (T.performance.recorte === "planos" || T.performance.recorte === "geral") ? T.performance : (T.performance = { recorte: "planos" }));
+/* o numero e a seta de um periodo */
+function pfNumero(conta, anterior) {
+  const dica = `${anterior}: ${conta.antes}`;
+  return `<b class="mono">${conta.n}</b><span class="pf-seta" role="img" aria-label="${dica}" title="${dica}">${setaDe(conta)}</span>`;
+}
+function pfCartao(classe, titulo, chave, conta, extra = "") {
+  const cel = ([k, nome, anterior]) => `<div class="pf-cel"><span class="rotulo">${nome}</span><span class="pf-num">${pfNumero(conta[k], anterior)}</span></div>`;
+  return `<div class="cartao ${classe}"><div class="pf-cab"><h2>${titulo}</h2>${ajuda(chave)}</div><div class="pf-tres">${PF_PERIODOS.map(cel).join("")}</div>${extra}</div>`;
+}
+function pfTabela(linhas) {
+  const linha = l => `<tr><th scope="row">${esc(l.nome)}</th>${PF_PERIODOS.map(([k, , anterior]) => `<td>${pfNumero(l[k], anterior)}</td>`).join("")}</tr>`;
+  return `<div class="cartao"><table class="pf-tabela"><thead><tr><td></td>${PF_PERIODOS.map(([, nome]) => `<th scope="col">${nome}</th>`).join("")}</tr></thead><tbody>${linhas.map(linha).join("")}</tbody></table></div>`;
+}
+/* A linha de cima, a das outras partes (memParcial), mas pela janela que a conta precisa (PV.arquivoJanela, dados.js): o
+   arquivo de 500 que outro pedido trouxe nao conta como chegado, e a janela que parou no limite de paginas avisa. */
+function pfParcial(ms) {
+  const j = PV.arquivoJanela, cobre = memArquivo === "ok" && !!j && j.desde <= desdeDoDesempenho(ms);
+  if (!cobre) return memParcial(memArquivo === "pedindo" ? "pedindo" : "nao");
+  return j.completo ? "" : `<p class="sub mem-parcial pf-incompleto" role="status">${DESEMPENHO_INCOMPLETO}</p>`;
+}
+function performanceCorpo() {
+  const ms = agora(), { recorte } = pfEstado(), r = desempenhoDe([...PV.itens.values(), ...PV.arquivo], ms);
+  const cab = `<div class="mem-cab"><p class="sub">O que você concluiu, sem meta.</p>${ajuda("performance")}</div>` + pfParcial(ms);
+  const algum = r.atrasadas > 0 || PF_PERIODOS.some(([k]) => r.geral[k].n || r.geral[k].antes);
+  if (!algum) return cab + vazio("Nada concluído ainda", "O que você concluir aparece aqui, comparado com o mesmo pedaço do período anterior.");
+  const quebra = (titulo, chave, linhas) => (linhas.length ? secao(titulo, chave, pfTabela(linhas)) : "");
+  return cab + pfCartao("pf-destaque", "Planos de voo", "performancedestaque", r.planos) +
+    pfCartao("pf-geral", "Geral", "performanceseta", r.geral, `<p class="sub pf-atrasadas">Atrasadas agora: <b class="mono">${r.atrasadas}</b></p>`) +
+    pilulas(PF_RECORTES, recorte, "performance-recorte", "performancerecorte") +
+    quebra("Por área", "performancearea", r.porArea[recorte]) + quebra("Por lista", "performancelista", r.porLista[recorte]);
+}
+
+registrarAcoes({
+  "performance-recorte"(d) {
+    pfEstado().recorte = d && d.v === "geral" ? "geral" : "planos";
+    desenhar();
+  },
+});
+
+"use strict";
 /* telas-progresso.js: Memoria › Progresso. As milhas voadas (milhasVoadas, rotas.js) por dia, por rota e por plano, numa
    semana (domingo a sabado) ou num mes do calendario, com o total e a sequencia de dias. So leitura: o estado da sessao
    (T.progresso = { modo, desloc }) nunca vai para o banco. Conta o que foi concluido (feitoEm) dentro do periodo, em
@@ -16582,7 +16999,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "5.3";
+const VERSAO = "5.4";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
@@ -17307,6 +17724,10 @@ function criarRetratos() {
 /* A hora da mudanca, sempre depois da versao que ela substitui: se o relogio do outro aparelho estava
    adiantado, o banco recusaria esta mudanca sem avisar. */
 const depoisDe = anterior => Math.max(agora(), (anterior || 0) + 1);
+/* o arquivo com `desde` (buscarArquivo): paginas de 500 (abaixo do teto de 1000 linhas por pedido do banco), no maximo 10.
+   O dono conclui umas 230 tarefas por mes: 5000 linhas em dois meses sobra; passou disso, a tela avisa. */
+const ARQUIVO_PAGINA = 500, ARQUIVO_PAGINAS = 10;
+const ERRO_DO_ARQUIVO = "Não consegui abrir o arquivo agora (sem conexão?).";
 const novaResposta = (dono, r) => Object.assign({ id: "pg-" + novoId(), dono, ate: null, aplicar: false, em: agora() }, r);
 /* O recado da mudanca (lugar.js) vai nos cabecalhos do pedido; o banco o anota no historico. Valor vazio
    ou estranho fica de fora: um cabecalho que o navegador recusasse travaria a fila. */
@@ -17895,10 +18316,32 @@ function criarBanco(cliente, guarda, opcoes) {
       const op = lerFila().find(o => o.tabela === "config" && o.id === dono);
       enfileirar({ tabela: "config", id: dono, dados: Object.assign({}, op && op.dados, copia(parcial)) });
     },
-    async buscarArquivo() {
-      const r = await cliente.from("itens").select("id,dono,dados").in("lista", ["feito", "lixo"]).order("mudado", { ascending: false }).limit(500);
-      if (r.error) { PV.erro = "Não consegui abrir o arquivo agora (sem conexão?)."; return; }
-      PV.arquivo = r.data.filter(l => !l.dono || l.dono === dono).map(l => copia(l.dados));  // o lixo da lista compartilhada e da dona dela
+    /* O arquivo (feitos e lixo). Sem `desde`: os 500 mais recentes, num pedido so (Concluidos, Lixo, o Hangar...). Com
+       `desde` (ms): tudo o que mudou de la para ca, de ARQUIVO_PAGINA em ARQUIVO_PAGINA, ate a pagina que vem curta ou
+       ARQUIVO_PAGINAS paginas (a Performance: o mes passado inteiro nao cabe nos 500 quando o lixo entra junto). O id
+       desempata o mudado igual (a arrumacao do dia grava muitos no mesmo ms): sem ele as paginas pulariam ou repetiriam
+       linha. PV.arquivoJanela diz o que veio (dados.js). Na falha, ate no meio das paginas: PV.erro, e nada muda. */
+    async buscarArquivo({ desde = null } = {}) {
+      const pedir = () => cliente.from("itens").select("id,dono,dados").in("lista", ["feito", "lixo"]);
+      let linhas, janela = null;
+      if (desde === null) {
+        const r = await pedir().order("mudado", { ascending: false }).limit(500);
+        if (r.error) { PV.erro = ERRO_DO_ARQUIVO; return; }
+        linhas = r.data;
+      } else {
+        linhas = [];
+        janela = { desde, completo: false };
+        for (let k = 0; k < ARQUIVO_PAGINAS && !janela.completo; k++) {
+          const r = await pedir().gte("mudado", new Date(desde).toISOString()).order("mudado", { ascending: false }).order("id", { ascending: true })
+            .range(k * ARQUIVO_PAGINA, (k + 1) * ARQUIVO_PAGINA - 1);
+          if (r.error) { PV.erro = ERRO_DO_ARQUIVO; return; }
+          linhas.push(...r.data);
+          janela.completo = r.data.length < ARQUIVO_PAGINA;
+        }
+      }
+      const vistos = new Set();  // uma linha que mudou entre duas paginas pode vir duas vezes
+      PV.arquivo = linhas.filter(l => (!l.dono || l.dono === dono) && !vistos.has(l.id) && vistos.add(l.id)).map(l => copia(l.dados));  // o lixo da lista compartilhada e da dona dela
+      PV.arquivoJanela = janela;
       for (const i of PV.arquivo) retratos.guardar(i);
     },
     /* ---- o registro (historico): o banco anota sozinho; a pagina so le ----
@@ -17970,7 +18413,7 @@ function criarBanco(cliente, guarda, opcoes) {
       primeiras.clear();
       PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
       PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
-      PV.arquivo = []; PV.email = ""; PV.erro = ""; PV.pendentes = 0;  // nada do dono anterior fica na memoria da pagina
+      PV.arquivo = []; PV.arquivoJanela = null; PV.email = ""; PV.erro = ""; PV.pendentes = 0;  // nada do dono anterior fica na memoria da pagina
       PV.eu = null; PV.compartilhamentos = []; PV.pessoas = new Map(); PV.donoDe = new Map();
       URLS_DE_FOTO.clear();
       avisar();
@@ -18056,7 +18499,8 @@ function criarBancoLocal() {
     processo(p) { p.mudado = agora(); PV.processos.set(p.id, p); gravarLocal(); },
     apagarProcesso(id) { PV.processos.delete(id); gravarLocal(); },
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
-    async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); },
+    /* aqui o aparelho tem tudo: o `desde` da Performance nao muda nada, e o arquivo vem inteiro (desde o comeco) */
+    async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); PV.arquivoJanela = { desde: 0, completo: true }; },
     /* a previa nao tem banco: o Historico e o Registro dizem "com internet" */
     historico() { return Promise.resolve(null); },
     primeiraVezDoAparelho() { return Promise.resolve(null); },
