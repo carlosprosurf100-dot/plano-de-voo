@@ -91,6 +91,9 @@ const apagarPagamentoDeVez = id => Banco.apagarPagamento(id);
 const pagamentosDoFinanceiro = finId => [...PV.pagamentos.values()].filter(p => p.financeiro === finId);
 const pagamentosNoLixo = () => copia([...PV.pagamentos.values()].filter(p => p.lixoEm).sort((a, b) => b.lixoEm - a.lixoEm));
 
+/* os que a folha do Lixo lista um a um: so os de financeiro vivo; os outros voltam (ou somem) com o financeiro */
+const pagamentosSoltosNoLixo = () => pagamentosNoLixo().filter(p => financeiro(p.financeiro));
+
 /* O financeiro e os pagamentos dele vao com o mesmo lixoEm: e por ele que voltam juntos. */
 function financeiroParaOLixo(finId) {
   const f = financeiro(finId);

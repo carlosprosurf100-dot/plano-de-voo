@@ -1205,7 +1205,8 @@ span.mp-rota .mp-b { flex: none; }
 .hj-rotina > .dobra > summary .dobra-titulo { color: var(--tinta-2); }
 
 /* ---------- Financeiro ---------- */
-.fin-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fin-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.fin-cab-lado { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .fin-bloco { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .fin-nome { padding-bottom: 4px; border-bottom: 2px solid var(--borda-viva); letter-spacing: .06em; text-transform: uppercase; overflow-wrap: anywhere; }
 .fin-faixa > header { flex-wrap: wrap; }
@@ -1217,3 +1218,8 @@ span.mp-rota .mp-b { flex: none; }
 .fin-corpo .meta { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .fin-marcar { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .fin-marcar input { flex: none; }
+.fin-ger-linha { flex-wrap: wrap; justify-content: flex-end; }
+.fin-ger-linha input { flex: 1 1 10rem; }
+.fin-lixo-linha { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; min-width: 0; }
+.fin-lixo-linha .sub { overflow-wrap: anywhere; }
+.fin-lixo-linha .lado { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

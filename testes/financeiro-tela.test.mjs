@@ -28,7 +28,7 @@ test("um financeiro: sem seletor; dois: Todos, Pessoal, Empresa, e Todos por pad
   assert.doesNotMatch(h, /data-acao="fin-grupo"|data-acao="fin-cat"/, "filtro so com um financeiro escolhido");
   assert.match(h, /data-acao="fin-novo"[^>]*>Novo pagamento</);
   assert.match(h, /data-ajuda="financeiro"/);
-  assert.doesNotMatch(h, /data-acao="(fin-importar|fin-gerir|fin-lixo)"/, "os botoes das proximas tarefas nao existem ainda");
+  assert.doesNotMatch(h, /data-acao="fin-importar"/, "o botao da proxima tarefa nao existe ainda");
 });
 
 test("Todos mostra cada financeiro com o seu total e nunca a soma", () => {
@@ -111,10 +111,11 @@ test("sem nada a pagar: Nada a pagar por aqui. com Novo pagamento", () => {
   assert.ok(!h.includes('data-secao="fin-atrasados"'));
 });
 
-test("nenhum financeiro: o texto e o Novo pagamento", () => {
+test("nenhum financeiro: o texto e o Criar financeiro", () => {
   const h = tela(pagina({ cfg: { "fin.pessoal": null }, pagamentos: [] }));
   assert.match(h, /Nenhum financeiro\. Crie um para começar\./);
-  assert.match(h, /data-acao="fin-novo"/);
+  assert.match(h, /data-acao="fin-gerir">Criar financeiro</);
+  assert.doesNotMatch(h, /data-acao="fin-novo"/);
 });
 
 test("ficha nova: sábado com antecipar mostra a dica e grava sexta", () => {

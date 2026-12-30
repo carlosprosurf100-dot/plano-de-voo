@@ -68,8 +68,9 @@ function telaFinanceiro() {
   const aviso = PV.pagamentosLidos ? "" : `<div class="aviso">${FIN_LEITURA_FALHOU}</div>`;
   /* o botao de cima some quando o vazio ja tem o dele */
   const vazioTem = !lista.length || (um && finNadaAberto(um) && PV.pagamentosLidos);
-  const cab = `<div class="fin-cab">${vazioTem ? "<span></span>" : finBotaoNovo(um ? um.id : "")}${ajuda("financeiro")}</div>`;
-  if (!lista.length) return aviso + cab + `<div class="vazio"><p>Nenhum financeiro. Crie um para começar.</p>${finBotaoNovo("")}</div>`;
+  const cab = `<div class="fin-cab">${vazioTem ? "" : finBotaoNovo(um ? um.id : "")}<span class="fin-cab-lado"><button type="button" class="bt leve" data-acao="fin-gerir">Financeiros</button>` +
+    `<button type="button" class="bt leve" data-acao="fin-lixo">${ICO.lixo}Lixo</button>${ajuda("financeiro")}</span></div>`;
+  if (!lista.length) return aviso + cab + `<div class="vazio"><p>Nenhum financeiro. Crie um para começar.</p><button type="button" class="bt forte" data-acao="fin-gerir">Criar financeiro</button></div>`;
   const seletor = lista.length > 1 ? finSeletor(lista, sel) : "";
   if (um) return aviso + cab + seletor + finFiltros(um) + finCorpo(um, hoje);
   return aviso + cab + seletor + lista.map(f => `<section class="fin-bloco"><h2 class="fin-nome">${esc(f.nome)}</h2>${finCorpo(f, hoje)}</section>`).join("");
