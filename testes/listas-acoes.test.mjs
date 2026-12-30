@@ -684,3 +684,13 @@ test("guardar na lista alheia", () => {
   assert.deepEqual([itens[0].colecao, itens[0].lista, itens[0].titulo], ["l9", "colecao", "Leite"]);
   assert.equal(m.r("__gravou").filter(x => x[0] === "item").length, 1);
 });
+
+test("voltar a ser so item tira os avisos antes da tarefa", () => {
+  const m = mundo([tarefa("t", { dia: AMANHA, avisarAntes: [5] })]);
+  assert.equal(m.r(`voltarASoItem("t").item.avisarAntes`), null);
+  assert.equal(gravado(m, "t").avisarAntes, null);
+  /* pela edicao para Um dia, com os avisos na mesma chamada */
+  const m2 = mundo([tarefa("t", { dia: AMANHA })]);
+  const it = m2.r(`editarTarefa("t", { lista: "umdia", avisarAntes: [5] })`);
+  assert.deepEqual([it.lista, it.avisarAntes], ["colecao", null]);
+});

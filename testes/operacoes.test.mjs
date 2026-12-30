@@ -480,3 +480,8 @@ test("anotacao e passo perdem os avisos", () => {
   assert.equal(m.r(`editarTarefa("a", { lista: "referencia" }).avisarAntes`), null);
   assert.equal(m.r(`(() => { const it = PV.itens.get("b"); voltarAPasso(it); return it.avisarAntes; })()`), null);
 });
+
+test("editar outro campo mantem os avisos", () => {
+  const m = mundo(tarefa("a", { dia: "2027-01-28", avisarAntes: [5] }));
+  assert.deepEqual(m.r(`editarTarefa("a", { titulo: "b" }).avisarAntes`), [5]);
+});

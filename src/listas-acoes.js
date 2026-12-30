@@ -97,7 +97,7 @@ function laDataQueImpede(linhas, L) {
 }
 /* Tira o que faz dele tarefa: datas, estrela, sapo, bloco, plano, repeticao, IA, processo. Muda so a copia. */
 function laLimparParaSoItem(x) {
-  Object.assign(x, { hoje: null, dia: null, quando: null, prazo: null, sapo: false, bloco: null, plano: null, escala: null });
+  Object.assign(x, { hoje: null, dia: null, quando: null, prazo: null, sapo: false, bloco: null, plano: null, escala: null, avisarAntes: null });
   if (iaDe(x)) iaTirar(x); else if (x.ia) x.ia = null;
   delete x.alarme; delete x.serie; delete x.antes; delete x.depois; delete x.processo;
   return x;
