@@ -95,6 +95,7 @@ img { max-width: 100%; }
 .abas button { flex: 1; min-width: 0; height: var(--barra); padding: 0 2px; border: 0; background: none; position: relative; display: grid; place-items: center; align-content: center; gap: 3px;
   font: 600 max(12px, .72rem)/1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-2); }
 .abas button > span:not(.conta) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 439px) { .abas button { letter-spacing: .02em; } }  /* seis abas em 360 px: "Financeiro" cabe inteiro, sem baixar dos 12 px */
 .abas button svg { width: 22px; height: 22px; }
 .abas button[aria-current="page"] { color: var(--destaque); }
 .abas button[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 24%; right: 24%; height: 3px; border-radius: 0 0 3px 3px; background: var(--destaque); }
@@ -1202,3 +1203,17 @@ span.mp-rota .mp-b { flex: none; }
 .hj-planos > header h2 { color: var(--destaque); }
 .hj-rotina > .dobra { background: transparent; border-color: var(--linha); box-shadow: none; }
 .hj-rotina > .dobra > summary .dobra-titulo { color: var(--tinta-2); }
+
+/* ---------- Financeiro ---------- */
+.fin-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fin-bloco { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.fin-nome { padding-bottom: 4px; border-bottom: 2px solid var(--borda-viva); letter-spacing: .06em; text-transform: uppercase; overflow-wrap: anywhere; }
+.fin-faixa > header { flex-wrap: wrap; }
+.fin-total { margin-left: auto; font-size: .82rem; color: var(--tinta-2); text-align: right; }
+.fin-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; }
+.fin-corpo { min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+.fin-para { overflow-wrap: anywhere; }
+.fin-valor { font-size: .95rem; }
+.fin-corpo .meta { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.fin-marcar { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.fin-marcar input { flex: none; }
