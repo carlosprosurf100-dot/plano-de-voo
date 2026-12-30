@@ -129,11 +129,13 @@ const verTarefa = {
     const extra = chamar(app, `id => { const i = acharItem(id), b = i.bloco && (blocosDoDia(i.bloco.dia) || []).find(x => x.id === i.bloco.id), pr = i.processo && PV.processos.get(i.processo);
       return { pasta: rotaDoItem(i) ? nomeDaPasta(rotaDoItem(i), i.sub) : "", milhas: i.milhas || null, bloco: i.bloco ? { dia: i.bloco.dia, nome: b ? b.nome : "" } : null, processo: pr ? pr.titulo : "",
         aviso: i.quando ? (typeof i.alarme === "object" && i.alarme ? "Só nesta tarefa" : (planoDoItem(i, PV.tipos) || TIPOS_PADRAO.um).nome) + " (" + resumoDoPlano(planoDoItem(i, PV.tipos) || TIPOS_PADRAO.um) + ")" : "",
+        avisos: normalizarAvisarAntes(i.avisarAntes).map(dias => ({ dias, quando: dataDoAviso(momentoDoAviso(i, dias)) })),
         passos: filhosDe(id, new Map([...PV.arquivo, ...PV.itens.values()].map(x => [x.id, x])).values()).map(${COM_NOMES}), antigos: subtarefasDe(i).map(s => ({ texto: s.texto, feito: !!s.feito })), diasComIa: iaDe(i) ? iaDiasCom(i) : "",
         naLista: ${NA_LISTA}(i) }; }`, args.id);
     const linhas = [linhaDaTarefa({ ...t, passos: { feitos: extra.passos.filter((p) => p.i.feitoEm).length, total: extra.passos.length } })];
     if (!["referencia", "colecao"].includes(i.lista)) linhas.push(`Tipo: ${TIPOS_DE_TAREFA[t.tipo]}`);  // anotacao e item de lista nao sao tarefa
     if (extra.aviso) linhas.push(`Tipo de aviso: ${extra.aviso}`);
+    if (extra.avisos.length) linhas.push(`Avisar antes: ${extra.avisos.map((a) => plural(a.dias, "dia", "dias") + (a.quando ? ` (${a.quando})` : "")).join(", ")}`);
     if (extra.pasta) linhas.push(`Rota: ${extra.pasta}`);
     if (extra.milhas) linhas.push(`Milhas: ${extra.milhas}`);
     if (extra.bloco) linhas.push(`Bloco: ${extra.bloco.nome ? entreAspas(extra.bloco.nome, 60) + ", " : ""}${porExtenso(extra.bloco.dia)}`);

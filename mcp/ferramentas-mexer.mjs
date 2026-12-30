@@ -40,6 +40,8 @@ const CAMPOS = {
   lugares: z.array(z.string()).describe('onde dá para fazer, pelo nome ou id: "No PC", "Na rua"...'),
   quem: z.string().describe("de quem se espera, ou com quem"),
   rotina: z.boolean().describe("true marca como rotina; false tira (volta a ser de plano ou avulsa)"),
+  avisar_antes: z.array(z.number().int("use de 1 a 365 dias").min(1, "use de 1 a 365 dias").max(365, "use de 1 a 365 dias")).max(5, "no máximo 5 avisos por tarefa")
+    .describe("avisos antes da data da tarefa (lembrete, dia ou prazo), em dias: [10, 5, 1]. A lista substitui a que havia; [] tira"),
 };
 const NO_PLANO = { plano: z.string().describe("id do plano (ver_planos mostra)"), escala: z.string().describe("id da escala do plano") };
 const lista = z.enum([...COMUNS, "referencia"]).describe("entrada (Caixa de entrada), proximas (Próximas ações), aguardando, umdia (Um dia, talvez) ou referencia (Anotações)");
@@ -73,6 +75,7 @@ function camposDoApp(app, args) {
     return quandoDe(d);
   });
   if (args.prazo !== undefined) c.prazo = limpaOu(args.prazo, (d) => (d.hora ? quandoDe(d) : d.dia));
+  if (args.avisar_antes !== undefined) c.avisarAntes = args.avisar_antes && args.avisar_antes.length ? args.avisar_antes : null;
   if (args.lugares !== undefined) c.lugares = idsDosLugares(app, args.lugares || []);
   if (c.sapo && c.hoje === false) erro("o sapo do dia é sempre de hoje; não combina com hoje: false");
   if (c.dia > hoje && c.hoje) erro("hoje: true não combina com um dia que ainda não chegou; escolha um dos dois");
@@ -99,6 +102,12 @@ function conferirCombinacao(app, c, regra, t) {
       if (c.escala) acharEscala(p, c.escala);
     }
   }
+  if (c.avisarAntes) {  // o aviso conta a partir de uma data (ancoraDoAviso); a estrela e o sapo nao sao data
+    if (["referencia", "passo", "colecao"].includes(final)) erro("avisar_antes é só de tarefa com data: anotação, item de lista e passo de plano não avisam antes");
+    const fica = (k) => (k in c ? c[k] : antes && antes[k]);
+    const dia = c.hoje === false && fica("dia") <= diaDeHoje() ? null : fica("dia");  // tirar a estrela leva o dia que ja chegou
+    if (!(dia || fica("quando") || fica("prazo"))) erro("avisar_antes precisa de uma data na tarefa (dia, lembrete ou prazo)");
+  }
   if (regra && !["proximas", "aguardando"].includes(final)) erro("só uma tarefa em Próximas ações ou Aguardando pode ter repetição");
 }
 const outrosSapos = (app, exceto = "") => chamar(app, "exceto => [...PV.itens.values()].filter(o => o.id !== exceto && o.sapo && !o.feitoEm).length", exceto);
@@ -121,7 +130,7 @@ function prepararRepeticao(app, t, regra) {
 const criarTarefa = {
   nome: "criar_tarefa",
   descricao: `Cria uma tarefa. Sem lista, vai para Próximas ações; use entrada quando o dono só quer anotar para decidir depois. Para um horário que avisa, use lembrete; para o dia sem hora, dia. ${DATAS}; com hora: "sexta 15h". Para passo de uma tarefa, use criar_passo.`,
-  entrada: z.strictObject({ titulo, ...opcionais({ lista, ...CAMPOS, ...NO_PLANO, repetir }) }),
+  entrada: z.strictObject({ titulo, ...opcionais({ lista, ...CAMPOS, ...NO_PLANO, repetir }), avisar_antes: CAMPOS.avisar_antes.nullable().describe(CAMPOS.avisar_antes.description).optional() }),
   quantas: () => ({ criadas: 1 }),
   preparar(app, args) {
     const c = camposDoApp(app, args);
@@ -156,7 +165,7 @@ const editarTarefa = {
       delete c.lista;
       if (!Object.keys(c).length && mais === undefined && regra === undefined) return { nada: `${nome} já é um item da lista ${nomeDaListaDe(app, alvo)}.`, ids: [alvo] };
     }
-    if (t.i.lista === "colecao" && c.lista === undefined && (temData(c) || c.plano || c.escala || regra)) erro(recusaDeItem(app, alvo, !temData(c) && !regra));
+    if (t.i.lista === "colecao" && c.lista === undefined && (temData(c) || c.plano || c.escala || c.avisarAntes || regra)) erro(recusaDeItem(app, alvo, !temData(c) && !c.avisarAntes && !regra));
     if (t.i.feitoEm && (c.lista || c.hoje || c.dia || c.quando || c.sapo || regra)) erro(`${nome} está concluída; use reabrir antes de mudar a lista ou as datas`);
     if ("nota" in c && nota.length > MAX_NOTA) erro(`os detalhes de ${nome} têm ${nota.length} letras, mais do que ver_tarefa mostra, e trocar apagaria o que não se vê; use acrescentar_na_nota, ou mude no app`);
     conferirCombinacao(app, c, regra, t);
@@ -166,7 +175,7 @@ const editarTarefa = {
     const voltaAMae = !!t.mae && t.i.lista === "referencia" && !!c.lista && c.lista !== "referencia";
     // "para Um dia" a tarefa que veio de outra lista: ela volta a ser so item da lista dela (voltarASoItem), e nao vai para Um dia
     const volta = c.lista === "umdia" ? voltaParaALista(app, alvo) : null;
-    if (volta && (temData(c) || c.plano || c.escala)) erro(`${nome} volta a ser só item da lista ${volta.lista}, que não tem data nem plano; mande a lista sem eles`);
+    if (volta && (temData(c) || c.plano || c.escala || c.avisarAntes)) erro(`${nome} volta a ser só item da lista ${volta.lista}, que não tem data nem plano; mande a lista sem eles`);
     return {
       feito: volta ? `Voltou para ${volta.lista}.` : "Tarefa mudada.",
       avisos: [...(mudaRepeticao ? rep.avisos : rep ? [`a tarefa ${rep.igual}: nisso nada mudou.`] : []),

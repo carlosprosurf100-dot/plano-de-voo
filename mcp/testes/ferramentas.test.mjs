@@ -1386,3 +1386,96 @@ test("o_que_a_ia_mudou respeita de e ate, e avisa quando passa de 200", async ()
     assert.equal(muitas.split("\n").filter((l) => l.startsWith("- ")).length, 60);
   });
 });
+
+/* ---------- avisar antes ---------- */
+test("criar_tarefa com avisar_antes grava os dias em ordem e a resposta mostra", async () => {
+  const sb = bancoFalsoDoMcp();
+  await comApp(sb, async (usar) => {
+    const r = await usar("criar_tarefa", { titulo: "Presente da Bia", dia: "18/01/2030", avisar_antes: [1, 10, 5, 10] });
+    assert.deepEqual(porTitulo(sb, "Presente da Bia")[0].avisarAntes, [10, 5, 1]);
+    assert.ok(r.startsWith("Tarefa criada.") && r.includes("avisa antes: 10 dias, 5 dias, 1 dia"), r);
+    for (const [titulo, avisar_antes] of [["sem avisos", []], ["com null", null]]) {
+      assert.match(await usar("criar_tarefa", { titulo, avisar_antes }), /^Tarefa criada\./);
+      assert.ok(!porTitulo(sb, titulo)[0].avisarAntes, titulo);
+    }
+  });
+});
+
+test("editar_tarefa avisar_antes poe, e [] ou null tiram", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "t1", { prazo: "2030-01-18" });
+  await comApp(sb, async (usar) => {
+    for (const vazio of [[], null]) {
+      assert.match(await usar("editar_tarefa", { id: "t1", avisar_antes: [5] }), /^Tarefa mudada\./);
+      assert.deepEqual(item(sb, "t1").avisarAntes, [5]);
+      const r = await usar("editar_tarefa", { id: "t1", avisar_antes: vazio });
+      assert.match(r, /^Tarefa mudada\./);
+      assert.ok(!r.includes("avisa antes"), r);
+      assert.ok(!item(sb, "t1").avisarAntes);
+    }
+  });
+});
+
+test("tirar a data leva os avisos, e a resposta diz", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "t1", { prazo: "2030-01-18", avisarAntes: [10, 1] });
+  await comApp(sb, async (usar) => {
+    const r = await usar("editar_tarefa", { id: "t1", prazo: null });
+    assert.ok(!item(sb, "t1").avisarAntes);
+    assert.ok(r.includes("saiu o aviso antes (10 dias, 1 dia)"), r);
+  });
+});
+
+test("avisar_antes sem data recusa, sem gravar nada", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "t1");
+  semear(sb, "t2", { prazo: "2030-01-18" });
+  semear(sb, "t3", { dia: daqui(0), hoje: daqui(0) });
+  const falta = /^Não deu: avisar_antes precisa de uma data na tarefa \(dia, lembrete ou prazo\)/;
+  await comApp(sb, async (usar) => {
+    await semGravar(sb, async () => {
+      assert.match(await usar("criar_tarefa", { titulo: "Sem data", avisar_antes: [5] }), falta);
+      assert.match(await usar("criar_tarefa", { titulo: "Só a estrela", hoje: true, avisar_antes: [5] }), falta);
+      assert.match(await usar("editar_tarefa", { id: "t1", avisar_antes: [5] }), falta);
+      assert.match(await usar("editar_tarefa", { id: "t2", prazo: null, avisar_antes: [5] }), falta);
+      assert.match(await usar("editar_tarefa", { id: "t3", hoje: false, avisar_antes: [5] }), falta);
+    });
+    assert.match(await usar("editar_tarefa", { id: "t1", dia: "18/01/2030", avisar_antes: [5] }), /^Tarefa mudada\./);
+  });
+});
+
+test("avisar_antes em anotacao recusa", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "t1", { prazo: "2030-01-18" });
+  await comApp(sb, async (usar) => {
+    await semGravar(sb, async () => {
+      const so = /^Não deu: avisar_antes é só de tarefa/;
+      assert.match(await usar("criar_tarefa", { titulo: "Ideia", lista: "referencia", avisar_antes: [5] }), so);
+      assert.match(await usar("editar_tarefa", { id: "t1", lista: "referencia", avisar_antes: [5] }), so);
+    });
+  });
+});
+
+test("avisar_antes 400, 0, quebrado ou com mais de 5 recusa", async () => {
+  const sb = bancoFalsoDoMcp();
+  await comApp(sb, async (usar) => {
+    await semGravar(sb, async () => {
+      for (const d of [400, 0, 1.5])
+        assert.match(await usar("criar_tarefa", { titulo: "X", dia: "18/01/2030", avisar_antes: [d] }), /^Não deu: no campo "avisar_antes\.0": use de 1 a 365 dias/);
+      assert.match(await usar("criar_tarefa", { titulo: "X", dia: "18/01/2030", avisar_antes: [1, 2, 3, 4, 5, 6] }), /^Não deu: .*no máximo 5 avisos/);
+    });
+  });
+});
+
+test("ver_tarefa mostra quando cada aviso toca", async () => {
+  const sb = bancoFalsoDoMcp();
+  semear(sb, "t1", { dia: "2030-01-18", avisarAntes: [10, 5, 1] });
+  semear(sb, "t2", { quando: "2030-01-18T15:00", avisarAntes: [10] });
+  semear(sb, "t3", { dia: "2030-01-18" });
+  await comApp(sb, async (usar) => {
+    const r = await usar("ver_tarefa", { id: "t1" });
+    assert.ok(r.includes("\nAvisar antes: 10 dias (ter, 08/01 às 09:00), 5 dias (dom, 13/01 às 09:00), 1 dia (qui, 17/01 às 09:00)"), r);
+    assert.ok((await usar("ver_tarefa", { id: "t2" })).includes("\nAvisar antes: 10 dias (ter, 08/01 às 15:00)"));
+    assert.ok(!(await usar("ver_tarefa", { id: "t3" })).includes("Avisar antes"));
+  });
+});

@@ -8,7 +8,7 @@ const IA = { mandar: "Para mandar", com: "Com o agente", revisar: "Para revisar"
 export const TIPOS_DE_TAREFA = { plano: "plano de voo", avulsa: "avulsa", rotina: "rotina" };
 const PLANO = { em_voo: "em voo", pousou: "pousou", rascunho: "rascunho" };
 const CAMPOS = { titulo: "título", nota: "detalhes", hoje: "estrela de hoje", quando: "lembrete", sapo: "sapo do dia", contextos: "lugares", contexto: "lugar", feitoEm: "concluída",
-  ia: "com IA", porque: "porquê" };
+  ia: "com IA", porque: "porquê", avisarAntes: "avisar antes" };
 export const nomeDoCampo = (k) => CAMPOS[k] || k;
 export const comCorte = (t, max) => (t.length > max ? `${t.slice(0, max)}\n(cortado: o texto inteiro tem ${t.length} letras)` : t);
 
@@ -38,6 +38,7 @@ export function juntar(linhas) {
   return [...linhas.slice(0, corte), `… e mais ${itens - MAX_LINHAS}`].join("\n");
 }
 
+const diasFalados = (l) => l.map((d) => plural(d, "dia", "dias")).join(", ");
 const estadoIa = (ia) => (ia ? IA[ia.estado] + (ia.agente ? ` (${umaLinha(ia.agente)})` : "") : "");
 
 /* Uma tarefa numa linha. `t` vem do app (COM_NOMES, ferramentas-ler.mjs): o item e os nomes que o id sozinho nao diz.
@@ -57,6 +58,7 @@ export function linhaDaTarefa(t, hoje = diaDeHoje()) {
   if (i.urgente) partes.push("urgente");
   if (i.importante) partes.push("importante");
   if (i.minutos) partes.push(`${i.minutos} min`);
+  if (!vazio(i.avisarAntes)) partes.push(`avisa antes: ${diasFalados(i.avisarAntes)}`);
   if (t.lugares) partes.push(t.lugares);
   if (i.quem) partes.push(`com ${umaLinha(i.quem)}`);
   if (t.repete) partes.push(`repete ${t.repete.replace("↻ ", "")}`);
@@ -103,6 +105,7 @@ export function valorFalado(k, v, nomes = {}) {
   if (k === "plano") return entreAspas(nomes.planos?.[v] || v, 80);
   if (k === "escala") return entreAspas(nomes.escalas?.[v] || v, 80);
   if (k === "ia") return estadoIa(v);
+  if (k === "avisarAntes") return diasFalados(v);
   if (k === "escalas") return cortar(v.map((e) => umaLinha(e.nome) + (e.feita ? " (feita)" : "")).join(", "), 200);
   if (typeof v === "object") return cortar(JSON.stringify(v), 80);
   return typeof v === "number" ? String(v) : entreAspas(v, 80);
@@ -121,7 +124,8 @@ export function antesEDepois(campos, nomes) {
 const DE_DENTRO = ["id", "mudado", "marcas", "formato", "alarme", "ordem", "serie", "depois", "antes", "lixoCom", "contexto", "sub", "agenda",
   "colecao", "coluna", "dentroDe", "ordemLista", "eraItem", "porNome"];
 const COM_ARTIGO = { lista: "a lista", quando: "o lembrete", dia: "o dia", prazo: "o prazo", hoje: "a estrela", sapo: "o sapo do dia", plano: "o plano", escala: "a escala", bloco: "o bloco", rota: "a rota",
-  quem: "a pessoa", feitoEm: "a conclusão", ia: "o estado com a IA" };
+  quem: "a pessoa", feitoEm: "a conclusão", ia: "o estado com a IA",
+  avisarAntes: "o aviso antes" };
 // `nomes`: { plano, escala, bloco, rota, lugares } do item, porque o id sozinho nao diz nada.
 function campoFalado(k, v, nomes, hoje) {
   const nome = COM_ARTIGO[k] || nomeDoCampo(k);
