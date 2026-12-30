@@ -356,6 +356,18 @@ function regFrasesLista(l) {
   return out.length ? out : ["Mudou a lista " + n];
 }
 
+/* Um financeiro: o cfg["fin.<id>"]. O Pessoal existe de fabrica: gravar a primeira vez e mudar, nao criar. */
+function regFrasesFinanceiro(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  const solto = x => (x && typeof x === "object" && !Array.isArray(x) ? x : null);
+  const A = solto(a) || (l.alvo === "fin.pessoal" ? FIN_DE_FABRICA : null), B = solto(b);
+  if (!B) return ["Apagou o financeiro " + ((A && A.nome) || "")];
+  if (!A) return ["Criou o financeiro " + (B.nome || "")];
+  if (!A.lixoEm !== !B.lixoEm) return [(B.lixoEm ? "Mandou para o lixo" : "Tirou do lixo") + " o financeiro " + (B.nome || "")];
+  if (A.nome !== B.nome) return [`Mudou o financeiro: ${A.nome || ""} → ${B.nome || ""}`];
+  return ["Mudou o financeiro " + (B.nome || "")];
+}
+
 function regFrasesConfig(l) {
   const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
   if (k.startsWith("rota.")) return regFrasesRota(l);
@@ -363,6 +375,9 @@ function regFrasesConfig(l) {
   if (k.startsWith("rotina.")) return regFrasesRotina(l);
   if (k.startsWith("serie.")) return regFrasesSerie(l);
   if (k.startsWith("lista.")) return regFrasesLista(l);
+  if (k.startsWith("fin.")) return regFrasesFinanceiro(l);
+  if (k === "financeiroHora") return ["Mudou a hora dos pagamentos para " + (depois || FIN_HORA_PADRAO)];
+  if (k === "ia.desligada") return [depois === true ? "Desligou a IA" : "Ligou a IA"];
   if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];

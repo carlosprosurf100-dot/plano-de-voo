@@ -3,6 +3,8 @@
 
    - Dinheiro = centavos inteiros. valor null = "sem valor": conta na quantidade e fica fora da soma.
    - `ref` e a data nominal da conta; `vencimento` e a data que vale (antecipada no fim de semana).
+   - Dados: { id, financeiro, para, valor, vencimento, ref, grupo, categoria, obs, rep, pagoEm, lixoEm, serie?,
+     marcas?: { pago: ms }, criado, mudado }.
    - `fin` e o financeiro { id, nome, grupos, categorias }. Grupo ou categoria que saiu da lista conta
      como "sem".
    - Id do alarme = "pag:" + pagamento + ":" + vencimento. Atrasado nunca toca sozinho: so no dia do

@@ -422,3 +422,19 @@ test("frases dos pagamentos", () => {
   assert.deepEqual(f({ valor: [1, 2] }), ["Mudou o pagamento “Luz”"]);
   assert.deepEqual(f({ pagoEm: ["2027-01-08", "2027-01-09"] }), ["Mudou o pagamento “Luz”"]);
 });
+
+test("registro do Financeiro: os financeiros, a hora dos pagamentos e a chave da IA", () => {
+  const t = novo();
+  const cf = (alvo, antes, depois) => um(t, { tabela: "config", alvo, acao: antes == null ? "criou" : depois == null ? "apagou" : "mudou", campos: { [alvo]: [antes, depois] } });
+  const Fin = (nome, mais = {}) => Object.assign({ nome, ordem: 2, grupos: [], categorias: [] }, mais);
+  assert.deepEqual(cf("fin.f1", null, Fin("Empresa")), ["Criou o financeiro Empresa"]);
+  assert.deepEqual(cf("fin.pessoal", Fin("Pessoal"), Fin("Casa")), ["Mudou o financeiro: Pessoal → Casa"]);
+  assert.deepEqual(cf("fin.pessoal", Fin("Pessoal"), Fin("Pessoal", { grupos: [{ id: "g", nome: "Eu" }] })), ["Mudou o financeiro Pessoal"]);
+  assert.deepEqual(cf("fin.pessoal", null, Fin("Pessoal", { categorias: [{ id: "c", nome: "Luz" }] })), ["Mudou o financeiro Pessoal"], "o Pessoal existe de fabrica: gravar a primeira vez nao e criar");
+  assert.deepEqual(cf("fin.pessoal", null, Fin("Casa")), ["Mudou o financeiro: Pessoal → Casa"]);
+  assert.deepEqual(cf("fin.f1", Fin("Empresa"), Fin("Empresa", { lixoEm: 5 })), ["Mandou para o lixo o financeiro Empresa"]);
+  assert.deepEqual(cf("fin.f1", Fin("Empresa", { lixoEm: 5 }), Fin("Empresa")), ["Tirou do lixo o financeiro Empresa"]);
+  assert.deepEqual(cf("fin.f1", Fin("Empresa", { lixoEm: 5 }), null), ["Apagou o financeiro Empresa"]);
+  assert.deepEqual(cf("financeiroHora", null, "08:30"), ["Mudou a hora dos pagamentos para 08:30"]);
+  assert.deepEqual([cf("ia.desligada", null, true), cf("ia.desligada", true, null)].flat(), ["Desligou a IA", "Ligou a IA"]);
+});
