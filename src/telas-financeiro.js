@@ -127,7 +127,8 @@ function telaFinanceiro() {
   const noResumo = FIN.parte === "resumo" && lista.length > 0;
   const vazioTem = !lista.length || (!noResumo && um && finNadaAberto(um) && PV.pagamentosLidos);
   const partes = lista.length ? pilulas([["vencimentos", "Vencimentos"], ["resumo", "Resumo do mês"]], FIN.parte, "fin-parte") : "";
-  const cab = `<div class="fin-cab">${vazioTem ? "" : finBotaoNovo(um ? um.id : "")}<span class="fin-cab-lado"><button type="button" class="bt leve" data-acao="fin-gerir">Financeiros</button>` +
+  const importar = lista.length ? '<button type="button" class="bt leve" data-acao="fin-importar">Importar</button>' : "";
+  const cab = `<div class="fin-cab">${vazioTem ? "" : finBotaoNovo(um ? um.id : "")}<span class="fin-cab-lado">${importar}<button type="button" class="bt leve" data-acao="fin-gerir">Financeiros</button>` +
     `<button type="button" class="bt leve" data-acao="fin-lixo">${ICO.lixo}Lixo</button>${ajuda("financeiro")}</span></div>`;
   if (!lista.length) return aviso + cab + `<div class="vazio"><p>Nenhum financeiro. Crie um para começar.</p><button type="button" class="bt forte" data-acao="fin-gerir">Criar financeiro</button></div>`;
   const seletor = lista.length > 1 ? finSeletor(lista, sel) : "";

@@ -28,7 +28,7 @@ test("um financeiro: sem seletor; dois: Todos, Pessoal, Empresa, e Todos por pad
   assert.doesNotMatch(h, /data-acao="fin-grupo"|data-acao="fin-cat"/, "filtro so com um financeiro escolhido");
   assert.match(h, /data-acao="fin-novo"[^>]*>Novo pagamento</);
   assert.match(h, /data-ajuda="financeiro"/);
-  assert.doesNotMatch(h, /data-acao="fin-importar"/, "o botao da proxima tarefa nao existe ainda");
+  assert.match(h, /data-acao="fin-importar">Importar</);
 });
 
 test("Todos mostra cada financeiro com o seu total e nunca a soma", () => {

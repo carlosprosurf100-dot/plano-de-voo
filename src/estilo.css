@@ -1223,6 +1223,10 @@ span.mp-rota .mp-b { flex: none; }
 .fin-lixo-linha { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; min-width: 0; }
 .fin-lixo-linha .sub { overflow-wrap: anywhere; }
 .fin-lixo-linha .lado { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.imp-linha { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; padding: 8px 12px; }
+.imp-linha > span, .imp-nome, #folha.importar .sub { min-width: 0; overflow-wrap: anywhere; }
+.imp-linha .imp-dado { font-size: .9rem; color: var(--tinta-2); }
+#folha.importar input[type="file"] { width: 100%; min-width: 0; min-height: 44px; }
 .fin-mesnav { display: flex; align-items: center; gap: 8px; }
 .fin-mesnav > b { flex: 1; min-width: 0; text-align: center; }
 .fin-mesnav > .bt { min-width: 44px; min-height: 44px; }
