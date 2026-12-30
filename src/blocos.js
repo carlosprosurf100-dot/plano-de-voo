@@ -20,8 +20,8 @@ const blocosEscondidos = new Map();  // chave -> quando escondeu (ms)
    captura da Entrada, uma fileira de pilulas solta (o recorte da Performance), o cabecalho do plano e do processo abertos
    (o unico voltar da tela, "Planos" / "Processos", mais Editar e Ver no mapa); e a tela de entrar */
 const BLOCOS_NAO = "nav, .segmentos-linha, .campo, .pg-nav, .pg-per, .pc-topo, .ls-fileira, .ag-topo, .hj-quem, .hj-ferramentas, .pl-novo, " +
-  ".pl-fim, .pl-cab, .mp-ctrl, .mem-cab, .fin-cab, .ent-captura, .trilho, .entrar, .blocos-escondidos";
-const BLOCOS_EMBRULHO = "#mem-corpo, .hg";
+  ".pl-fim, .pl-cab, .mp-ctrl, .mem-cab, .fin-cab, .fin-nome, .ent-captura, .trilho, .entrar, .blocos-escondidos";
+const BLOCOS_EMBRULHO = "#mem-corpo, .hg, .fin-bloco";  // .fin-bloco: cada faixa se esconde sozinha, nunca o financeiro inteiro
 const BLOCOS_ROLAM = ".trilho, .av-grafico, .ls-quadro, .ls-arvore, .pg-dias.mes, .ag-rolo, canvas";
 const BLOCOS_NAO_PUXA = "[data-deslizar], [data-solta] [data-arrasta], input, textarea, select, [contenteditable], " + BLOCOS_ROLAM;
 /* o titulo da digital: o primeiro que existir, nesta ordem; o puxador e o titulo de verdade (sem os de dentro do corpo).
@@ -42,7 +42,8 @@ function digitalDoBloco(el) {
   const titulo = t ? String(t.textContent || "").replace(/\d+/g, "").replace(/\s+/g, " ").trim() : "";
   return [String(el.tagName).toLowerCase(), ...classes].join(".") + "|" + titulo;
 }
-const baseDoBloco = el => (el.dataset && el.dataset.secao ? "s:" + el.dataset.secao : el.id ? "i:" + el.id : "d:" + digitalDoBloco(el));
+/* data-fin: a mesma faixa de dois financeiros sao dois blocos */
+const baseDoBloco = el => (el.dataset && el.dataset.secao ? "s:" + el.dataset.secao + (el.dataset.fin ? "@" + el.dataset.fin : "") : el.id ? "i:" + el.id : "d:" + digitalDoBloco(el));
 /* n: quantos blocos com a mesma base vieram antes deste na tela */
 const chaveDoBloco = (tela, el, n, base = baseDoBloco(el)) => tela + "/" + base + "#" + n;
 function blocosDe(raiz) {

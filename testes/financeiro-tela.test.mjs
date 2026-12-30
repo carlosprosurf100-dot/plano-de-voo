@@ -248,3 +248,61 @@ test("pagamentos não aparecem na busca nem nas listas", () => {
     assert.ok(!/Internet|Cartão|Contador/.test(m.r("telaHoje()")), sub);
   }
 });
+
+test("Salvar, Lixo e Não foi pago: o toque dobrado não paga a linha de baixo", () => {
+  for (const [abre, acao] of [["p4", "pag-salvar"], ["p4", "pag-lixo"], ["p7", "pag-nao-pago"]]) {
+    const m = pagina({ cfg: PESSOAL, pagamentos: meus() });
+    m.r(`abrirPagamento("${abre}")`);
+    toca(m, acao);
+    assert.equal(m.r("folhaAtual"), null, acao);
+    m.r('ACOES["fin-paguei"]({ id: "p1" })');  // o segundo toque do mesmo dedo
+    assert.equal(pg(m, "p1").pagoEm, null, acao);
+  }
+});
+
+test("Paguei na ficha: o erro fica na ficha, que continua aberta", () => {
+  const m = pagina({ cfg: PESSOAL, pagamentos: meus() });
+  const campos = { "pag-para": "Luz nova", "pag-valor": "120,00", "pag-data": "2027-01-05", "pag-obs": "", "pag-grupo": "g-eu", "pag-categoria": "c-luz" };
+  m.r('abrirPagamento("p1")');
+  m.preencher({ ...campos, "pag-dia": "2027-01-09" });
+  toca(m, "pag-paguei");
+  assert.match(m.html(), /id="pag-erro"[^>]*>O dia do pagamento não pode ser depois de hoje\.</);
+  assert.equal(pg(m, "p1").pagoEm, null);
+  assert.deepEqual(m.r("__brindes"), []);
+  assert.equal(pg(m, "p1").para, "Luz nova", "a ficha foi salva antes");
+  /* outro aparelho muda o nome: o Salvar de depois nao manda o campo ja salvo por cima */
+  m.r('PV.pagamentos.get("p1").para = "Luz de outro aparelho"');
+  toca(m, "pag-salvar");
+  assert.equal(pg(m, "p1").para, "Luz de outro aparelho");
+
+  m.r('abrirPagamento("p1")');
+  m.r('PV.pagamentos.get("p1").pagoEm = "2027-01-07"');  // pago em outro aparelho com a ficha aberta
+  m.preencher({ ...campos, "pag-para": "Luz de outro aparelho", "pag-dia": "2027-01-08" });
+  toca(m, "pag-paguei");
+  assert.match(m.html(), /id="pag-erro"[^>]*>Esse pagamento já está pago\.</);
+  assert.notEqual(m.r("folhaAtual"), null);
+});
+
+/* os blocos da tela de um financeiro, como o blocos.js os reconhece (o DOM de mentira so tem o que as chaves olham) */
+const chaves = m => [...tela(m).matchAll(/data-secao="([^"]+)"(?: data-fin="([^"]+)")?/g)].map(([, secao, fin]) =>
+  m.r(`chaveDoBloco(chaveDaTelaDosBlocos(), { dataset: ${JSON.stringify(fin ? { secao, fin } : { secao })} }, 0)`));
+
+test("esconder Atrasados do Pessoal não esconde o da Empresa", () => {
+  const m = pagina();
+  m.r('T.rota = "financeiro"');
+  toca(m, "fin-sel", { fin: "pessoal" });
+  const pessoal = chaves(m).find(k => k.includes("fin-atrasados"));
+  m.r(`esconderBloco(${JSON.stringify(pessoal)})`);
+  toca(m, "fin-sel", { fin: "empresa" });
+  const empresa = chaves(m).find(k => k.includes("fin-atrasados"));
+  assert.ok(pessoal && empresa);
+  assert.equal(m.r(`blocosEscondidos.has(${JSON.stringify(empresa)})`), false);
+});
+
+test("em Todos o bloco é a seção, nunca o financeiro inteiro", () => {
+  const m = pagina();
+  m.r(`var __el = (classes, filhos = []) => ({ classes, children: filhos, matches: s => s.split(",").some(x => classes.includes(x.trim().slice(1))) })`);
+  const r = m.r('blocosDe(__el([], [__el(["fin-bloco"], [__el(["fin-nome"]), __el(["secao"]), __el(["vazio"])])])).map(b => b.classes[0])');
+  assert.deepEqual(r, ["secao", "vazio"]);
+  assert.match(tela(m), /<section class="fin-bloco"><h2 class="fin-nome">Pessoal<\/h2>/);
+});

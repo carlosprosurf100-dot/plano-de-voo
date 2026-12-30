@@ -40,9 +40,9 @@ function secaoDoFinanceiro(fin, hoje) {
   const faixas = faixasDoFinanceiro([...PV.pagamentos.values()], fin, hoje,
     sozinho ? { grupo: finFiltro(FIN.grupo, fin.grupos), categoria: finFiltro(FIN.categoria, fin.categorias) } : {});
   const linhas = (f, atrasado) => (f.n ? `<div class="fichas">${f.lista.map(p => finLinha(p, fin, atrasado)).join("")}</div>` : '<p class="sub">Nenhum.</p>');
-  const faixa = (nome, titulo, f, atrasado) => `<section class="secao fin-faixa" data-secao="${nome}"><header><div class="esq"><h2>${titulo}</h2></div>` +
+  const faixa = (nome, titulo, f, atrasado) => `<section class="secao fin-faixa" data-secao="${nome}" data-fin="${esc(fin.id)}"><header><div class="esq"><h2>${titulo}</h2></div>` +
     `<span class="fin-total mono">${finContaETotal(f)}</span></header>${linhas(f, atrasado)}</section>`;
-  const adiante = faixas.adiante.n ? `<div data-secao="fin-adiante">${secaoRecolhivel("fin-adiante-" + fin.id,
+  const adiante = faixas.adiante.n ? `<div data-secao="fin-adiante" data-fin="${esc(fin.id)}">${secaoRecolhivel("fin-adiante-" + fin.id,
     `Mais adiante <span class="conta">${finContaETotal(faixas.adiante)}</span>`, linhas(faixas.adiante), false)}</div>` : "";
   return faixa("fin-atrasados", "Atrasados", faixas.atrasados, true) + faixa("fin-hoje", "Vencem hoje", faixas.hoje) +
     faixa("fin-semana", "Próximos 7 dias", faixas.semana) + adiante;
@@ -50,7 +50,7 @@ function secaoDoFinanceiro(fin, hoje) {
 /* o que vai embaixo do nome: as faixas, ou o vazio. Com a leitura falhando, "nada" nao se sabe: so o aviso de cima */
 function finCorpo(fin, hoje) {
   if (!finNadaAberto(fin)) return secaoDoFinanceiro(fin, hoje);
-  return PV.pagamentosLidos ? `<div class="vazio"><p>Nada a pagar por aqui.</p>${finBotaoNovo(fin.id)}</div>` : "";
+  return PV.pagamentosLidos ? `<div class="vazio" data-secao="fin-vazio" data-fin="${esc(fin.id)}"><p>Nada a pagar por aqui.</p>${finBotaoNovo(fin.id)}</div>` : "";
 }
 function finSeletor(lista, sel) {
   const pil = (id, nome) => `<button type="button" class="pilula" data-acao="fin-sel" data-fin="${esc(id)}" aria-pressed="${id === sel}">${esc(nome)}</button>`;
@@ -72,16 +72,16 @@ function telaFinanceiro() {
   if (!lista.length) return aviso + cab + `<div class="vazio"><p>Nenhum financeiro. Crie um para começar.</p>${finBotaoNovo("")}</div>`;
   const seletor = lista.length > 1 ? finSeletor(lista, sel) : "";
   if (um) return aviso + cab + seletor + finFiltros(um) + finCorpo(um, hoje);
-  return aviso + cab + seletor + lista.map(f => `<section class="fin-bloco" data-secao="fin-${esc(f.id)}-bloco"><h2 class="fin-nome">${esc(f.nome)}</h2>${finCorpo(f, hoje)}</section>`).join("");
+  return aviso + cab + seletor + lista.map(f => `<section class="fin-bloco"><h2 class="fin-nome">${esc(f.nome)}</h2>${finCorpo(f, hoje)}</section>`).join("");
 }
 
-/* Paguei (da linha e da ficha): o brinde com Desfazer. Devolve false se recusou. */
+/* Paguei (da linha e da ficha): o brinde com Desfazer. Devolve "" ou o motivo da recusa: quem chamou mostra. */
 function finPaguei(id, dia) {
   const r = marcarPago(id, dia);
-  if (r.erro) { brinde(r.erro); return false; }
+  if (r.erro) return r.erro;
   botoesMudaram();  // a linha de baixo sobe para debaixo do dedo
   brinde(`Pago: “${PV.pagamentos.get(id).para}”.`, () => desfazerPago(id, r));
-  return true;
+  return "";
 }
 
 registrarTela("financeiro", telaFinanceiro);
@@ -92,5 +92,10 @@ registrarAcoes({
   "fin-cat"(d) { FIN.categoria = d.v || ""; desenhar(); },
   "fin-novo"(d) { if (!toqueRepetido()) abrirPagamento(null, { financeiro: d.fin }); },
   "fin-abrir"(d) { if (!toqueRepetido() && d.id) abrirPagamento(d.id); },
-  "fin-paguei"(d) { if (!toqueRepetido() && d.id && finPaguei(d.id)) desenhar(); },
+  "fin-paguei"(d) {
+    if (toqueRepetido() || !d.id) return;
+    const erro = finPaguei(d.id);
+    if (erro) brinde(erro);
+    else desenhar();
+  },
 });

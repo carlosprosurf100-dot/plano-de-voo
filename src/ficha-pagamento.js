@@ -94,7 +94,13 @@ function pagGravar(P) {
     erro = mudarPagamento(P.id, campos);
   }
   if (erro) pagErro(P, erro);
+  else P.abriu = Object.assign({}, E);  // ja gravado: o proximo Salvar so manda o que mudar daqui em diante
   return !erro;
+}
+/* Os botoes que fecham a ficha: sem a trava, o segundo toque cairia no Paguei da linha de baixo */
+function pagFechar() {
+  botoesMudaram();
+  fecharFolha();
 }
 
 registrarAcoes({
@@ -107,18 +113,20 @@ registrarAcoes({
   },
   "pag-salvar"() {
     const P = pagAberta();
-    if (P && !toqueRepetido() && pagGravar(P)) fecharFolha();
+    if (P && !toqueRepetido() && pagGravar(P)) pagFechar();
   },
   "pag-paguei"() {
     const P = pagAberta();
     if (!P || toqueRepetido() || !pagGravar(P)) return;
-    if (finPaguei(P.id, P.dia || undefined)) fecharFolha();
+    const erro = finPaguei(P.id, P.dia || undefined);
+    if (erro) pagErro(P, erro);
+    else pagFechar();
   },
   "pag-nao-pago"() {
     const P = pagAberta();
     if (!P || toqueRepetido() || !pagGravar(P)) return;
     naoFoiPago(P.id);
-    fecharFolha();
+    pagFechar();
     brinde("Voltou para a pagar.");
   },
   "pag-lixo"() {
@@ -126,7 +134,7 @@ registrarAcoes({
     if (!p || toqueRepetido()) return;
     const id = P.id;
     pagamentoParaOLixo(id);
-    fecharFolha();
+    pagFechar();
     brinde(`“${p.para}” foi para o lixo.`, () => tirarPagamentoDoLixo(id));
   },
 });
