@@ -141,6 +141,27 @@ CENAS = {
     "entrada": ('Banco.item(novoItem({ titulo: "%s", lista: "entrada", exemplo: true })); __ir("entrada");' % LONGO,
                 ['#abas [data-ir="entrada"][aria-current="page"]', ".ent-captura", ".ent-triar"]),
     "triagem": ('abrirTriagem();', ["#folha.triagem .folha-cab h2|Triagem", ".tri-colunas"]),
+    # 5.6: a ficha inteira dentro da triagem (Agendar), com o titulo comprido; e a mesma com o dia e os avisos postos
+    "triagem-ficha": ('Banco.item(novoItem({ id: "tf-1", titulo: "%s", lista: "entrada", exemplo: true })); abrirTriagem("tf-1"); triar("agendar");' % LONGO,
+                      ["#folha.triagem .folha-cab h2|Triagem", "#folha .ficha-corpo #e-dia", '#folha [data-acao="tri-ficha-voltar"]|Voltar', '#folha [data-acao="ficha-mais"]',
+                       '#folha .rodape [data-acao="concluir"]|Concluir', '#folha [data-acao="salvar-item"]|Salvar e próximo']),
+    "triagem-avisar": ('Banco.item(novoItem({ id: "tf-2", titulo: "Renovar o seguro da Ana", lista: "entrada", exemplo: true })); abrirTriagem("tf-2"); triar("agendar"); '
+                       'var E = folhaAtual.E; E.dia = diaMais(agora(), 30); E.avisar = [10, 5, 1]; redesenharFolha("#nenhum"); document.getElementById("e-avisar-trecho").scrollIntoView({ block: "center" });',
+                       ['#folha [data-acao="ficha-avisar"][aria-pressed="true"]|10 dias', "#e-avisar-trecho p.sub|10 dias antes", '#folha [data-acao="salvar-item"]|Salvar e próximo']),
+    # 5.6: a linha Avisar antes da ficha: com avisos e o campo do + outro (um ja passou), e sem data (desligada)
+    "ficha-avisar": ('Banco.item(novoItem({ id: "av-1", titulo: "Renovar o seguro da Ana", lista: "proximas", dia: diaMais(agora(), 8), avisarAntes: [10, 5, 3, 1], exemplo: true })); abrirEdicao("av-1"); '
+                     'folhaAtual.E.avisarOutro = true; redesenharFolha("#nenhum"); document.getElementById("e-avisar-trecho").scrollIntoView({ block: "center" });',
+                     ['#folha [data-acao="ficha-avisar"][aria-pressed="true"]|10 dias', '#folha [data-acao="ficha-avisar-outro"]|+ outro', "#e-avisar-dias", "#e-avisar-trecho p.sub|já passou"]),
+    "ficha-avisar-semdata": ('Banco.item(novoItem({ id: "av-2", titulo: "Sem data ainda", lista: "proximas", exemplo: true })); abrirEdicao("av-2"); lembrarDobra("fx-quando-av-2", true); '
+                             'redesenharFolha("#nenhum"); document.getElementById("e-avisar-trecho").scrollIntoView({ block: "center" });',
+                             ['#folha [data-acao="ficha-avisar"][disabled]|10 dias', "#e-avisar-trecho p.sub|Ponha um dia"]),
+    # 5.6: o bloco Avisos antecipados do Hoje (um de titulo comprido, um de amanha, sem o Adiar) e a folha de Adiar aviso
+    "hoje-avisos": ('Banco.item(novoItem({ id: "aa-1", titulo: "%s", lista: "proximas", dia: diaMais(agora(), 5), avisarAntes: [10], exemplo: true })); '
+                    'Banco.item(novoItem({ id: "aa-2", titulo: "Pagar a anuidade da Ana", lista: "proximas", dia: diaMais(agora(), 1), avisarAntes: [5], exemplo: true })); '
+                    '__ir("hoje", "hoje"); document.querySelector(\'[data-secao="avisos-antecipados"]\').scrollIntoView({ block: "center" });' % LONGO,
+                    ['[data-secao="avisos-antecipados"] h2|Avisos antecipados', '[data-acao="aa-adiar"]|Adiar aviso', '[data-acao="aa-abrir"]|Abrir tarefa', '[data-acao="aa-visto"]|Já vi']),
+    "aviso-adiar": ('Banco.item(novoItem({ id: "aa-3", titulo: "Pagar a anuidade da Ana", lista: "proximas", dia: diaMais(agora(), 5), avisarAntes: [10], exemplo: true })); __ir("hoje", "hoje"); abrirAdiarAviso("aa-3");',
+                    ["#folha .folha-cab h2|Adiar aviso", '#folha [data-o="amanha"]|Amanhã', "#folha #aa-dia"]),
     # Listas: a faixa "Foram direto para as listas" (nome comprido) e a Numa lista da triagem, com Um dia primeiro
     "entrada-pelo-nome": ('criarLista({ nome: "Filmes" }); for (const t of ["lista filmes Interestelar", "lista filmes %s"]) Banco.item(novoItem({ titulo: t, lista: "entrada", exemplo: true })); '
                           'levarPeloNome(agora()); __ir("entrada");' % LONGO,

@@ -2,7 +2,7 @@
 
     python caminho.py
 
-Dois caminhos, cada um numa pagina limpa:
+Os caminhos, cada um numa pagina limpa:
   4.0 - comeca sem os exemplos (o botao dos Ajustes): "+" -> despejo de 3 linhas -> triagem (1 anotacao, 1 processo novo,
         com o protocolo anotado na tela dele, 1 proxima acao) -> o Hoje mostra a acao -> Fazer agora -> concluir -> o
         confete sobe -> o processo tem o acontecimento.
@@ -15,6 +15,8 @@ Dois caminhos, cada um numa pagina limpa:
         mantem escondido; os 30 minutos.
   5.5 - o bloco Sem data: uma tarefa e o total; o texto abre a ficha; Ver outra; Concluir; Lixeira e Desfazer; Dar data;
         esconder o bloco e trazer de volta; a volta depois de 15 minutos fora.
+  5.6 - a triagem com a ficha inteira (Agendar, o dia, Salvar e proximo; Voltar sem gravar nada); o Avisar antes da
+        ficha (10 dias e + outro 3); e o bloco Avisos antecipados do Hoje (Ja vi; Adiar aviso para Amanha).
 
 O Edge escondido roda com movimento (--force-prefers-no-reduced-motion): sem isso ele pede movimento reduzido e o confete
 nem comeca. A transicao de tela (startViewTransition) fica desligada nestas paginas: no Edge escondido ela nunca termina
@@ -93,7 +95,7 @@ async function tudo() {
     proc().eventos[0].texto === "Reclamação da entrega atrasada" && item("Reclamação da entrega atrasada").lista === "origem");
   diz("e a triagem foi para a terceira", !!q("#t-titulo") && q("#t-titulo").value === "Comprar pilhas para o controle");
   await clica('#folha [data-acao="tri"][data-o="proxima"]');
-  await clica('#folha [data-acao="tri-ok"]');
+  await clica('#folha [data-acao="salvar-item"]', "Salvar e próximo");  // 5.6: Proxima acao abre a ficha na triagem
   const pilhas = () => item("Comprar pilhas para o controle");
   diz("a terceira virou próxima ação", pilhas().lista === "proximas" && !pilhas().hoje);
   diz("caixa vazia, mente limpa", !abertos("entrada").length && tem("caixa vazia, mente limpa"));
@@ -565,6 +567,81 @@ async function tudo() {
 }
 """
 
+FLUXO_56 = r"""
+async function tudo() {
+  const dia = n => diaMais(agora(), n), visivel = sel => !!q(sel) && q(sel).offsetHeight > 0;
+  const nova = (id, titulo, mais) => Banco.item(novoItem(Object.assign({ id, titulo, exemplo: true }, mais)));
+  const foto = id => JSON.stringify(PV.itens.get(id));
+  // a caixa de entrada so com as duas daqui: a mais antiga e a primeira da triagem
+  for (const i of abertos("entrada")) { i.lista = "lixo"; Banco.item(i); }
+  nova("t56-a", "Marcar a consulta da Ana", { lista: "entrada", criado: agora() - 2 * 864e5 });
+  nova("t56-b", "Devolver o livro da Bia", { lista: "entrada", criado: agora() - 864e5 });
+  await clica('#abas [data-ir="entrada"]');
+  await clica(".ent-triar", "");
+  diz("a triagem abre no mais antigo", !!q("#folha.triagem") && q("#t-titulo").value === "Marcar a consulta da Ana", q("#t-titulo") && q("#t-titulo").value);
+  await clica('#folha [data-acao="tri"][data-o="agendar"]');
+  diz("Agendar abre a ficha inteira dentro da triagem, com o Quando aberto", !!q("#folha.triagem .ficha-corpo") && q("#e-titulo").value === "Marcar a consulta da Ana" &&
+    visivel("#e-dia") && visivel("#e-quando") && visivel("#e-avisar-trecho .trilho") && document.activeElement.id === "e-dia", document.activeElement.id);
+  const pe = todos("#folha .rodape button"), folha = q("#folha");
+  diz("o rodape tem Voltar, ⋯, Concluir e Salvar e próximo, sem cortar nem rolar de lado", pe.length === 4 && pe.every(b => b.scrollWidth <= b.clientWidth && b.offsetHeight >= 44 && b.getBoundingClientRect().right <= innerWidth) &&
+    folha.scrollWidth <= folha.clientWidth, pe.map(b => b.textContent.trim()).join(" | "));
+  escreve("#e-dia", dia(3));
+  diz("antes de salvar nada foi gravado", PV.itens.get("t56-a").lista === "entrada" && !PV.itens.get("t56-a").dia);
+  await clica('#folha [data-acao="salvar-item"]', "Salvar e próximo");
+  diz("Salvar e próximo grava o dia e a tarefa vai para Próximas", PV.itens.get("t56-a").lista === "proximas" && PV.itens.get("t56-a").dia === dia(3), foto("t56-a"));
+  diz("e a triagem mostra o item seguinte", !!q("#t-titulo") && q("#t-titulo").value === "Devolver o livro da Bia" && !!q(".tri-colunas"));
+  // Voltar: a pergunta de novo, e o item como estava
+  const antes = foto("t56-b");
+  await clica('#folha [data-acao="tri"][data-o="agendar"]');
+  escreve("#e-dia", dia(4));
+  await clica('#folha [data-acao="tri-ficha-voltar"]');
+  diz("Voltar traz a pergunta de novo", !!q(".tri-colunas") && !q("#folha .ficha-corpo") && q("#t-titulo").value === "Devolver o livro da Bia");
+  diz("e o item continua intocado", foto("t56-b") === antes, foto("t56-b"));
+  await clica("#folha .fechar");
+  await clica('#abas [data-ir="acoes"]'); await clica('[data-acao="acoes-sub"][data-v="proximas"]');
+  diz("a primeira está em Próximas, com o dia", todos("#palco .ficha").some(f => f.textContent.includes("Marcar a consulta da Ana")) && PV.itens.get("t56-a").dia === dia(3));
+  // Avisar antes na ficha
+  nova("t56-c", "Renovar o seguro da Ana", { lista: "proximas", dia: dia(30) });
+  desenhar(); await pausa(40);
+  await clica(".ficha .corpo", "Renovar o seguro da Ana");
+  const linhas = () => todos("#e-avisar-trecho p.sub").map(p => p.textContent);
+  const aceso = n => q(`#e-avisar-trecho [data-acao="ficha-avisar"][data-v="${n}"]`).getAttribute("aria-pressed") === "true";
+  await clica('#folha [data-acao="ficha-avisar"][data-v="10"]');
+  await clica('#folha [data-acao="ficha-avisar-outro"]');
+  diz("+ outro abre o campo dos dias", visivel("#e-avisar-dias") && document.activeElement.id === "e-avisar-dias");
+  escreve("#e-avisar-dias", "3");
+  await clica('#folha [data-acao="ficha-avisar-dias"]');
+  const l10 = `10 dias antes: ${dataDoAviso(dia(20) + "T09:00")}`, l3 = `3 dias antes: ${dataDoAviso(dia(27) + "T09:00")}`;
+  diz("as linhas mostram quando cada aviso toca", linhas().length === 2 && linhas()[0] === l10 && linhas()[1] === l3, linhas().join(" | "));
+  await clica('#folha [data-acao="salvar-item"]');
+  diz("Salvar grava os dois avisos, sem mexer no dia", !q("#veu") && String(PV.itens.get("t56-c").avisarAntes) === "10,3" && PV.itens.get("t56-c").dia === dia(30), foto("t56-c"));
+  await clica(".ficha .corpo", "Renovar o seguro da Ana");
+  diz("reabrindo, os avisos continuam lá", aceso(10) && aceso(3) && !aceso(5) && linhas().join("|") === l10 + "|" + l3, linhas().join(" | "));
+  await clica("#folha .fechar");
+  // o Hoje com um aviso que ja chegou
+  const bloco = () => q('#palco [data-secao="avisos-antecipados"]');
+  nova("t56-d", "Entregar o relatório da Bia", { lista: "proximas", dia: dia(5), avisarAntes: [10] });
+  await clica('#abas [data-ir="hoje"]');
+  await clica('[data-acao="seg"][data-seg="hoje"]');
+  diz("o Hoje mostra o bloco Avisos antecipados", !!bloco() && bloco().offsetHeight > 0 && bloco().querySelector("h2").textContent === "Avisos antecipados" &&
+    bloco().innerText.includes("Entregar o relatório da Bia") && !!bloco().querySelector('[data-acao="aa-adiar"]') && !!bloco().querySelector('[data-acao="aa-abrir"]'), bloco() && bloco().innerText);
+  let como = foto("t56-d");
+  await clica(bloco().querySelector('[data-acao="aa-visto"]'));
+  diz("Já vi esconde o aviso", !bloco() && !q("#veu"), bloco() && bloco().innerText);
+  diz("e a tarefa fica como estava", foto("t56-d") === como, foto("t56-d"));
+  nova("t56-e", "Pagar a anuidade da Ana", { lista: "proximas", dia: dia(5), avisarAntes: [10] });
+  desenhar(); await pausa(40);
+  como = foto("t56-e");
+  diz("outra tarefa com aviso chegado traz o bloco de volta", !!bloco() && bloco().innerText.includes("Pagar a anuidade da Ana"));
+  await clica(bloco().querySelector('[data-acao="aa-adiar"]'));
+  diz("Adiar aviso abre a folha com Amanhã", !!q('#folha [data-acao="aa-adiar-ok"][data-o="amanha"]'));
+  await clica('#folha [data-acao="aa-adiar-ok"][data-o="amanha"]');
+  diz("Amanhã esconde o aviso", !q("#veu") && !bloco(), bloco() && bloco().innerText);
+  diz("guardado como adiado para amanhã às 09:00", [...PV.respostas.values()].some(r => r.resposta === "adiado" && r.ate === dia(1) + "T09:00"));
+  diz("e a tarefa continua como estava", foto("t56-e") === como, foto("t56-e"));
+}
+"""
+
 
 def caminhar(nome, fluxo):
     """Roda um caminho numa pagina limpa e devolve as linhas (ok / FALHOU)."""
@@ -580,7 +657,7 @@ def caminhar(nome, fluxo):
 
 
 ruins = total = 0
-for nome, fluxo in (("4.0", FLUXO_40), ("3.0", FLUXO_30), ("5.4", FLUXO_54), ("5.5", FLUXO_55)):
+for nome, fluxo in (("4.0", FLUXO_40), ("3.0", FLUXO_30), ("5.4", FLUXO_54), ("5.5", FLUXO_55), ("5.6", FLUXO_56)):
     linhas = caminhar(nome, fluxo)
     print(f"--- caminho {nome}")
     print("\n".join(linhas))
