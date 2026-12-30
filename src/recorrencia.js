@@ -28,7 +28,7 @@ const MAX_ATRASADAS = 31;  // atraso maior que isso: ficam so as mais recentes
 /* onde mora uma ocorrencia aberta; a que virou anotacao, passo, item guardado num plano ou foi para o lixo
    nao e tocada pelas operacoes da serie */
 const LISTAS_DA_SERIE = ["entrada", "proximas", "aguardando", "umdia"];
-const CAMPOS_DO_MODELO = ["titulo", "nota", "lista", "rota", "sub", "milhas", "minutos", "quem", "urgente", "importante", "alarme", "rotina"];
+const CAMPOS_DO_MODELO = ["titulo", "nota", "lista", "rota", "sub", "milhas", "minutos", "quem", "urgente", "importante", "alarme", "rotina", "avisarAntes"];
 
 /* ---------- o calendario, em "AAAA-MM-DD" (conta em UTC: sem horario de verao no meio) ---------- */
 const ehDataISO = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);

@@ -199,7 +199,7 @@ function virarTarefa(it, escolha, agoraMs = agora()) {
   return "";
 }
 function voltarAPasso(it) {
-  Object.assign(it, { lista: "passo", hoje: null, dia: null, quando: null, sapo: false, bloco: null });
+  Object.assign(it, { lista: "passo", hoje: null, dia: null, quando: null, sapo: false, bloco: null, avisarAntes: null });
   delete it.alarme; delete it.prazo;  // o passo nunca tem prazo
 }
 

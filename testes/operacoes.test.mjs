@@ -438,3 +438,45 @@ test("mudarIa mandei sem agente recusa", () => {
   assert.equal(m.it("a").ia.estado, "mandar");
   assert.equal(gravados(m).length, 0);
 });
+
+/* ---------- avisos antes da tarefa ---------- */
+test("aplicarCampos grava avisarAntes normalizado", () => {
+  const m = mundo(tarefa("a", { dia: "2027-01-28" }));
+  assert.deepEqual(m.r(`editarTarefa("a", { avisarAntes: [1, 10, 5] }).avisarAntes`), [10, 5, 1]);
+  /* a data pode vir na mesma chamada, e o prazo tambem serve */
+  assert.deepEqual(m.r(`criarTarefa({ titulo: "x", prazo: "2027-01-28", avisarAntes: [5] }).avisarAntes`), [5]);
+});
+
+test("aplicarCampos recusa avisarAntes invalido", () => {
+  const m = mundo(tarefa("a", { dia: "2027-01-28" }));
+  for (const ruim of ["[0]", "[366]", "[1.5]", "5"]) assert.throws(() => m.r(`editarTarefa("a", { avisarAntes: ${ruim} })`), /Use de 1 a 365 dias\./, ruim);
+  assert.throws(() => m.r(`editarTarefa("a", { avisarAntes: [1, 2, 3, 4, 5, 6] })`), /No máximo 5 avisos por tarefa\./);
+  assert.equal(gravados(m).length, 0);
+});
+
+test("[] tira os avisos", () => {
+  const m = mundo(tarefa("a", { dia: "2027-01-28", avisarAntes: [5] }));
+  assert.equal(m.r(`editarTarefa("a", { avisarAntes: [] }).avisarAntes`), null);
+  assert.equal(m.r(`editarTarefa("a", { avisarAntes: null }).avisarAntes`), null);
+});
+
+test("sem data recusa avisar", () => {
+  const m = mundo(tarefa("a"), tarefa("p", { dia: "2027-01-28", plano: "x" }));
+  assert.throws(() => m.r(`editarTarefa("a", { avisarAntes: [10] })`), /Ponha uma data antes de avisar\./);
+  assert.throws(() => m.r(`editarTarefa("p", { lista: "referencia", avisarAntes: [10] })`), /Ponha uma data antes de avisar\./);
+  assert.equal(gravados(m).length, 0);
+  assert.equal(m.r(`editarTarefa("a", { avisarAntes: [], titulo: "b" }).titulo`), "b", "tirar sem data nao e erro");
+});
+
+test("tirar a data tira os avisos", () => {
+  const m = mundo(tarefa("a", { quando: "2027-01-28T09:00", avisarAntes: [5] }), tarefa("b", { quando: "2027-01-28T09:00", prazo: "2027-01-30", avisarAntes: [5] }));
+  assert.equal(m.r(`editarTarefa("a", { quando: null }).avisarAntes`), null);
+  assert.deepEqual(m.r(`editarTarefa("b", { quando: null }).avisarAntes`), [5], "sobrou o prazo");
+  assert.equal("avisarAntes" in m.r(`criarTarefa({ titulo: "sem aviso" })`), false, "quem nao tinha nao ganha o campo");
+});
+
+test("anotacao e passo perdem os avisos", () => {
+  const m = mundo(tarefa("a", { dia: "2027-01-28", avisarAntes: [5] }), tarefa("b", { dia: "2027-01-28", avisarAntes: [5] }));
+  assert.equal(m.r(`editarTarefa("a", { lista: "referencia" }).avisarAntes`), null);
+  assert.equal(m.r(`(() => { const it = PV.itens.get("b"); voltarAPasso(it); return it.avisarAntes; })()`), null);
+});

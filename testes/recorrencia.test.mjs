@@ -417,3 +417,19 @@ test("anotacao ou passo que veio de uma ocorrencia age como item comum; o modelo
   assert.equal(m.r('modeloDe({ titulo: "x", lista: "aguardando", quem: "Ana" }).lista'), "aguardando");
   assert.equal(m.r('modeloDe({ titulo: "x", lista: "umdia" }).lista'), "proximas");
 });
+
+/* ---------- avisos antes da tarefa ---------- */
+test("nova ocorrencia copia avisarAntes", () => {
+  const m = carregar({ agoraEm: AGORA_10, itens: [tarefaDe("a", { prazo: "2026-12-10", avisarAntes: [5, 1] })] });
+  const sid = criar(m, "a", MES(10)).id;
+  assert.deepEqual(m.r(`PV.cfg["serie.${sid}"].modelo.avisarAntes`), [5, 1]);
+  assert.deepEqual(m.it(`r-${sid}-20270110`).avisarAntes, [5, 1]);
+});
+
+test("aplicarNasProximas leva avisarAntes", () => {
+  const m = carregar({ agoraEm: AGORA_10, itens: [tarefaDe("a", { prazo: "2026-12-10" })] });
+  const sid = criar(m, "a", MES(10)).id;
+  m.r(`(() => { const it = PV.itens.get("a"); it.avisarAntes = [10]; Banco.item(it); aplicarNasProximas(it, ["avisarAntes"]); })()`);
+  assert.deepEqual(m.r(`PV.cfg["serie.${sid}"].modelo.avisarAntes`), [10]);
+  assert.deepEqual(m.it(`r-${sid}-20270110`).avisarAntes, [10]);
+});

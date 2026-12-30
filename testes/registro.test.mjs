@@ -397,3 +397,15 @@ test("registro: mudanca de outra pessoa leva o nome", () => {
   /* o rotulo com numero: so para o meu; o de Bia nao leva numero */
   assert.equal(t.r(`rotuloDaLinha(${JSON.stringify(tres[1])}, numerarAparelhos(${JSON.stringify(tres)}))`), "Bia · Celular · site");
 });
+
+test("frases dos avisos antecipados", () => {
+  const t = novo(); const f = (a, b) => um(t, item({ avisarAntes: [a, b] }));
+  assert.deepEqual(f(null, [10, 5]), ["Pôs aviso antecipado: 10 e 5 dias antes"]);
+  assert.deepEqual(f([], [10, 5, 1]), ["Pôs aviso antecipado: 10, 5 e 1 dias antes"]);
+  assert.deepEqual(f([10, 5], null), ["Tirou os avisos antecipados"]);
+  assert.deepEqual(f([10, 5], [1]), ["Mudou os avisos antecipados"]);
+  assert.deepEqual(f(null, [1]), ["Pôs aviso antecipado: 1 dia antes"]);
+  assert.deepEqual(f(null, []), []);
+  /* virar anotacao limpa o campo: a frase da lista ja diz */
+  assert.deepEqual(um(t, item({ lista: ["proximas", "referencia"], avisarAntes: [[5], null] })), ["Virou anotação"]);
+});

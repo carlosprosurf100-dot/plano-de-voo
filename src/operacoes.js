@@ -6,7 +6,7 @@
 // mexer na tela inteira. aplicarCampos chama os mesmos ajudantes que ela; uma regra que mora so dentro do salvarItem
 // pode se afastar daqui (a lista fica no relatorio da tarefa).
 
-const OP_CAMPOS = ["titulo", "nota", "lista", "hoje", "dia", "quando", "prazo", "urgente", "importante", "sapo", "minutos", "lugares", "quem", "plano", "escala", "rotina"];
+const OP_CAMPOS = ["titulo", "nota", "lista", "hoje", "dia", "quando", "prazo", "urgente", "importante", "sapo", "minutos", "lugares", "quem", "plano", "escala", "rotina", "avisarAntes"];
 const OP_LISTAS = [...ATIVAS, "passo"];
 
 function opAcharViva(id) {
@@ -43,6 +43,12 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
   if ("rotina" in c) it.rotina = !!c.rotina;  // explicita, como na ficha: o "nao" tambem vale (a repeticao desmarcada sai da Rotina)
   if ("minutos" in c) it.minutos = c.minutos == null || c.minutos === "" ? null : Math.min(600, Math.max(1, Math.round(Number(c.minutos)))) || null;
   if ("lugares" in c) porLugares(it, c.lugares);
+  if ("avisarAntes" in c) {
+    const erro = erroDoAvisarAntes(c.avisarAntes);
+    if (erro) throw new Error(erro);
+    const dias = normalizarAvisarAntes(c.avisarAntes);
+    it.avisarAntes = dias.length ? dias : null;
+  }
   if ("lista" in c) {
     if (!OP_LISTAS.includes(c.lista)) throw new Error("lista invalida: " + c.lista);
     if (!(it.lista === "colecao" && c.lista === "umdia")) {  // o so item de uma lista ja esta "guardado para um dia"
@@ -97,6 +103,9 @@ function aplicarCampos(it, campos, hojeISO = diaISO()) {
   if (it.lista === "referencia") paraAnotacao(it);
   const recusa = itemDeListaComData(it);  // o item de uma lista nao tem data nem plano: vira tarefa antes
   if (recusa) throw new Error(recusa);
+  /* o aviso conta a partir de uma data: sem ela (ou em passo, anotacao e item de lista) ele sai */
+  if (normalizarAvisarAntes(c.avisarAntes).length && !ancoraDoAviso(it)) throw new Error("Ponha uma data antes de avisar.");
+  if (it.avisarAntes && (!ancoraDoAviso(it) || ["passo", "referencia", "colecao"].includes(it.lista))) it.avisarAntes = null;
   return it;
 }
 

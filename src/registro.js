@@ -4,7 +4,7 @@
 const REG_MOBILE = /Android|iPhone|iPad|Mobile/i;
 const REG_IGNORADAS = ["mudado", "marcas", "id", "criado"];
 /* ao virar anotacao a limpeza de datas, sapo, bloco e plano acontece junto: a frase e uma so */
-const REG_LIMPEZA_ANOTACAO = ["hoje", "dia", "quando", "prazo", "sapo", "bloco", "plano", "escala", "rota", "sub"];
+const REG_LIMPEZA_ANOTACAO = ["hoje", "dia", "quando", "prazo", "sapo", "bloco", "plano", "escala", "rota", "sub", "avisarAntes"];
 const REG_LISTAS = { entrada: "Caixa de entrada", proximas: "Próximas ações", aguardando: "Aguardando", umdia: "Um dia, talvez", referencia: "Anotações", passo: "Passos de um plano", origem: "Guardados num plano", feito: "Concluídos", lixo: "Lixo" };
 const REG_CRIOU = { entrada: "Criou na Caixa de entrada", proximas: "Criou em Próximas ações", aguardando: "Criou em Aguardando", umdia: "Criou em Um dia, talvez", passo: "Criou como passo de um plano", origem: "Criou guardado num plano", feito: "Criou já concluída", lixo: "Criou no Lixo" };
 const REG_DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
@@ -81,6 +81,11 @@ const regVazio = v => v == null || v === "" || (Array.isArray(v) && !v.length);
 const regNada = v => regVazio(v) || v === false;
 const regChavesQueMudaram = c => Object.keys(c).filter(k => !REG_IGNORADAS.includes(k) && !(Array.isArray(c[k]) && regNada(c[k][0]) && regNada(c[k][1])));
 const regCorta = (s, n) => String(s == null ? "" : s).slice(0, n);
+/* [10, 5, 1] -> "10, 5 e 1 dias antes" */
+function regDiasAntes(dias) {
+  const d = [].concat(dias), fim = d.pop();
+  return (d.length ? d.join(", ") + " e " : "") + fim + (!d.length && fim === 1 ? " dia antes" : " dias antes");
+}
 /* rota ou subcategoria que nao existe mais: o id dela nao diz nada a ninguem */
 const regRota = id => (id ? ((rotaPorId(id) || {}).nome || "uma rota apagada") : "Sem rota");
 const regSub = (rota, id) => (id ? ((subDaRota(rota, id) || {}).nome || "uma subcategoria apagada") : "—");
@@ -193,6 +198,10 @@ function regFrasesItem(l, atual, agoraMs) {
     } else if (k === "escala") out.push("Mudou a escala");
     else if (k === "subtarefas") out.push(...regFrasesDosPassos(a, b));
     else if (k === "alarme") out.push("Mudou o tipo de aviso");
+    else if (k === "avisarAntes") {
+      if (regVazio(a)) out.push(`Pôs aviso antecipado: ${regDiasAntes(b)}`);
+      else out.push(regVazio(b) ? "Tirou os avisos antecipados" : "Mudou os avisos antecipados");
+    }
     else if (k === "urgente") out.push("Mudou a urgência");
     else if (k === "importante") out.push("Mudou a importância");
     else if (k === "bloco") out.push(!a && b ? "Pôs num bloco de hoje" : a && !b ? "Tirou do bloco" : "Mudou de bloco");

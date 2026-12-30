@@ -13,7 +13,7 @@ function paraAnotacao(it) {
   if (!rotaPorId(it.rota) && plano) { const r = rotaDoPlano(plano); if (r) it.rota = r; }
   it.lista = "referencia";
   it.hoje = null; it.dia = null; it.quando = null; it.prazo = null;
-  it.sapo = false; it.bloco = null;
+  it.sapo = false; it.bloco = null; it.avisarAntes = null;
   if (!(plano && plano.origem === it.id)) { it.plano = null; it.escala = null; }
   return it;
 }
