@@ -22,11 +22,12 @@ def sql(consulta: str):
     return _sql(alvo_do_carlos(), consulta)
 
 PASTA = RAIZ / "supabase"
-ARQUIVOS = ("testes_juncao.sql", "testes_compartilhar.sql")
+ARQUIVOS = ("testes_juncao.sql", "testes_compartilhar.sql", "testes_pagamentos.sql")
 CONFIG = "select dados from public.config order by dono"
 TEM_RESPOSTAS = "select to_regclass('public.respostas') is not null as tem"
 TEM_HISTORICO = "select to_regclass('public.historico') is not null as tem"
 TEM_COMPARTILHAMENTOS = "select to_regclass('public.compartilhamentos') is not null as tem"
+TEM_PAGAMENTOS = "select to_regclass('public.pagamentos') is not null as tem"
 
 
 def rodar(arquivo: str) -> str:
@@ -40,11 +41,14 @@ def rodar(arquivo: str) -> str:
 
 
 def contar_sobra() -> int:
-    """Linhas de teste que ficaram no banco. `compartilhamentos` so conta se a tabela ja existe de verdade."""
+    """Linhas de teste que ficaram no banco. `compartilhamentos` e `pagamentos` so contam se a tabela ja existe de
+    verdade."""
     partes = ["(select count(*) from public.itens where id like 'teste-%')",
               "(select count(*) from public.planos where id like 'teste-%')"]
     if sql(TEM_COMPARTILHAMENTOS)[0]["tem"]:
         partes.append("(select count(*) from public.compartilhamentos where lista like 'teste-%')")
+    if sql(TEM_PAGAMENTOS)[0]["tem"]:
+        partes.append("(select count(*) from public.pagamentos where id like 'teste-%')")
     return sql("select (" + " + ".join(partes) + ")::int n")[0]["n"]
 
 
@@ -52,6 +56,7 @@ def main() -> int:
     tinha = sql(TEM_RESPOSTAS)[0]["tem"]
     tinha_historico = sql(TEM_HISTORICO)[0]["tem"]
     tinha_compart = sql(TEM_COMPARTILHAMENTOS)[0]["tem"]
+    tinha_pag = sql(TEM_PAGAMENTOS)[0]["tem"]
     config_antes = sql(CONFIG)
     passou = True
     for arquivo in ARQUIVOS:
@@ -63,9 +68,11 @@ def main() -> int:
     print(f"{'OK   ' if sobra == 0 else 'FALHA'} {sobra} linhas de teste no banco")
     tem = sql(TEM_RESPOSTAS)[0]["tem"]
     tem_compart = sql(TEM_COMPARTILHAMENTOS)[0]["tem"]
-    desfeito = tem == tinha and tem_compart == tinha_compart
+    tem_pag = sql(TEM_PAGAMENTOS)[0]["tem"]
+    desfeito = tem == tinha and tem_compart == tinha_compart and tem_pag == tinha_pag
     print(f"{'OK   ' if desfeito else 'FALHA'} esquema desfeito (respostas existe: antes {tinha}, depois {tem}; "
-          f"compartilhamentos existe: antes {tinha_compart}, depois {tem_compart})")
+          f"compartilhamentos existe: antes {tinha_compart}, depois {tem_compart}; "
+          f"pagamentos existe: antes {tinha_pag}, depois {tem_pag})")
     config_igual = sql(CONFIG) == config_antes
     print(f"{'OK   ' if config_igual else 'FALHA'} config intacta")
     tem_historico = sql(TEM_HISTORICO)[0]["tem"]

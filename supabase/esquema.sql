@@ -394,7 +394,7 @@ begin
                         and (ac = 'criou'
                              or coalesce(new.dados -> 'mudado', 'null'::jsonb) <> coalesce(old.dados -> 'mudado', 'null'::jsonb))
                    then (new.dados ->> 'mudado')::numeric::bigint end;
-        nome := case tg_table_name when 'itens' then 'titulo' when 'planos' then 'destino' when 'processos' then 'titulo' else 'nome' end;
+        nome := case tg_table_name when 'itens' then 'titulo' when 'planos' then 'destino' when 'processos' then 'titulo' when 'pagamentos' then 'para' else 'nome' end;
         insert into public.historico (dono, quem, tabela, alvo, acao, feito_em, aparelho, titulo, campos, origem, agente, via, lugar)
         values (dono_linha, auth.uid(), tg_table_name, coalesce(new.id, old.id), ac, fe, left(h ->> 'x-pv-aparelho', 40),
                 left(coalesce(new.dados ->> nome, old.dados ->> nome), 120), cs,
@@ -454,6 +454,38 @@ drop trigger if exists manter_mais_novo on public.processos;
 create trigger manter_mais_novo before update on public.processos for each row execute function public.manter_mais_novo();
 drop trigger if exists anotar_historico on public.processos;
 create trigger anotar_historico after insert or update or delete on public.processos
+  for each row execute function public.anotar_historico();
+
+-- ============================================================================
+-- Pagamentos (Financeiro, 30/12/2026): contas a pagar, fora das tarefas. Como os processos: cada um e
+-- uma linha com os dados inteiros, so do dono, e vale a gravacao mais nova.
+-- ============================================================================
+create table if not exists public.pagamentos (
+  id     text primary key,
+  dono   uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  dados  jsonb not null,
+  mudado timestamptz not null default now()
+);
+
+alter table public.pagamentos enable row level security;
+drop policy if exists "so o dono" on public.pagamentos;
+create policy "so o dono" on public.pagamentos for all to authenticated
+  using (dono = auth.uid()) with check (dono = auth.uid());
+revoke all on public.pagamentos from anon;
+grant select, insert, update, delete on public.pagamentos to authenticated;
+
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'pagamentos') then
+    alter publication supabase_realtime add table public.pagamentos;
+  end if;
+end $$;
+alter table public.pagamentos replica identity full;  -- a exclusao chega ao vivo aos outros aparelhos
+
+drop trigger if exists manter_mais_novo on public.pagamentos;
+create trigger manter_mais_novo before update on public.pagamentos for each row execute function public.manter_mais_novo();
+drop trigger if exists anotar_historico on public.pagamentos;
+create trigger anotar_historico after insert or update or delete on public.pagamentos
   for each row execute function public.anotar_historico();
 
 -- ============================================================================

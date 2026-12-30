@@ -48,6 +48,7 @@ class TestAlvo(unittest.TestCase):
                 mock.patch.object(conferir, "chamar", chamar), redirect_stdout(io.StringIO()):
             conferir.conferir(ALVO)
             conferir.aplicar(ALVO)
+        self.assertIn("pagamentos", conferir.TABELAS)
         self.assertTrue(pedidos)
         for url, chave in pedidos:
             self.assertTrue(url.startswith(URL + "/"), url)

@@ -20,7 +20,8 @@ import criar_projeto  # noqa: E402
 from criar_projeto import RAIZ, chamar  # noqa: E402
 from conexao import SITE  # noqa: E402
 
-TABELAS = ("itens", "planos", "config", "tipos_aviso", "respostas", "historico", "processos", "pessoas", "compartilhamentos")
+TABELAS = ("itens", "planos", "config", "tipos_aviso", "respostas", "historico", "processos", "pessoas", "compartilhamentos",
+           "pagamentos")
 # As unicas funcoes que quem esta logado chama (listas compartilhadas). A chave publica (anon) nao chama nenhuma.
 FUNCOES_DO_APP = ("pv_ve_lista", "pv_item_comum", "convidar", "responder_convite", "sair_do_compartilhamento",
                   "retratar_lista", "mudar_meu_nome")
