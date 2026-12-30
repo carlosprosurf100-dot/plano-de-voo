@@ -124,11 +124,22 @@ test("sem nada hoje nem atrasado: sem cartão", () => {
   assert.ok(!m.r("T.subs.hoje = 'hoje'; telaHoje()").includes("financeiro-hoje"));
 });
 
-test("com a leitura falhando não há cartão (nunca um zero falso)", () => {
+test("com a leitura falhando o cartão continua com o que está guardado", () => {
   const m = pagina(), antes = m.r("marcaDosHorarios()");
+  assert.ok(!cartao(m).includes("Não consegui ler"));
   m.r("PV.pagamentosLidos = false");
-  assert.equal(cartao(m), "");
-  assert.notEqual(m.r("marcaDosHorarios()"), antes, "o Hoje se redesenha e o cartao sai");
+  const h = cartao(m);
+  assert.equal(doFin(h, "pessoal"), "Pessoal 2 vencem hoje · R$ 1.599,90 2 atrasados · R$ 170,00");
+  assert.match(h, /Não consegui ler os pagamentos agora\. O que aparece pode estar velho\./);
+  assert.notEqual(m.r("marcaDosHorarios()"), antes, "o Hoje se redesenha e o aviso aparece");
+});
+
+test("com a leitura falhando e nada vencendo não há cartão", () => {
+  for (const pagamentos of [[], PAGAMENTOS.filter(p => ["p4", "p6", "p7"].includes(p.id))]) {
+    const m = pagina({ pagamentos });
+    m.r("PV.pagamentosLidos = false");
+    assert.equal(cartao(m), "");
+  }
 });
 
 test("o cartão do Hoje vira à meia-noite", () => {

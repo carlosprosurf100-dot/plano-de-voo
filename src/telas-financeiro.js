@@ -98,9 +98,8 @@ function finResumo(fin, mes, hoje) {
 }
 
 /* ---------- o cartao do Hoje ---------- */
-/* os financeiros com algo para hoje ou atrasado; com a leitura falhando nao se sabe: nenhum */
+/* os financeiros com algo para hoje ou atrasado, pelo que esta na memoria (com a leitura falhando, o ultimo lido) */
 function finDoHoje() {
-  if (!PV.pagamentosLidos) return [];
   const hoje = diaISO(new Date(agora())), pags = [...PV.pagamentos.values()];
   return financeiros().map(fin => ({ fin, faixas: faixasDoFinanceiro(pags, fin, hoje) })).filter(x => x.faixas.hoje.n || x.faixas.atrasados.n);
 }
@@ -108,7 +107,8 @@ function blocoFinanceiroHoje() {
   const lista = finDoHoje();
   if (!lista.length) return "";
   const linha = (f, um, varios, classe = "") => (f.n ? `<span class="fin-hoje-conta mono${classe}">${plural(f.n, um, varios)} · ${totalFalado(f)}</span>` : "");
-  return `<section class="aviso faixa fin-hoje" data-secao="financeiro-hoje"><div class="faixa-cab"><h2>Financeiro</h2>${ajuda("financeirohoje")}</div>
+  const aviso = PV.pagamentosLidos ? "" : `<p class="sub">${FIN_LEITURA_FALHOU}</p>`;
+  return `<section class="aviso faixa fin-hoje" data-secao="financeiro-hoje"><div class="faixa-cab"><h2>Financeiro</h2>${ajuda("financeirohoje")}</div>${aviso}
     <div class="fichas">${lista.map(({ fin, faixas }) => `<button type="button" class="cartao fin-hoje-linha" data-acao="fin-ir" data-fin="${esc(fin.id)}"><b>${esc(fin.nome)}</b> ` +
       `${linha(faixas.hoje, "vence hoje", "vencem hoje")} ${linha(faixas.atrasados, "atrasado", "atrasados", " atrasado")}</button>`).join("")}</div></section>`;
 }
