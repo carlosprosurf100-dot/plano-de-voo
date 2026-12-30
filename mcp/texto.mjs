@@ -73,6 +73,12 @@ const escalaFalada = (e) => `${entreAspas(e.nome, 80)} (id ${e.id}${e.feita ? ",
 export const linhaDoPlano = (p, situacao = PLANO[p.estado] || p.estado) => "- Plano " + [entreAspas(p.destino), `id ${p.id}`, situacao, p.data ? `estimativa ${porExtenso(p.data)}` : "",
   (p.escalas || []).length ? `escalas: ${p.escalas.map(escalaFalada).join("; ")}` : "sem escalas"].filter(Boolean).join(" · ");
 
+// `p` vem do app com o dinheiro por escrito e os nomes (DO_PAGAMENTO, ferramentas-financeiro.mjs).
+const REPETE = { mes: "todo mês", semana: "toda semana", ano: "todo ano" };
+export const linhaDoPagamento = (p) => "- Pagamento " + [entreAspas(p.para), `id ${p.id}`, p.dinheiro, `vence ${porExtenso(p.vencimento)}`,
+  p.pagoEm ? `pago ${porExtenso(p.pagoEm)}` : "", p.rep ? `repete ${REPETE[p.rep.tipo]}` : "", p.categoriaNome ? `categoria ${entreAspas(p.categoriaNome, 40)}` : "",
+  p.grupoNome ? `grupo ${entreAspas(p.grupoNome, 40)}` : "", p.obs ? `obs ${entreAspas(p.obs, 120)}` : "", p.lixoEm ? "no lixo" : ""].filter(Boolean).join(" · ");
+
 /* ---------- a Performance ---------- */
 // `r`: o que desempenhoDe devolve (desempenho.js); `p`: o relogio de Sao Paulo da conta (spPartes); `aviso`: a linha que
 // diz que os numeros podem estar incompletos (a leitura do arquivo parou no limite de paginas), logo abaixo da primeira.

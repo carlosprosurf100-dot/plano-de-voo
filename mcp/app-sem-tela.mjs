@@ -12,6 +12,7 @@ const ERRO_BANCO = "o banco não respondeu agora; tente de novo em instantes";
 const ERRO_DEMORA = "a mudança ainda não foi confirmada pelo banco; não repita: confira com ver_tarefa daqui a pouco. " +
   "Enquanto ela não estiver confirmada, a resposta começa com um aviso; sem o aviso, vale o que ela mostrar.";
 const RECUSA = "Uma mudança não foi salva";
+const ERRO_DESLIGADA = "o dono desligou a IA nos Ajustes do app. Nada foi lido nem mudado.";
 const ORIGEM = "ia-mcp", ORIGEM_ARRUMACAO = "ia-mcp-arrumacao";
 
 // A mesma lista que a pagina monta; a config (o endereco do banco) e a partida (acoes.js) ficam de fora.
@@ -94,7 +95,7 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
   for (const arq of ordemDoMontar().filter((a) => a !== "config.js" && a !== "acoes.js")) dentro(readFileSync(new URL(arq, RAIZ), "utf8"), arq);
   dentro(`origemDaPagina = () => origemDoMcp();
     var desenhar = () => {}; var brinde = () => {}; var aoMudarDados = () => {};
-    for (const [metodo, tabela, mapa, campo] of [["apagarItem", "itens", "itens", "titulo"], ["apagarPlano", "planos", "planos", "destino"], ["apagarProcesso", "processos", "processos", "titulo"]]) {
+    for (const [metodo, tabela, mapa, campo] of [["apagarItem", "itens", "itens", "titulo"], ["apagarPlano", "planos", "planos", "destino"], ["apagarProcesso", "processos", "processos", "titulo"], ["apagarPagamento", "pagamentos", "pagamentos", "para"]]) {
       const original = Banco[metodo].bind(Banco);
       Banco[metodo] = id => { const x = PV[mapa].get(id) || (mapa === "itens" ? PV.arquivo.find(i => i.id === id) : null); lembrarNome(tabela, id, x && x[campo]); return original(id); };
     }`, "sem-tela");
@@ -114,7 +115,7 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
       if (op && op.tabela !== "config" && !fila().some((o) => o.uid === op.uid)) return;
       recusas.push({
         origem: (op && op.rec && op.rec.origem) || origem,
-        titulo: d.titulo || d.destino || d.nome || (op && op.tabela === "config" ? "configuração"
+        titulo: d.titulo || d.destino || d.nome || d.para || (op && op.tabela === "config" ? "configuração"
           : op && op.apagar ? nomes.get(op.tabela + ":" + op.id) || `${op.tabela} ${op.id}` : ""),
         motivo: (/\((.*)\)\. As outras/s.exec(v) || [])[1] || "",
       });
@@ -151,9 +152,14 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
       await exigirSessao(cliente);
       const lidas = pv.itens;  // cada leitura boa poe um Map novo; a hora dela (leuEm) pode repetir no mesmo milissegundo
       if (fila().length) {  // o que ficou da vez passada sobe agora; o voltouRede ja le o banco depois (e nao se le de novo)
+        // antes de a sobra subir, a chave da IA e lida direto do banco: desligada, nada sobe
+        const { data, error } = await cliente.from("config").select("dados").maybeSingle();
+        if (error) throw new Error(ERRO_BANCO);
+        if (data?.dados?.["ia.desligada"] === true) throw new Error(ERRO_DESLIGADA);
         await r("Banco.voltouRede()");
         if (pv.itens === lidas) throw new Error(ERRO_BANCO);  // a leitura nao funcionou
       } else if (!(await r("Banco.atualizar()"))) throw new Error(ERRO_BANCO);
+      if (r("iaDesligada()")) throw new Error(ERRO_DESLIGADA);  // logo depois da leitura: nada de arrumacao
       for (const e of tirar(() => true)) {
         if (e.origem === ORIGEM) tardias.push(e); else aErr("Plano de Voo MCP: a arrumação teve uma mudança recusada:", descricao(e));
       }

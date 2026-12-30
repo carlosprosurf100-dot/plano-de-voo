@@ -13,10 +13,11 @@ import { bancoFalsoDoMcp } from "./apoio-mcp.mjs";
 
 const LER = ["ver_hoje", "ver_agenda", "ver_tarefa", "listar", "buscar", "ver_planos", "ver_plano", "ver_com_ia", "o_que_a_ia_mudou",
   "ver_performance",
-  "ver_listas", "ver_lista"];
+  "ver_listas", "ver_lista", "ver_financeiro"];
 const MEXER = ["criar_tarefa", "editar_tarefa", "concluir", "reabrir", "adiar", "mandar_para_o_lixo", "tirar_do_lixo", "criar_passo", "ordenar_passos",
   "criar_plano", "editar_plano", "concluir_escala", "por_tarefa_no_plano", "mudar_estado_ia",
-  "guardar_na_lista", "mudar_item_da_lista", "item_vira_tarefa", "criar_lista", "editar_lista"];
+  "guardar_na_lista", "mudar_item_da_lista", "item_vira_tarefa", "criar_lista", "editar_lista",
+  "criar_pagamento", "editar_pagamento", "marcar_pago", "pagamento_para_o_lixo"];
 
 const temporarias = [];
 after(() => { for (const p of temporarias) rmSync(p, { recursive: true, force: true }); });

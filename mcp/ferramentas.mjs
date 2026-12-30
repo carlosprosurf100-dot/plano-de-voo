@@ -9,7 +9,8 @@ import { conferirLimiteDaChamada, conferirLimiteDaHora, contarUltimaHora } from 
 import { chamar, COM_NOMES, DE_LER } from "./ferramentas-ler.mjs";
 import { DE_MEXER } from "./ferramentas-mexer.mjs";
 import { LER_LISTAS, MEXER_LISTAS } from "./ferramentas-listas.mjs";
-import { comCorte, cortar, entreAspas, juntar, linhaDaTarefa, linhaDoPlano, MAX_TEXTO, mudancasFaladas, nomeDoCampo, vazio } from "./texto.mjs";
+import { DO_PAGAMENTO, LER_FINANCEIRO, MEXER_FINANCEIRO } from "./ferramentas-financeiro.mjs";
+import { comCorte, cortar, entreAspas, juntar, linhaDaTarefa, linhaDoPagamento, linhaDoPlano, MAX_TEXTO, mudancasFaladas, nomeDoCampo, vazio } from "./texto.mjs";
 
 z.config(z.locales.pt());
 
@@ -37,8 +38,9 @@ const tardias = (app) => app.recusasTardias().map((r) => `Atenção: uma mudanç
 
 /* ---------- a fila: o que o banco ainda nao confirmou ---------- */
 const daFila = (app) => app.r('JSON.parse(localStorage.getItem("pv:fila") || "[]")');
-const daTabela = (o) => o.tabela === "itens" || o.tabela === "planos";
-const nomeDe = (o) => entreAspas(o.dados?.titulo || o.dados?.destino, 80);
+const TABELAS = ["itens", "planos", "pagamentos"];
+const daTabela = (o) => TABELAS.includes(o.tabela);
+const nomeDe = (o) => entreAspas(o.dados?.titulo || o.dados?.destino || o.dados?.para, 80);
 const esperaNormal = (n) => 15000 + 500 * n;
 const MAX_NOMES = 5;
 // { nomes: '"Pagar" (id t1), "Praia" (id p1) e mais 3', varias: true }
@@ -65,14 +67,14 @@ async function contagemDaHora(app) {
 }
 
 function retrato(app) {
-  const f = app.r("({ itens: [...PV.arquivo, ...PV.itens.values()], planos: [...PV.planos.values()] })"), porId = (l) => new Map(l.map((x) => [x.id, x]));
-  return { itens: porId(f.itens), planos: porId(f.planos) };
+  const f = app.r("({ itens: [...PV.arquivo, ...PV.itens.values()], planos: [...PV.planos.values()], pagamentos: [...PV.pagamentos.values()] })"), porId = (l) => new Map(l.map((x) => [x.id, x]));
+  return { itens: porId(f.itens), planos: porId(f.planos), pagamentos: porId(f.pagamentos) };
 }
 
 // Uma leitura por tabela. Devolve null quando nao deu para ler. `config`: le tambem a configuracao (as listas moram nela).
 async function lerDeVolta(app, tocadas, config = false) {
-  const linhas = { itens: new Map(), planos: new Map(), config: null };
-  for (const tabela of ["itens", "planos"]) {
+  const linhas = { itens: new Map(), planos: new Map(), pagamentos: new Map(), config: null };
+  for (const tabela of TABELAS) {
     const ids = tocadas.filter((o) => o.tabela === tabela).map((o) => o.id);
     if (!ids.length) continue;
     try {
@@ -102,7 +104,9 @@ const diferencas = (antes, enviado, ficou) => Object.keys(enviado).filter((k) =>
 function linhasDe(app, ops, dadosDe, principais) {
   const com = ops.filter(dadosDe), itens = com.filter((o) => o.tabela === "itens").map(dadosDe);
   const tarefas = new Map(chamar(app, `l => l.map(${COM_NOMES})`, itens).map((t) => [t.i.id, linhaDaTarefa(t)]));
-  const linha = (o) => (o.tabela === "planos" ? linhaDoPlano(dadosDe(o)) : tarefas.get(o.id));
+  const pags = com.filter((o) => o.tabela === "pagamentos").map(dadosDe);
+  const pagos = new Map(chamar(app, `l => l.map(${DO_PAGAMENTO})`, pags).map((p) => [p.id, linhaDoPagamento(p)]));
+  const linha = (o) => (o.tabela === "planos" ? linhaDoPlano(dadosDe(o)) : (o.tabela === "pagamentos" ? pagos : tarefas).get(o.id));
   const pedidas = principais.map((id) => com.find((o) => o.id === id)).filter(Boolean), outras = com.filter((o) => !pedidas.includes(o));
   return [...pedidas.map(linha), ...(outras.length && pedidas.length ? ["Mudou junto:"] : []), ...outras.map(linha)];
 }
@@ -206,4 +210,4 @@ function ferramenta(f, grava) {
   return { nome: f.nome, descricao: f.descricao, entrada: f.entrada, grava, executar: (app, args) => umaPorVez(app, () => rodar(app, args)) };
 }
 
-export const FERRAMENTAS = [...[...DE_LER, ...LER_LISTAS].map((f) => ferramenta(f, false)), ...[...DE_MEXER, ...MEXER_LISTAS].map((f) => ferramenta(f, true))];
+export const FERRAMENTAS = [...[...DE_LER, ...LER_LISTAS, ...LER_FINANCEIRO].map((f) => ferramenta(f, false)), ...[...DE_MEXER, ...MEXER_LISTAS, ...MEXER_FINANCEIRO].map((f) => ferramenta(f, true))];

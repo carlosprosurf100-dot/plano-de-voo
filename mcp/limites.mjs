@@ -23,8 +23,8 @@ export function conferirLimiteDaChamada({ criadas = 0, lixo = 0 } = {}) {
 export function contarUltimaHora(linhas) {
   let lixo = 0;
   for (const l of linhas) {
-    const lista = l?.campos?.lista;
-    if (Array.isArray(lista) && lista[1] === "lixo") lixo++;
+    const lista = l?.campos?.lista, lixoEm = l?.campos?.lixoEm;  // o pagamento vai para o lixo por lixoEm
+    if ((Array.isArray(lista) && lista[1] === "lixo") || (Array.isArray(lixoEm) && lixoEm[0] == null && lixoEm[1] != null)) lixo++;
   }
   return { mudancas: linhas.length, lixo };
 }

@@ -18,6 +18,7 @@ let ajTemaPosto = "auto";  // o tema que esta no <html> agora (posto por aqui); 
 
 registrarAjuda({
   exemplos: ["Exemplos", "Na prévia, o app vem com tarefas, anotações e planos de exemplo, com o nome começando por “Exemplo:”, para você ver como cada parte funciona. Apagar os exemplos tira todos de uma vez, e só eles: o que você criou continua."],
+  ajia: ["IA", "A IA do computador lê e muda o Plano de Voo pelo MCP. Desligar a IA faz ela recusar todo pedido, de ler e de mudar, até você ligar de novo. O botão existe porque o app não consegue encerrar a sessão que a IA tem no computador; a chave vale mesmo com a sessão aberta."],
   ajfinanceiro: ["Financeiro", "A hora em que os pagamentos tocam no celular, no dia do vencimento. Vale para todos os financeiros. Na notificação, Paguei marca o pagamento como pago e Amanhã toca de novo no dia seguinte."],
   banco: ["Banco", "Onde seus dados ficam guardados. Cada pessoa tem o seu banco. Trocar de banco tira este aparelho do banco atual: os dados continuam lá e voltam quando você conectar de novo."],
   conta: ["Conta", "O e-mail com que você entrou. Sair deste aparelho desconecta só este aparelho: seus dados continuam guardados na conta e aparecem nos outros. Para voltar, você entra de novo com o código que chega no e-mail. O que ainda não subiu por falta de internet se perde ao sair."],
@@ -71,6 +72,11 @@ function ajCorpoDoFinanceiro() {
   return '<p class="sub">Hora em que os pagamentos tocam, no dia do vencimento.</p><div class="aj-botoes">' +
     `<input type="time" id="aj-fin-hora" value="${esc(horaDosPagamentos())}" aria-label="Hora dos pagamentos"><button type="button" class="bt forte" data-acao="aj-fin-hora">Salvar</button></div>`;
 }
+function ajCorpoDaIa() {
+  const fora = iaDesligada();
+  return `<p class="sub">${fora ? "A IA está desligada: não lê nem muda nada." : "A IA do computador pode ler e mudar o Plano de Voo."}</p>` +
+    `<div class="aj-botoes"><button type="button" class="bt" data-acao="aj-ia">${fora ? "Ligar a IA de novo" : "Desligar a IA"}</button></div>`;
+}
 function ajDesenhar() {
   const tema = ajTema(), cel = ajCelebracao(), lugar = lugarLigado();
   return cabecalhoFolha("Ajustes", "ajustes") + `<div class="aj-blocos">` +
@@ -86,6 +92,7 @@ function ajDesenhar() {
     (ajTemExemplos() ? ajBloco("Exemplos", "exemplos", `<p class="sub">Os itens marcados “Exemplo” são só para você ver como funciona.</p><div class="aj-botoes"><button type="button" class="bt perigo" data-acao="limpar-exemplos">Apagar os exemplos</button></div>`) : "") +
     (Banco.nuvem === true ? ajBloco("Seu nome", "", ajCorpoDoNome()) : "") +
     ajBloco("Financeiro", "ajfinanceiro", ajCorpoDoFinanceiro()) +
+    ajBloco("IA", "ajia", ajCorpoDaIa()) +
     ajBloco("Conta", "conta", ajCorpoDaConta()) +
     `</div><p class="sub aj-versao">Plano de Voo <span class="mono">${VERSAO}</span></p>`;
 }
@@ -161,6 +168,14 @@ registrarAcoes({
     botoesMudaram();
     ajRefazer();
     brinde(`Os pagamentos tocam às ${hora}.`);
+  },
+  "aj-ia"() {
+    if (toqueRepetido()) return;
+    const desligar = !iaDesligada();
+    desligarIa(desligar);
+    botoesMudaram();
+    ajRefazer();
+    brinde(desligar ? "IA desligada: ela não lê nem muda mais nada." : "IA ligada de novo.");
   },
   "aj-nome"() {
     if (toqueRepetido()) return;

@@ -21,8 +21,8 @@ test("a engrenagem abre os Ajustes, na ordem do desenho, cada parte com o seu ?,
   const h = abrir(m);
   assert.equal(m.r("folhaAtual.ajustes"), true);
   assert.match(h, /<h2>Ajustes<\/h2><button type="button" class="ajuda" data-ajuda="ajustes"/);
-  emOrdem(h, [">Tema<", ">Tipos de aviso<", ">Gatilhos do Ditado<", ">Ajustes do celular<", ">Lugar no registro<", ">Celebrações<", ">Revisão semanal<", ">Financeiro<", ">Conta<", "Plano de Voo <span class=\"mono\">5.6</span>"]);
-  for (const k of ["tema", "tipoaviso", "gatilhos", "celular", "lugar", "celebracoes", "revisao", "ajfinanceiro", "conta"]) assert.match(h, new RegExp(`data-ajuda="${k}"`), k);
+  emOrdem(h, [">Tema<", ">Tipos de aviso<", ">Gatilhos do Ditado<", ">Ajustes do celular<", ">Lugar no registro<", ">Celebrações<", ">Revisão semanal<", ">Financeiro<", ">IA<", ">Conta<", "Plano de Voo <span class=\"mono\">5.6</span>"]);
+  for (const k of ["tema", "tipoaviso", "gatilhos", "celular", "lugar", "celebracoes", "revisao", "ajfinanceiro", "ajia", "conta"]) assert.match(h, new RegExp(`data-ajuda="${k}"`), k);
   assert.equal(m.r("VERSAO"), "5.6");
   assert.ok(m.r("AJUDA.conta[1].length") > 40);
   toque(m, "ajustes");
@@ -220,4 +220,19 @@ test("ajustes: sem a nuvem, sem Seu nome", () => {
   const m = carregar({ agoraEm: AGORA });
   m.r("Banco.nuvem = false");
   assert.ok(!abrir(m).includes("aj-nome"));
+});
+
+test("IA: o botao desliga e liga, e grava ia.desligada true e depois null", () => {
+  const m = carregar({ agoraEm: AGORA });
+  let h = abrir(m);
+  assert.match(h, /data-acao="aj-ia">Desligar a IA<\/button>/);
+  assert.ok(m.r("AJUDA.ajia[1]").includes("sessão"), "a ajuda diz por que o botao existe");
+  toque(m, "aj-ia");
+  assert.deepEqual(m.r("__cfg").pop(), { "ia.desligada": true });
+  assert.equal(m.r("__brindes").pop(), "IA desligada: ela não lê nem muda mais nada.");
+  assert.match(m.html(), /data-acao="aj-ia">Ligar a IA de novo<\/button>/);
+  toque(m, "aj-ia");
+  assert.deepEqual(m.r("__cfg").pop(), { "ia.desligada": null });
+  assert.equal(m.r("__brindes").pop(), "IA ligada de novo.");
+  assert.match(m.html(), />Desligar a IA<\/button>/);
 });
