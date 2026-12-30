@@ -8,7 +8,7 @@ const RAIZ = new URL("../src/", import.meta.url);
 function carregar() {
   const ctx = vm.createContext({ console, Date });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "passos.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "passos.js", "recorrencia.js", "antecipados.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   return codigo => { const v = vm.runInContext(codigo, ctx); return v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : v; };
 }
 const r = carregar();
@@ -320,4 +320,42 @@ test("troca so quando muda o aviso da tarefa; concluir ganha de trocar", () => {
   assert.equal(prova(itemTocando({ alarme: "lembrete" }), { fresco: true }), "troca");
   assert.equal(prova(itemTocando({ alarme: undefined }), { fresco: true }), "troca");
   assert.equal(prova(itemTocando({ alarme: "lembrete", feitoEm: 5 }), { fresco: true }), "para");
+});
+
+/* ---------- aviso antes tocando no aparelho ---------- */
+const LONGE = "2099-03-20T10:00", TOCOU = "2099-03-10T10:00", AID = "a:av10:" + LONGE;
+const tarefaDoAviso = (mudar = {}) => Object.assign({ id: "a", quando: LONGE, avisarAntes: [10], feitoEm: null, lista: "proximas", alarme: "urgente" }, mudar);
+const provaDoAviso = (tarefa, { respostas = [], fresco = true, pendentes = [], ancora = LONGE } = {}) =>
+  r(`provaDeFim([{ item: "a:av10:${ancora}", quando: "${TOCOU}", alarme: "urgente", tarefa: "a", dias: 10, ancora: "${ancora}" }], new Map(${j(tarefa ? [["a", tarefa]] : [])}), new Map(${j(respostas)}), ${fresco}, ${j(pendentes)})[0]`);
+
+test("aviso tocando com a tarefa como estava segue", () => {
+  assert.equal(provaDoAviso(tarefaDoAviso()), "segue");
+});
+
+test("aviso tocando com tarefa concluida para", () => {
+  assert.equal(provaDoAviso(tarefaDoAviso({ feitoEm: 5 })), "para");
+  assert.equal(provaDoAviso(tarefaDoAviso({ lista: "lixo" })), "para");
+  assert.equal(provaDoAviso(null), "para");
+});
+
+test("aviso tocando com data nova para", () => {
+  assert.equal(provaDoAviso(tarefaDoAviso({ quando: "2099-03-21T10:00" })), "para");
+  assert.equal(provaDoAviso(tarefaDoAviso({ avisarAntes: [5] })), "para", "o aviso foi tirado da tarefa");
+  const passado = "2020-03-20T10:00";
+  assert.equal(provaDoAviso(tarefaDoAviso({ quando: passado }), { ancora: passado }), "para", "o dia da tarefa chegou");
+});
+
+test("aviso respondido para", () => {
+  assert.equal(provaDoAviso(tarefaDoAviso(), { respostas: [[AID + "@" + TOCOU, { resposta: "visto" }]], fresco: false }), "para");
+});
+
+test("aviso sem prova segue", () => {
+  assert.equal(provaDoAviso(tarefaDoAviso({ feitoEm: 5 }), { fresco: false }), "segue");
+  assert.equal(provaDoAviso(null, { fresco: false }), "segue");
+  assert.equal(provaDoAviso(tarefaDoAviso({ feitoEm: 5 }), { fresco: false, pendentes: ["outra"] }), "segue");
+  assert.equal(provaDoAviso(tarefaDoAviso({ feitoEm: 5 }), { fresco: false, pendentes: ["a"] }), "para", "a mudanca e deste aparelho");
+});
+
+test("aviso nunca troca", () => {
+  for (const alarme of ["lembrete", "um", undefined]) assert.equal(provaDoAviso(tarefaDoAviso({ alarme })), "segue", String(alarme));
 });

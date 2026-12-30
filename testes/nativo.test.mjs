@@ -489,26 +489,26 @@ test("#item=<id>: lê só um id limpo; o resto é ignorado sem erro", () => {
 test("pedido do endereco com e sem acao", () => {
   const r = carregar();
   const ped = h => JSON.parse(r(`JSON.stringify(pedidoDoEndereco(${JSON.stringify(h)}))`));
-  assert.deepEqual(ped("#item=a"), { id: "a", acao: null, q: null, sub: null });
+  assert.deepEqual(ped("#item=a"), { id: "a", acao: null, q: null, sub: null, dias: null });
   assert.deepEqual(ped("#item=a%20b&acao=agora&q=2026-12-10T15:00"), null);  // id com espaco e recusado
-  assert.deepEqual(ped("#item=a-b&acao=agora&q=2026-12-10T15:00"), { id: "a-b", acao: "agora", q: "2026-12-10T15:00", sub: null });
-  assert.deepEqual(ped("#item=a&q=2026-12-10&sub=s1&acao=quando"), { id: "a", acao: "quando", q: "2026-12-10", sub: "s1" });
+  assert.deepEqual(ped("#item=a-b&acao=agora&q=2026-12-10T15:00"), { id: "a-b", acao: "agora", q: "2026-12-10T15:00", sub: null, dias: null });
+  assert.deepEqual(ped("#item=a&q=2026-12-10&sub=s1&acao=quando"), { id: "a", acao: "quando", q: "2026-12-10", sub: "s1", dias: null });
   assert.equal(ped("#item=a&acao=apagar").acao, null);
   assert.equal(ped("#item=a&q=amanha").q, null);
   assert.equal(ped("#item=a&sub=%3Cb%3E").sub, null);
   assert.equal(ped("#item=<script>"), null);
   assert.equal(ped("#hoje"), null);
-  assert.deepEqual(ped("#item=a&acao=fim-timer"), { id: "a", acao: "fim-timer", q: null, sub: null });
+  assert.deepEqual(ped("#item=a&acao=fim-timer"), { id: "a", acao: "fim-timer", q: null, sub: null, dias: null });
 });
 
 test("lerPedido valida id, acao, q e sub", () => {
   const r = carregar();
   const ped = s => JSON.parse(r(`JSON.stringify(lerPedido(new URLSearchParams(${JSON.stringify(s)})))`));
   assert.deepEqual(ped("id=a%20b&acao=agora&q=2026-12-10T15:00"), null);
-  assert.deepEqual(ped("id=x1&acao=quando&q=2026-12-10T15:00&sub=p.2"), { id: "x1", acao: "quando", q: "2026-12-10T15:00", sub: "p.2" });
+  assert.deepEqual(ped("id=x1&acao=quando&q=2026-12-10T15:00&sub=p.2"), { id: "x1", acao: "quando", q: "2026-12-10T15:00", sub: "p.2", dias: null });
   assert.equal(ped(""), null);
   assert.equal(ped("id=x&q=2026-12-10T15:00:00").q, null);
-  assert.deepEqual(r("ACOES_DO_LINK"), ["agora", "quando", "fim-timer"]);
+  assert.deepEqual(r("ACOES_DO_LINK"), ["agora", "quando", "fim-timer", "adiar-aviso"]);
 });
 
 test("link do bloco valida dia e id", () => {
@@ -532,4 +532,61 @@ test("#item=<id>: espera os dados e a conta, abre a ficha uma vez só; tarefa su
   assert.deepEqual(r("__abriu"), ["a"]);
   r('Nativo.itemDoEndereco = { id: "sumiu", acao: null, q: null, sub: null }; abrirItemDoEndereco()');
   assert.deepEqual([r("__abriu").length, r("__foi"), r("__brindes").length], [1, ["hoje"], 1]);
+});
+
+/* ---------- avisos antes da tarefa ---------- */
+test("planejar inclui os avisos antes", () => {
+  const r = carregar();
+  const itens = [base("a", { quando: "2026-12-20T15:00", avisarAntes: [10] })];
+  const { lembretes, vencidos } = planejar(r, itens);
+  assert.deepEqual(vencidos, []);
+  assert.deepEqual(lembretes.map(l => [l.id, l.tarefa, l.quandoTexto]),
+    [["a:av10:2026-12-20T15:00", "a", "2026-12-10T15:00"], ["a", undefined, "2026-12-20T15:00"]]);
+  // as respostas chegam ate os avisos: o atual adiado volta a tocar no novo dia
+  const adiado = planejar(r, [base("b", { quando: "2026-12-05T15:00", avisarAntes: [10] })],
+    [["b:av10:2026-12-05T15:00@2026-11-25T15:00", { resposta: "adiado", ate: "2026-11-29T15:00" }]]);
+  assert.deepEqual(adiado.lembretes.map(l => l.quandoTexto), ["2026-11-29T15:00", "2026-12-05T15:00"]);
+});
+
+test("duzentos alarmes no total", () => {
+  const itens = Array.from({ length: 150 }, (_, k) => base("i" + k, { quando: new Date(Date.UTC(2026, 11, 10, 12, k)).toISOString().slice(0, 16), avisarAntes: [1] }));
+  const { lembretes } = planejar(carregar(), itens);
+  assert.equal(lembretes.length, 200);
+  assert.equal(lembretes.filter(l => l.tarefa).length, 150, "os avisos sao os mais proximos");
+  assert.ok(lembretes.every((l, k) => k === 0 || lembretes[k - 1].quando <= l.quando));
+});
+
+test("o app agenda o aviso antes e cala, sem trocar, o que perdeu o objeto", async () => {
+  const r = carregar();
+  comAviso(r, base("a", { quando: "2099-03-20T10:00", avisarAntes: [5], alarme: "lembrete" }), { fresco: true });
+  r(`var __ag = []; Nativo.P.agendar = async o => __ag.push(o); Nativo.P.tocando = async () => ({ avisos: [
+    { item: "a:av5:2099-03-20T10:00", quando: "2099-03-15T10:00", alarme: "urgente", tarefa: "a", dias: 5, ancora: "2099-03-20T10:00" },
+    { item: "a:av10:2099-03-20T10:00", quando: "2099-03-10T10:00", alarme: "urgente", tarefa: "a", dias: 10, ancora: "2099-03-20T10:00" }] });
+    Nativo.ultimo = ""; enviarAoAndroid();`);
+  await varias();
+  assert.deepEqual(r("__ag")[0].lembretes.map(l => l.id), ["a:av5:2099-03-20T10:00", "a"]);
+  assert.deepEqual(chamadas(r), [["parar", ["a:av10:2099-03-20T10:00@2099-03-10T10:00"]]]);
+});
+
+test("link adiar-aviso le dias", () => {
+  const r = carregar();
+  const ped = s => JSON.parse(r(`JSON.stringify(lerPedido(new URLSearchParams(${JSON.stringify(s)})))`));
+  assert.deepEqual(ped("id=x1&acao=adiar-aviso&q=2026-12-10T15:00&dias=10"),
+    { id: "x1", acao: "adiar-aviso", q: "2026-12-10T15:00", sub: null, dias: 10 });
+  for (const ruim of ["", "abc", "1.5", "-1", "1000"]) assert.equal(ped("id=x1&acao=adiar-aviso&dias=" + ruim).dias, null, ruim);
+});
+
+test("link adiar-aviso abre o adiar sem marcar visto", () => {
+  const r = carregar();
+  comPedido(r);
+  r("var __tem = true; var abrirAdiarAviso = id => { if (__tem) __ab.push('adiar:' + id); return __tem; };");
+  const link = `planodevoo://item?id=x1&acao=adiar-aviso&q=${Q}&dias=10`;  // q igual ao quando: mesmo assim nao e visto
+  r(`Nativo.link = "${link}"; tentarPendentes();`);
+  assert.deepEqual(r("__ab"), [], "espera os dados");
+  r("PV.pronto = true; tentarPendentes();");
+  assert.deepEqual([r("__ab"), r("__resp"), r("__para")], [["adiar:x1"], [], []]);
+  r(`__tem = false; abrirLinkDoApp("${link}")`);  // nao ha mais aviso: a ficha
+  assert.deepEqual([r("__ab"), r("__resp")], [["adiar:x1", "ficha:x1"], []]);
+  r(`__tem = true; PV.itens.get("x1").feitoEm = 5; abrirLinkDoApp("${link}")`);  // ja concluida: a ficha
+  assert.deepEqual(r("__ab").slice(2), ["ficha:x1"]);
 });

@@ -20,12 +20,15 @@ function lembreteDoItem(i, tipos) {
   return { id: String(i.id), titulo: String(i.titulo || "Lembrete").slice(0, 120), quando: msDoQuando(i.quando), quandoTexto: String(i.quando || ""),
     alarme: assinaturaDoAlarme(i.alarme), plano: planoDoItem(i, tipos), escolhido: (i.marcas && i.marcas.quando) || i.criado || 0 };
 }
-/* lembretes = os que ainda vao tocar; vencidos = a hora ja passou (ate 12 h), tem sequencia e ninguem respondeu. */
+/* lembretes = os que ainda vao tocar, com os avisos antes (antecipados.js) no mesmo limite;
+   vencidos = a hora ja passou (ate 12 h), tem sequencia e ninguem respondeu. Aviso antes nunca vence. */
 function planejarLembretes(itens, agoraMs, tipos, respostas) {
-  const todos = [...itens].filter(i => i && !i.feitoEm && i.quando && ATIVAS.includes(i.lista)).map(i => [i, lembreteDoItem(i, tipos)])
+  const lista = [...itens];  // pode vir um iterador, e os itens sao lidos duas vezes
+  const todos = lista.filter(i => i && !i.feitoEm && i.quando && ATIVAS.includes(i.lista)).map(i => [i, lembreteDoItem(i, tipos)])
     .filter(([, l]) => l.quando >= 0).sort(([, a], [, b]) => a.quando - b.quando);
   return {
-    lembretes: todos.filter(([, l]) => l.quando > agoraMs).slice(0, MAX_ALARMES).map(([, l]) => l),
+    lembretes: todos.filter(([, l]) => l.quando > agoraMs).map(([, l]) => l)
+      .concat(avisosParaTocar(lista, respostas, tipos, agoraMs)).sort((a, b) => a.quando - b.quando).slice(0, MAX_ALARMES),
     vencidos: todos.filter(([i, l]) => l.quando <= agoraMs && agoraMs - l.quando <= JANELA_DO_AVISO && l.plano && escolhidoAntes(i)
       && !respostas.has(chaveDoLembrete({ id: i.id, quando: i.quando }))).slice(0, MAX_ALARMES).map(([, l]) => l),
   };
@@ -189,17 +192,18 @@ function abrirLinkDoApp(url) {
   if (rota === "captura") abrirCaptura(TIPOS_DE_CAPTURA.some(([k]) => k === tipo) ? tipo : "entrada");
 }
 /* Links de acao: o id e o sub usam o mesmo padrao; q e um quando (dia ou dia+hora); acao fora da lista vira null. */
-const ACOES_DO_LINK = ["agora", "quando", "fim-timer"];
+const ACOES_DO_LINK = ["agora", "quando", "fim-timer", "adiar-aviso"];
 const ID_DO_LINK = /^[\w.:-]{1,100}$/;
 function lerPedido(params) {
   const id = params.get("id");
   if (!id || !ID_DO_LINK.test(id)) return null;
-  const acao = params.get("acao"), q = params.get("q"), sub = params.get("sub");
+  const acao = params.get("acao"), q = params.get("q"), sub = params.get("sub"), dias = params.get("dias");
   return {
     id,
     acao: ACOES_DO_LINK.includes(acao) ? acao : null,
     q: /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(q || "") ? q : null,
     sub: sub && ID_DO_LINK.test(sub) ? sub : null,
+    dias: /^\d{1,3}$/.test(dias || "") ? Number(dias) : null,
   };
 }
 /* #item=<id>[&acao=..&q=..&sub=..]: o aviso do PC abre a tarefa no site. O id vem primeiro; chave desconhecida recusa o link. */
@@ -218,14 +222,15 @@ function blocoDoLink(params) {
   return /^\d{4}-\d{2}-\d{2}$/.test(dia || "") && /^h\d{4}$/.test(id || "") ? { dia, id } : null;
 }
 /* Abre o que o link pediu. Espera os dados (o pedido fica guardado ate PV.pronto). Com acao, o aviso que tocou
-   para: o "visto" so vale se a tarefa ainda tem o mesmo quando e ninguem respondeu (adiada em outro lugar = nada). */
+   para: o "visto" so vale se a tarefa ainda tem o mesmo quando e ninguem respondeu (adiada em outro lugar = nada).
+   O "Adiar aviso" de um aviso antes nao e "visto" de nada: abre a folha de adiar, ou a ficha se nao ha mais aviso. */
 function abrirPedido(ped) {
   if (!ped || !ped.id) return;
   if (!PV.pronto) { Nativo.itemDoEndereco = ped; return; }
   if (folhaAtual) fecharFolhaDoPedido();
   const it = acharItem(ped.id);
   if (!it) { navegar("hoje"); brinde("Essa tarefa não está mais aqui."); return; }
-  if (ped.acao && ped.q && it.quando === ped.q && !PV.respostas.has(ped.id + "@" + ped.q)) {
+  if (ped.acao && ped.acao !== "adiar-aviso" && ped.q && it.quando === ped.q && !PV.respostas.has(ped.id + "@" + ped.q)) {
     Banco.resposta({ item: ped.id, quando: ped.q, resposta: "visto" });
     pararNoAparelho(ped.id + "@" + ped.q);
   }
@@ -240,6 +245,7 @@ function abrirPedido(ped) {
   if (ped.acao && it.feitoEm) { abrirEdicao(ped.id); return; }  // ja concluida: nem Agora, nem Quando, nem "terminou?"
   if (ped.acao === "agora") abrirAgora(ped.id);
   else if (ped.acao === "quando") abrirQuando(ped.id);
+  else if (ped.acao === "adiar-aviso") { if (!abrirAdiarAviso(ped.id)) abrirEdicao(ped.id); }
   else if (ped.acao === "fim-timer") abrirTempo({ item: ped.id, sub: null, titulo: meu && t.titulo ? String(t.titulo) : it.titulo });
   else abrirEdicao(ped.id);
 }
