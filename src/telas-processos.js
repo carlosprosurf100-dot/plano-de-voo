@@ -531,6 +531,7 @@ async function procMandarParaEntradaAgora(id) {
     if (caminho) { g.caminho = caminho; await procGuardarNoAparelho(g); }
   }
   if (!g.caminho) { desenhar(); brinde("Ainda sem internet. A gravação continua guardada neste aparelho."); return false; }
+  if (g.dono !== procDono() || PV.precisaEntrar) return false;  // saiu ou trocou de conta durante a subida: fica para a dona
   Banco.item(novoItem({ titulo: g.nome, lista: "entrada", anexos: [{ caminho: g.caminho, tipo: g.tipo, nome: g.nome }] }));
   await procApagarDoAparelho(g.id);
   desenhar();

@@ -654,3 +654,18 @@ test("a etiqueta do processo aparece na ficha da tarefa ligada; toda ajuda dos p
   toque(m, "proc-novo");
   for (const k of new Set([...m.html().matchAll(/data-ajuda="([^"]+)"/g)].map(x => x[1]))) assert.ok(m.r(`Array.isArray(AJUDA[${J(k)}])`), k);
 });
+
+/* a conta muda enquanto a gravacao sem processo sobe: nao vira item de ninguem, e a copia fica para a dona */
+test("gravação para a Caixa de entrada: se a conta sai ou troca durante a subida, a cópia fica e nenhum item é criado", async () => {
+  for (const mudar of ['Banco.quem = () => null; PV.precisaEntrar = true', 'Banco.quem = () => "u2"']) {
+    const disco = new Map();
+    const m = carregar({ agoraEm: AGORA, processos: [proc("a")], globais: { __disco: disco } });
+    comDisco(m);
+    await gravarSemInternet(m);
+    m.r(`PV.processos.delete("a"); __falha = false; { const sobe = Cap.fotos.upload; Cap.fotos.upload = async b => { const r = await sobe(b); ${mudar}; return r; }; }`);
+    const gid = [...disco.keys()][0];
+    assert.equal(await m.r(`procMandarParaEntrada(${J(gid)})`), false, mudar);
+    await m.esperar();
+    assert.deepEqual([gravados(m, "item").length, disco.size, disco.get(gid).dono, disco.get(gid).caminho], [0, 1, "u1", "dono/gravacao.webm"], mudar);
+  }
+});

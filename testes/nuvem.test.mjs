@@ -2601,3 +2601,73 @@ test("42501 num pagamento, plano ou configuração tira só aquela mudança, e a
     assert.equal(PV.erro, "Uma mudança não foi salva e foi descartada (row-level security). As outras seguiram.", tabela);
   }
 });
+
+/* ---- anotar antes de o login responder (o "+" ja aparece na tela de carregar) ---- */
+const sessaoGuardada = JSON.stringify({ access_token: "x", user: { id: "u1", email: "ana@exemplo.com" } });
+/* a pagina abrindo com o login preso: responder(sessao) o solta */
+function abrindo(guarda) {
+  const sb = supabaseFalso();
+  let responder;
+  const resposta = new Promise(ok => { responder = s => ok({ data: { session: s } }); });
+  sb.auth.getSession = () => resposta;
+  const pagina = carregar(sb, guarda);
+  return { sb, ...pagina, responder, ligando: pagina.B.ligar(() => {}) };
+}
+const ANOTAR = "B.item(novoItem({ id: 'anotado', titulo: 'anotado abrindo' })); B.cfg({ anotou: 1 });";
+const noCache = guarda => JSON.parse(guarda.getItem("pv:cache"));
+const doBoot = { "sem cache": {}, "com cache": { "pv:cache": JSON.stringify({ dono: "u1", itens: [linhaItem("velho").dados], planos: [], cfg: {}, tipos: [], respostas: [] }) } };
+
+for (const [caso, inicial] of Object.entries(doBoot)) {
+  test("o que se anota antes de o login responder não se perde (" + caso + "): fica na memória, no cache, na fila e sobe", async () => {
+    const guarda = guardaFalsa({ "pv-sessao": sessaoGuardada, ...inicial });
+    const { sb, r, PV, B, responder, ligando } = abrindo(guarda);
+    r(ANOTAR);
+    assert.deepEqual(JSON.parse(guarda.getItem("pv:fila:u1")).map(o => [o.tabela, o.id]), [["itens", "anotado"], ["config", "u1"]]);
+    assert.equal(guarda.getItem("pv:cache"), inicial["pv:cache"] || null, "o cache guardado nao e passado por cima antes de ser lido");
+    assert.equal(sb.tabelas.itens.size, 0, "nada sobe antes de saber quem entrou");
+    sb.estado.recusar = () => ({ message: "sem rede" });  // primeiro sem conseguir subir
+    responder({ user: { id: "u1", email: "ana@exemplo.com" } });
+    await ligando;
+    assert.deepEqual([PV.itens.has("anotado"), PV.cfg.anotou, B.quem()], [true, 1, "u1"]);
+    assert.ok(noCache(guarda).itens.some(i => i.id === "anotado"));
+    sb.estado.recusar = null;
+    await B.voltouRede();
+    await varias();
+    assert.deepEqual([sb.tabelas.itens.get("anotado").dono, sb.tabelas.config.get("u1").dados.anotou, PV.pendentes], ["u1", 1, 0]);
+  });
+}
+
+test("anotado abrindo sem rede, com o login sem responder: sobe quando a Ana abre de novo", async () => {
+  const guarda = guardaFalsa({ "pv-sessao": sessaoGuardada });
+  const primeira = abrindo(guarda);
+  primeira.r(ANOTAR);
+  primeira.responder(null);
+  await primeira.ligando;
+  const sb = supabaseFalso();
+  await carregar(sb, guarda).B.ligar(() => {});
+  await varias();
+  assert.equal(sb.tabelas.itens.get("anotado").dono, "u1");
+});
+
+test("sem sessão guardada no aparelho, o que se grava antes de entrar não vai para ninguém", async () => {
+  const guarda = guardaFalsa();
+  const { sb, r, PV, responder, ligando } = abrindo(guarda);
+  r(ANOTAR);
+  responder({ user: { id: "u2", email: "bia@exemplo.com" } });
+  await ligando;
+  await varias();
+  assert.deepEqual([sb.tabelas.itens.size, PV.itens.has("anotado"), guarda.getItem("pv:fila:u2")], [0, false, null]);
+});
+
+test("depois de sair, nem uma sessão que outra janela guardou recebe o que chega atrasado", async () => {
+  const { sb, entrar } = bancoDeDuas(), guarda = guardaFalsa({ "pv-sessao": sessaoGuardada });
+  const { B, r } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  await B.sair();
+  guarda.setItem("pv-sessao", JSON.stringify({ user: { id: "u2" } }));  // outra janela entrou na conta da Bia
+  r(ANOTAR);
+  entrar(BIA);
+  await B.ligar(() => {});
+  await varias();
+  assert.deepEqual([sb.tabelas.itens.size, guarda.getItem("pv:fila:u2")], [0, null]);
+});

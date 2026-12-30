@@ -17,6 +17,8 @@
      lista; PV.donoDe guarda de quem e cada um. Convite, resposta, saida, retrato e nome so mudam por funcao do banco. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
+/* onde a biblioteca do Supabase guarda o login no navegador */
+const CHAVE_SESSAO = "pv-sessao";
 /* a fila de uma conta. Sem conta nao ha fila: nada se grava nela, nem no cache */
 const chaveDaFila = conta => CHAVE_FILA + ":" + conta;
 const COLUNAS_COMPARTILHAMENTO = "dono,lista,convidado,estado,nome_lista,ver,colunas,mudado";
@@ -112,6 +114,8 @@ function criarBanco(cliente, guarda, opcoes) {
       if (r.error) throw r.error;
     },
     async sair() { await cliente.auth.signOut({ scope: "local" }); },  // "deste aparelho": o celular continua logado
+    /* a conta da sessao guardada, lida na hora, sem rede */
+    guardada() { return ((ler(CHAVE_SESSAO, null) || {}).user || {}).id || null; },
   };
   /* No app, o ao vivo precisa do login do celular: a biblioteca (2.45) nao repassa o accessToken a ele
      e, com a chave anonima, o banco nao manda evento nenhum (achado da revisao de 28/11). */
@@ -140,8 +144,17 @@ function criarBanco(cliente, guarda, opcoes) {
   /* A fila mora no aparelho e e relida antes de cada mudanca: duas janelas abertas nao apagam
      a fila uma da outra (achado da revisao de 28/11/2026). */
   let lote = null;  // a fila em memoria enquanto um emLote roda (null = fora de lote)
-  const lerFila = () => lote || (dono ? ler(chaveDaFila(dono), []) : []);
-  const gravarFila = f => { if (lote) lote = f; else if (dono) gravar(chaveDaFila(dono), f); PV.pendentes = f.length; };
+  /* A conta da fila. Antes de o ligar() saber quem entrou (a pagina abrindo, e o "+" ja aparece: o login pode levar
+     segundos para responder) e a da sessao guardada no aparelho; no app, onde o login mora no Android, a do cache.
+     Depois de sair nao ha conta, mesmo que outra janela entre em uma. */
+  let saiu = false;
+  const contaDaFila = () => dono || (saiu ? null : sessao.guardada ? sessao.guardada() : (ler(CHAVE_CACHE, null) || {}).dono || null);
+  const lerFila = () => { if (lote) return lote; const conta = contaDaFila(); return conta ? ler(chaveDaFila(conta), []) : []; };
+  const gravarFila = f => {
+    const conta = contaDaFila();
+    if (lote) lote = f; else if (conta) gravar(chaveDaFila(conta), f);
+    PV.pendentes = f.length;
+  };
   /* A fila antiga (uma so para o aparelho) passa a ser a da conta `conta`, a do cache. Sem conta no cache ela so pode ser
      sobra gravada depois de sair (sair() ja descarta o que nao subiu): vai fora, e nunca para quem entrar depois.
      Se a conta ja tem fila, as antigas vao na
@@ -208,7 +221,7 @@ function criarBanco(cliente, guarda, opcoes) {
     for (const resp of doAparelho) porResposta(resp);
   }
   function enfileirar(op) {
-    if (!dono) return;  // saiu da conta: o que um pedido atrasado ainda grava nao e de ninguem
+    if (!contaDaFila()) return;  // saiu da conta: o que um pedido atrasado ainda grava nao e de ninguem
     op.uid = novoId();
     op.rec = recadoAgora();  // quem e onde, desta hora: sem internet, sobe depois com o recado de agora
     const fila = lerFila().filter(o => chave(o) !== chave(op));
@@ -696,7 +709,7 @@ function criarBanco(cliente, guarda, opcoes) {
       let quem = null;
       try { quem = await sessao.obter(); } catch (e) { quem = null; }
       if (!quem) { PV.precisaEntrar = true; PV.pronto = false; avisar(); return; }
-      const anterior = dono;
+      const anterior = contaDaFila();  // o que se gravou abrindo ja e desta conta: fica na memoria
       dono = quem.usuario;
       PV.eu = dono;  // antes de tudo: sem ele, listasDeOutros() fica vazia e esquecerListasQueSairam() tiraria todo item alheio
       PV.precisaEntrar = false;
@@ -761,7 +774,7 @@ function criarBanco(cliente, guarda, opcoes) {
     /* Cria um item de id fixo. Se ele ja existe (aqui ou no banco, mesmo editado), nada muda. */
     criarItem(it) { if (!PV.itens.has(it.id)) this.item(it, { soSeNovo: true }); },
     resposta(r) {
-      const linha = novaResposta(dono, r);
+      const linha = novaResposta(contaDaFila(), r);
       porResposta(linha);
       tocar("r:" + chaveDoLembrete(linha));
       if (typeof pararNoAparelho === "function") pararNoAparelho(chaveDoLembrete(linha));  // no app, cala o aviso ja
@@ -840,8 +853,8 @@ function criarBanco(cliente, guarda, opcoes) {
     cfg(parcial) {
       PV.cfg = Object.assign({}, PV.cfg, parcial);
       /* so as chaves que mudaram: o banco junta chave por chave (juntar_cfg) */
-      const op = lerFila().find(o => o.tabela === "config" && o.id === dono);
-      enfileirar({ tabela: "config", id: dono, dados: Object.assign({}, op && op.dados, copia(parcial)) });
+      const conta = contaDaFila(), op = lerFila().find(o => o.tabela === "config" && o.id === conta);
+      enfileirar({ tabela: "config", id: conta, dados: Object.assign({}, op && op.dados, copia(parcial)) });
     },
     /* O arquivo (feitos e lixo). Sem `desde`: os 500 mais recentes, num pedido so (Concluidos, Lixo, o Hangar...). Com
        `desde` (ms): tudo o que mudou de la para ca, de ARQUIVO_PAGINA em ARQUIVO_PAGINA, ate a pagina que vem curta ou
@@ -934,6 +947,7 @@ function criarBanco(cliente, guarda, opcoes) {
       gravarFila([]);
       gravar(CHAVE_CACHE, null);
       dono = null;
+      saiu = true;
       doAparelho = [];
       esquecerAMemoria();
       PV.pagamentosLidos = PV.pagamentosInteiros = true;
@@ -1057,6 +1071,6 @@ const SESSAO_DO_APP = pluginDoApp() && typeof NUVEM !== "undefined" ? sessaoNati
 const Banco = (typeof window !== "undefined" && window.supabase && typeof NUVEM !== "undefined")
   ? criarBanco(window.supabase.createClient(NUVEM.url, NUVEM.chave, SESSAO_DO_APP
       ? { accessToken: () => SESSAO_DO_APP.token() }  // no app, o token vem do Android
-      : { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "pv-sessao" } }),
+      : { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: CHAVE_SESSAO } }),
     window.localStorage, SESSAO_DO_APP ? { sessao: SESSAO_DO_APP } : {})
   : criarBancoLocal();
