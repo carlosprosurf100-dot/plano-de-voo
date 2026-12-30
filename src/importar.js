@@ -6,11 +6,9 @@
 const IMP_MAX_BYTES = 5 * 1024 * 1024;
 const IMP_MAX_LINHAS = 1000;
 const IMP_MAX_COLUNAS = 100;
+/* E o que limita o trabalho num xlsx inflado: a leitura anda uma vez so pelo texto. Sem teto de contagem, que
+   recusaria planilha normal (muito texto, outras abas). */
 const IMP_MAX_ABERTO = 10 * 1024 * 1024;  // o que o xlsx pode ocupar depois de descomprimido
-/* tetos do que se visita num xlsx: arquivo inflado nao trava o aparelho */
-const IMP_MAX_ELEMENTOS = 20000;          // linhas (vazias ou nao) e textos compartilhados
-const IMP_MAX_CELULAS = 200000;
-const IMP_MAX_ESTILOS = 70000;            // o Excel vai ate uns 65 mil
 const IMP_MAX_TEXTO = 10000;              // de uma celula; acima do que qualquer campo aceita
 const IMP_ERRO_TIPO = "Use um arquivo .csv ou .xlsx.";
 const IMP_ERRO_GRANDE = "Arquivo grande demais (até 5 MB).";
@@ -151,23 +149,20 @@ function* impElementos(xml, nome) {
   }
 }
 const impPrimeiro = (xml, nome) => impElementos(xml, nome).next().value;
-/* os mesmos itens, com erro ao passar do teto */
-function* impAte(itens, teto) {
-  let n = 0;
-  for (const item of itens) {
-    if (++n > teto) throw new Error("demais");
-    yield item;
-  }
-}
 /* nome e um pedaco de expressao regular; null = nao tem */
+const impRegexDoAtributo = new Map();
 function impAtributo(atr, nome) {
-  const m = new RegExp(`(?:^|\\s)${nome}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(atr);
+  if (!atr) return null;
+  let re = impRegexDoAtributo.get(nome);
+  if (!re) impRegexDoAtributo.set(nome, re = new RegExp(`(?:^|\\s)${nome}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`));
+  const m = re.exec(atr);
   return m ? impDesescapar(m[1] ?? m[2]) : null;
 }
 /* o texto de um <si> ou <is>: os <t> em ordem (os trechos formatados), sem a leitura fonetica */
 function impTextoDe(dentro) {
+  if (!dentro) return "";
   let semFonetica = "", p = 0, texto = "";
-  for (const e of impElementos(dentro, "rPh")) { semFonetica += dentro.slice(p, e.de); p = e.ate; }
+  if (dentro.includes("rPh")) for (const e of impElementos(dentro, "rPh")) { semFonetica += dentro.slice(p, e.de); p = e.ate; }
   for (const e of impElementos(semFonetica + dentro.slice(p), "t")) texto += impDesescapar(e.dentro);
   return texto.slice(0, IMP_MAX_TEXTO);
 }
@@ -176,14 +171,14 @@ function impTextoDe(dentro) {
 function impEstilosDeData(xml) {
   /* texto entre aspas, escapado e [Red] nao contam; uma conta por formato, nao por estilo */
   const proprios = new Map();
-  for (const f of impAte(impElementos(xml, "numFmt"), IMP_MAX_ESTILOS))
+  for (const f of impElementos(xml, "numFmt"))
     proprios.set(impAtributo(f.atr, "numFmtId"), /[dy]/i.test((impAtributo(f.atr, "formatCode") || "").replace(/"[^"]*"|\\.|\[[^\][]*\]|[_*]./g, "")));
   const ehData = id => {
     const n = Number(id);
     return (n >= 14 && n <= 22) || (n >= 45 && n <= 47) || !!proprios.get(id);
   };
   const lista = impPrimeiro(xml, "cellXfs"), datas = [];
-  for (const x of impAte(impElementos(lista ? lista.dentro : "", "xf"), IMP_MAX_ESTILOS)) datas.push(ehData(impAtributo(x.atr, "numFmtId")));
+  for (const x of impElementos(lista ? lista.dentro : "", "xf")) datas.push(ehData(impAtributo(x.atr, "numFmtId")));
   return datas;
 }
 /* "C2" -> 2 (a partir do zero) */
@@ -193,6 +188,7 @@ function impColuna(r) {
   return n - 1;
 }
 function impValorDaCelula(celula, textos, datas, base1904) {
+  if (!celula.dentro) return "";
   const tipo = impAtributo(celula.atr, "t") || "n";
   if (tipo === "inlineStr") return impTextoDe(celula.dentro);
   const v = impPrimeiro(celula.dentro, "v"), bruto = v ? impDesescapar(v.dentro).slice(0, IMP_MAX_TEXTO) : "";
@@ -211,7 +207,7 @@ function impValorDaCelula(celula, textos, datas, base1904) {
 async function impPrimeiraPlanilha(ler) {
   const livro = await ler("xl/workbook.xml"), rels = await ler("xl/_rels/workbook.xml.rels");
   const folha = impPrimeiro(livro, "sheet"), rid = impAtributo(folha.atr, "[\\w-]+:id");
-  const rel = [...impAte(impElementos(rels, "Relationship"), IMP_MAX_ELEMENTOS)].find(r => impAtributo(r.atr, "Id") === rid);
+  const rel = [...impElementos(rels, "Relationship")].find(r => impAtributo(r.atr, "Id") === rid);
   const alvo = impAtributo(rel.atr, "Target"), xml = await ler(alvo.startsWith("/") ? alvo.slice(1) : "xl/" + alvo);
   if (xml === null) throw new Error("sem a planilha");
   const pr = impPrimeiro(livro, "workbookPr");
@@ -221,14 +217,13 @@ async function lerXlsx(bytes) {
   try {
     const ler = impAbrirZip(bytes), { xml, base1904 } = await impPrimeiraPlanilha(ler);
     const textos = [];
-    for (const s of impAte(impElementos((await ler("xl/sharedStrings.xml")) || "", "si"), IMP_MAX_ELEMENTOS)) textos.push(impTextoDe(s.dentro));
+    for (const s of impElementos((await ler("xl/sharedStrings.xml")) || "", "si")) textos.push(impTextoDe(s.dentro));
     const datas = impEstilosDeData((await ler("xl/styles.xml")) || ""), linhas = [];
-    let visitadas = 0;
-    for (const row of impAte(impElementos(xml, "row"), IMP_MAX_ELEMENTOS)) {
+    for (const row of impElementos(xml, "row")) {
+      if (!row.dentro) continue;
       const celulas = [];
       let proxima = 0;
       for (const c of impElementos(row.dentro, "c")) {
-        if (++visitadas > IMP_MAX_CELULAS) throw new Error("demais");
         const r = impAtributo(c.atr, "r"), k = r ? impColuna(r) : proxima;
         proxima = k + 1;
         if (k >= 0 && k < IMP_MAX_COLUNAS) celulas[k] = impValorDaCelula(c, textos, datas, base1904);

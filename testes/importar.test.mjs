@@ -149,9 +149,10 @@ test("xlsx com muitas tags sem fechar responde rápido", async () => {
   await rapido("colchetes no formato", { estilos: `<numFmts><numFmt numFmtId="164" formatCode="${"[".repeat(100000)}"/></numFmts><cellXfs><xf numFmtId="164"/></cellXfs>` }, { linhas: [["1"]] });
 });
 test("xlsx com linhas vazias infladas responde rápido", async () => {
-  await rapido("linhas vazias", { folha: "<row/>".repeat(400000) }, RUIM_XLSX);
-  await rapido("células vazias", { folha: "<row>" + "<c/>".repeat(400000) + "</row>" }, RUIM_XLSX);
-  await rapido("textos demais", { textos: "<si/>".repeat(400000) }, RUIM_XLSX);
+  /* sem teto de contagem: quem limita sao os 10 MB, e o vazio custa pouco */
+  await rapido("linhas vazias", { folha: "<row/>".repeat(400000) + "<row><c><v>7</v></c></row>" }, { linhas: [["7"]] });
+  await rapido("células vazias", { folha: "<row>" + "<c/>".repeat(400000) + "</row>" }, { linhas: [] });
+  await rapido("textos vazios", { textos: "<si/>".repeat(400000) }, { linhas: [["1"]] });
   await rapido("aberto acima de 10 MB", { folha: " ".repeat(11 * 1024 * 1024) }, RUIM_XLSX);
   await rapido("linhas demais", { folha: "<row><c><v>1</v></c></row>".repeat(30000) }, { erro: "O arquivo tem mais de 1.000 linhas; divida em partes." });
 });
@@ -166,4 +167,12 @@ test("célula de data com zero ou só com a hora não é data", async () => {
 });
 test("csv com aspas sem fechar é recusado", async () => {
   assert.deepEqual(await planilha("a.csv", bytes('Para;Obs\nLuz;"sem fim\nGás;x\n')), { erro: "O arquivo tem aspas sem fechar." });
+});
+
+test("xlsx com 1.000 linhas e 30 colunas de texto único é lido", async () => {
+  const linhas = Array.from({ length: 1001 }, (_, i) => Array.from({ length: 30 }, (_, k) => `texto ${i}-${k}`));
+  const r = await planilha("a.xlsx", montarXlsx({ linhas }));
+  assert.equal(r.erro, undefined);
+  assert.equal(r.linhas.length, 1001);
+  assert.equal(r.linhas[1000][29], "texto 1000-29");
 });
