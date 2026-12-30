@@ -58,7 +58,7 @@ export function linhaDaTarefa(t, hoje = diaDeHoje()) {
   if (i.urgente) partes.push("urgente");
   if (i.importante) partes.push("importante");
   if (i.minutos) partes.push(`${i.minutos} min`);
-  if (!vazio(i.avisarAntes)) partes.push(`avisa antes: ${diasFalados(i.avisarAntes)}`);
+  if (Array.isArray(i.avisarAntes) && i.avisarAntes.length) partes.push(`avisa antes: ${diasFalados(i.avisarAntes)}`);
   if (t.lugares) partes.push(t.lugares);
   if (i.quem) partes.push(`com ${umaLinha(i.quem)}`);
   if (t.repete) partes.push(`repete ${t.repete.replace("↻ ", "")}`);

@@ -1479,3 +1479,30 @@ test("ver_tarefa mostra quando cada aviso toca", async () => {
     assert.ok(!(await usar("ver_tarefa", { id: "t3" })).includes("Avisar antes"));
   });
 });
+
+const comAvisoSemData = [{ titulo: "ok" }, { titulo: "sem data", avisar_antes: [5] }];
+const RECUSA_NA_ESCALA = /^Não deu: na tarefa "sem data": avisar_antes precisa de uma data na tarefa/;
+
+test("editar_plano com avisar_antes sem data numa escala nova recusa antes de gravar e diz a tarefa", async () => {
+  const sb = bancoFalsoDoMcp();
+  semearPlano(sb, "p1");
+  await comApp(sb, async (usar) => {
+    await semGravar(sb, async () => assert.match(await usar("editar_plano", { id: "p1", novas_escalas: [{ nome: "Mala", tarefas: comAvisoSemData }] }), RECUSA_NA_ESCALA));
+  });
+});
+
+test("criar_plano com avisar_antes sem data recusa antes de gravar e diz a tarefa", async () => {
+  const sb = bancoFalsoDoMcp();
+  await comApp(sb, async (usar) => {
+    await semGravar(sb, async () => assert.match(await usar("criar_plano", { destino: "Praia", escalas: [{ nome: "Mala", tarefas: comAvisoSemData }] }), RECUSA_NA_ESCALA));
+  });
+});
+
+test("criar_plano com avisar_antes e data numa escala grava os avisos", async () => {
+  const sb = bancoFalsoDoMcp();
+  await comApp(sb, async (usar) => {
+    const r = await usar("criar_plano", { destino: "Praia", escalas: [{ nome: "Mala", tarefas: [{ titulo: "Protetor", dia: "18/01/2030", avisar_antes: [1, 5] }] }] });
+    assert.match(r, /^Plano criado/);
+    assert.deepEqual(porTitulo(sb, "Protetor")[0].avisarAntes, [5, 1]);
+  });
+});

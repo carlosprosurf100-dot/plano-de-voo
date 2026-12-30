@@ -386,7 +386,11 @@ function prepararEscalas(app, pedidas) {
     nome: semQuebras(e.nome) || erro("a escala precisa de um nome"),
     data: e.data === undefined ? null : diaSemHora(e.data, "data"),
     tarefas: (e.tarefas || []).map(({ repetir: regra, ...t }) => {
-      try { return { campos: camposDoApp(app, t), regra: regra || null }; } catch (x) { throw new Error(`na tarefa ${entreAspas(t.titulo, 80)}: ${x.message}`); }
+      try {
+        const campos = camposDoApp(app, t);
+        conferirCombinacao(app, campos, regra, null);  // antes de gravar: a recusa no meio deixaria o plano pela metade
+        return { campos, regra: regra || null };
+      } catch (x) { throw new Error(`na tarefa ${entreAspas(t.titulo, 80)}: ${x.message}`); }
     }),
   }));
 }
