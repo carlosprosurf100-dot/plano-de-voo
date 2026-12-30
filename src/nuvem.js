@@ -17,8 +17,8 @@
      lista; PV.donoDe guarda de quem e cada um. Convite, resposta, saida, retrato e nome so mudam por funcao do banco. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
-/* a fila de uma conta. Sem conta (antes de entrar), a chave antiga, que o ligar() passa para a conta certa */
-const chaveDaFila = conta => (conta ? CHAVE_FILA + ":" + conta : CHAVE_FILA);
+/* a fila de uma conta. Sem conta nao ha fila: nada se grava nela, nem no cache */
+const chaveDaFila = conta => CHAVE_FILA + ":" + conta;
 const COLUNAS_COMPARTILHAMENTO = "dono,lista,convidado,estado,nome_lista,ver,colunas,mudado";
 const SEM_INTERNET = "Sem internet: tente de novo com conexão.";
 const SEM_CONEXAO = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
@@ -140,14 +140,17 @@ function criarBanco(cliente, guarda, opcoes) {
   /* A fila mora no aparelho e e relida antes de cada mudanca: duas janelas abertas nao apagam
      a fila uma da outra (achado da revisao de 28/11/2026). */
   let lote = null;  // a fila em memoria enquanto um emLote roda (null = fora de lote)
-  const lerFila = () => lote || ler(chaveDaFila(dono), []);
-  const gravarFila = f => { if (lote) lote = f; else gravar(chaveDaFila(dono), f); PV.pendentes = f.length; };
-  /* A fila antiga (uma so para o aparelho) passa a ser a da conta `conta`. Se a conta ja tem fila, as antigas vao na
+  const lerFila = () => lote || (dono ? ler(chaveDaFila(dono), []) : []);
+  const gravarFila = f => { if (lote) lote = f; else if (dono) gravar(chaveDaFila(dono), f); PV.pendentes = f.length; };
+  /* A fila antiga (uma so para o aparelho) passa a ser a da conta `conta`, a do cache. Sem conta no cache ela so pode ser
+     sobra gravada depois de sair (sair() ja descarta o que nao subiu): vai fora, e nunca para quem entrar depois.
+     Se a conta ja tem fila, as antigas vao na
      frente, e o que mudou de novo depois vale. Sem espaco para as duas copias, tira a antiga antes de gravar; se ainda
      assim nao couber, ela volta para onde estava. */
   function migrarFila(conta) {
     const texto = guarda.getItem(CHAVE_FILA);
     if (!texto) return;
+    if (!conta) { guarda.removeItem(CHAVE_FILA); return; }
     const antiga = ler(CHAVE_FILA, []), destino = chaveDaFila(conta), dela = ler(destino, []);
     if (!antiga.length) { guarda.removeItem(CHAVE_FILA); return; }
     const mudaram = new Set(dela.map(chave));
@@ -167,6 +170,7 @@ function criarBanco(cliente, guarda, opcoes) {
   /* a resposta de um aviso de pagamento (item "pag:...") nao tem tarefa: fica enquanto o pagamento existir */
   const temPagamento = item => { const lido = lerIdDoPagamento(item); return !!lido && PV.pagamentos.has(lido.pagamento); };
   function salvarCache() {
+    if (!dono) return;
     gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], pagamentos: [...PV.pagamentos.values()], cfg: PV.cfg,
       tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => temPagamento(x.item) || PV.itens.has(itemDaResposta(x.item))),
       compartilhamentos: PV.compartilhamentos, pessoas: [...PV.pessoas], donoDe: [...PV.donoDe] });
@@ -204,6 +208,7 @@ function criarBanco(cliente, guarda, opcoes) {
     for (const resp of doAparelho) porResposta(resp);
   }
   function enfileirar(op) {
+    if (!dono) return;  // saiu da conta: o que um pedido atrasado ainda grava nao e de ninguem
     op.uid = novoId();
     op.rec = recadoAgora();  // quem e onde, desta hora: sem internet, sobe depois com o recado de agora
     const fila = lerFila().filter(o => chave(o) !== chave(op));
@@ -307,10 +312,23 @@ function criarBanco(cliente, guarda, opcoes) {
     if (!novaTentativa) novaTentativa = setTimeout(() => { novaTentativa = null; enviar(); }, opcoes.espera || 20000);
     if (novaTentativa && novaTentativa.unref) novaTentativa.unref();  // no teste (Node) nao segura o programa aberto
   }
+  /* Outra janela pode sair da conta e entrar em outra: a sessao do aparelho muda com esta pagina ainda na anterior. Por isso
+     se pergunta antes de ler e de enviar: true = a sessao e de outra conta. Sem sessao (ou sem saber) segue como antes. */
+  async function outraConta() {
+    if (!dono) return false;
+    try { const s = await sessao.obter(); return !!s && !!dono && s.usuario !== dono; } catch (e) { return false; }
+  }
+  let trocando = false;  // ja passando para a conta de agora: um pedido de dentro do ligar() nao o chama de novo
+  async function passarDeConta() {
+    if (trocando) return;
+    trocando = true;
+    try { await banco.ligar(); } finally { trocando = false; }
+  }
   async function enviar() {
     if (enviando || !dono) return;
     enviando = true;
     const conta = dono;  // a fila que este envio esvazia; se a conta mudar no meio, ele para
+    let trocar = false;
     /* tira a operacao da fila de onde ela saiu. Se o mesmo item mudou de novo no meio, a versao nova fica */
     const tirar = uid => {
       if (dono === conta) gravarFila(lerFila().filter(o => o.uid !== uid));
@@ -319,6 +337,7 @@ function criarBanco(cliente, guarda, opcoes) {
     try {
       if (falhou && antesDeReenviar && !(await antesDeReenviar())) { tentarDeNovo(); return; }
       for (;;) {
+        if (await outraConta()) { trocar = true; break; }  // a fila desta conta nao sobe com a sessao de outra
         if (dono !== conta) break;
         const op = lerFila()[0];
         if (!op) { falhou = false; break; }
@@ -363,7 +382,8 @@ function criarBanco(cliente, guarda, opcoes) {
       const antes = PV.pendentes;
       PV.pendentes = lerFila().length;
       if (antes !== PV.pendentes || PV.erro) avisar();
-      if (dono && dono !== conta) enviar();  // a fila de quem entrou enquanto este envio ia
+      if (trocar) await passarDeConta();
+      else if (dono && dono !== conta) enviar();  // a fila de quem entrou enquanto este envio ia
     }
   }
   /* o login do aparelho ainda e o desta conta? */
@@ -437,7 +457,10 @@ function criarBanco(cliente, guarda, opcoes) {
     const naFila = pendente(tabela, id), atual = mapa.get(id);
     if (naFila && (tabela !== "itens" || evento.eventType === "DELETE" || !atual)) return;
     tocar(toqueDe({ tabela, id }));
-    if (evento.eventType === "DELETE") { mapa.delete(id); avisar(); return; }
+    if (evento.eventType === "DELETE") {
+      if (!mapa.has(id)) return;  // ja nao esta aqui (o eco de um "apagar de vez"): nada a redesenhar
+      mapa.delete(id); avisar(); return;
+    }
     if (atual && mesmosDados(atual, evento.new.dados)) return;
     const novo = copia(evento.new.dados);
     if (tabela === "itens") {
@@ -465,7 +488,13 @@ function criarBanco(cliente, guarda, opcoes) {
     canal.subscribe();
   }
   async function recarregar() {
-    const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
+    const conta = dono;
+    const marco = nToques;  // de antes de qualquer espera: o que mudar daqui em diante vale por cima da leitura
+    /* nada de outra conta entra na memoria, no cache ou na fila desta: confere antes de pedir e antes de aplicar (a
+       sessao pode mudar com os pedidos no ar) */
+    if (await outraConta()) { await passarDeConta(); return false; }
+    if (dono !== conta) return false;
+    const mexeu = oQue => (toques.get(oQue) || 0) > marco;
     const [a, b, pr, c, t, resp, doAviso, dosPagamentos, dosPlanos, feitas, dasListas, feitasDasListas, comp, pess, aPagar, pagos, noLixo] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
@@ -493,6 +522,8 @@ function criarBanco(cliente, guarda, opcoes) {
       cliente.from("pagamentos").select("id,dados").not("dados->>pagoEm", "is", null).order("mudado", { ascending: false }).limit(1000),
       cliente.from("pagamentos").select("id,dados").not("dados->>lixoEm", "is", null).order("mudado", { ascending: false }).limit(1000),
     ]);
+    if (await outraConta()) { await passarDeConta(); return false; }
+    if (dono !== conta) return false;
     const erroDosPagamentos = aPagar.error || pagos.error || noLixo.error;
     if (erroDosPagamentos) {
       PV.pagamentosLidos = PV.pagamentosInteiros = false;
@@ -605,6 +636,7 @@ function criarBanco(cliente, guarda, opcoes) {
   /* Le de novo compartilhamentos e pessoas (o que falhar fica como estava). */
   async function lerCompartilhados() {
     let comp, pess;
+    if (await outraConta()) return passarDeConta();
     try {
       [comp, pess] = await Promise.all([cliente.from("compartilhamentos").select(COLUNAS_COMPARTILHAMENTO), cliente.from("pessoas").select("id,nome,email")]);
     } catch (e) { return; }
@@ -657,7 +689,7 @@ function criarBanco(cliente, guarda, opcoes) {
     URLS_DE_FOTO.clear();
   }
 
-  return {
+  const banco = {
     nuvem: true,
     async ligar(aoMudar) {
       avisar = aoMudar || avisar;
@@ -670,12 +702,12 @@ function criarBanco(cliente, guarda, opcoes) {
       PV.precisaEntrar = false;
       PV.email = quem.email;
       const guardado = ler(CHAVE_CACHE, null);
-      migrarFila((guardado && guardado.dono) || dono);  // antes de o cache passar a ser de quem entrou
+      migrarFila(guardado && guardado.dono);  // antes de o cache passar a ser de quem entrou
       /* outra conta neste aparelho (ou nesta pagina): nada da anterior fica na memoria, mesmo que a leitura falhe */
-      if ((anterior && anterior !== dono) || (guardado && guardado.dono !== dono)) {
-        esquecerAMemoria();
-        PV.pagamentosLidos = PV.pagamentosInteiros = false;
-      }
+      const trocou = (anterior && anterior !== dono) || (guardado && guardado.dono !== dono);
+      // sem conta antes (saiu): tambem limpa o que um pedido atrasado ainda pos na memoria
+      if (trocou || !anterior) esquecerAMemoria();
+      if (trocou) PV.pagamentosLidos = PV.pagamentosInteiros = false;
       if (guardado && guardado.dono === dono) {  // abre na hora com o que tinha; o banco atualiza logo depois
         PV.itens = new Map();
         PV.tipos = new Map(guardado.tipos || []);
@@ -817,6 +849,7 @@ function criarBanco(cliente, guarda, opcoes) {
        desempata o mudado igual (a arrumacao do dia grava muitos no mesmo ms): sem ele as paginas pulariam ou repetiriam
        linha. PV.arquivoJanela diz o que veio (dados.js). Na falha, ate no meio das paginas: PV.erro, e nada muda. */
     async buscarArquivo({ desde = null } = {}) {
+      if (await outraConta()) return passarDeConta();
       const pedir = () => cliente.from("itens").select("id,dono,dados").in("lista", ["feito", "lixo"]);
       let linhas, janela = null;
       if (desde === null) {
@@ -933,6 +966,7 @@ function criarBanco(cliente, guarda, opcoes) {
       },
     },
   };
+  return banco;
 }
 const URLS_DE_FOTO = new Map();
 

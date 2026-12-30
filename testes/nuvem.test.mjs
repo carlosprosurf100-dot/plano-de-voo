@@ -325,7 +325,7 @@ test("cfg ao vivo mantem o parcial pendente", async () => {
 test("recarregar aplica o parcial pendente por cima do banco", async () => {
   const sb = supabaseFalso();
   sb.tabelas.config.set("u1", { dono: "u1", dados: { a: 0, z: 9 } });
-  const guarda = guardaFalsa({ "pv:fila": JSON.stringify([{ tabela: "config", id: "u1", dados: { a: 1 }, uid: "q1" }]) });
+  const guarda = guardaFalsa({ "pv:fila:u1": JSON.stringify([{ tabela: "config", id: "u1", dados: { a: 1 }, uid: "q1" }]) });
   sb.estado.aoSubir = () => { sb.estado.foraDoAr = true; };  // o envio falha: o parcial continua na fila
   const { B, PV } = carregar(sb, guarda);
   await B.ligar(() => {});
@@ -1197,7 +1197,7 @@ test("o recado vai guardado na fila: a gravacao feita sem rede sobe com o lugar 
 
 test("mudanca antiga da fila sobe sem lugar", async () => {
   const velha = { tabela: "itens", id: "velho", dados: { id: "velho", titulo: "de antes", lista: "entrada", mudado: 1000, feitoEm: null, fotos: [] }, uid: "q1" };
-  const sb = supabaseFalso(), guarda = guardaFalsa({ "pv:fila": JSON.stringify([velha]) });
+  const sb = supabaseFalso(), guarda = guardaFalsa({ "pv:fila:u1": JSON.stringify([velha]) });
   const { B, r, PV } = carregar(sb, guarda);
   r("Lugar.pos = { lat: 1, lon: 2, precisao: 3, em: agora() };");  // o lugar de agora nao e o daquela mudanca
   await B.ligar(() => {});
@@ -1806,7 +1806,7 @@ test("mudanca sem dono (fila do app 4.9.1) num item alheio sai da fila e as outr
   const sb = supabaseFalso(), guarda = guardaFalsa();
   comBia(sb);
   const x9 = sb.tabelas.itens.get("x9").dados;
-  guarda.setItem("pv:fila", JSON.stringify([
+  guarda.setItem("pv:fila:u1", JSON.stringify([
     { tabela: "itens", id: "x9", dados: Object.assign({}, x9, { lista: "proximas", hoje: "2026-12-23", mudado: 2000 }), uid: "do-4.9.1" },
     { tabela: "itens", id: "m1", dados: Object.assign({}, linhaItem("m1").dados, { titulo: "minha, depois dela" }), uid: "minha" },
   ]));
@@ -2405,6 +2405,15 @@ function bancoDeDuas() {
   sb.auth.getSession = async () => ({ data: { session: sessao } });
   sb.estado.recusar = (nome, linha) => (!sessao ? { code: "42501", message: "permission denied", status: 401 }
     : linha.dono !== sessao.user.id ? { code: "42501", message: "row-level security", status: 403 } : null);
+  const de = sb.from;
+  sb.from = nome => {
+    const q = de.call(sb, nome);
+    if (nome !== "compartilhamentos" && nome !== "pessoas") {
+      const select = q.select;
+      q.select = (...a) => { select(...a); return sessao ? q.eq("dono", sessao.user.id) : q; };
+    }
+    return q;
+  };
   return { sb, entrar: s => { sessao = s; }, semRede: v => { semRede = v; sb.estado.foraDoAr = v; } };
 }
 const mudancasDaAna = `B.item(novoItem({ id: 'da-ana', titulo: 'segredo da Ana' })); B.cfg({ deAna: 1 });
@@ -2443,14 +2452,90 @@ for (const [caso, mesmaPagina] of [["a mesma página", true], ["a página recarr
   });
 }
 
-test("a sessão já é de outra conta e a página ainda é da Ana: a recusa não descarta a mudança dela", async () => {
+/* outra janela saiu da conta da Ana e entrou na da Bia: a pagina aberta percebe antes de ler ou de enviar */
+async function paginaDaAnaComSessaoDaBia() {
+  const banco = bancoDeDuas(), guarda = guardaFalsa(), enviados = [];
+  banco.sb.tabelas.itens.set("da-bia", Object.assign(linhaItem("da-bia", { titulo: "segredo da Bia" }), { dono: "u2" }));
+  const pagina = carregar(banco.sb, guarda);
+  await pagina.B.ligar(() => {});
+  banco.semRede(true);
+  pagina.r("B.item(novoItem({ id: 'da-ana', titulo: 'da Ana' }))");
+  await varias();
+  banco.semRede(false);
+  banco.entrar(BIA);
+  banco.sb.estado.aoSubir = (nome, linha) => enviados.push(linha.id);
+  const caches = [], original = guarda.setItem;
+  guarda.setItem = (k, v) => { if (k === "pv:cache") caches.push(JSON.parse(v)); original(k, v); };
+  return { ...banco, ...pagina, guarda, enviados, caches };
+}
+for (const [caso, ler] of [["voltouRede", B => B.voltouRede()], ["atualizar", B => B.atualizar()], ["uma gravação", (B, r) => r("B.item(novoItem({ id: 'outra-da-ana', titulo: 'outra' }))")]]) {
+  test("a sessão vira da Bia com a página na conta da Ana (" + caso + "): nada da Bia entra na Ana, nada da Ana sobe", async () => {
+    const { B, PV, r, guarda, enviados, caches } = await paginaDaAnaComSessaoDaBia();
+    await ler(B, r);
+    await varias(20);
+    assert.deepEqual(enviados, [], "nenhum pedido de envio com a mudanca da Ana");
+    for (const c of caches) assert.ok(c.dono === "u2" || !JSON.stringify(c).includes("Bia"), "linha da Bia no cache da Ana");
+    assert.deepEqual([B.quem(), PV.itens.has("da-bia"), PV.itens.has("da-ana"), PV.pendentes], ["u2", true, false, 0]);
+    assert.ok(JSON.parse(guarda.getItem("pv:fila:u1")).some(o => o.id === "da-ana"), "a mudanca fica na fila da Ana");
+  });
+}
+test("a sessão vira da Bia no meio da leitura: o que veio não entra na conta da Ana", async () => {
+  const { sb, entrar } = bancoDeDuas(), guarda = guardaFalsa();
+  sb.tabelas.itens.set("da-bia", Object.assign(linhaItem("da-bia", { titulo: "segredo da Bia" }), { dono: "u2" }));
+  const { B, PV } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  const caches = [], original = guarda.setItem;
+  guarda.setItem = (k, v) => { if (k === "pv:cache") caches.push(JSON.parse(v)); original(k, v); };
+  sb.estado.aoConsultar = () => { entrar(BIA); return false; };
+  const de = sb.from;
+  sb.from = nome => { entrar(BIA); return de.call(sb, nome); };  // a troca acontece quando os pedidos saem
+  await B.atualizar();
+  await varias(20);
+  for (const c of caches) assert.ok(c.dono === "u2" || !JSON.stringify(c).includes("Bia"), "linha da Bia no cache da Ana");
+  assert.deepEqual([B.quem(), PV.itens.has("da-bia")], ["u2", true]);
+});
+test("a sessão vira da Bia com o pedido da Ana no ar: a recusa não descarta a mudança dela", async () => {
   const { sb, entrar } = bancoDeDuas(), guarda = guardaFalsa();
   const { B, PV, r } = carregar(sb, guarda);
   await B.ligar(() => {});
-  entrar(BIA);
+  sb.estado.aoSubir = () => entrar(BIA);
   r("B.item(novoItem({ id: 'da-ana', titulo: 'da Ana' }))");
+  await varias(20);
+  assert.deepEqual([JSON.parse(guarda.getItem("pv:fila:u1")).map(o => o.id), PV.erro, sb.tabelas.itens.size], [["da-ana"], "", 0]);
+});
+
+/* depois de sair nao ha conta: o que um pedido atrasado ainda gravar (foto que subiu, gravacao de voz) nao vai para
+   ninguem */
+test("o que é gravado depois de sair não sobe na conta de quem entrar depois", async () => {
+  const { sb, entrar } = bancoDeDuas(), guarda = guardaFalsa();
+  const { B, PV, r } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  await B.sair();
+  r("B.item(novoItem({ id: 'da-ana', titulo: 'da Ana' })); B.cfg({ deAna: 1 }); B.emLote(() => B.cfg({ deAna: 2 }));");
   await varias();
-  assert.deepEqual([[...B.idsPendentes()], PV.erro, sb.tabelas.itens.size], [["da-ana"], "", 0]);
+  assert.deepEqual([guarda.getItem("pv:fila"), guarda.getItem("pv:cache")], [null, "null"]);
+  entrar(BIA);
+  await B.ligar(() => {});
+  await varias();
+  assert.deepEqual([sb.tabelas.itens.size, sb.tabelas.config.size, PV.itens.has("da-ana"), PV.cfg.deAna, PV.pendentes], [0, 0, false, undefined, 0]);
+  assert.ok(!guarda.getItem("pv:cache").includes("Ana"));
+});
+
+/* apagar de vez um financeiro grande: cada linha volta como eco de DELETE, e ja nao esta aqui */
+test("eco de exclusão de linha que já não está aqui não redesenha nem regrava o cache", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  let desenhos = 0, escritas = 0;
+  sb.tabelas.pagamentos.set("fica", { id: "fica", dono: "u1", dados: { id: "fica", pagoEm: null, lixoEm: null, mudado: 1 }, mudado: new Date(1).toISOString() });
+  const original = guarda.setItem;
+  guarda.setItem = (k, v) => { if (k === "pv:cache") escritas++; original(k, v); };
+  const { B, PV } = carregar(sb, guarda);
+  await B.ligar(() => { desenhos++; });
+  await esperar();
+  desenhos = 0; escritas = 0;
+  for (const t of ["pagamentos", "itens", "planos", "processos"]) for (let k = 0; k < 250; k++) sb.aoVivo(t, { id: "foi" + k }, "DELETE");
+  assert.deepEqual([desenhos, escritas], [0, 0]);
+  sb.aoVivo("pagamentos", { id: "fica" }, "DELETE");
+  assert.deepEqual([PV.pagamentos.has("fica"), desenhos], [false, 1]);
 });
 
 /* a fila antiga (uma so para o aparelho) passa para a conta do cache */
@@ -2471,12 +2556,15 @@ test("a fila antiga vai para a conta do cache, mesmo que outra entre primeiro", 
   assert.equal(sb.tabelas.itens.get("velho").dono, "u1");
 });
 
-test("sem dono no cache, a fila antiga vai para quem entrar primeiro", async () => {
-  const { sb, entrar } = bancoDeDuas(), guarda = guardaFalsa({ "pv:fila": antiga("sem dono"), "pv:cache": "null" });
-  entrar(BIA);
-  await carregar(sb, guarda).B.ligar(() => {});
-  await varias();
-  assert.deepEqual([sb.tabelas.itens.get("velho").dono, guarda.getItem("pv:fila")], ["u2", null]);
+test("sem dono no cache, a fila antiga não vai para ninguém", async () => {
+  for (const inicial of [{ "pv:cache": "null" }, {}, { "pv:cache": cacheDe(null) }]) {
+    const { sb, entrar } = bancoDeDuas(), guarda = guardaFalsa({ "pv:fila": antiga("sem dono"), ...inicial });
+    entrar(BIA);
+    const { B, PV } = carregar(sb, guarda);
+    await B.ligar(() => {});
+    await varias();
+    assert.deepEqual([sb.tabelas.itens.size, PV.itens.has("velho"), PV.pendentes, guarda.getItem("pv:fila")], [0, false, 0, null]);
+  }
 });
 
 test("a fila antiga se junta à da conta sem perder nada (a da conta, mais nova, vale)", async () => {
@@ -2484,7 +2572,7 @@ test("a fila antiga se junta à da conta sem perder nada (a da conta, mais nova,
   sb.estado.recusar = () => ({ message: "sem rede" });  // o envio falha: a fila fica
   const nova = JSON.stringify([{ tabela: "itens", id: "velho", dados: { id: "velho", titulo: "mais nova", lista: "entrada", mudado: 2000 }, uid: "q2" }]);
   const antigas = JSON.stringify([...JSON.parse(antiga("mais velha")), { tabela: "itens", id: "outro", dados: { id: "outro", titulo: "o", lista: "entrada", mudado: 1 }, uid: "q0" }]);
-  const guarda = guardaFalsa({ "pv:fila": antigas, "pv:fila:u1": nova });
+  const guarda = guardaFalsa({ "pv:fila": antigas, "pv:fila:u1": nova, "pv:cache": cacheDe("u1") });
   await carregar(sb, guarda).B.ligar(() => {});
   assert.deepEqual(JSON.parse(guarda.getItem("pv:fila:u1")).map(o => [o.id, o.dados.titulo]), [["outro", "o"], ["velho", "mais nova"]]);
 });
@@ -2492,7 +2580,7 @@ test("a fila antiga se junta à da conta sem perder nada (a da conta, mais nova,
 test("aparelho sem espaço na hora de mudar a fila de chave: nada se perde", async () => {
   const sb = supabaseFalso();
   sb.estado.recusar = () => ({ message: "sem rede" });  // o envio falha: a fila fica
-  const guarda = guardaFalsa({ "pv:fila": antiga("cabe") });
+  const guarda = guardaFalsa({ "pv:fila": antiga("cabe"), "pv:cache": cacheDe("u1") });
   const original = guarda.setItem;
   guarda.setItem = (k, v) => { if (k === "pv:fila:u1") throw new Error("QuotaExceededError"); original(k, v); };
   await carregar(sb, guarda).B.ligar(() => {});

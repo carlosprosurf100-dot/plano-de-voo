@@ -483,12 +483,16 @@ test("criar A, criar B, editar A com o banco recusando A: o erro nomeia so A e B
 test("so a primeira versao recusada e a segunda aceita: resolve e o banco tem a segunda", async () => {
   const { app, sb } = await abrir();
   try {
-    let n = 0;
-    sb.estado.recusar = (t, l) => (t === "itens" && l.dados && l.dados.titulo === "Aluguel" && n++ === 0 ? so400 : null);
-    const a = app.r('criarTarefa({ titulo: "Aluguel" })');
-    app.r(`editarTarefa(${JSON.stringify(a.id)}, { nota: "dia 5" })`);
+    let n = 0, a = null;
+    sb.estado.recusar = (t, l) => {
+      if (!(t === "itens" && l.dados && l.dados.titulo === "Aluguel" && n++ === 0)) return null;
+      app.r(`editarTarefa(${JSON.stringify(l.id)}, { nota: "dia 5" })`);  // muda de novo com a primeira versao no ar
+      return so400;
+    };
+    a = app.r('criarTarefa({ titulo: "Aluguel" })');
     await app.esperarGravar();
     assert.equal(sb.tabelas.itens.get(a.id).dados.nota, "dia 5");
+    assert.equal(n, 2, "a primeira versao foi e foi recusada; a segunda foi e passou");
   } finally { app.fechar(); }
 });
 
