@@ -17,6 +17,8 @@ Os caminhos, cada um numa pagina limpa:
         esconder o bloco e trazer de volta; a volta depois de 15 minutos fora.
   5.6 - a triagem com a ficha inteira (Agendar, o dia, Salvar e proximo; Voltar sem gravar nada); o Avisar antes da
         ficha (10 dias e + outro 3); e o bloco Avisos antecipados do Hoje (Ja vi; Adiar aviso para Amanha).
+  5.7 - o Financeiro: a aba vazia; um pagamento para hoje e o cartao do Hoje; Paguei e Desfazer; o de todo mes cria o
+        proximo; criar um financeiro; importar um CSV (previa e gravacao); a hora dos pagamentos e desligar a IA.
 
 O Edge escondido roda com movimento (--force-prefers-no-reduced-motion): sem isso ele pede movimento reduzido e o confete
 nem comeca. A transicao de tela (startViewTransition) fica desligada nestas paginas: no Edge escondido ela nunca termina
@@ -642,6 +644,75 @@ async function tudo() {
 }
 """
 
+FLUXO_57 = r"""
+async function tudo() {
+  const hoje = diaISO(), br = n => diaMais(agora(), n).split("-").reverse().join("/");
+  const secao = nome => q(`#palco [data-secao="${nome}"]`), totalDe = nome => secao(nome) && secao(nome).querySelector(".fin-total").textContent;
+  const pags = para => [...PV.pagamentos.values()].filter(p => p.para === para);
+  const linhaDe = (nome, para) => secao(nome) && [...secao(nome).querySelectorAll(".fin-linha")].find(l => l.querySelector(".fin-para").textContent === para);
+  const brinde = () => (q("#brinde") ? q("#brinde").textContent : "");
+  async function novo(para, valor, repete) {
+    await clica('#palco [data-acao="fin-novo"]');
+    escreve("#pag-para", para); escreve("#pag-valor", valor); escreve("#pag-data", hoje);
+    if (repete) await clica(`#folha [data-acao="pag-rep"][data-v="${repete}"]`);
+    await clica('#folha [data-acao="pag-salvar"]');
+  }
+  // 1. a aba, vazia
+  await clica('#abas [data-ir="financeiro"]');
+  diz("a aba Financeiro abre vazia", tem("nada a pagar por aqui.") && !!q('#palco [data-acao="fin-novo"]'));
+  diz("as seis abas em 390 px, sem cortar o nome", todos("#abas button > span:not(.conta)").length === 6 && todos("#abas button > span:not(.conta)").every(s => s.scrollWidth <= s.clientWidth));
+  // 2. um pagamento para hoje
+  await novo("Luz", "120,00");
+  diz("Luz aparece em Vencem hoje, com o total", !q("#veu") && !!linhaDe("fin-hoje", "Luz") && totalDe("fin-hoje") === "1 · R$ 120,00", totalDe("fin-hoje"));
+  await clica('#abas [data-ir="hoje"]');
+  await clica('[data-acao="seg"][data-seg="hoje"]');
+  diz("o Hoje mostra o cartão do Financeiro", !!secao("financeiro-hoje") && secao("financeiro-hoje").textContent.includes("1 vence hoje · R$ 120,00"), secao("financeiro-hoje") && secao("financeiro-hoje").textContent);
+  // 3. Paguei e Desfazer
+  await clica('#abas [data-ir="financeiro"]');
+  await clica(linhaDe("fin-hoje", "Luz").querySelector('[data-acao="fin-paguei"]'));
+  diz("Paguei marca pago e mostra o brinde", pags("Luz")[0].pagoEm === hoje && !linhaDe("fin-hoje", "Luz") && brinde().includes("Pago: “Luz”."), brinde());
+  await clica('#brinde [data-acao="desfazer"]');
+  diz("Desfazer devolve para Vencem hoje", !pags("Luz")[0].pagoEm && !!linhaDe("fin-hoje", "Luz"));
+  // 4. o de todo mes
+  await novo("Aluguel", "1.500,00", "mes");
+  const aluguel = () => pags("Aluguel").sort((a, b) => a.ref.localeCompare(b.ref));
+  diz("o Aluguel nasceu repetindo todo mês", aluguel().length === 1 && aluguel()[0].rep.tipo === "mes", JSON.stringify(aluguel()));
+  /* no fim de semana o vencimento e antecipado e a linha cai em Atrasados: vale a linha, esteja onde estiver */
+  await clica(todos("#palco .fin-linha").find(l => l.querySelector(".fin-para").textContent === "Aluguel").querySelector('[data-acao="fin-paguei"]'));
+  const proximo = aluguel()[1];
+  diz("Paguei cria o do mês que vem, em aberto", aluguel().length === 2 && !!aluguel()[0].pagoEm && !proximo.pagoEm && proximo.ref.slice(0, 7) !== hoje.slice(0, 7), JSON.stringify(aluguel()));
+  diz("e ele está em Mais adiante", !!linhaDe("fin-adiante", "Aluguel"), secao("fin-adiante") && secao("fin-adiante").textContent);
+  // 5. mais um financeiro
+  await clica('#palco [data-acao="fin-gerir"]');
+  escreve("#fg-novo", "Empresa");
+  await envia("#fg-novo");
+  await clica("#folha .fechar");
+  const pilulasDoSeletor = todos('#palco .trilho[aria-label="Financeiro"] .pilula').map(b => b.textContent);
+  diz("o seletor mostra Todos, Pessoal, Empresa", pilulasDoSeletor.join() === "Todos,Pessoal,Empresa", pilulasDoSeletor.join());
+  // 6. importar um CSV (o arquivo nasce na pagina: o campo de arquivo nao le um caminho do disco)
+  await clica('#palco [data-acao="fin-importar"]');
+  const csv = `Para;Valor;Vencimento\nTelefone;89,90;${br(2)}\nMercado;250,00;${br(3)}\n`, dt = new DataTransfer();
+  dt.items.add(new File([csv], "x.csv", { type: "text/csv" }));
+  q("#imp-arquivo").files = dt.files;
+  q("#imp-arquivo").dispatchEvent(new Event("change", { bubbles: true }));
+  /* a leitura do arquivo nao segue o relogio virtual do Edge escondido: espera ela acabar */
+  for (let k = 0; k < 400 && folhaAtual.IMP.lendo; k++) await pausa(50);
+  diz("a prévia conta as linhas", !!q('#folha [role="status"]') && q('#folha [role="status"]').textContent === "2 para importar · 0 com erro · 0 parecem repetidos",
+    q("#folha") && q("#folha").innerText);
+  diz("antes de importar nada foi gravado", !pags("Telefone").length && !pags("Mercado").length);
+  await clica('#folha [data-acao="fin-imp-importar"]', "Importar 2");
+  diz("Importar 2 grava e as linhas aparecem", !q("#veu") && pags("Telefone").length === 1 && pags("Mercado").length === 1 && brinde().includes("2 pagamentos importados.") &&
+    !!linhaDe("fin-semana", "Telefone") && !!linhaDe("fin-semana", "Mercado"), brinde());
+  // 7 e 8. os Ajustes
+  await clica('#topo [data-acao="ajustes"]');
+  escreve("#aj-fin-hora", "08:30");
+  await clica('#folha [data-acao="aj-fin-hora"]');
+  diz("a hora dos pagamentos fica 08:30, com o brinde", PV.cfg.financeiroHora === "08:30" && brinde() === "Os pagamentos tocam às 08:30.", brinde());
+  await clica('#folha [data-acao="aj-ia"]');
+  diz("desligar a IA grava e avisa", PV.cfg["ia.desligada"] === true && brinde() === "IA desligada: ela não lê nem muda mais nada.", brinde());
+}
+"""
+
 
 def caminhar(nome, fluxo):
     """Roda um caminho numa pagina limpa e devolve as linhas (ok / FALHOU)."""
@@ -657,7 +728,7 @@ def caminhar(nome, fluxo):
 
 
 ruins = total = 0
-for nome, fluxo in (("4.0", FLUXO_40), ("3.0", FLUXO_30), ("5.4", FLUXO_54), ("5.5", FLUXO_55), ("5.6", FLUXO_56)):
+for nome, fluxo in (("4.0", FLUXO_40), ("3.0", FLUXO_30), ("5.4", FLUXO_54), ("5.5", FLUXO_55), ("5.6", FLUXO_56), ("5.7", FLUXO_57)):
     linhas = caminhar(nome, fluxo)
     print(f"--- caminho {nome}")
     print("\n".join(linhas))

@@ -1207,6 +1207,7 @@ span.mp-rota .mp-b { flex: none; }
 /* ---------- Financeiro ---------- */
 .fin-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .fin-cab-lado { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+@media (max-width: 379px) { .fin-cab-lado { gap: 0; } .fin-cab-lado .bt { padding-left: 8px; padding-right: 8px; } }  /* em 360 px o ? nao cai sozinho na linha de baixo */
 .fin-bloco { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .fin-nome { padding-bottom: 4px; border-bottom: 2px solid var(--borda-viva); letter-spacing: .06em; text-transform: uppercase; overflow-wrap: anywhere; }
 .fin-faixa > header { flex-wrap: wrap; }

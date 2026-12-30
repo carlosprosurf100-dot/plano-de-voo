@@ -5,7 +5,7 @@ frente, um plano dentro do outro, processos que você acompanha), com os mesmos 
 Android e no PC. Um usuário por banco (veja [Outras pessoas](#outras-pessoas)).
 
 A versão 4.0 ("cabine nova") trocou as telas e manteve o banco, as regras, o app Android e o Ditado. São
-cinco abas (Hoje · Entrada · Ações · Planos · Memória), a busca em tudo e os Ajustes no cabeçalho, e o "+"
+seis abas (Hoje · Entrada · Ações · Planos · Memória · Financeiro, esta desde a 5.7), a busca em tudo e os Ajustes no cabeçalho, e o "+"
 para capturar de qualquer tela. Para voltar ao 3.0, veja [Voltar para o 3.0](#voltar-para-o-30).
 Desde a 4.4 a cor da marca é violeta (no site, no app, nos ícones e no atalho do PC) e o visual é mais futurista.
 
@@ -64,7 +64,7 @@ o banco as recusaria de vez.
    `python supabase/atualizar_bancos.py`, que também roda sozinho no começo do `publicar_site.py` (e aplica no do
    Carlos também). O `conferir.py` e o `copiar_banco.py` falam só com o banco do Carlos.
 
-As tabelas são `itens`, `planos`, `processos`, `config`, `tipos_aviso`, `respostas` e `historico`; o
+As tabelas são `itens`, `planos`, `processos`, `config`, `pagamentos`, `tipos_aviso`, `respostas` e `historico`; o
 `copiar_banco.py` e o `conferir.py` conhecem todas.
 
 ## Onde está cada coisa
@@ -90,6 +90,10 @@ por fim a partida (`acoes.js`).
 | `src/agente-ia.js` | Tarefas para um agente de IA (campo `ia` no item, sem lista nova): regras, seção da ficha, copiar pedido, Mandei |
 | `src/celebracao.js` | Regras puras das celebrações: nível de cada conclusão, sequência de dias (`cfg.sequencia`), milhas do dia, a última do dia |
 | `src/processos.js` | Regras puras dos processos: criar, estados, protocolos, acontecimentos, ação ligada, prazo de resposta |
+| `src/pagamentos.js` | Regras puras dos pagamentos: dinheiro em centavos, datas e repetição, validação, "parece repetido", as faixas, o resumo do mês e os lembretes |
+| `src/financeiros.js` | Os financeiros, grupos e categorias (na `config`), a hora em que os pagamentos tocam e o interruptor da IA |
+| `src/financeiro-acoes.js` | Toda gravação de pagamento: criar, editar, Paguei/Desfazer, Lixo e as respostas dadas no celular |
+| `src/importar.js` | Regras puras da importação: ler CSV e Excel (.xlsx), entender datas e valores, adivinhar as colunas e preparar as linhas |
 | `src/semana.js` | Regras puras de Amanhã e Semana: o que cai em cada dia, a carga contra o tempo livre, mover para um dia |
 | `src/busca.js` | Buscar em tudo (a lupa e a tecla `/`): a busca pura e a folha. As ações entram no registro pelo `acoes.js` |
 | `src/ajuda.js` | Os textos do "?" de fora das telas e os ícones (`ICO`, SVG) |
@@ -112,6 +116,10 @@ por fim a partida (`acoes.js`).
 | `src/telas-avisos.js` | Tipos de aviso (lista e editor rápido e avançado, testar), o campo na tarefa ("Só nesta tarefa") e a linha da não confirmada |
 | `src/telas-gatilhos.js` | Ajustes > Gatilhos do Ditado (4.6): a lista, o editor (frase, atalho, link, com o erro ao lado do campo), o Testar (um link `<a target="_blank">` cujo href acompanha o campo) e o Apagar. A lista mora na config (`ditado.gatilhos`) e o Ditado, no PC, a lê em até 1 minuto |
 | `src/telas-processos.js` | Os processos: lista por estado, tela do processo (protocolos, linha do tempo, anexos, gravar áudio com `MediaRecorder`, próxima ação, resolver, arquivar), juntar da triagem e virar processo |
+| `src/telas-financeiro.js` | A aba Financeiro (vencimentos e resumo do mês) e o cartão Financeiro do Hoje |
+| `src/ficha-pagamento.js` | A ficha de um pagamento, novo ou já gravado |
+| `src/folhas-financeiro.js` | As folhas "Financeiros" (nomes, grupos e categorias) e a do Lixo do financeiro |
+| `src/telas-importar.js` | A folha Importar: arquivo, colunas, prévia e gravação |
 | `src/telas-memoria.js` | A aba Memória: Anotações (pastas, busca, nova), Concluídos (por dia, com as milhas), Progresso e Lixo (restaurar, esvaziar) |
 | `src/telas-progresso.js` | Memória › Progresso: as milhas da semana ou do mês, uma barra por dia, a soma por rota e por plano ("Voo livre" para o que está fora de plano) e a sequência de dias |
 | `src/telas-agenda.js` | Hoje › Agenda, só para olhar: Semana (7 colunas, 6h às 23h, faixa do dia inteiro) e Mês (até 3 itens por dia e "+N"), com filtros; tocar abre a ficha, nada se arrasta |
@@ -133,6 +141,7 @@ por fim a partida (`acoes.js`).
 | `vendor/` | A biblioteca do Supabase e as fontes (Barlow, Barlow Condensed, IBM Plex Mono), embutidas no app |
 | `supabase/` | Esquema, provas e cópia de segurança; `conexao.py` (monta o link), `novo_banco.py` e `atualizar_bancos.py` (veja [Outras pessoas](#outras-pessoas)) |
 | `app/android/` | App Android (veja abaixo) |
+| `mcp/ferramentas-financeiro.mjs` | As ferramentas do Financeiro que a IA usa (ver, criar, editar, marcar pago, mandar para o lixo), veja [MCP](#mcp-a-ia-mexendo-no-plano-de-voo) |
 
 ### Os testes (`testes/`)
 
@@ -154,6 +163,7 @@ por fim a partida (`acoes.js`).
 | Classe | O que faz |
 |---|---|
 | `Sequencia`, `Tipos`, `Respostas`, `Entrada` | Regras e filas **sem nada do Android**, com teste automático |
+| `Pagamentos` | Os alarmes dos pagamentos, sem nada do Android: as mesmas regras de `src/pagamentos.js`, para rearmar com a página fechada |
 | `Insistencia` | Sequências em andamento: cada aviso deixa o próximo armado |
 | `AvisoService`, `Tocador` | Serviço curto que mostra e toca; volume de alarme e vibração |
 | `Avisos`, `RespostaReceiver` | Notificações com Feito, Adiar e Visto |
@@ -268,6 +278,8 @@ começo de cada chamada (guardar as concluídas, gerar as repetições, acertar 
 - **Mexer:** `criar_tarefa`, `editar_tarefa`, `concluir`, `reabrir`, `adiar`, `mandar_para_o_lixo`, `tirar_do_lixo`,
   `criar_passo`, `ordenar_passos`, `criar_plano`, `editar_plano`, `concluir_escala`, `por_tarefa_no_plano`,
   `mudar_estado_ia`, `guardar_na_lista`, `mudar_item_da_lista`, `item_vira_tarefa`, `criar_lista`, `editar_lista`.
+- **Financeiro:** `ver_financeiro`, `criar_pagamento`, `editar_pagamento`, `marcar_pago`, `pagamento_para_o_lixo`. A IA não cria
+  financeiro, grupo nem categoria, e o app nunca paga nada. Ajustes > IA > Desligar a IA faz o MCP recusar toda chamada.
 - **Listas:** a IA acha a lista pelo id ou pelo nome (sem acento nem maiúscula); nome errado responde com os nomes que
   existem. `guardar_na_lista` grava até 20 itens por pedido, só o título, os detalhes e quem contém. Um só item de
   lista não recebe data, plano nem repetição: antes, `item_vira_tarefa` (ou `criar_plano` com `a_partir_de`, que leva

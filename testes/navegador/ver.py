@@ -46,6 +46,11 @@ MAPA_FICHA = ('Banco.plano(novoPlano({ id: "mf-f", exemplo: true, final: true, r
               'Banco.item(novoItem({ id: "mf-t", exemplo: true, titulo: "%s", lista: "proximas", plano: "mf-q", escala: "mf-q4", processo: "pr-1" })); '
               'Banco.item(novoItem({ id: "mf-t1", exemplo: true, titulo: "Passo: %s", lista: "proximas", pai: "mf-t", ordem: 0 })); '
               'Banco.item(novoItem({ id: "mf-t2", exemplo: true, titulo: "Outro passo da mesma tarefa", lista: "proximas", pai: "mf-t", ordem: 1 })); ' % (LONGO, LONGO, LONGO))
+# 5.7: os pagamentos das cenas sao os dos testes (testes/apoio-financeiro.mjs), lidos pelo node: uma fonte so
+APOIO_FINANCEIRO = (RAIZ / "testes" / "apoio-financeiro.mjs").as_uri()
+FIXTURE_FINANCEIRO = subprocess.run(["node", "--input-type=module", "-e",
+                                     f'import {{ AGORA, CFG, PAGAMENTOS }} from "{APOIO_FINANCEIRO}"; console.log(JSON.stringify({{ AGORA, CFG, PAGAMENTOS }}));'],
+                                    capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
 # o que as cenas usam: pintar uma aba direto, mudar a hora do relogio do app e criar processos de exemplo
 AJUDANTES = """
 function __ir(rota, sub) {
@@ -102,6 +107,13 @@ function __lista(ver) {
   editarLista(L.id, { ver, relembrar: true });
   lsAbrir(L.id);
   __ir("memoria", "listas");
+}
+/* o relogio vai para o dia dos testes (08/01/2027, 08:00) e entram os financeiros e os pagamentos deles */
+function __financeiro() {
+  const F = __FIXTURE;
+  Date.now = () => F.AGORA;
+  Banco.cfg(F.CFG);
+  for (const p of F.PAGAMENTOS) Banco.pagamento(copia(p));
 }
 function __processos() {
   const dia = n => diaISO(new Date(agora() + n * 864e5)), antes = horas => agora() - horas * 36e5;
@@ -268,6 +280,20 @@ CENAS = {
                  '{ id: 1, tabela: "itens", alvo: "ex-x", acao: "apagou", em: ago(1500), feito_em: null, aparelho: "zzz99999", titulo: "Renovar o contrato de aluguel do escritório da avenida paulista com a imobiliária e conferir todas as cláusulas", campos: { titulo: ["Renovar o contrato", null] }, origem: "site", agente: null, via: null, lugar: null }]; desenhar(); });',
                  ['#abas [data-ir="memoria"][aria-current="page"]', '[data-acao="memoria-sub"][aria-pressed="true"]|Registro', ".ficha.log"]),
     "busca": ('__processos(); var B = busAbrir(); B.termo = "transportadora"; redesenharFolha("#nenhum");', ["#folha .folha-cab h2|Buscar em tudo", "#folha .bus-grupo"]),
+    # 5.7: a aba Financeiro (todos os financeiros), o resumo do mes, a ficha, o cartao do Hoje e a folha Importar
+    "financeiro": ('__financeiro(); FIN.sel = null; FIN.parte = "vencimentos"; __ir("financeiro");',
+                   ['#abas [data-ir="financeiro"][aria-current="page"]', ".fin-nome|Empresa", '[data-secao="fin-atrasados"]|Atrasados', '[data-acao="fin-paguei"]|Paguei']),
+    "financeiro-resumo": ('__financeiro(); FIN.sel = null; FIN.parte = "resumo"; __ir("financeiro");',
+                          ['#abas [data-ir="financeiro"][aria-current="page"]', ".fin-mesnav|janeiro", '[data-secao="fin-res-totais"]|A pagar', '[data-secao="fin-res-antes"]|meses anteriores']),
+    "financeiro-ficha": ('__financeiro(); __ir("financeiro"); abrirPagamento("p2");',
+                         ["#folha .folha-cab h2|Pagamento", "#folha #pag-antecipa", '#folha [data-acao="pag-salvar"]|Salvar', '#folha [data-acao="pag-paguei"]|Paguei']),
+    "financeiro-hoje": ('__financeiro(); T.subs.hoje = "hoje"; __ir("hoje"); document.querySelector(\'[data-secao="financeiro-hoje"]\').scrollIntoView({ block: "center" });',
+                        ['[data-secao="financeiro-hoje"] h2|Financeiro', ".fin-hoje-linha|vencem hoje"]),
+    "financeiro-importar": ('__financeiro(); __ir("financeiro"); abrirImportar("pessoal"); var I = folhaAtual.IMP; I.nome = "contas.csv"; '
+                            'I.linhas = [["Para", "Valor", "Vencimento", "Grupo", "Categoria"], ["Telefone", "89,90", "20/01/2027", "Ana", "Comunicação"], '
+                            '["Internet", "99,90", "08/01/2027", "Ana", ""], ["Um nome bem comprido de conta para pagar todo mês", "12.345,67", "31/01/2027", "Eu", "Energia"], '
+                            '["Sem data", "10,00", "", "", ""]]; I.mapa = adivinharColunas(I.linhas[0]); redesenharFolha("#nenhum");',
+                            ["#folha .folha-cab h2|Importar", "#folha .imp-linha|parece repetido", '#folha [data-acao="fin-imp-importar"]|Importar 2']),
     "ajustes": ('ajAbrir();', ["#folha.ajustes .folha-cab h2|Ajustes", "#folha .aj-blocos"]),
     # os gatilhos do Ditado (4.6): so dados de exemplo, links de https://exemplo.com
     "gatilhos": ('Banco.cfg({ "ditado.gatilhos": [{ frase: "Pesquisar produto", atalho: "pp", link: "https://exemplo.com/busca?q={busca}" }, { frase: "Abrir o painel de pedidos da loja de exemplo com um nome bem comprido", atalho: "", link: "https://exemplo.com/um/endereco/bem/comprido/para/testar/a/quebra/da/linha?pedido={busca}" }] }); abrirGatilhos();',
@@ -453,7 +479,7 @@ def edge(*args, tempo=9000):
 def pagina(nome, codigo, tema, transicao=CONTAR):
     html = base.replace("<body>", "<body>" + INICIO.replace("TRANSICAO", transicao), 1)
     tema_js = f'document.documentElement.dataset.theme = "{tema}";'
-    html = html[: html.rindex("</body>")] + f"<script>{tema_js}{AJUDANTES}{CONFERE}setTimeout(() => {{ {codigo} }}, 700);</script></body></html>"
+    html = html[: html.rindex("</body>")] + f"<script>{tema_js}const __FIXTURE = {FIXTURE_FINANCEIRO};{AJUDANTES}{CONFERE}setTimeout(() => {{ {codigo} }}, 700);</script></body></html>"
     io.open(f"{AQUI}/{nome}", "w", encoding="utf-8").write(html)
 
 
