@@ -7,6 +7,7 @@ import org.json.JSONObject;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -51,9 +52,12 @@ final class Sequencia {
     /** Comeca pelo 1o aviso: na hora marcada ou, se ela ja passou, agora. */
     static JSONObject nova(JSONObject lembrete, long agora) throws JSONException {
         long hora = lembrete.getLong("quando");
-        return new JSONObject().put("item", lembrete.getString("id")).put("quando", lembrete.getString("quandoTexto"))
+        JSONObject estado = new JSONObject().put("item", lembrete.getString("id")).put("quando", lembrete.getString("quandoTexto"))
             .put("quandoMs", hora).put("titulo", lembrete.optString("titulo", "Lembrete")).put("alarme", lembrete.optString("alarme", "um"))
             .put("plano", lembrete.getJSONObject("plano")).put("passo", 0).put("rodada", 0).put("proximo", Math.max(agora, hora));
+        // aviso antes: `item` e o id do aviso; a tarefa, os dias e a ancora dizem se ele ainda vale
+        for (String campo : new String[]{"tarefa", "dias", "ancora"}) if (lembrete.has(campo)) estado.put(campo, lembrete.get(campo));
+        return estado;
     }
 
     /**
@@ -93,10 +97,18 @@ final class Sequencia {
      * O que fazer com uma sequencia que esta tocando (igual a provaDeFim, da pagina).
      * FALTA DE INFORMACAO NUNCA CALA: a tarefa so vale como prova se `fresco` (acabou de vir do banco,
      * ja com as respostas deste celular por cima, e sem mudanca da pagina esperando para subir).
+     * No aviso antes, `item` e a TAREFA dele (Antecipados.tarefaDe), e ele nunca troca.
      */
     static Decisao decidir(JSONObject estado, JSONObject item, boolean fresco, boolean respondido) {
+        return decidir(estado, item, fresco, respondido, new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()));
+    }
+
+    static Decisao decidir(JSONObject estado, JSONObject item, boolean fresco, boolean respondido, String hoje) {
         if (respondido) return Decisao.PARA;
         if (!fresco) return Decisao.SEGUE;
+        if (Antecipados.ehAviso(estado)) {
+            return Antecipados.vigente(item, estado.optInt("dias"), estado.optString("ancora"), hoje) ? Decisao.SEGUE : Decisao.PARA;
+        }
         if (item == null || !item.isNull("feitoEm") || item.isNull("quando")
             || !item.optString("quando").equals(estado.optString("quando")) || !LISTAS_ATIVAS.contains(item.optString("lista"))) {
             return Decisao.PARA;

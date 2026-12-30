@@ -437,4 +437,53 @@ public class AgendaTest {
         assertEquals("planodevoo://bloco?dia=2026-12-10&id=h1200", Agenda.linkDoBloco(DIA, "h1200"));
         assertEquals("bloco:2026-12-10:h1200", Agenda.idDoFim(fimDoBloco("h1200", "12:00", "14:30")));
     }
+
+    /* ---------- avisos antes da tarefa ---------- */
+    private static JSONObject comAviso(String id, String quando) throws Exception {
+        return new JSONObject().put("id", id).put("titulo", "Ana").put("lista", "proximas").put("quando", quando)
+            .put("avisarAntes", new JSONArray().put(1));
+    }
+
+    @Test
+    public void lembretesDosItensIncluiAvisos() throws Exception {
+        long agora = Agenda.quandoEmMs("2027-01-01T08:00");
+        JSONArray itens = new JSONArray().put(comAviso("t1", "2027-01-18T09:00"));
+        JSONObject r = Agenda.lembretesDosItens(itens, new JSONArray(), TiposTest.fabrica(), Collections.<String>emptySet(),
+            Collections.<String, String>emptyMap(), agora);
+        assertEquals("t1:av1:2027-01-18T09:00,t1,", ids(r.getJSONArray("lembretes")));
+        assertEquals(0, r.getJSONArray("vencidos").length());
+        r = Agenda.lembretesDosItens(itens, new JSONArray(), TiposTest.fabrica(), Collections.<String>emptySet(),
+            Collections.singletonMap("t1:av1:2027-01-18T09:00@2027-01-17T09:00", ""), Agenda.quandoEmMs("2027-01-17T10:00"));
+        assertEquals("t1,", ids(r.getJSONArray("lembretes")));
+        // a forma de 5 argumentos tambem arma os avisos, sem resposta nenhuma
+        r = Agenda.lembretesDosItens(itens, new JSONArray(), TiposTest.fabrica(), Collections.<String>emptySet(), agora);
+        assertEquals("t1:av1:2027-01-18T09:00,t1,", ids(r.getJSONArray("lembretes")));
+    }
+
+    @Test
+    public void duzentosNoTotal() throws Exception {
+        JSONArray itens = new JSONArray();
+        for (int i = 0; i < 150; i++) itens.put(comAviso("t" + i, "2027-01-18T09:00"));
+        JSONArray l = Agenda.lembretesDosItens(itens, new JSONArray(), TiposTest.fabrica(), Collections.<String>emptySet(),
+            Collections.<String, String>emptyMap(), Agenda.quandoEmMs("2027-01-01T08:00")).getJSONArray("lembretes");
+        assertEquals(200, l.length());
+        int avisos = 0;
+        for (int i = 0; i < l.length(); i++) if (Antecipados.ehAviso(l.getJSONObject(i))) avisos++;
+        assertEquals(150, avisos);  // os mais proximos ganham: os 150 avisos vem antes das tarefas
+    }
+
+    @Test
+    public void mesclarUsaATarefaDoAviso() throws Exception {
+        JSONArray banco = new JSONArray().put(l("t1:av1:x", 10).put("tarefa", "t1")).put(l("b", 20).put("quandoTexto", "z"));
+        JSONArray pagina = new JSONArray().put(l("t1:av5:y", 30).put("tarefa", "t1")).put(l("b", 99));
+        Set<String> pend = Collections.singleton("t1");
+        assertEquals("b,t1:av5:y,", ids(Agenda.mesclar(banco, pagina, pend)));
+        assertEquals("b,t1:av5:y,", ids(Agenda.paginaSemBanco(banco, pagina, pend)));
+    }
+
+    @Test
+    public void linkDoAviso() {
+        assertEquals("planodevoo://item?id=a%20b&acao=adiar-aviso&q=2027-01-08T09%3A00&dias=10",
+            Agenda.linkDoAviso("a b", "2027-01-08T09:00", 10));
+    }
 }

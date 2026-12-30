@@ -252,4 +252,60 @@ public class SequenciaTest {
         assertEquals("2026-12-02T09:00", Sequencia.adiarPara("2026-12-01", "amanha", ms("2026-12-01T12:00:00"), SP));
         assertEquals("2027-01-01T00:05", Sequencia.adiarPara(HORA, "10", ms("2026-12-31T23:55:00"), SP));
     }
+
+    /* ---------- avisos antes da tarefa ---------- */
+    static final String ANCORA_AV = "2027-01-18T09:00", ID_AV = "t1:av10:2027-01-18T09:00";
+    static JSONObject lembreteDeAviso() throws Exception {
+        long q = ms("2027-01-08T09:00:00");
+        return new JSONObject().put("id", ID_AV).put("tarefa", "t1").put("dias", 10).put("ancora", ANCORA_AV)
+            .put("titulo", "Em 10 dias: Ana").put("quando", q).put("quandoTexto", "2027-01-08T09:00")
+            .put("alarme", "lembrete").put("plano", padrao("lembrete")).put("escolhido", 0);
+    }
+    static JSONObject tarefaDoAviso() throws Exception {
+        return new JSONObject().put("id", "t1").put("lista", "proximas").put("quando", ANCORA_AV)
+            .put("avisarAntes", new JSONArray().put(10)).put("alarme", "lembrete");
+    }
+    static JSONObject estadoDeAviso() throws Exception { return Sequencia.nova(lembreteDeAviso(), ms("2027-01-08T09:00:00")); }
+    static Sequencia.Decisao decide(JSONObject item, boolean fresco, boolean respondido) throws Exception {
+        return Sequencia.decidir(estadoDeAviso(), item, fresco, respondido, "2027-01-08");
+    }
+
+    @Test
+    public void novaCopiaTarefaDiasAncora() throws Exception {
+        JSONObject e = estadoDeAviso();
+        assertEquals("t1", e.getString("tarefa"));
+        assertEquals(10, e.getInt("dias"));
+        assertEquals(ANCORA_AV, e.getString("ancora"));
+        assertEquals(ID_AV + "@2027-01-08T09:00", Sequencia.chave(e));
+        JSONObject comum = Sequencia.nova(lembrete(padrao("urgente"), T0), T0);
+        assertFalse(comum.has("tarefa") || comum.has("dias") || comum.has("ancora"));
+    }
+
+    @Test
+    public void avisoRespondidoPara() throws Exception {
+        assertEquals(Sequencia.Decisao.PARA, decide(tarefaDoAviso(), true, true));
+        assertEquals(Sequencia.Decisao.PARA, decide(null, false, true));
+    }
+
+    @Test
+    public void avisoComDataNovaPara() throws Exception {
+        assertEquals(Sequencia.Decisao.SEGUE, decide(tarefaDoAviso(), true, false));
+        assertEquals(Sequencia.Decisao.PARA, decide(tarefaDoAviso().put("quando", "2027-01-19T09:00"), true, false));
+        assertEquals(Sequencia.Decisao.PARA, decide(null, true, false));
+        assertEquals(Sequencia.Decisao.PARA, Sequencia.decidir(estadoDeAviso(), tarefaDoAviso(), true, false, "2027-01-18"));
+        // a forma de 4 usa o dia de hoje: uma tarefa que ja passou para
+        JSONObject velho = estadoDeAviso().put("ancora", "2000-01-01T09:00");
+        assertEquals(Sequencia.Decisao.PARA, Sequencia.decidir(velho, tarefaDoAviso().put("quando", "2000-01-01T09:00"), true, false));
+    }
+
+    @Test
+    public void avisoNuncaTroca() throws Exception {
+        assertEquals(Sequencia.Decisao.SEGUE, decide(tarefaDoAviso().put("alarme", "urgente"), true, false));
+    }
+
+    @Test
+    public void avisoSemProvaSegue() throws Exception {
+        assertEquals(Sequencia.Decisao.SEGUE, decide(null, false, false));
+        assertEquals(Sequencia.Decisao.SEGUE, decide(tarefaDoAviso().put("feitoEm", 5L), false, false));
+    }
 }

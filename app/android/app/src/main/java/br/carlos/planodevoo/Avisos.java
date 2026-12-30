@@ -94,6 +94,12 @@ final class Avisos {
         return l;
     }
 
+    /** Os botoes do aviso antes da tarefa (so os rotulos); adiando, o "Amanhã" some quando ja nao cabe. Pura, para testar. */
+    static String[] rotulosDoAviso(boolean adiando, boolean podeAmanha) {
+        if (!adiando) return new String[]{"Adiar aviso", "Abrir tarefa", "Já vi"};
+        return podeAmanha ? new String[]{"Amanhã", "Outro dia…"} : new String[]{"Outro dia…"};
+    }
+
     /** Botao que abre o app na tarefa: Activity direta (o Android 12+ barra "trampolim"), e a MainActivity cala o aviso. */
     private static NotificationCompat.Action abrir(Context ctx, JSONObject lembrete, String rotulo, String opcao) {
         String chave = Sequencia.chaveDoLembrete(lembrete);

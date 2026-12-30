@@ -20,6 +20,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -90,6 +91,11 @@ public final class Agenda {
         }
     }
 
+    /** O link do "Adiar aviso" de um aviso antes: abre a tarefa na folha de adiar aquele aviso. */
+    static String linkDoAviso(String tarefa, String momento, int dias) {
+        return linkDeAcao(tarefa, "adiar-aviso", momento, null) + "&dias=" + dias;
+    }
+
     /** Um lembrete no mesmo formato da pagina (lembreteDoItem, em src/nativo.js). null = sem dia e hora. */
     static JSONObject lembreteDoItem(JSONObject it, JSONArray tipos, JSONObject fabrica) {
         String texto = it == null || it.isNull("quando") ? "" : it.optString("quando", "");
@@ -117,9 +123,15 @@ public final class Agenda {
 
     /**
      * { lembretes: os que ainda vao tocar, vencidos: a hora ja passou (ate 12 h) sem resposta }, como
-     * planejarLembretes, da pagina.
+     * planejarLembretes, da pagina. `avisos` sao as respostas dos avisos antes (ver Antecipados), que entram
+     * nos lembretes e dividem com eles o mesmo limite.
      */
     static JSONObject lembretesDosItens(JSONArray itens, JSONArray tipos, JSONObject fabrica, Set<String> respondidos, long agora) throws Exception {
+        return lembretesDosItens(itens, tipos, fabrica, respondidos, Collections.<String, String>emptyMap(), agora);
+    }
+
+    static JSONObject lembretesDosItens(JSONArray itens, JSONArray tipos, JSONObject fabrica, Set<String> respondidos,
+            Map<String, String> avisos, long agora) throws Exception {
         List<JSONObject> futuros = new ArrayList<>(), vencidos = new ArrayList<>();
         for (int i = 0; itens != null && i < itens.length(); i++) {
             JSONObject it = itens.optJSONObject(i);
@@ -129,6 +141,7 @@ public final class Agenda {
             if (l.optLong("quando") > agora) futuros.add(l);
             else if (Sequencia.podeComecar(l, agora, Collections.<String>emptySet(), respondidos)) vencidos.add(l);
         }
+        futuros.addAll(Antecipados.lembretes(itens, tipos, fabrica, avisos, agora));
         return new JSONObject().put("lembretes", emOrdem(futuros)).put("vencidos", emOrdem(vencidos));
     }
 
@@ -149,7 +162,7 @@ public final class Agenda {
      * versao 1.1 (sem quandoTexto) ganha os dados novos da pagina.
      */
     static JSONArray paginaSemBanco(JSONArray guardados, JSONArray daPagina, Set<String> pendentes) {
-        Map<String, JSONObject> pagina = new HashMap<>();
+        Map<String, JSONObject> pagina = new LinkedHashMap<>();
         for (int i = 0; daPagina != null && i < daPagina.length(); i++) {
             JSONObject l = daPagina.optJSONObject(i);
             if (l != null) pagina.put(l.optString("id"), l);
@@ -157,11 +170,11 @@ public final class Agenda {
         List<JSONObject> saida = new ArrayList<>();
         for (int i = 0; guardados != null && i < guardados.length(); i++) {
             JSONObject l = guardados.optJSONObject(i);
-            if (l == null || pendentes.contains(l.optString("id"))) continue;
+            if (l == null || pendentes.contains(Antecipados.tarefaDe(l))) continue;
             JSONObject nova = pagina.get(l.optString("id"));
             saida.add(nova != null && l.optString("quandoTexto").isEmpty() ? nova : l);
         }
-        for (String id : pendentes) if (pagina.containsKey(id)) saida.add(pagina.get(id));
+        for (JSONObject l : pagina.values()) if (pendentes.contains(Antecipados.tarefaDe(l))) saida.add(l);
         return emOrdem(saida);
     }
 
@@ -238,11 +251,11 @@ public final class Agenda {
         java.util.List<JSONObject> lista = new java.util.ArrayList<>();
         for (int i = 0; doBanco != null && i < doBanco.length(); i++) {
             JSONObject l = doBanco.optJSONObject(i);
-            if (l != null && !pendentes.contains(l.optString("id"))) lista.add(l);
+            if (l != null && !pendentes.contains(Antecipados.tarefaDe(l))) lista.add(l);
         }
         for (int i = 0; daPagina != null && i < daPagina.length(); i++) {
             JSONObject l = daPagina.optJSONObject(i);
-            if (l != null && pendentes.contains(l.optString("id"))) lista.add(l);
+            if (l != null && pendentes.contains(Antecipados.tarefaDe(l))) lista.add(l);
         }
         java.util.Collections.sort(lista, (a, b) -> Long.compare(a.optLong("quando"), b.optLong("quando")));
         JSONArray saida = new JSONArray();
@@ -300,7 +313,7 @@ public final class Agenda {
     }
 
     /** feitoEm como na pagina (`i.feitoEm` verdadeiro): null, ausente e 0 = aberta. */
-    private static boolean concluida(JSONObject it) {
+    static boolean concluida(JSONObject it) {
         Object v = it.opt("feitoEm");
         if (v == null || JSONObject.NULL.equals(v) || Boolean.FALSE.equals(v)) return false;
         if (v instanceof Number) return ((Number) v).doubleValue() != 0;

@@ -43,4 +43,11 @@ public class AvisosTest {
         assertEquals("planodevoo://item?id=x&acao=quando", Agenda.linkDeAcao("x", "quando", "", ""));
         assertEquals("planodevoo://item?id=x&acao=fim-timer&sub=s1", Agenda.linkDeAcao("x", "fim-timer", null, "s1"));
     }
+
+    @Test public void rotulosDoAviso() {
+        assertArrayEquals(new String[]{"Adiar aviso", "Abrir tarefa", "Já vi"}, Avisos.rotulosDoAviso(false, true));
+        assertArrayEquals(new String[]{"Adiar aviso", "Abrir tarefa", "Já vi"}, Avisos.rotulosDoAviso(false, false));
+        assertArrayEquals(new String[]{"Amanhã", "Outro dia…"}, Avisos.rotulosDoAviso(true, true));
+        assertArrayEquals(new String[]{"Outro dia…"}, Avisos.rotulosDoAviso(true, false));
+    }
 }
