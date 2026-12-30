@@ -1,7 +1,7 @@
 "use strict";
 /* O banco na nuvem (Supabase). Mesma interface do Banco antigo (que morava dentro do Claude):
    ligar, item, apagarItem, plano, apagarPlano, processo, apagarProcesso, pagamento, criarPagamento,
-   apagarPagamento, cfg, buscarArquivo, existeItem, gravarItem; e as leituras do registro (historico, primeiraVezDoAparelho), que so leem.
+   apagarPagamento, emLote, cfg, buscarArquivo, existeItem, gravarItem; e as leituras do registro (historico, primeiraVezDoAparelho), que so leem.
 
    Regras:
    - tudo o que vem do banco passa por copia(): os dados chegam congelados;
@@ -127,8 +127,9 @@ function criarBanco(cliente, guarda, opcoes) {
   const gravar = (k, v) => { try { guarda.setItem(k, JSON.stringify(v)); } catch (e) { /* aparelho sem espaco: segue na memoria */ } };
   /* A fila mora no aparelho e e relida antes de cada mudanca: duas janelas abertas nao apagam
      a fila uma da outra (achado da revisao de 28/11/2026). */
-  const lerFila = () => ler(CHAVE_FILA, []);
-  const gravarFila = f => { gravar(CHAVE_FILA, f); PV.pendentes = f.length; };
+  let lote = null;  // a fila em memoria enquanto um emLote roda (null = fora de lote)
+  const lerFila = () => lote || ler(CHAVE_FILA, []);
+  const gravarFila = f => { if (lote) lote = f; else gravar(CHAVE_FILA, f); PV.pendentes = f.length; };
   const chave = op => op.tabela + ":" + op.id;
   /* o nome do que a operacao mudou, em `toques` (a configuracao nao tem) */
   const toqueDe = op => ({ itens: "i:" + op.id, planos: "p:" + op.id, processos: "pr:" + op.id, pagamentos: "pa:" + op.id, tipos_aviso: "t:" + op.id,
@@ -180,8 +181,21 @@ function criarBanco(cliente, guarda, opcoes) {
     const fila = lerFila().filter(o => chave(o) !== chave(op));
     fila.push(op);
     gravarFila(fila);
+    if (lote) return;  // o emLote guarda e envia uma vez so, no fim
     salvarCache();
     enviar();
+  }
+  /* Muitas gravacoes numa acao so (importar, um financeiro para o Lixo): a fila e o cache sao escritos uma vez e ha um
+     envio, no fim; sem isto cada linha reescreve tudo e a tela trava. `fn` tem de ser sincrona. Se ela quebrar, o que ja
+     entrou na fila e guardado e enviado, e o erro segue. Dentro de outro lote, quem fecha e o de fora. */
+  function emLote(fn) {
+    if (lote) return fn();
+    const antes = lote = lerFila();
+    try { return fn(); } finally {
+      const fila = lote;
+      lote = null;
+      if (fila !== antes) { gravarFila(fila); salvarCache(); enviar(); }
+    }
   }
   const statusDe = (r, e) => Number(r.status || e.status || e.statusCode || (/^\d{3}$/.test(String(e.code)) ? e.code : 0));
   /* 4xx que nao e falta de login, tempo esgotado nem excesso de pedidos: tentar de novo nao adianta. */
@@ -387,7 +401,7 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   async function recarregar() {
     const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
-    const [a, b, pr, c, t, resp, doAviso, dosPagamentos, dosPlanos, feitas, dasListas, feitasDasListas, comp, pess, aPagar, pagos] = await Promise.all([
+    const [a, b, pr, c, t, resp, doAviso, dosPagamentos, dosPlanos, feitas, dasListas, feitasDasListas, comp, pess, aPagar, pagos, noLixo] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("processos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
@@ -408,14 +422,15 @@ function criarBanco(cliente, guarda, opcoes) {
       // compartilhamentos e pessoas: a falha deles e tolerada, como a dos processos (fica o que havia)
       cliente.from("compartilhamentos").select(COLUNAS_COMPARTILHAMENTO),
       cliente.from("pessoas").select("id,nome,email"),
-      // pagamentos: as abertas e as pagas em leituras separadas (as pagas antigas nao empurram as abertas para fora das 1000);
-      // a falha deles e tolerada, como a dos processos
-      cliente.from("pagamentos").select("id,dados").is("dados->>pagoEm", null).order("mudado", { ascending: false }).limit(1000),
+      // pagamentos: as abertas, as pagas e as do Lixo em leituras separadas (as pagas antigas e o Lixo nao empurram as
+      // abertas para fora das 1000; o Android tambem deixa o Lixo de fora); a falha deles e tolerada, como a dos processos
+      cliente.from("pagamentos").select("id,dados").is("dados->>pagoEm", null).is("dados->>lixoEm", null).order("mudado", { ascending: false }).limit(1000),
       cliente.from("pagamentos").select("id,dados").not("dados->>pagoEm", "is", null).order("mudado", { ascending: false }).limit(1000),
+      cliente.from("pagamentos").select("id,dados").not("dados->>lixoEm", "is", null).order("mudado", { ascending: false }).limit(1000),
     ]);
-    const erroDosPagamentos = aPagar.error || pagos.error;
+    const erroDosPagamentos = aPagar.error || pagos.error || noLixo.error;
     if (erroDosPagamentos) {
-      PV.pagamentosLidos = false;
+      PV.pagamentosLidos = PV.pagamentosInteiros = false;
       console.warn("Plano de Voo: nao consegui ler os pagamentos; ficam os que ja estavam na tela.", erroDosPagamentos.message || erroDosPagamentos);
     }
     /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
@@ -471,7 +486,7 @@ function criarBanco(cliente, guarda, opcoes) {
     }
     if (!erroDosPagamentos) {
       PV.pagamentos = new Map();
-      for (const l of [...aPagar.data, ...pagos.data]) {
+      for (const l of [...aPagar.data, ...pagos.data, ...noLixo.data]) {
         // mudou aqui durante a leitura: a versao daqui, se nao e mais velha (e o que apaguei nao volta)
         const daqui = pagamentosDaqui.get(l.id);
         const x = !mexeu("pa:" + l.id) ? copia(l.dados) : daqui && ((daqui.mudado || 0) >= (l.dados.mudado || 0) ? daqui : copia(l.dados));
@@ -480,6 +495,7 @@ function criarBanco(cliente, guarda, opcoes) {
       }
       for (const [id, p] of pagamentosDaqui) if (mexeu("pa:" + id) && !PV.pagamentos.has(id)) PV.pagamentos.set(id, p);
       PV.pagamentosLidos = true;
+      PV.pagamentosInteiros = aPagar.data.length < 1000;  // abertas cortadas: a ausencia de um pagamento nao prova nada
       temPagamentos = true;
     }
     PV.tipos = new Map();
@@ -585,6 +601,9 @@ function criarBanco(cliente, guarda, opcoes) {
         aplicarFila();
         PV.pronto = true;
         avisar();
+      } else if (guardado && guardado.dono !== dono) {  // outra conta neste aparelho: as contas da anterior saem ja
+        PV.pagamentos = new Map(); PV.processos = new Map();
+        PV.pagamentosLidos = PV.pagamentosInteiros = false;
       }
       PV.pendentes = lerFila().length;
       await recarregar();
@@ -694,6 +713,7 @@ function criarBanco(cliente, guarda, opcoes) {
       enfileirar({ tabela: "pagamentos", id: p.id, dados: copia(p), soSeNovo: true });
     },
     apagarPagamento(id) { tocar("pa:" + id); PV.pagamentos.delete(id); enfileirar({ tabela: "pagamentos", id, apagar: true }); },
+    emLote,
     cfg(parcial) {
       PV.cfg = Object.assign({}, PV.cfg, parcial);
       /* so as chaves que mudaram: o banco junta chave por chave (juntar_cfg) */
@@ -796,7 +816,7 @@ function criarBanco(cliente, guarda, opcoes) {
       toques.clear();
       primeiras.clear();
       PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
-      PV.pagamentos = new Map(); PV.pagamentosLidos = true;
+      PV.pagamentos = new Map(); PV.pagamentosLidos = PV.pagamentosInteiros = true;
       PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
       PV.arquivo = []; PV.arquivoJanela = null; PV.email = ""; PV.erro = ""; PV.pendentes = 0;  // nada do dono anterior fica na memoria da pagina
       PV.eu = null; PV.compartilhamentos = []; PV.pessoas = new Map(); PV.donoDe = new Map();
@@ -838,7 +858,9 @@ function criarBancoLocal() {
   const CHAVE = "plano-de-voo:v1";
   let avisar = () => {};
   const retratos = criarRetratos();
+  let emLoteLocal = false;
   const gravarLocal = () => {
+    if (emLoteLocal) return;
     try { localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], pagamentos: [...PV.pagamentos.values()], cfg: PV.cfg, tipos: [...PV.tipos], respostas: [...PV.respostas] })); } catch (e) { /* sem armazenamento */ }
   };
   return {
@@ -887,6 +909,11 @@ function criarBancoLocal() {
     pagamento(p) { p.mudado = agora(); PV.pagamentos.set(p.id, p); gravarLocal(); },
     criarPagamento(p) { if (!PV.pagamentos.has(p.id)) this.pagamento(p); },
     apagarPagamento(id) { PV.pagamentos.delete(id); gravarLocal(); },
+    emLote(fn) {
+      if (emLoteLocal) return fn();
+      emLoteLocal = true;
+      try { return fn(); } finally { emLoteLocal = false; gravarLocal(); }
+    },
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
     /* aqui o aparelho tem tudo: o `desde` da Performance nao muda nada, e o arquivo vem inteiro (desde o comeco) */
     async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); PV.arquivoJanela = { desde: 0, completo: true }; },

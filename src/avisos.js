@@ -183,8 +183,9 @@ function naoConfirmados(itens, respostas, mapa, agoraMs) {
    velho pode ter a hora de antes de um Adiar, por exemplo. Resposta registrada sempre vale.
    Aviso antes (`t.tarefa`): a prova e a tarefa dele, e ele nunca troca, so segue ou para.
    Pagamento (`t.pagamento`): a prova e ele (aberto, no mesmo vencimento, de financeiro vivo); tambem nunca troca.
-   `lidos` = false quando a ultima leitura dos pagamentos falhou: ai so o que mudou aqui (pendentes) serve de prova. */
-function provaDeFim(tocando, itens, respostas, fresco, pendentes, pagamentos = new Map(), lidos = true) {
+   `lidos` = false quando a ultima leitura dos pagamentos falhou: ai so o que mudou aqui (pendentes) serve de prova.
+   `inteiros` = false quando ela veio cortada: ai o pagamento que nao veio e desconhecido, e nao apagado. */
+function provaDeFim(tocando, itens, respostas, fresco, pendentes, pagamentos = new Map(), lidos = true, inteiros = true) {
   const daqui = new Set(pendentes || []);
   return tocando.map(t => {
     if (respostas.has(chaveDoLembrete(t))) return "para";
@@ -192,6 +193,7 @@ function provaDeFim(tocando, itens, respostas, fresco, pendentes, pagamentos = n
     if (t.pagamento) {
       if (!lidos && !daqui.has(t.pagamento)) return "segue";
       const p = pagamentos.get(t.pagamento);
+      if (!p && !inteiros && !daqui.has(t.pagamento)) return "segue";
       return p && pagamentoAberto(p) && financeiro(p.financeiro) && p.vencimento === t.vencimento ? "segue" : "para";
     }
     if (t.tarefa) return avisoVigente(itens.get(t.tarefa), t.dias, t.ancora, diaDeAgora(agora())) ? "segue" : "para";

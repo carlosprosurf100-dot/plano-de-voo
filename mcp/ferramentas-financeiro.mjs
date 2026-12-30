@@ -91,6 +91,7 @@ const verFinanceiro = {
       for (const p of blocos[k].partes) linhas.push(p.titulo, ...p.lista.map(linhaDoPagamento));
       linhas.push(...blocos[k].fim);
     });
+    if (!app.r("PV.pagamentosInteiros")) linhas.splice(1, 0, "Atenção: há pagamentos demais em aberto e a lista pode estar incompleta.");
     return juntar(linhas);
   },
 };

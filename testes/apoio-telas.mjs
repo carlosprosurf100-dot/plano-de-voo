@@ -77,6 +77,7 @@ export function carregar({ planos = [], itens = [], processos = [], pagamentos =
       pagamento: p => { p.mudado = agora(); __gravou.push(["pagamento", copia(p)]); PV.pagamentos.set(p.id, p); },
       criarPagamento: p => { if (PV.pagamentos.has(p.id)) return; p.mudado = agora(); __gravou.push(["criarPagamento", copia(p)]); PV.pagamentos.set(p.id, p); },
       apagarPagamento: id => { __gravou.push(["apagarPagamento", id]); PV.pagamentos.delete(id); },
+      emLote: fn => fn(),
       buscarArquivo: () => Promise.resolve(),
       historico: q => (__hist.push(q), Promise.resolve(__resposta)),
       primeiraVezDoAparelho: () => Promise.resolve(null),

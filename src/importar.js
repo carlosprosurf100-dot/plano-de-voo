@@ -281,6 +281,10 @@ const impUmaLinha = t => String(t ?? "").replace(/\s+/g, " ").trim();
 /* grupo ou categoria pelo nome, sem contar acento, caixa e espaco repetido */
 const impMesmoNome = (a, b) => semAcento(impUmaLinha(a)) === semAcento(impUmaLinha(b));
 
+const IMP_ERRO_COLUNAS = "Colunas a mais nesta linha; o valor tem vírgula? Use aspas ou ponto e vírgula.";
+/* ate onde a linha vai, sem contar as vazias do fim */
+const impLargura = linha => linha.reduce((n, c, k) => (String(c ?? "").trim() ? k + 1 : n), 0);
+
 /* Cada linha de dados vira { n, dados | null, erro, repetido }; n = a linha no arquivo, contando o cabecalho. O valor
    vazio e "sem valor". repetido olha o que ja existe (fora o Lixo) e as linhas de antes deste arquivo. */
 function importarPreparar(linhas, mapa, { financeiro, fin, existentes, temCabecalho }) {
@@ -288,12 +292,14 @@ function importarPreparar(linhas, mapa, { financeiro, fin, existentes, temCabeca
   const anotar = (tipo, nome) => {
     if (nome && !fin[tipo].some(x => impMesmoNome(x.nome, nome)) && !novas[tipo].some(x => impMesmoNome(x, nome))) novas[tipo].push(nome);
   };
+  const largura = impLargura(linhas[0] || []);  // a do cabecalho; sem ele, a da primeira linha
   for (let k = temCabecalho ? 1 : 0; k < linhas.length; k++) {
     const de = campoDe => (mapa[campoDe] >= 0 ? String(linhas[k][mapa[campoDe]] ?? "") : "");
     const para = impUmaLinha(de("para")), data = dataDoTexto(de("vencimento")), lido = valorDoCampo(de("valor"));
     const obs = de("obs").trim(), grupoNome = impUmaLinha(de("grupo")), categoriaNome = impUmaLinha(de("categoria"));
     /* os limites sao os do novoPagamento e do criarRotulo: barrar aqui, senao a linha se perderia calada */
-    const erro = !para ? "Sem Para" : !data ? "Data não entendida" : lido.erro ? "Valor não entendido"
+    /* "120,50" sem aspas num arquivo separado por virgula vira duas celulas e entraria como R$ 120,00 */
+    const erro = impLargura(linhas[k]) > largura ? IMP_ERRO_COLUNAS : !para ? "Sem Para" : !data ? "Data não entendida" : lido.erro ? "Valor não entendido"
       : para.length > 120 ? "Para com mais de 120 letras" : obs.length > 2000 ? "Observação com mais de 2000 letras"
       : grupoNome.length > 40 ? "Grupo com mais de 40 letras" : categoriaNome.length > 40 ? "Categoria com mais de 40 letras" : "";
     if (erro) { saida.push({ n: k + 1, dados: null, erro, repetido: false }); continue; }

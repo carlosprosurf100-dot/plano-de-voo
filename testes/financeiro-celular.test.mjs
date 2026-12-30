@@ -62,6 +62,25 @@ test("provaDeFim de pagamento", () => {
   assert.equal(prova({ pags: com({ pagoEm: "2027-01-08" }), lidos: false, pendentes: ["p2"] }), "para", "o mudado aqui cala mesmo sem leitura");
 });
 
+test("provaDeFim: com a leitura cortada, o que não veio segue tocando", () => {
+  const t = novo();
+  const prova = (pags, pendentes = []) => t.r(`provaDeFim([${J(ALARME)}], PV.itens, new Map(), true, ${J(pendentes)}, ${pags}, true, false)[0]`);
+  assert.equal(prova("new Map()"), "segue");
+  assert.equal(prova("new Map()", ["p2"]), "para", "apagado aqui, ainda na fila");
+  assert.equal(prova(`new Map([["p2", Object.assign(copia(PV.pagamentos.get("p2")), { pagoEm: "2027-01-08" })]])`), "para", "o que veio, pago, cala");
+});
+
+test("o aviso tocando não é calado quando o pagamento ficou fora da leitura cortada", async () => {
+  const t = novo({ pagamentos: [] });
+  comAndroid(t);
+  t.r("PV.pronto = true; PV.pagamentosInteiros = false");
+  await t.r("conciliarNoAparelho()");
+  assert.deepEqual(t.r("__parou"), []);
+  t.r("PV.pagamentosInteiros = true");
+  await t.r("conciliarNoAparelho()");
+  assert.equal(t.r("__parou.length"), 1);
+});
+
 test("provaDeFim: financeiro que sumiu ou foi para o Lixo para o aviso", () => {
   for (const cfg of [{ "fin.empresa": F.CFG["fin.empresa"] }, { "fin.pessoal": Object.assign({ lixoEm: 1 }, F.CFG["fin.pessoal"]) }]) {
     const t = novo({ cfg });

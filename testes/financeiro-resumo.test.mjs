@@ -134,6 +134,19 @@ test("com a leitura falhando o cartão continua com o que está guardado", () =>
   assert.notEqual(m.r("marcaDosHorarios()"), antes, "o Hoje se redesenha e o aviso aparece");
 });
 
+test("lista cortada: o cartão do Hoje avisa, mesmo sem nada vencendo no que veio", () => {
+  const m = pagina(), antes = m.r("marcaDosHorarios()");
+  m.r("PV.pagamentosInteiros = false");
+  assert.match(cartao(m), /veio cortada/);
+  assert.equal(doFin(cartao(m), "pessoal"), "Pessoal 2 vencem hoje · R$ 1.599,90 2 atrasados · R$ 170,00");
+  assert.notEqual(m.r("marcaDosHorarios()"), antes);
+  const vazia = pagina({ pagamentos: [] });
+  vazia.r("PV.pagamentosInteiros = false");
+  assert.match(cartao(vazia), /data-secao="financeiro-hoje"[^]*veio cortada/);
+  assert.match(resumo(vazia), /veio cortada/);
+  assert.ok(!resumo(vazia).includes('data-secao="fin-res-totais"'), "um mes vazio numa lista cortada nao e zero");
+});
+
 test("com a leitura falhando e nada vencendo não há cartão", () => {
   for (const pagamentos of [[], PAGAMENTOS.filter(p => ["p4", "p6", "p7"].includes(p.id))]) {
     const m = pagina({ pagamentos });

@@ -7,6 +7,10 @@
    "vencimentos" ou "resumo"; mes: o "AAAA-MM" do resumo ("" = o mes de hoje) */
 const FIN = { sel: null, grupo: "", categoria: "", parte: "vencimentos", mes: "" };
 const FIN_LEITURA_FALHOU = "Não consegui ler os pagamentos agora. O que aparece pode estar velho.";
+const FIN_LEITURA_CORTADA = "A lista de pagamentos veio cortada: pode faltar conta aqui.";
+/* "nada a pagar" e "zero" so se afirmam com a leitura inteira; o aviso diz qual das duas faltou */
+const finLeituraInteira = () => PV.pagamentosLidos && PV.pagamentosInteiros;
+const finAvisoDaLeitura = () => (!PV.pagamentosLidos ? FIN_LEITURA_FALHOU : PV.pagamentosInteiros ? "" : FIN_LEITURA_CORTADA);
 
 registrarAjuda({
   financeiro: ["Financeiro", "As contas a pagar. Cada financeiro (Pessoal, Empresa...) tem o seu total, e eles nunca se somam. Atrasados, Vencem hoje e Próximos 7 dias aparecem sempre; o que vence depois fica em Mais adiante. Paguei marca a conta como paga (dá para desfazer). O app nunca paga nada: é só o seu controle."],
@@ -49,10 +53,10 @@ function secaoDoFinanceiro(fin, hoje) {
   return faixa("fin-atrasados", "Atrasados", faixas.atrasados, true) + faixa("fin-hoje", "Vencem hoje", faixas.hoje) +
     faixa("fin-semana", "Próximos 7 dias", faixas.semana) + adiante;
 }
-/* o que vai embaixo do nome: as faixas, ou o vazio. Com a leitura falhando, "nada" nao se sabe: so o aviso de cima */
+/* o que vai embaixo do nome: as faixas, ou o vazio. Sem a leitura inteira, "nada" nao se sabe: so o aviso de cima */
 function finCorpo(fin, hoje) {
   if (!finNadaAberto(fin)) return secaoDoFinanceiro(fin, hoje);
-  return PV.pagamentosLidos ? `<div class="vazio" data-secao="fin-vazio" data-fin="${esc(fin.id)}"><p>Nada a pagar por aqui.</p>${finBotaoNovo(fin.id)}</div>` : "";
+  return finLeituraInteira() ? `<div class="vazio" data-secao="fin-vazio" data-fin="${esc(fin.id)}"><p>Nada a pagar por aqui.</p>${finBotaoNovo(fin.id)}</div>` : "";
 }
 function finSeletor(lista, sel) {
   const pil = (id, nome) => `<button type="button" class="pilula" data-acao="fin-sel" data-fin="${esc(id)}" aria-pressed="${id === sel}">${esc(nome)}</button>`;
@@ -87,8 +91,8 @@ function finLinhaPaga(p) {
 }
 function finResumo(fin, mes, hoje) {
   const [a, m] = mes.split("-").map(Number), r = resumoDoMes([...PV.pagamentos.values()], fin, a, m, hoje);
-  /* com a leitura falhando, um mes sem nada nao se sabe se e zero */
-  if (!PV.pagamentosLidos && !r.pago.n && !r.aPagar.n && !r.atrasadosAntes.n) return "";
+  /* sem a leitura inteira, um mes sem nada nao se sabe se e zero */
+  if (!finLeituraInteira() && !r.pago.n && !r.aPagar.n && !r.atrasadosAntes.n) return "";
   const pagos = r.pagos.length ? `<div data-secao="fin-res-pagos" data-fin="${esc(fin.id)}">${secaoRecolhivel("fin-pagos-" + fin.id,
     `Pagos em ${PC_MESES[m - 1].toLowerCase()} <span class="conta">${finContaETotal(r.pago)}</span>`, `<div class="fichas">${r.pagos.map(finLinhaPaga).join("")}</div>`, false)}</div>` : "";
   return finResSecao("fin-res-totais", fin, "", `<div class="cartao fin-res-lista">${finResLinha("Pago", r.pago)}${finResLinha("A pagar", r.aPagar)}</div>`) +
@@ -105,9 +109,10 @@ function finDoHoje() {
 }
 function blocoFinanceiroHoje() {
   const lista = finDoHoje();
-  if (!lista.length) return "";
+  /* lista cortada: o cartao avisa mesmo sem nada no que veio (a conta de hoje pode ter ficado de fora) */
+  if (!lista.length && !(PV.pagamentosLidos && !PV.pagamentosInteiros)) return "";
   const linha = (f, um, varios, classe = "") => (f.n ? `<span class="fin-hoje-conta mono${classe}">${plural(f.n, um, varios)} · ${totalFalado(f)}</span>` : "");
-  const aviso = PV.pagamentosLidos ? "" : `<p class="sub">${FIN_LEITURA_FALHOU}</p>`;
+  const aviso = finAvisoDaLeitura() ? `<p class="sub">${finAvisoDaLeitura()}</p>` : "";
   return `<section class="aviso faixa fin-hoje" data-secao="financeiro-hoje"><div class="faixa-cab"><h2>Financeiro</h2>${ajuda("financeirohoje")}</div>${aviso}
     <div class="fichas">${lista.map(({ fin, faixas }) => `<button type="button" class="cartao fin-hoje-linha" data-acao="fin-ir" data-fin="${esc(fin.id)}"><b>${esc(fin.nome)}</b> ` +
       `${linha(faixas.hoje, "vence hoje", "vencem hoje")} ${linha(faixas.atrasados, "atrasado", "atrasados", " atrasado")}</button>`).join("")}</div></section>`;
@@ -115,17 +120,17 @@ function blocoFinanceiroHoje() {
 /* muda quando muda o que o cartao diz: o dia, as contagens e os totais (entra na marcaDosHorarios do Hoje) */
 function marcaDoFinanceiro() {
   const soma = f => `${f.n}:${f.total}:${f.semValor}`;
-  return [diaISO(new Date(agora())), PV.pagamentosLidos ? "" : "sem-leitura",
+  return [diaISO(new Date(agora())), finAvisoDaLeitura(),
     ...finDoHoje().map(({ fin, faixas }) => `${fin.id}:${soma(faixas.hoje)}:${soma(faixas.atrasados)}`)].join("|");
 }
 
 function telaFinanceiro() {
   const lista = financeiros(), sel = finEscolhido(lista), hoje = diaISO(new Date(agora()));
   const um = sel === "todos" ? null : lista.find(f => f.id === sel);
-  const aviso = PV.pagamentosLidos ? "" : `<div class="aviso">${FIN_LEITURA_FALHOU}</div>`;
+  const aviso = finAvisoDaLeitura() ? `<div class="aviso">${finAvisoDaLeitura()}</div>` : "";
   /* o botao de cima some quando o vazio ja tem o dele */
   const noResumo = FIN.parte === "resumo" && lista.length > 0;
-  const vazioTem = !lista.length || (!noResumo && um && finNadaAberto(um) && PV.pagamentosLidos);
+  const vazioTem = !lista.length || (!noResumo && um && finNadaAberto(um) && finLeituraInteira());
   const partes = lista.length ? pilulas([["vencimentos", "Vencimentos"], ["resumo", "Resumo do mês"]], FIN.parte, "fin-parte") : "";
   const importar = lista.length ? '<button type="button" class="bt leve" data-acao="fin-importar">Importar</button>' : "";
   const cab = `<div class="fin-cab">${vazioTem ? "" : finBotaoNovo(um ? um.id : "")}<span class="fin-cab-lado">${importar}<button type="button" class="bt leve" data-acao="fin-gerir">Financeiros</button>` +

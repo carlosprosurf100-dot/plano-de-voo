@@ -114,8 +114,10 @@ function financeiroParaOLixo(finId) {
   const f = financeiro(finId);
   if (!f) return 0;
   const lixoEm = agora(), dele = pagamentosDoFinanceiro(finId).filter(p => !p.lixoEm);
-  gravarFinanceiro(Object.assign(f, { lixoEm }));
-  dele.forEach(p => gravarLixoDoPagamento(p.id, lixoEm));
+  Banco.emLote(() => {
+    gravarFinanceiro(Object.assign(f, { lixoEm }));
+    dele.forEach(p => gravarLixoDoPagamento(p.id, lixoEm));
+  });
   return dele.length;
 }
 function tirarFinanceiroDoLixo(finId) {
@@ -123,12 +125,16 @@ function tirarFinanceiroDoLixo(finId) {
   if (!f) return;
   const dele = pagamentosDoFinanceiro(finId).filter(p => p.lixoEm === f.lixoEm);
   delete f.lixoEm;
-  gravarFinanceiro(f);
-  dele.forEach(p => gravarLixoDoPagamento(p.id, null));
+  Banco.emLote(() => {
+    gravarFinanceiro(f);
+    dele.forEach(p => gravarLixoDoPagamento(p.id, null));
+  });
 }
 function apagarFinanceiroDeVez(finId) {
   const dele = pagamentosDoFinanceiro(finId);
-  Banco.cfg({ ["fin." + finId]: null });
-  dele.forEach(p => Banco.apagarPagamento(p.id));
+  Banco.emLote(() => {
+    Banco.cfg({ ["fin." + finId]: null });
+    dele.forEach(p => Banco.apagarPagamento(p.id));
+  });
   return dele.length;
 }

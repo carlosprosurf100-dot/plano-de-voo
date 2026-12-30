@@ -100,16 +100,18 @@ function impImportar() {
   if (!I || toqueRepetido()) return;
   const prep = impPreparo(I);
   if (!prep || !prep.vao.length) return impRefazer(I);
-  prep.grupos.forEach(nome => criarRotulo(I.finId, "grupos", nome));
-  prep.categorias.forEach(nome => criarRotulo(I.finId, "categorias", nome));
-  const fin = financeiro(I.finId);
-  const idDe = (tipo, nome) => (nome && fin[tipo].find(x => impMesmoNome(x.nome, nome)) || {}).id || null;
   let n = 0;
-  for (const { dados: d } of prep.vao) {
-    const r = novoPagamento({ financeiro: d.financeiro, para: d.para, valor: d.valor, data: d.data, obs: d.obs, rep: null,
-      grupo: idDe("grupos", d.grupoNome), categoria: idDe("categorias", d.categoriaNome) });
-    if (!r.erro) n++;
-  }
+  Banco.emLote(() => {  // ate 1.000 linhas: uma escrita no aparelho, e nao uma por linha
+    prep.grupos.forEach(nome => criarRotulo(I.finId, "grupos", nome));
+    prep.categorias.forEach(nome => criarRotulo(I.finId, "categorias", nome));
+    const fin = financeiro(I.finId);
+    const idDe = (tipo, nome) => (nome && fin[tipo].find(x => impMesmoNome(x.nome, nome)) || {}).id || null;
+    for (const { dados: d } of prep.vao) {
+      const r = novoPagamento({ financeiro: d.financeiro, para: d.para, valor: d.valor, data: d.data, obs: d.obs, rep: null,
+        grupo: idDe("grupos", d.grupoNome), categoria: idDe("categorias", d.categoriaNome) });
+      if (!r.erro) n++;
+    }
+  });
   botoesMudaram();
   fecharFolha();
   brinde(plural(n, "pagamento importado.", "pagamentos importados."));

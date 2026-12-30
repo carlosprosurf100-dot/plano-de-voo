@@ -2142,8 +2142,8 @@ test("pagamentos: le as abertas e as pagas", async () => {
   assert.deepEqual([...PV.pagamentos.keys()].sort(), ["a", "b"]);
   assert.equal(PV.pagamentosLidos, true);
   const lidas = sb.estado.consultas.filter(c => c.tabela === "pagamentos");
-  assert.equal(lidas.length, 2);
-  assert.deepEqual(JSON.parse(JSON.stringify(lidas.map(c => [c.limite, c.ordens]))), [[1000, [["mudado", false]]], [1000, [["mudado", false]]]]);
+  assert.equal(lidas.length, 3);  // abertas, pagas e as do Lixo
+  assert.deepEqual(JSON.parse(JSON.stringify(lidas.map(c => [c.limite, c.ordens]))), Array(3).fill([1000, [["mudado", false]]]));
   assert.doesNotThrow(() => r("PV.pagamentos.get('a').para = 'da para mexer'"));
 });
 
@@ -2282,6 +2282,70 @@ test("pagamentos: sair limpa", async t => {
   assert.deepEqual([PV.pagamentos.size, PV.pagamentosLidos], [1, false]);
   await B.sair();
   assert.deepEqual([PV.pagamentos.size, PV.pagamentosLidos], [0, true]);
+});
+
+test("pagamentos: o Lixo nao conta no teto das abertas e continua vindo", async () => {
+  const sb = supabaseFalso();
+  for (let k = 0; k < 1000; k++) sb.tabelas.pagamentos.set("x" + k, linhaPagamento("x" + k, { lixoEm: 5, mudado: 5000 + k }));
+  sb.tabelas.pagamentos.set("pago", linhaPagamento("pago", { pagoEm: "2027-01-02", lixoEm: 5 }));
+  sb.tabelas.pagamentos.set("luz", linhaPagamento("luz", { mudado: 1 }));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.ok(PV.pagamentos.has("luz"), "a conta de verdade nao sai por causa do Lixo");
+  assert.ok(PV.pagamentos.has("x999") && PV.pagamentos.has("pago"), "o Lixo continua na memoria, para a folha e para restaurar");
+  assert.equal(PV.pagamentosInteiros, true);
+});
+
+test("pagamentos: a leitura cortada nao prova que um pagamento saiu", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { "fin.pessoal": { nome: "Pessoal", ordem: 1 } } });
+  for (let k = 0; k < 1000; k++) sb.tabelas.pagamentos.set("a" + k, linhaPagamento("a" + k, { mudado: 2000 + k }));
+  sb.tabelas.pagamentos.set("fora", linhaPagamento("fora", { mudado: 1 }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  assert.deepEqual([PV.pagamentosLidos, PV.pagamentosInteiros, PV.pagamentos.has("fora")], [true, false, false]);
+  r("var Banco2 = B");
+  const prova = id => r(`provaDeFim([{ item: "pag:${id}:2027-01-08", quando: "2027-01-08T09:00", pagamento: "${id}", vencimento: "2027-01-08" }],
+    PV.itens, PV.respostas, Banco2.dadosFrescos(), Banco2.idsPendentes(), PV.pagamentos, PV.pagamentosLidos, PV.pagamentosInteiros)[0]`);
+  assert.equal(prova("fora"), "segue", "o que ficou fora do corte continua tocando");
+  assert.equal(prova("a0"), "segue");
+  B.apagarPagamento("a1");
+  assert.equal(prova("a1"), "para", "apagado aqui, ainda na fila: cala");
+  await varias();
+  /* voltou a caber: a ausencia volta a provar */
+  sb.tabelas.pagamentos.delete("fora");
+  sb.tabelas.pagamentos.delete("a0");
+  await B.atualizar();
+  assert.equal(PV.pagamentosInteiros, true);
+  assert.equal(prova("fora"), "para");
+});
+
+test("pagamentos: a leitura que falha nao e inteira", async t => {
+  const sb = supabaseFalso();
+  t.mock.method(console, "warn", () => {});
+  sb.estado.aoConsultar = c => c.tabela === "pagamentos";
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(PV.pagamentosInteiros, false);
+});
+
+test("outra conta no mesmo aparelho: os pagamentos e processos da anterior nao ficam", async t => {
+  t.mock.method(console, "warn", () => {});
+  const sessao = { user: { id: "u1", email: "ana@exemplo.com" } };
+  const sb = supabaseFalso({ sessao }), guarda = guardaFalsa();
+  sb.tabelas.pagamentos.set("a", linhaPagamento("a", { para: "Da Ana" }));
+  sb.tabelas.processos.set("pr", { id: "pr", dono: "u1", dados: { id: "pr", titulo: "Da Ana", mudado: 1 }, mudado: new Date(1).toISOString() });
+  const { B, PV } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  assert.deepEqual([PV.pagamentos.size, PV.processos.size], [1, 1]);
+  /* a sessao caiu e a Bia entra; a leitura dos pagamentos e a dos processos falham */
+  sessao.user = { id: "u2", email: "bia@exemplo.com" };
+  sb.tabelas.pagamentos.clear(); sb.tabelas.processos.clear();
+  sb.estado.aoConsultar = c => c.tabela === "pagamentos" || c.tabela === "processos";
+  await B.ligar(() => {});
+  assert.deepEqual([PV.pagamentos.size, PV.processos.size, PV.pagamentosLidos, PV.pagamentosInteiros], [0, 0, false, false]);
+  const cache = JSON.parse(guarda.getItem("pv:cache"));
+  assert.deepEqual([cache.dono, cache.pagamentos, cache.processos], ["u2", [], []]);
 });
 
 test("idsPendentes inclui pagamento na fila", async () => {

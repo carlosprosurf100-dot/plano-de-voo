@@ -56,6 +56,18 @@ test("ver_financeiro sem nada", async (t) => {
   }));
 });
 
+test("ver_financeiro avisa quando a lista veio cortada", async (t) => {
+  const sb = banco(t);
+  const nota = /a lista pode estar incompleta/;
+  await comApp(sb, async (usar, app) => {
+    assert.doesNotMatch(await usar("ver_financeiro"), nota);
+    for (let k = 0; k < 1000; k++) sb.tabelas.pagamentos.set("z" + k, { id: "z" + k, dono: "u1", mudado: new Date(1).toISOString(),
+      dados: { ...copia(F.PAGAMENTOS[0]), id: "z" + k } });
+    assert.match(await usar("ver_financeiro"), nota);
+    assert.match(await usar("ver_financeiro", { mes: "2027-01" }), nota);
+  });
+});
+
 test("ver_financeiro com mes", async (t) => {
   const sb = banco(t);
   await comApp(sb, (usar) => semGravar(sb, async () => {

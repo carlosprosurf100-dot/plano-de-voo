@@ -176,3 +176,17 @@ test("xlsx com 1.000 linhas e 30 colunas de texto único é lido", async () => {
   assert.equal(r.linhas.length, 1001);
   assert.equal(r.linhas[1000][29], "texto 1000-29");
 });
+
+test("linha com colunas a mais (vírgula no valor sem aspas) não é importada", () => {
+  const msg = "Colunas a mais nesta linha; o valor tem vírgula? Use aspas ou ponto e vírgula.";
+  const mapa = { para: 0, vencimento: 1, valor: 2, categoria: -1, grupo: -1, obs: -1 };
+  const erros = (linhas, mais) => preparar(linhas, mais, mapa).linhas.map(l => [l.erro, !!l.dados]);
+  const csv = texto => chamar("lerCsv", texto);
+  assert.deepEqual(erros(csv("Para,Vencimento,Valor\nLuz,10/01/2027,120,50\nÁgua,10/01/2027,80\nGás,10/01/2027,50,, \n")),
+    [[msg, false], ["", true], ["", true]], "vazias no fim não contam");
+  /* sem cabecalho, vale a primeira linha */
+  assert.deepEqual(erros(csv("Água,10/01/2027,80\nLuz,10/01/2027,120,50\n"), { temCabecalho: false }), [["", true], [msg, false]]);
+  /* coluna do meio sem titulo nao e coluna a mais */
+  const meio = preparar([["Para", "", "Vencimento"], ["Luz", "x", "10/01/2027"]], {}, { ...mapa, vencimento: 2, valor: -1 });
+  assert.equal(meio.linhas[0].erro, "");
+});

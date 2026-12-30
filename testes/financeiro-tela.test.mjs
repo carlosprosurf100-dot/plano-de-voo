@@ -225,6 +225,15 @@ test("leitura falhou: aviso, nunca “nada a pagar”", () => {
   assert.ok(!h.includes("Nenhum."));
 });
 
+test("lista cortada: aviso, nunca “nada a pagar”", () => {
+  const m = pagina({ cfg: PESSOAL, pagamentos: [] });
+  m.r("PV.pagamentosInteiros = false");
+  const h = tela(m);
+  assert.match(h, /A lista de pagamentos veio cortada: pode faltar conta aqui\./);
+  assert.ok(!h.includes("Nada a pagar por aqui."));
+  assert.ok(!h.includes("Nenhum."));
+});
+
 test("texto do usuário escapado", () => {
   const cfg = { "fin.pessoal": { nome: RUIM, ordem: 1, grupos: [{ id: "g-eu", nome: RUIM }], categorias: [{ id: "c", nome: RUIM }] }, "fin.empresa": CFG["fin.empresa"] };
   const conta = { ...PAGAMENTOS[1], para: RUIM, obs: RUIM, categoria: "c" };
