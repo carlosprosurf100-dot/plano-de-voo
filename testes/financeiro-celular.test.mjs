@@ -46,8 +46,8 @@ test("enviarAoAndroid manda os pagamentos com a hora do cfg", () => {
 
 test("provaDeFim de pagamento", () => {
   const t = novo();
-  const prova = ({ fresco = true, pendentes = [], alarme = ALARME, pags = "PV.pagamentos", respostas = "new Map()" } = {}) =>
-    t.r(`provaDeFim([${J(alarme)}], PV.itens, ${respostas}, ${fresco}, ${J(pendentes)}, ${pags})[0]`);
+  const prova = ({ fresco = true, pendentes = [], alarme = ALARME, pags = "PV.pagamentos", respostas = "new Map()", lidos = true } = {}) =>
+    t.r(`provaDeFim([${J(alarme)}], PV.itens, ${respostas}, ${fresco}, ${J(pendentes)}, ${pags}, ${lidos})[0]`);
   const com = mudanca => `new Map([["p2", Object.assign(copia(PV.pagamentos.get("p2")), ${J(mudanca)})]])`;
   assert.equal(prova(), "segue");
   assert.equal(prova({ respostas: `new Map([[${J(ALARME.item + "@" + ALARME.quando)}, {}]])`, fresco: false }), "para", "respondido");
@@ -58,7 +58,8 @@ test("provaDeFim de pagamento", () => {
   assert.equal(prova({ pags: com({ lixoEm: 1 }) }), "para", "no Lixo");
   assert.equal(prova({ pags: com({ vencimento: "2027-01-09" }) }), "para", "mudou o dia");
   assert.equal(prova({ pags: com({ valor: 1 }) }), "segue", "nunca troca");
-  assert.equal(prova({ pags: "null" }), "segue", "pagamentos que nao foram lidos nao calam");
+  assert.equal(prova({ pags: "new Map()", lidos: false }), "segue", "pagamentos que nao foram lidos nao calam");
+  assert.equal(prova({ pags: com({ pagoEm: "2027-01-08" }), lidos: false, pendentes: ["p2"] }), "para", "o mudado aqui cala mesmo sem leitura");
 });
 
 test("provaDeFim: financeiro que sumiu ou foi para o Lixo para o aviso", () => {
@@ -78,13 +79,27 @@ test("conciliar não cala pagamento vigente", async () => {
   assert.deepEqual(t.r("__parou"), [["pag:p2:2027-01-08@2027-01-08T09:00"]]);
 });
 
-test("conciliar: sem banco, o pagamento pago aqui (na fila) para; com a leitura dos pagamentos falha, segue", async () => {
+/* sem internet, como a leitura de verdade (nuvem.js, recarregar): nada vem e pagamentosLidos fica false */
+const semLeitura = t => t.r("var VALIDADE_DOS_DADOS = 30000; Banco.nuvem = true; PV.frescoEm = 0; Banco.atualizar = async () => { PV.pagamentosLidos = false; return false; }");
+
+test("sem leitura, pago aqui no app: o alarme para", async () => {
   const t = novo();
   comAndroid(t);
-  t.r('var VALIDADE_DOS_DADOS = 30000; Banco.nuvem = true; Banco.atualizar = async () => false; PV.pagamentos.get("p2").pagoEm = "2027-01-08"; __pendentes = ["p2"]');
+  semLeitura(t);
+  t.r('marcarPago("p2"); __pendentes = ["p2"]');
   await t.r("conciliarNoAparelho()");
-  assert.equal(t.r("__parou.length"), 1);
-  t.r('__parou = []; __pendentes = []; PV.frescoEm = agora(); PV.pagamentos.delete("p2"); PV.pagamentosLidos = false');
+  assert.equal(t.r("PV.pagamentosLidos"), false);
+  assert.deepEqual(t.r("__parou"), [["pag:p2:2027-01-08@2027-01-08T09:00"]]);
+});
+
+test("sem leitura, pagamento que não mudou aqui continua tocando", async () => {
+  const t = novo();
+  comAndroid(t);
+  semLeitura(t);
+  await t.r("conciliarNoAparelho()");
+  assert.deepEqual(t.r("__parou"), []);
+  /* dados ainda frescos, mas a leitura dos pagamentos falhou: o que falta na copia daqui nao prova nada */
+  t.r('PV.frescoEm = agora(); PV.pagamentos.delete("p2"); PV.pagamentosLidos = false');
   await t.r("conciliarNoAparelho()");
   assert.deepEqual(t.r("__parou"), []);
 });

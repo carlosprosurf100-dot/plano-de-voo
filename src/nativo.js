@@ -124,8 +124,7 @@ async function conciliarNoAparelho() {
       Nativo.tentouLerEm = Date.now();
       await Banco.atualizar();
     }
-    /* com a leitura dos pagamentos falha, a copia daqui nao prova nada contra o aviso de um pagamento */
-    const decisoes = provaDeFim(tocando, PV.itens, PV.respostas, Banco.dadosFrescos(), Banco.idsPendentes(), PV.pagamentosLidos ? PV.pagamentos : null);
+    const decisoes = provaDeFim(tocando, PV.itens, PV.respostas, Banco.dadosFrescos(), Banco.idsPendentes(), PV.pagamentos, PV.pagamentosLidos);
     const parar = tocando.filter((t, k) => decisoes[k] === "para").map(chaveDoLembrete);
     if (parar.length) await P.parar({ chaves: parar });
     for (const t of tocando.filter((_, k) => decisoes[k] === "troca"))

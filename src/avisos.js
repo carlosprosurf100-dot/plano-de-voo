@@ -183,14 +183,14 @@ function naoConfirmados(itens, respostas, mapa, agoraMs) {
    velho pode ter a hora de antes de um Adiar, por exemplo. Resposta registrada sempre vale.
    Aviso antes (`t.tarefa`): a prova e a tarefa dele, e ele nunca troca, so segue ou para.
    Pagamento (`t.pagamento`): a prova e ele (aberto, no mesmo vencimento, de financeiro vivo); tambem nunca troca.
-   `pagamentos` = null quando nao foram lidos: nada a provar. */
-function provaDeFim(tocando, itens, respostas, fresco, pendentes, pagamentos = new Map()) {
+   `lidos` = false quando a ultima leitura dos pagamentos falhou: ai so o que mudou aqui (pendentes) serve de prova. */
+function provaDeFim(tocando, itens, respostas, fresco, pendentes, pagamentos = new Map(), lidos = true) {
   const daqui = new Set(pendentes || []);
   return tocando.map(t => {
     if (respostas.has(chaveDoLembrete(t))) return "para";
     if (!fresco && !daqui.has(t.tarefa || t.pagamento || t.item)) return "segue";
     if (t.pagamento) {
-      if (!pagamentos) return "segue";
+      if (!lidos && !daqui.has(t.pagamento)) return "segue";
       const p = pagamentos.get(t.pagamento);
       return p && pagamentoAberto(p) && financeiro(p.financeiro) && p.vencimento === t.vencimento ? "segue" : "para";
     }
