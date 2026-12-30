@@ -19,7 +19,7 @@ test('menuDeAbas aberto mostra "▴ Menos" e data-aberto', () => {
   m.r("MENU_ABERTO.memoria = true");
   const h = m.r(ITENS);
   assert.match(h, /^<nav [^>]*aria-label="Partes da memória" data-aberto>/);
-  assert.match(h, /aria-expanded="true" aria-label="Mostrar as abas em uma linha só">▴ Menos<\/button>/);
+  assert.match(h, /aria-expanded="true" aria-label="Mostrar menos abas">▴ Menos<\/button>/);
 });
 
 test("telaMemoria usa o menu, com as 8 abas", () => {

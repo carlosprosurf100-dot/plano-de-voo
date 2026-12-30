@@ -83,7 +83,7 @@ const MENU_CLASSE = { memoria: "mem-subs", acoes: "ac-subs", planos: "pl-subs" }
 function menuDeAbas(nome, itens, atual, acao, chave, rotulo) {
   const aberto = !!MENU_ABERTO[nome];
   return `<nav class="menu-abas ${MENU_CLASSE[nome]}" data-menu="${nome}" aria-label="${rotulo}"${aberto ? " data-aberto" : ""}>${pilulas(itens, atual, acao)}` +
-    `<button type="button" class="pilula menu-mais" data-acao="menu-abas" data-v="${nome}" aria-expanded="${aberto}" aria-label="${aberto ? "Mostrar as abas em uma linha só" : "Mostrar todas as abas"}">${aberto ? "▴ Menos" : "▾ Mais"}</button>${ajuda(chave)}</nav>`;
+    `<button type="button" class="pilula menu-mais" data-acao="menu-abas" data-v="${nome}" aria-expanded="${aberto}" aria-label="${aberto ? "Mostrar menos abas" : "Mostrar todas as abas"}">${aberto ? "▴ Menos" : "▾ Mais"}</button>${ajuda(chave)}</nav>`;
 }
 /* Mede sem o botao (ele tira largura da fileira: numa janela que alargou, ficaria para sempre). Aberta, a fileira quebra
    de linha e nunca transborda: o data-aberto segura o botao. Fechada, o botao que apareceu pode ter coberto a escolhida:
