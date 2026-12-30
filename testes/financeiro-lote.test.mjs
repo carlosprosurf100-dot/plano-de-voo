@@ -96,3 +96,33 @@ test("modo local: o lote grava o aparelho uma vez só", async () => {
   assert.equal(n, 1);
   assert.equal(JSON.parse(guarda.getItem("plano-de-voo:v1")).pagamentos.filter(p => /^l\d/.test(p.id)).length, 50);
 });
+
+/* depois de subir, cada linha volta do banco como eco ao vivo (o jsonb devolve as chaves em outra ordem) */
+const embaralhar = v => Array.isArray(v) ? v.map(embaralhar) : v && typeof v === "object"
+  ? Object.fromEntries(Object.keys(v).reverse().map(k => [k, embaralhar(v[k])])) : v;
+
+test("os 1.000 ecos de uma importação não regravam o cache nem redesenham; o que é diferente continua valendo", async () => {
+  const { m, guarda } = await pagina();
+  const linhas = [["Para", "Vencimento"], ...Array.from({ length: 1000 }, (_, k) => ["Conta " + k, "10/01/2027"])];
+  m.r(`folhaAtual = { IMP: { finId: "pessoal", linhas: ${JSON.stringify(linhas)}, mapa: { para: 0, vencimento: 1, valor: -1, grupo: -1, categoria: -1, obs: -1 },
+    temCab: true, repetidos: false, pedido: 0 } }; impImportar();`);
+  m.sb.estado.gravacoes.abrir();
+  for (let k = 0; k < 500 && m.r("PV.pendentes"); k++) await assentar();
+  assert.equal(m.r("PV.pendentes"), 0, "tudo subiu");
+  const gravadas = [...m.sb.tabelas.pagamentos.values()], config = [...m.sb.tabelas.config.values()];
+  assert.equal(gravadas.length, 1000);
+  guarda.conta.cache = 0;
+  const antes = m.r("__desenhou");
+  for (const l of gravadas) m.sb.aoVivo("pagamentos", embaralhar(l), "INSERT");
+  for (const l of config) m.sb.aoVivo("config", embaralhar(l));
+  assert.equal(guarda.conta.cache, 0, "escritas do cache");
+  assert.equal(m.r("__desenhou") - antes, 0, "desenhos");
+
+  const um = gravadas[0];
+  m.sb.aoVivo("pagamentos", { ...um, dados: { ...um.dados, para: "Editada no celular" } });  // mesma hora, dados diferentes
+  assert.equal(m.r(`PV.pagamentos.get(${JSON.stringify(um.id)}).para`), "Editada no celular");
+  assert.equal(JSON.parse(guarda.getItem("pv:cache")).pagamentos.find(p => p.id === um.id).para, "Editada no celular");
+  assert.equal(m.r("__desenhou") - antes, 1);
+  m.sb.aoVivo("pagamentos", { id: um.id }, "DELETE");
+  assert.equal(m.r(`PV.pagamentos.has(${JSON.stringify(um.id)})`), false);
+});

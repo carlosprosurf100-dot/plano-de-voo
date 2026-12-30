@@ -2372,3 +2372,27 @@ test("modo local: pagamento grava, volta ao abrir e se apaga", async () => {
   r(`L.apagarPagamento("p1")`);
   assert.deepEqual([r("PV.pagamentos.size"), JSON.parse(guarda.getItem("plano-de-voo:v1")).pagamentos.length], [0, 0]);
 });
+
+/* ---- o eco do que ja esta aqui (o banco devolve ao vivo cada linha que este aparelho gravou) ---- */
+test("eco igual ao que está na memória não regrava o cache nem redesenha, em nenhuma tabela", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  let desenhos = 0, escritas = 0;
+  const original = guarda.setItem;
+  guarda.setItem = (k, v) => { if (k === "pv:cache") escritas++; original(k, v); };
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  sb.tabelas.planos.set("p", { id: "p", dono: "u1", dados: { id: "p", destino: "d", estado: "rascunho", mudado: 1000 }, mudado: new Date(1000).toISOString() });
+  sb.tabelas.processos.set("pr", { id: "pr", dono: "u1", dados: { id: "pr", titulo: "t", passos: [{ a: 1, b: null }], mudado: 1000 } });
+  sb.tabelas.tipos_aviso.set("t1", { id: "t1", dono: "u1", dados: { nome: "n", mudado: 1000 } });
+  sb.tabelas.config.set("u1", { dono: "u1", dados: { a: 1, b: { c: [2] } } });
+  sb.tabelas.respostas.set("r1", { id: "r1", dono: "u1", item: "a", quando: "2027-01-10T09:00", resposta: "feito", ate: null, aplicar: false, em: 1000 });
+  const { B } = carregar(sb, guarda);
+  await B.ligar(() => { desenhos++; });
+  await esperar();
+  const ecos = () => { for (const t of ["itens", "planos", "processos", "tipos_aviso", "config", "respostas"]) for (const l of sb.tabelas[t].values()) sb.aoVivo(t, l); };
+  desenhos = 0; escritas = 0;
+  ecos();
+  assert.deepEqual([desenhos, escritas], [0, 0]);
+  sb.aoVivo("processos", { id: "pr", dono: "u1", dados: { id: "pr", titulo: "t", passos: [{ a: 1, b: 2 }], mudado: 1000 } });
+  sb.aoVivo("config", { dono: "u1", dados: { a: 1, b: { c: [2, 3] } } });
+  assert.equal(desenhos, 2);
+});

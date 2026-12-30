@@ -43,6 +43,15 @@ function criarRetratos() {
     semRegistro(fim) { return fim && !PV.respostas.has(chaveDoLembrete(fim)) ? fim : null; },
   };
 }
+/* Os mesmos dados? Compara por valor: o banco devolve as chaves do jsonb em outra ordem, e chave sem valor
+   (undefined) nao vai no JSON. */
+function mesmosDados(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const chaves = o => Object.keys(o).filter(k => o[k] !== undefined);
+  const daqui = chaves(a);
+  return daqui.length === chaves(b).length && daqui.every(k => mesmosDados(a[k], b[k]));
+}
 /* A hora da mudanca, sempre depois da versao que ela substitui: se o relogio do outro aparelho estava
    adiantado, o banco recusaria esta mudanca sem avisar. */
 const depoisDe = anterior => Math.max(agora(), (anterior || 0) + 1);
@@ -357,15 +366,36 @@ function criarBanco(cliente, guarda, opcoes) {
     if (tabela === "config") {
       if (evento.new) {  // o que este aparelho mudou e ainda nao subiu vale por cima do que chegou
         const op = lerFila().find(o => o.tabela === "config" && o.id === dono);
-        PV.cfg = Object.assign({}, copia(evento.new.dados || {}), op ? copia(op.dados) : {});
+        const cfg = Object.assign({}, copia(evento.new.dados || {}), op ? copia(op.dados) : {});
+        if (mesmosDados(PV.cfg, cfg)) return;  // o eco do que ja esta aqui
+        PV.cfg = cfg;
         avisar();
       }
       return;
     }
     const id = (evento.new && evento.new.id) || (evento.old && evento.old.id);
     if (!id) return;
-    if (tabela === "respostas") { if (evento.new && evento.new.item) { porResposta(copia(evento.new)); tocar("r:" + chaveDoLembrete(evento.new)); salvarCache(); avisar(); } return; }
-    if (tabela === "tipos_aviso") { if (evento.new && evento.new.dados) { porTipo(id, evento.new.dados); tocar("t:" + id); salvarCache(); avisar(); } return; }
+    /* O banco devolve ao vivo cada linha que este aparelho gravou (mil, depois de uma importacao): o que chega igual ao
+       que ja esta na memoria so e marcado (tocar), sem regravar o cache nem redesenhar. */
+    if (tabela === "respostas") {
+      if (!evento.new || !evento.new.item) return;
+      const k = chaveDoLembrete(evento.new);
+      tocar("r:" + k);
+      if (mesmosDados(PV.respostas.get(k), evento.new)) return;
+      porResposta(copia(evento.new));
+      salvarCache();
+      avisar();
+      return;
+    }
+    if (tabela === "tipos_aviso") {
+      if (!evento.new || !evento.new.dados) return;
+      tocar("t:" + id);
+      if (mesmosDados(PV.tipos.get(id), evento.new.dados)) return;
+      porTipo(id, evento.new.dados);
+      salvarCache();
+      avisar();
+      return;
+    }
     if (tabela === "itens" && evento.eventType !== "DELETE" && evento.new && evento.new.dono && evento.new.dono !== dono) {
       if (!linhaAlheiaVale(evento.new)) return;  // a mesma regra da leitura
       PV.donoDe.set(id, evento.new.dono);
@@ -374,6 +404,7 @@ function criarBanco(cliente, guarda, opcoes) {
     if (naFila && (tabela !== "itens" || evento.eventType === "DELETE" || !atual)) return;
     tocar(toqueDe({ tabela, id }));
     if (evento.eventType === "DELETE") { mapa.delete(id); avisar(); return; }
+    if (atual && mesmosDados(atual, evento.new.dados)) return;
     const novo = copia(evento.new.dados);
     if (tabela === "itens") {
       // no empate, vale o que esta na fila daqui; sem fila, vale o banco
