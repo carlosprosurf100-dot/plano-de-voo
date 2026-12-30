@@ -153,3 +153,10 @@ test("idDoPagamento e lerIdDoPagamento", () => {
   assert.equal(r(`lerIdDoPagamento("t1:av3:2027-01-08")`), null);
   assert.equal(r(`lerIdDoPagamento("pag:x")`), null);
 });
+test("centavosDoTexto: milhar começando em zero é recusado", () => {
+  for (const [t, c] of [["0.500",null],["0.999",null],["0.500,00",null],["1,234.56",123456],["0,99",99],["0.99",99],["1.234",123400]])
+    assert.equal(r(`centavosDoTexto(${j(t)})`), c, t);
+});
+test("vencimentoDe: sábado que volta para o ano anterior", () => {
+  assert.equal(r(`vencimentoDe("2028-01-01", true)`), "2027-12-31");
+});

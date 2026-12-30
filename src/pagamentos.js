@@ -23,9 +23,9 @@ function centavosDoTexto(t) {
     let m = null;
     if (/^\d+$/.test(s)) m = [s, ""];
     else if (/^\d+,\d{1,2}$/.test(s)) m = s.split(",");
-    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) m = [s.replace(/\./g, ""), ""];
+    else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) m = [s.replace(/\./g, ""), ""];
     else if (/^\d+\.\d{1,2}$/.test(s)) m = s.split(".");
-    else if (/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(s) || /^\d{1,3}(,\d{3})+\.\d{1,2}$/.test(s)) {
+    else if (/^[1-9]\d{0,2}(\.\d{3})+,\d{1,2}$/.test(s) || /^[1-9]\d{0,2}(,\d{3})+\.\d{1,2}$/.test(s)) {
       const corte = s.length - 1 - /\d*$/.exec(s)[0].length;
       m = [s.slice(0, corte).replace(/[.,]/g, ""), s.slice(corte + 1)];
     }
