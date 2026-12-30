@@ -191,6 +191,7 @@ function cabecalhoDaPagina() {
 function navegar(rota, sub) {
   const trocou = T.rota !== rota;
   T.rota = rota;
+  if (trocou) for (const k in MENU_ABERTO) MENU_ABERTO[k] = false;  // componentes.js: o menu de abas volta fechado
   if (sub) T.subs[rota] = sub;
   if (rota !== "planos") {
     T.planoAberto = null; T.processoAberto = null;

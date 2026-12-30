@@ -105,3 +105,12 @@ test("mudar o tamanho da janela mede de novo", () => {
   m.disparar("resize");
   assert.equal(m.r('e.attrs.has("data-transborda")'), true);
 });
+
+test("trocar de aba principal fecha os menus; voltar acha fechado", () => {
+  const m = carregar();
+  m.r('navegar("memoria"); MENU_ABERTO.memoria = true; MENU_ABERTO.planos = true; navegar("memoria")');
+  assert.equal(aberto(m, "memoria"), true, "tocar na aba em que ja esta nao fecha");
+  m.r('navegar("hoje"); navegar("memoria")');
+  assert.deepEqual([aberto(m, "memoria"), aberto(m, "acoes"), aberto(m, "planos")], [false, false, false]);
+  assert.ok(!nav(m.r("telaMemoria()"), "memoria").includes("data-aberto"));
+});

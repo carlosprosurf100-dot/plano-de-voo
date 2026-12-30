@@ -731,6 +731,14 @@ async function tudo() {
     diz(rota + ": aberto, todas as abas cabem na largura da tela, sem arrastar", pils(acao).length === antes && pils(acao).every(dentro) && q(`#palco .${classe} > .trilho`).offsetHeight > linha,
       pils(acao).filter(p => !dentro(p)).map(p => p.textContent).join());
     diz(rota + ": e o botão vira ▴ Menos", visivel(botao(classe)) && botao(classe).textContent === "▴ Menos" && botao(classe).getAttribute("aria-expanded") === "true");
+    if (rota === "memoria") {
+      const caixas = pils(acao).map(p => p.getBoundingClientRect()), menos = botao(classe).getBoundingClientRect(), duvida = q(`#palco .${classe} > .ajuda`).getBoundingClientRect();
+      const largura = Math.max(...caixas.map(r => r.right)) - Math.min(...caixas.map(r => r.left)), linhas = new Set(caixas.map(r => Math.round(r.top))).size;
+      diz("memoria: aberto, as abas usam a largura toda", largura > 300 && linhas <= 3, Math.round(largura) + " px em " + linhas + " linhas");
+      diz("memoria: o ▴ Menos e o ? ficam juntos embaixo das abas, à direita", menos.top >= Math.max(...caixas.map(r => r.bottom)) &&
+        duvida.top < menos.bottom && duvida.bottom > menos.top && Math.abs(q(`#palco .${classe}`).getBoundingClientRect().right - duvida.right) <= 1,
+        [menos.top, Math.max(...caixas.map(r => r.bottom)), duvida.right].map(Math.round).join());
+    }
     await clica(`#palco [data-acao="${acao}"][data-v="${ultima}"]`);
     diz(rota + ": escolher fecha o menu numa linha só, com a escolhida à vista", !q(`#palco .${classe}`).hasAttribute("data-aberto") && botao(classe).textContent === "▾ Mais" &&
       q(`#palco .${classe} > .trilho`).offsetHeight === linha && aVista(acao));

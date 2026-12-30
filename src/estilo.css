@@ -187,7 +187,8 @@ img { max-width: 100%; }
 /* o menu de abas (componentes.js): o "Mais" so com aba de fora ou aberto; aberto, as abas quebram de linha */
 .menu-abas .menu-mais { display: none; flex: none; }
 .menu-abas[data-transborda] .menu-mais, .menu-abas[data-aberto] .menu-mais { display: inline-flex; align-items: center; }
-.menu-abas[data-aberto] > .trilho { flex-wrap: wrap; overflow-x: visible; }
+.menu-abas[data-aberto] { flex-wrap: wrap; justify-content: flex-end; }  /* o "Menos" e o "?" descem juntos, a direita */
+nav.menu-abas[data-aberto] > .trilho { flex-basis: 100%; flex-wrap: wrap; overflow-x: visible; }  /* nav: ganha do flex: 1 de cada tela */
 
 .bt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 16px; border: 1px solid var(--linha); border-radius: var(--raio-p);
   background: var(--folha); color: var(--tinta); font: 600 .95rem/1.1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; text-decoration: none; }
