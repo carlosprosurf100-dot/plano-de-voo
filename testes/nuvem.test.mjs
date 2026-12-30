@@ -16,7 +16,7 @@ function guardaFalsa(inicial = {}) {
    pode ficar "fora do ar" e deixa o teste simular um evento ao vivo de outro aparelho. Cada leitura fica em
    estado.consultas ({ tabela, limite, faixa, gte, ordens }); estado.aoConsultar(consulta) = true faz so ela falhar. */
 function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {}) {
-  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), historico: new Map(), processos: new Map(),
+  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), historico: new Map(), processos: new Map(), pagamentos: new Map(),
     compartilhamentos: new Map(), pessoas: new Map() };
   /* rpcs: as funcoes do banco chamadas ([nome, args]); aoRpc(nome, args): a resposta delas; recusar(nome, linha): o erro do upsert */
   const estado = { foraDoAr: false, chamadas: [], ouvintes: [], opcoes: [], juntar: null, juntarCfg: false, aoSubir: null, semRetorno: false, cabecalhos: [],
@@ -36,6 +36,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
       range(de, ate) { faixa = [de, ate]; return q; },
       like(campo, padrao) { const re = new RegExp("^" + padrao.split("%").map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$"); filtros.push(l => re.test(l[campo])); return q; },
       not(campo) { const [a, b] = campo.split("->>"); filtros.push(l => (b ? (l[a] || {})[b] : l[a]) != null); return q; },  // so "is null"
+      is(campo, valor) { const [a, b] = campo.split("->>"); filtros.push(l => { const v = b ? (l[a] || {})[b] : l[a]; return valor === null ? v == null : v === valor; }); return q; },  // como o not
       limit(n) { lim = n; return q; },
       order(campo, { ascending = true } = {}) { ordens.push([campo, ascending]); return q; },  // a segunda desempata a primeira
       maybeSingle() { unico = true; return q; },
@@ -965,7 +966,7 @@ function segurarLeitura(sb, tabela) {
     if (nome !== tabela || !vale) return q;
     vale = false;
     const foto = [...sb.tabelas[tabela].values()].map(l => JSON.parse(JSON.stringify(l)));
-    return { select() { return this; }, in() { return this; }, order() { return this; }, limit: () => trava.then(() => ({ data: foto, error: null })) };
+    return { select() { return this; }, in() { return this; }, is() { return this; }, order() { return this; }, limit: () => trava.then(() => ({ data: foto, error: null })) };
   };
   return soltar;
 }
@@ -2124,4 +2125,173 @@ test("resposta de aviso fora das 1000 mais novas continua chegando", async () =>
   await varias();
   assert.equal(PV.respostas.has(aviso + "@2027-01-17T09:00"), true);
   assert.equal(PV.respostas.size, 1001);
+});
+
+/* ---------- pagamentos (Financeiro): uma tabela como a dos processos, lida em duas partes (abertas e pagas) ---------- */
+const linhaPagamento = (id, campos = {}) => {
+  const dados = Object.assign({ id, financeiro: "pessoal", para: "p " + id, valor: 1000, vencimento: "2027-01-08", ref: "2027-01-08", pagoEm: null, lixoEm: null, mudado: 1000 }, campos);
+  return { id, dono: "u1", dados, mudado: new Date(dados.mudado).toISOString() };
+};
+
+test("pagamentos: le as abertas e as pagas", async () => {
+  const sb = supabaseFalso();
+  sb.tabelas.pagamentos.set("a", linhaPagamento("a"));
+  sb.tabelas.pagamentos.set("b", linhaPagamento("b", { pagoEm: "2027-01-02" }));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  assert.deepEqual([...PV.pagamentos.keys()].sort(), ["a", "b"]);
+  assert.equal(PV.pagamentosLidos, true);
+  const lidas = sb.estado.consultas.filter(c => c.tabela === "pagamentos");
+  assert.equal(lidas.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(lidas.map(c => [c.limite, c.ordens]))), [[1000, [["mudado", false]]], [1000, [["mudado", false]]]]);
+  assert.doesNotThrow(() => r("PV.pagamentos.get('a').para = 'da para mexer'"));
+});
+
+test("pagamentos: erro ao ler a tabela nao derruba a leitura", async t => {
+  const sb = supabaseFalso();
+  sb.tabelas.itens.set("a", linhaItem("a"));
+  sb.tabelas.pagamentos.set("x", linhaPagamento("x", { para: "Antes" }));
+  const avisos = t.mock.method(console, "warn", () => {});
+  let falhar = false;
+  sb.estado.aoConsultar = c => falhar && c.tabela === "pagamentos";
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.equal(PV.pagamentos.get("x").para, "Antes");
+  falhar = true;
+  sb.tabelas.itens.set("b", linhaItem("b"));
+  assert.equal(await B.atualizar(), true, "a leitura deu certo");
+  assert.deepEqual([[...PV.itens.keys()].sort(), PV.pagamentos.get("x").para, PV.erro, B.dadosFrescos(), PV.pagamentosLidos], [["a", "b"], "Antes", "", true, false]);
+  assert.equal(avisos.mock.callCount(), 1, "o erro fica anotado no console");
+  const novo = carregar(sb);
+  await novo.B.ligar(() => {});
+  assert.deepEqual([novo.PV.pronto, novo.PV.pagamentos.size, novo.PV.erro, novo.PV.pagamentosLidos], [true, 0, "", false]);
+  falhar = false;
+  await novo.B.atualizar();
+  assert.equal(novo.PV.pagamentosLidos, true);
+});
+
+/* a tabela que falta nao pode entrar no canal ao vivo (o Supabase recusaria o canal inteiro) */
+test("pagamentos: so escuta a tabela depois de ela ter sido lida", async t => {
+  const sb = supabaseFalso();
+  t.mock.method(console, "warn", () => {});
+  let falta = true;
+  sb.estado.aoConsultar = c => falta && c.tabela === "pagamentos";
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  const ouvidas = () => sb.estado.ouvintes.map(o => o.tabela);
+  assert.ok(ouvidas().includes("processos"));
+  assert.ok(!ouvidas().includes("pagamentos"));
+  falta = false;
+  await B.atualizar();
+  assert.equal(ouvidas().filter(x => x === "pagamentos").length, 1);
+});
+
+test("pagamentos: gravar, criar so se novo, apagar", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  const { B, PV, r } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  r("B.criarPagamento({ id: 'p1', para: 'Luz', pagoEm: null }); B.criarPagamento({ id: 'p1', para: 'Outra', pagoEm: null });");
+  await varias();
+  assert.equal(sb.tabelas.pagamentos.size, 1);
+  const linha = sb.tabelas.pagamentos.get("p1");
+  assert.deepEqual([linha.dono, linha.dados.para, linha.mudado], ["u1", "Luz", new Date(linha.dados.mudado).toISOString()]);
+  assert.equal(sb.estado.opcoes.find(o => o[0] === "pagamentos")[1].ignoreDuplicates, true);
+  r("var p = PV.pagamentos.get('p1'); p.para = 'Agua'; B.pagamento(p);");
+  await varias();
+  assert.equal(sb.tabelas.pagamentos.get("p1").dados.para, "Agua");
+  /* ja existe no banco (outro aparelho) e nao esta aqui: criar nao passa por cima */
+  sb.tabelas.pagamentos.set("p2", linhaPagamento("p2", { para: "Do banco" }));
+  r("B.criarPagamento({ id: 'p2', para: 'Daqui', pagoEm: null });");
+  await varias();
+  assert.equal(sb.tabelas.pagamentos.get("p2").dados.para, "Do banco");
+  B.apagarPagamento("p1");
+  await varias();
+  assert.deepEqual([sb.tabelas.pagamentos.has("p1"), PV.pagamentos.has("p1")], [false, false]);
+});
+
+test("pagamentos: ao vivo", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  const { B, PV } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  sb.aoVivo("pagamentos", linhaPagamento("n", { para: "Do celular" }), "INSERT");
+  assert.equal(PV.pagamentos.get("n").para, "Do celular");
+  assert.equal(JSON.parse(guarda.getItem("pv:cache")).pagamentos[0].para, "Do celular");
+  sb.aoVivo("pagamentos", { id: "n" }, "DELETE");
+  assert.equal(PV.pagamentos.has("n"), false);
+});
+
+test("pagamentos: editado ou apagado durante a leitura nao e desfeito pela foto antiga", async () => {
+  const sb = supabaseFalso();
+  for (const id of ["editado", "apagado"]) sb.tabelas.pagamentos.set(id, linhaPagamento(id));
+  const { B, PV, r } = carregar(sb);
+  await B.ligar(() => {});
+  const soltar = segurarLeitura(sb, "pagamentos");  // a primeira das duas (as abertas) volta com a foto de agora
+  const leitura = B.atualizar();
+  r("var p = PV.pagamentos.get('editado'); p.para = 'novo'; B.pagamento(p); B.apagarPagamento('apagado');");
+  await varias(20);
+  soltar();
+  await leitura;
+  assert.deepEqual([[...PV.pagamentos.keys()], PV.pagamentos.get("editado").para], [["editado"], "novo"]);
+});
+
+test("pagamentos: guardados no aparelho voltam sem rede", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  sb.tabelas.pagamentos.set("a", linhaPagamento("a", { para: "Luz" }));
+  sb.tabelas.respostas.set("r1", linhaResposta("pag:a:2027-01-08", "2027-01-08T09:00", { resposta: "adiado", ate: "2027-01-09T09:00" }));
+  const { B, r } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  r("B.pagamento({ id: 'fila', para: 'Na fila', pagoEm: null });");
+  await varias();
+  const dois = carregar(sb, guarda);
+  await dois.B.ligar(() => {});
+  assert.deepEqual([dois.PV.pronto, dois.PV.pagamentos.get("a").para, dois.PV.pagamentos.get("fila").para], [true, "Luz", "Na fila"]);
+  assert.ok(dois.PV.respostas.has("pag:a:2027-01-08@2027-01-08T09:00"), "a resposta do aviso do pagamento tambem fica guardada");
+});
+
+test("pagamentos: a resposta antiga do aviso nao sai pela janela das 1000", async () => {
+  const sb = supabaseFalso();
+  for (let k = 0; k < 1000; k++) sb.tabelas.respostas.set("n" + k, linhaResposta("i" + k, "2027-01-01T09:00", { id: "n" + k, em: 9000 + k }));
+  sb.tabelas.respostas.set("velha", linhaResposta("pag:a:2027-01-08", "2027-01-08T09:00", { id: "velha", em: 1 }));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  assert.ok(PV.respostas.has("pag:a:2027-01-08@2027-01-08T09:00"));
+});
+
+test("pagamentos: sair limpa", async t => {
+  const sb = supabaseFalso();
+  t.mock.method(console, "warn", () => {});
+  sb.tabelas.pagamentos.set("a", linhaPagamento("a"));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.aoConsultar = c => c.tabela === "pagamentos";
+  await B.atualizar();
+  assert.deepEqual([PV.pagamentos.size, PV.pagamentosLidos], [1, false]);
+  await B.sair();
+  assert.deepEqual([PV.pagamentos.size, PV.pagamentosLidos], [0, true]);
+});
+
+test("idsPendentes inclui pagamento na fila", async () => {
+  const sb = supabaseFalso();
+  const { B, r } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  r("B.pagamento({ id: 'pg1', para: 'Luz', pagoEm: null });");
+  await varias();
+  assert.deepEqual([...B.idsPendentes()], ["pg1"]);
+});
+
+test("modo local: pagamento grava, volta ao abrir e se apaga", async () => {
+  const guarda = guardaFalsa();
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout, localStorage: guarda });
+  vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "passos.js", "recorrencia.js", "antecipados.js", "anotacoes.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  const r = codigo => vm.runInContext(codigo, ctx);
+  r(`var L = criarBancoLocal(); L.criarPagamento({ id: "p1", para: "Luz" }); L.criarPagamento({ id: "p1", para: "Outra" });`);
+  assert.equal(JSON.parse(guarda.getItem("plano-de-voo:v1")).pagamentos[0].para, "Luz");
+  r("PV.pagamentos = new Map();");
+  await r("criarBancoLocal().ligar(() => {})");
+  assert.deepEqual([r("PV.pagamentos.get('p1').para"), r("PV.itens.size")], ["Luz", 0]);
+  r(`L.apagarPagamento("p1")`);
+  assert.deepEqual([r("PV.pagamentos.size"), JSON.parse(guarda.getItem("plano-de-voo:v1")).pagamentos.length], [0, 0]);
 });

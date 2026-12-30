@@ -17,7 +17,7 @@ export const PLANO = { id: "p", destino: "Plano P", escalas: [esc("e1"), esc("e2
 
 /* agoraEm: o relogio parado nesse instante (ms), para as contas que dependem de hoje */
 /* globais: objetos do teste que a pagina ve pelo nome (um "disco" que sobrevive a abrir a pagina de novo) */
-export function carregar({ planos = [], itens = [], processos = [], agoraEm = null, globais = {} } = {}) {
+export function carregar({ planos = [], itens = [], processos = [], pagamentos = [], cfg = {}, agoraEm = null, globais = {} } = {}) {
   const campos = {}, els = {}, ouvintes = {}, ouvintesDoDocumento = {}, historia = [];
   const elemento = () => ({ innerHTML: "", outerHTML: "", textContent: "", hidden: false, dataset: {}, style: {}, querySelector: () => null, querySelectorAll: () => [],
     setAttribute() {}, removeAttribute() {}, remove() {}, appendChild() {}, focus() {}, addEventListener() {} });
@@ -74,6 +74,9 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
       plano: p => { p.mudado = agora(); __gravou.push(["plano", copia(p)]); PV.planos.set(p.id, p); },
       processo: p => { p.mudado = agora(); __gravou.push(["processo", copia(p)]); PV.processos.set(p.id, p); },
       apagarProcesso: id => { __gravou.push(["apagarProcesso", id]); PV.processos.delete(id); },
+      pagamento: p => { p.mudado = agora(); __gravou.push(["pagamento", copia(p)]); PV.pagamentos.set(p.id, p); },
+      criarPagamento: p => { if (PV.pagamentos.has(p.id)) return; p.mudado = agora(); __gravou.push(["criarPagamento", copia(p)]); PV.pagamentos.set(p.id, p); },
+      apagarPagamento: id => { __gravou.push(["apagarPagamento", id]); PV.pagamentos.delete(id); },
       buscarArquivo: () => Promise.resolve(),
       historico: q => (__hist.push(q), Promise.resolve(__resposta)),
       primeiraVezDoAparelho: () => Promise.resolve(null),
@@ -93,6 +96,8 @@ export function carregar({ planos = [], itens = [], processos = [], agoraEm = nu
   planos.forEach((p, k) => r(`PV.planos.set(${JSON.stringify(p.id)}, novoPlano(${JSON.stringify(Object.assign({ destino: p.id, criado: k + 1 }, p))}))`));
   itens.forEach((i, k) => r(`PV.itens.set(${JSON.stringify(i.id)}, novoItem(${JSON.stringify(Object.assign({ titulo: i.id, lista: "passo", plano: "p", escala: "e1", criado: k + 1 }, i))}))`));
   processos.forEach((p, k) => r(`PV.processos.set(${JSON.stringify(p.id)}, ${JSON.stringify(Object.assign({ titulo: p.id, criado: k + 1, mudado: k + 1 }, p))})`));
+  pagamentos.forEach(p => r(`PV.pagamentos.set(${JSON.stringify(p.id)}, ${JSON.stringify(p)})`));
+  r(`PV.cfg = ${JSON.stringify(cfg)}`);
   return {
     r, campos,
     html: () => (els.folha ? els.folha.innerHTML : ""),

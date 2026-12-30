@@ -3,7 +3,7 @@
 import { supabaseFalso } from "../../testes/apoio-integracao.mjs";
 
 const SEM_MARCAS = new Set(["mudado", "marcas"]);
-const NOME = { itens: "titulo", planos: "destino", processos: "titulo", tipos_aviso: "nome" };
+const NOME = { itens: "titulo", planos: "destino", processos: "titulo", pagamentos: "para", tipos_aviso: "nome" };
 const mesmo = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 export function bancoFalsoDoMcp() {

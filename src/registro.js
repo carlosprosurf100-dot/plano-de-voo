@@ -374,10 +374,22 @@ function regFrasesConfig(l) {
   return ["Mudou uma configuração"];
 }
 
+/* Um pagamento (Financeiro): o titulo da linha e o "para". */
+function regFrasesPagamento(l) {
+  const c = l.campos || {}, nome = ` “${l.titulo || (c.para || [])[1] || (c.para || [])[0] || ""}”`;
+  if (l.acao === "criou") return ["Criou o pagamento" + nome];
+  if (l.acao === "apagou") return ["Apagou de vez o pagamento" + nome];
+  const virou = k => { const [a, b] = c[k] || []; return !a === !b ? "" : b ? "pos" : "tirou"; };
+  if (virou("pagoEm")) return [(virou("pagoEm") === "pos" ? "Marcou como pago" : "Desfez o pago de") + nome];
+  if (virou("lixoEm")) return [(virou("lixoEm") === "pos" ? "Mandou para o lixo" : "Tirou do lixo") + " o pagamento" + nome];
+  return ["Mudou o pagamento" + nome];
+}
+
 /* As frases de uma linha do log, em texto simples (a tela escapa). */
 function frasesDaLinha(linha, { atual, agoraMs } = {}) {
   const l = linha || {};
   if (l.tabela === "planos") return regFrasesPlano(l, agoraMs);
+  if (l.tabela === "pagamentos") return regFrasesPagamento(l);
   if (l.tabela === "tipos_aviso") {
     if (l.acao === "criou") return ["Criou o tipo de aviso " + (((l.campos || {}).nome || [])[1] || l.titulo || "")];
     return [l.acao === "apagou" ? "Apagou o tipo de aviso" : "Mudou o tipo de aviso"];

@@ -1,7 +1,7 @@
 "use strict";
 /* O banco na nuvem (Supabase). Mesma interface do Banco antigo (que morava dentro do Claude):
-   ligar, item, apagarItem, plano, apagarPlano, processo, apagarProcesso, cfg, buscarArquivo, existeItem,
-   gravarItem; e as leituras do registro (historico, primeiraVezDoAparelho), que so leem.
+   ligar, item, apagarItem, plano, apagarPlano, processo, apagarProcesso, pagamento, criarPagamento,
+   apagarPagamento, cfg, buscarArquivo, existeItem, gravarItem; e as leituras do registro (historico, primeiraVezDoAparelho), que so leem.
 
    Regras:
    - tudo o que vem do banco passa por copia(): os dados chegam congelados;
@@ -10,7 +10,7 @@
    - duas mudancas do mesmo item na fila viram uma (vale a mais nova);
    - tarefa nunca e trocada as cegas: o que chega e o que ja esta aqui passam por juntarItem
      (avisos.js), igual ao que o banco faz. Depois de subir, a pagina adota o que o banco guardou;
-   - respostas aos lembretes so se acrescentam; planos, processos e tipos de aviso valem pela gravacao mais nova.
+   - respostas aos lembretes so se acrescentam; planos, processos, pagamentos e tipos de aviso valem pela gravacao mais nova.
      O banco ainda recusa, SEM dar erro, um rascunho por cima de um plano que ja decolou.
    - listas compartilhadas (compartilhar.js): o item de lista de outra pessoa e lido, gravado e ouvido na linha do DONO da
      lista; PV.donoDe guarda de quem e cada um. Convite, resposta, saida, retrato e nome so mudam por funcao do banco. */
@@ -66,6 +66,9 @@ function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
   let donosOuvidos = "", nCanal = 0;  // as donas das listas que aceitei, como o canal aberto as escuta
+  /* temPagamentos: a tabela ja foi lida uma vez. So entao o canal a escuta: o Supabase recusa o canal INTEIRO quando
+     uma das tabelas pedidas nao existe. ouvePagamentos: o canal aberto ja a escuta. */
+  let temPagamentos = false, ouvePagamentos = false;
   let recadoDaRecusa = "";  // o recado de uma mudanca recusada: passa pela leitura que vem logo depois (a do voltouRede)
   let sondouPausa = false, leiturasBoas = 0;  // a sonda do banco pausado: uma vez por sequencia de falhas
   let doAparelho = [];  // respostas dadas na notificacao e ainda na fila do Android
@@ -123,13 +126,14 @@ function criarBanco(cliente, guarda, opcoes) {
   const gravarFila = f => { gravar(CHAVE_FILA, f); PV.pendentes = f.length; };
   const chave = op => op.tabela + ":" + op.id;
   /* o nome do que a operacao mudou, em `toques` (a configuracao nao tem) */
-  const toqueDe = op => ({ itens: "i:" + op.id, planos: "p:" + op.id, processos: "pr:" + op.id, tipos_aviso: "t:" + op.id,
+  const toqueDe = op => ({ itens: "i:" + op.id, planos: "p:" + op.id, processos: "pr:" + op.id, pagamentos: "pa:" + op.id, tipos_aviso: "t:" + op.id,
     respostas: op.tabela === "respostas" ? "r:" + chaveDoLembrete(op.dados) : "" })[op.tabela];
   const pendente = (tabela, id) => lerFila().some(op => op.tabela === tabela && op.id === id);
 
   function salvarCache() {
-    gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], cfg: PV.cfg,
-      tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => PV.itens.has(itemDaResposta(x.item))),
+    gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], pagamentos: [...PV.pagamentos.values()], cfg: PV.cfg,
+      // as respostas dos avisos de pagamento (item "pag:...") nao tem tarefa: ficam todas
+      tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => String(x.item).startsWith("pag:") || PV.itens.has(itemDaResposta(x.item))),
       compartilhamentos: PV.compartilhamentos, pessoas: [...PV.pessoas], donoDe: [...PV.donoDe] });
   }
   /* poe na tela uma versao que NAO e mudanca desta pagina (veio do banco, do cache ou da notificacao) */
@@ -156,6 +160,7 @@ function criarBanco(cliente, guarda, opcoes) {
       if (op.tabela === "tipos_aviso") { porTipo(op.id, op.dados); continue; }
       if (op.tabela === "planos") { if (op.apagar) PV.planos.delete(op.id); else PV.planos.set(op.id, copia(op.dados)); continue; }
       if (op.tabela === "processos") { if (op.apagar) PV.processos.delete(op.id); else PV.processos.set(op.id, copia(op.dados)); continue; }
+      if (op.tabela === "pagamentos") { if (op.apagar) PV.pagamentos.delete(op.id); else PV.pagamentos.set(op.id, copia(op.dados)); continue; }
       if (op.apagar) { PV.itens.delete(op.id); continue; }
       if (op.dono && op.dono !== dono) PV.donoDe.set(op.id, op.dono);  // item de outra pessoa (outra janela pode te-lo criado)
       const doBanco = PV.itens.get(op.id);
@@ -188,6 +193,8 @@ function criarBanco(cliente, guarda, opcoes) {
     if (op.apagar) return comRecado(cliente.from(op.tabela).delete(), rec).eq("id", op.id);
     const linha = { id: op.id, dono: op.dono || dono, dados: op.dados, mudado: new Date(op.dados.mudado || Date.now()).toISOString() };
     if (op.tabela === "tipos_aviso") return comRecado(cliente.from("tipos_aviso").upsert(linha, { onConflict: "dono,id" }), rec);
+    // criar pagamento (o proximo de uma serie, a importacao): o que ja existe no banco fica como esta
+    if (op.tabela === "pagamentos" && op.soSeNovo) return comRecado(cliente.from("pagamentos").upsert(linha, { onConflict: "id", ignoreDuplicates: true }), rec);
     if (op.tabela !== "itens") return comRecado(cliente.from(op.tabela).upsert(linha), rec);
     linha.lista = op.dados.lista;
     linha.formato = 2;  // avisa o banco que esta gravacao traz as marcas
@@ -321,7 +328,7 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   function aoVivo(tabela, evento) {
     if (tabela === "compartilhamentos") return aoVivoCompartilhamento(evento);
-    const mapa = tabela === "itens" ? PV.itens : tabela === "processos" ? PV.processos : PV.planos;
+    const mapa = { itens: PV.itens, processos: PV.processos, pagamentos: PV.pagamentos }[tabela] || PV.planos;
     if (tabela === "config") {
       if (evento.new) {  // o que este aparelho mudou e ainda nao subiu vale por cima do que chegou
         const op = lerFila().find(o => o.tabela === "config" && o.id === dono);
@@ -340,7 +347,7 @@ function criarBanco(cliente, guarda, opcoes) {
     }
     const naFila = pendente(tabela, id), atual = mapa.get(id);
     if (naFila && (tabela !== "itens" || evento.eventType === "DELETE" || !atual)) return;
-    tocar((tabela === "itens" ? "i:" : tabela === "processos" ? "pr:" : "p:") + id);
+    tocar(toqueDe({ tabela, id }));
     if (evento.eventType === "DELETE") { mapa.delete(id); avisar(); return; }
     const novo = copia(evento.new.dados);
     if (tabela === "itens") {
@@ -360,7 +367,8 @@ function criarBanco(cliente, guarda, opcoes) {
     if (canal && cliente.removeChannel) cliente.removeChannel(canal);
     canal = cliente.channel(++nCanal > 1 ? "plano-de-voo-" + nCanal : "plano-de-voo");
     const ouvir = (tabela, filtro, fn) => canal.on("postgres_changes", { event: "*", schema: "public", table: tabela, filter: filtro }, fn);
-    for (const tabela of ["itens", "planos", "processos", "config", "tipos_aviso", "respostas"]) ouvir(tabela, "dono=eq." + dono, ev => aoVivo(tabela, ev));
+    ouvePagamentos = temPagamentos;
+    for (const tabela of ["itens", "planos", "processos", "config", "tipos_aviso", "respostas", ...(ouvePagamentos ? ["pagamentos"] : [])]) ouvir(tabela, "dono=eq." + dono, ev => aoVivo(tabela, ev));
     donosOuvidos = donasAceitas();
     for (const d of donosOuvidos ? donosOuvidos.split(",") : []) ouvir("itens", "dono=eq." + d, ev => aoVivo("itens", ev));
     for (const campo of ["dono", "convidado"]) ouvir("compartilhamentos", campo + "=eq." + dono, ev => aoVivo("compartilhamentos", ev));
@@ -368,7 +376,7 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   async function recarregar() {
     const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
-    const [a, b, pr, c, t, resp, doAviso, dosPlanos, feitas, dasListas, feitasDasListas, comp, pess] = await Promise.all([
+    const [a, b, pr, c, t, resp, doAviso, dosPagamentos, dosPlanos, feitas, dasListas, feitasDasListas, comp, pess, aPagar, pagos] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("processos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
@@ -377,6 +385,8 @@ function criarBanco(cliente, guarda, opcoes) {
       cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").order("em", { ascending: false }).limit(1000),
       // as dos avisos antes, a parte (como o Android): um "Ja vi" de 60 dias atras nao pode sair pela janela das 1000
       cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").like("item", "%:av%").order("em", { ascending: false }).limit(1000),
+      // e as dos avisos de pagamento, pelo mesmo motivo (o Android tambem as le a parte)
+      cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").like("item", "pag:%").order("em", { ascending: false }).limit(1000),
       // separadas da primeira: frescoEm depende de a leitura das listas ativas vir inteira
       cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).order("mudado", { ascending: false }).limit(1000),
       cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).order("mudado", { ascending: false }).limit(1000),
@@ -387,16 +397,25 @@ function criarBanco(cliente, guarda, opcoes) {
       // compartilhamentos e pessoas: a falha deles e tolerada, como a dos processos (fica o que havia)
       cliente.from("compartilhamentos").select(COLUNAS_COMPARTILHAMENTO),
       cliente.from("pessoas").select("id,nome,email"),
+      // pagamentos: as abertas e as pagas em leituras separadas (as pagas antigas nao empurram as abertas para fora das 1000);
+      // a falha deles e tolerada, como a dos processos
+      cliente.from("pagamentos").select("id,dados").is("dados->>pagoEm", null).order("mudado", { ascending: false }).limit(1000),
+      cliente.from("pagamentos").select("id,dados").not("dados->>pagoEm", "is", null).order("mudado", { ascending: false }).limit(1000),
     ]);
+    const erroDosPagamentos = aPagar.error || pagos.error;
+    if (erroDosPagamentos) {
+      PV.pagamentosLidos = false;
+      console.warn("Plano de Voo: nao consegui ler os pagamentos; ficam os que ja estavam na tela.", erroDosPagamentos.message || erroDosPagamentos);
+    }
     /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
-    if ([a, b, c, t, resp, doAviso, dosPlanos, feitas].some(x => x.error)) {
+    if ([a, b, c, t, resp, doAviso, dosPagamentos, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
       if (!PV.pronto && PV.erro !== TEXTO_PAUSADO) PV.erro = SEM_CONEXAO;  // ja dito "pausado": nao volta atras
       avisar();
       suspeitarDePausa();
       return false;
     }
-    const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
+    const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, pagamentosDaqui = PV.pagamentos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
     /* de quem e cada lista: os compartilhamentos e a configuracao (a minha lista com o mesmo id vale) antes dos itens */
     if (comp.error) console.warn("Plano de Voo: nao consegui ler os compartilhamentos; ficam os que ja estavam.", comp.error.message || comp.error);
     else PV.compartilhamentos = comp.data.map(daLinha);
@@ -439,16 +458,30 @@ function criarBanco(cliente, guarda, opcoes) {
       }
       for (const [id, p] of processosDaqui) if (mexeu("pr:" + id) && !PV.processos.has(id)) PV.processos.set(id, p);
     }
+    if (!erroDosPagamentos) {
+      PV.pagamentos = new Map();
+      for (const l of [...aPagar.data, ...pagos.data]) {
+        // mudou aqui durante a leitura: a versao daqui, se nao e mais velha (e o que apaguei nao volta)
+        const daqui = pagamentosDaqui.get(l.id);
+        const x = !mexeu("pa:" + l.id) ? copia(l.dados) : daqui && ((daqui.mudado || 0) >= (l.dados.mudado || 0) ? daqui : copia(l.dados));
+        // pago entre uma leitura e outra: veio duas vezes, fica a mais nova
+        if (x && !(PV.pagamentos.has(l.id) && (PV.pagamentos.get(l.id).mudado || 0) > (x.mudado || 0))) PV.pagamentos.set(l.id, x);
+      }
+      for (const [id, p] of pagamentosDaqui) if (mexeu("pa:" + id) && !PV.pagamentos.has(id)) PV.pagamentos.set(id, p);
+      PV.pagamentosLidos = true;
+      temPagamentos = true;
+    }
     PV.tipos = new Map();
     for (const l of t.data) porTipo(l.id, l.dados);
     for (const [id, dados] of tiposDaqui) if (mexeu("t:" + id)) porTipo(id, dados);
     PV.respostas = new Map();
     for (const [k, linha] of respostasDaqui) if (mexeu("r:" + k)) porResposta(linha);
-    for (const l of [...resp.data, ...doAviso.data]) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
+    for (const l of [...resp.data, ...doAviso.data, ...dosPagamentos.data]) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
     aplicarFila();
     esquecerListasQueSairam();  // e o donoDe do item que nao veio mais
-    /* as donas das listas aceitas mudaram sem o evento ao vivo (o aparelho dormia, ou aceitou em outro): escuta as de agora */
-    if (canal && donasAceitas() !== donosOuvidos) escutar();
+    /* as donas das listas aceitas mudaram sem o evento ao vivo (o aparelho dormia, ou aceitou em outro), ou os pagamentos
+       passaram a ser lidos: escuta de novo */
+    if (canal && (donasAceitas() !== donosOuvidos || temPagamentos !== ouvePagamentos)) escutar();
     PV.frescoEm = a.data.length < 1000 ? agora() : 0;  // lista cortada nao prova que uma tarefa sumiu
     PV.leuEm = agora();
     PV.pronto = true;
@@ -536,6 +569,7 @@ function criarBanco(cliente, guarda, opcoes) {
         for (const i of guardado.itens) adotar(i);
         PV.planos = new Map(guardado.planos.map(p => [p.id, p]));
         PV.processos = new Map((guardado.processos || []).map(p => [p.id, p]));  // cache de antes dos processos nao tem a chave
+        PV.pagamentos = new Map((guardado.pagamentos || []).map(p => [p.id, p]));  // idem, dos pagamentos
         PV.cfg = guardado.cfg || {};
         aplicarFila();
         PV.pronto = true;
@@ -554,7 +588,7 @@ function criarBanco(cliente, guarda, opcoes) {
     dadosFrescos() { return PV.frescoEm > 0 && agora() - PV.frescoEm <= VALIDADE_DOS_DADOS; },
     /* o id do dono que esta na conta (null fora dela): as gravacoes guardadas no aparelho so sobem para ele */
     quem() { return dono; },
-    idsPendentes() { return lerFila().filter(op => op.tabela === "itens").map(op => op.id); },
+    idsPendentes() { return lerFila().filter(op => op.tabela === "itens" || op.tabela === "pagamentos").map(op => op.id); },
     /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao. soSeNovo: veja criarItem.
        Item de outra pessoa (o que ja e dela, ou o novo na lista dela) sobe na linha dela, e so se continua item comum da
        mesma lista dela; senao lanca antes de mudar qualquer coisa. */
@@ -634,6 +668,21 @@ function criarBanco(cliente, guarda, opcoes) {
       enfileirar({ tabela: "processos", id: p.id, dados: copia(p) });
     },
     apagarProcesso(id) { tocar("pr:" + id); PV.processos.delete(id); enfileirar({ tabela: "processos", id, apagar: true }); },
+    pagamento(p) {
+      tocar("pa:" + p.id);
+      p.mudado = depoisDe(Math.max(p.mudado || 0, (PV.pagamentos.get(p.id) || {}).mudado || 0));
+      PV.pagamentos.set(p.id, p);
+      enfileirar({ tabela: "pagamentos", id: p.id, dados: copia(p) });
+    },
+    /* Pagamento de id fixo: se ja existe (aqui ou no banco, mesmo editado), nada muda la. */
+    criarPagamento(p) {
+      if (PV.pagamentos.has(p.id)) return;
+      tocar("pa:" + p.id);
+      p.mudado = depoisDe(p.mudado);
+      PV.pagamentos.set(p.id, p);
+      enfileirar({ tabela: "pagamentos", id: p.id, dados: copia(p), soSeNovo: true });
+    },
+    apagarPagamento(id) { tocar("pa:" + id); PV.pagamentos.delete(id); enfileirar({ tabela: "pagamentos", id, apagar: true }); },
     cfg(parcial) {
       PV.cfg = Object.assign({}, PV.cfg, parcial);
       /* so as chaves que mudaram: o banco junta chave por chave (juntar_cfg) */
@@ -726,7 +775,7 @@ function criarBanco(cliente, guarda, opcoes) {
     },
     async sair() {
       if (canal && cliente.removeChannel) cliente.removeChannel(canal);
-      canal = null; donosOuvidos = ""; recadoDaRecusa = "";
+      canal = null; donosOuvidos = ""; recadoDaRecusa = ""; temPagamentos = ouvePagamentos = false;
       await sessao.sair();
       gravarFila([]);
       gravar(CHAVE_CACHE, null);
@@ -736,6 +785,7 @@ function criarBanco(cliente, guarda, opcoes) {
       toques.clear();
       primeiras.clear();
       PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
+      PV.pagamentos = new Map(); PV.pagamentosLidos = true;
       PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
       PV.arquivo = []; PV.arquivoJanela = null; PV.email = ""; PV.erro = ""; PV.pendentes = 0;  // nada do dono anterior fica na memoria da pagina
       PV.eu = null; PV.compartilhamentos = []; PV.pessoas = new Map(); PV.donoDe = new Map();
@@ -778,7 +828,7 @@ function criarBancoLocal() {
   let avisar = () => {};
   const retratos = criarRetratos();
   const gravarLocal = () => {
-    try { localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], cfg: PV.cfg, tipos: [...PV.tipos], respostas: [...PV.respostas] })); } catch (e) { /* sem armazenamento */ }
+    try { localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], pagamentos: [...PV.pagamentos.values()], cfg: PV.cfg, tipos: [...PV.tipos], respostas: [...PV.respostas] })); } catch (e) { /* sem armazenamento */ }
   };
   return {
     nuvem: false,
@@ -787,10 +837,11 @@ function criarBancoLocal() {
       PV.local = true;
       let salvo = null;
       try { salvo = JSON.parse(localStorage.getItem(CHAVE) || "null"); } catch (e) { salvo = null; }
-      const origem = salvo && (salvo.itens.length || salvo.planos.length || (salvo.processos || []).length) ? salvo : EXEMPLOS();
+      const origem = salvo && (salvo.itens.length || salvo.planos.length || (salvo.processos || []).length || (salvo.pagamentos || []).length) ? salvo : EXEMPLOS();
       PV.itens = new Map(origem.itens.map(i => [i.id, i]));
       PV.planos = new Map(origem.planos.map(p => [p.id, p]));
       PV.processos = new Map((origem.processos || []).map(p => [p.id, p]));
+      PV.pagamentos = new Map((origem.pagamentos || []).map(p => [p.id, p]));
       PV.cfg = origem.cfg || {};
       PV.tipos = new Map(origem.tipos || []);
       PV.respostas = new Map(origem.respostas || []);
@@ -822,6 +873,9 @@ function criarBancoLocal() {
     apagarPlano(id) { PV.planos.delete(id); gravarLocal(); },
     processo(p) { p.mudado = agora(); PV.processos.set(p.id, p); gravarLocal(); },
     apagarProcesso(id) { PV.processos.delete(id); gravarLocal(); },
+    pagamento(p) { p.mudado = agora(); PV.pagamentos.set(p.id, p); gravarLocal(); },
+    criarPagamento(p) { if (!PV.pagamentos.has(p.id)) this.pagamento(p); },
+    apagarPagamento(id) { PV.pagamentos.delete(id); gravarLocal(); },
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
     /* aqui o aparelho tem tudo: o `desde` da Performance nao muda nada, e o arquivo vem inteiro (desde o comeco) */
     async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); PV.arquivoJanela = { desde: 0, completo: true }; },

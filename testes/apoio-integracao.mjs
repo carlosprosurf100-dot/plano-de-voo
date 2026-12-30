@@ -25,7 +25,7 @@ export function portao() {
 }
 
 export function supabaseFalso() {
-  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), processos: new Map(),
+  const tabelas = { itens: new Map(), planos: new Map(), config: new Map(), tipos_aviso: new Map(), respostas: new Map(), processos: new Map(), pagamentos: new Map(),
     compartilhamentos: new Map(), pessoas: new Map() };
   const estado = { chamadas: [], ouvintes: [], leituras: portao(), gravacoes: portao(), foraDoAr: false,
     // gatilhos do banco de verdade: manter_mais_novo + proteger_plano (so para planos)
@@ -44,6 +44,7 @@ export function supabaseFalso() {
       range(de, ate) { faixa = [de, ate]; return q; },
       eq(campo, valor) { filtros.push(l => l[campo] === valor); return q; },
       not(campo) { const [a, b] = campo.split("->>"); filtros.push(l => (b ? (l[a] || {})[b] : l[a]) != null); return q; },
+      is(campo, valor) { const [a, b] = campo.split("->>"); filtros.push(l => { const v = b ? (l[a] || {})[b] : l[a]; return valor === null ? v == null : v === valor; }); return q; },  // como o not
       limit(n) { lim = n; return q; },
       order() { return q; },
       maybeSingle() { unico = true; return q; },

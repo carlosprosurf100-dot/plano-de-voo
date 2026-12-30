@@ -409,3 +409,16 @@ test("frases dos avisos antecipados", () => {
   /* virar anotacao limpa o campo: a frase da lista ja diz */
   assert.deepEqual(um(t, item({ lista: ["proximas", "referencia"], avisarAntes: [[5], null] })), ["Virou anotação"]);
 });
+
+test("frases dos pagamentos", () => {
+  const t = novo();
+  const f = (campos, acao = "mudou") => um(t, { id: 1, tabela: "pagamentos", alvo: "x", titulo: "Luz", acao, campos });
+  assert.deepEqual(f({ para: [null, "Luz"] }, "criou"), ["Criou o pagamento “Luz”"]);
+  assert.deepEqual(f({ pagoEm: [null, "2027-01-08"] }), ["Marcou como pago “Luz”"]);
+  assert.deepEqual(f({ pagoEm: ["2027-01-08", null] }), ["Desfez o pago de “Luz”"]);
+  assert.deepEqual(f({ lixoEm: [null, 1] }), ["Mandou para o lixo o pagamento “Luz”"]);
+  assert.deepEqual(f({ lixoEm: [1, null] }), ["Tirou do lixo o pagamento “Luz”"]);
+  assert.deepEqual(f({ para: ["Luz", null] }, "apagou"), ["Apagou de vez o pagamento “Luz”"]);
+  assert.deepEqual(f({ valor: [1, 2] }), ["Mudou o pagamento “Luz”"]);
+  assert.deepEqual(f({ pagoEm: ["2027-01-08", "2027-01-09"] }), ["Mudou o pagamento “Luz”"]);
+});
