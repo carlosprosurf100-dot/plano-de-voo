@@ -26,6 +26,7 @@ const HJ_MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "j
 registrarAjuda({
   segmentos: ["Agora, Hoje, Amanhã, Semana e Agenda", "Cinco jeitos de olhar o tempo. Agora mostra uma tarefa de cada vez, só das de hoje, e depois oferece os próximos dias. Hoje é o que fazer até o fim do dia. Amanhã mostra o que já está marcado para amanhã. Semana põe os próximos sete dias lado a lado, com o tempo livre de cada um. Agenda é um calendário da semana ou do mês, só para olhar."],
   "agora-filtros": ["Onde estou e quanto tempo tenho", "Diga onde você está e quanto tempo tem, e a missão passa a ser algo que cabe aí. Com um lugar escolhido, ficam de fora as tarefas de outro lugar; as sem lugar continuam. A escolha vale até fechar o app, no cartão e na torre."],
+  avisosantecipados: ["Avisos antecipados", "Tarefas com data chegando, nos dias que você pediu em Avisar antes. Já vi tira daqui; Adiar aviso traz de volta em outro dia, antes da data. Nada disso conclui, move ou muda a data da tarefa."],
   entradavelha: ["Entrada envelhecendo", "Itens que estão na caixa de entrada há 2 dias ou mais, ainda sem decisão. Uma triagem rápida garante que nada fica esquecido ali. A faixa some sozinha quando a caixa fica em dia."],
   hjplanos: ["Planos de voo", "As tarefas de hoje que fazem parte de um plano de voo, com o nome do plano em cada uma. Ficam no topo porque são as que levam você a um destino. O contador diz quantas já foram feitas de quantas são hoje; as feitas ficam no fim, esmaecidas."],
   hjavulsas: ["Tarefas avulsas", "As tarefas de hoje que não são de nenhum plano nem de rotina. A ordem é a de sempre: o que vence hoje primeiro, depois na sequência dos horários da sua grade (o nome do horário aparece na tarefa), depois as de qualquer hora. Aqui também fica o campo para anotar algo novo para hoje."],
@@ -98,14 +99,19 @@ function faixaDoHorario(quando, agoraMs) {
   return { classe: min <= 15 ? "hora-perto" : "hora-breve", texto: `em ${min} min` };
 }
 /* Muda so quando algo que depende do relogio muda: o sinal de cada hora, o estado de cada bloco, o fim de bloco
-   pendente, a cor do ceu e a missao do cartao Agora (um lembrete que passa da hora vira "vence agora"). */
+   pendente, a cor do ceu, a missao do cartao Agora (um lembrete que passa da hora vira "vence agora") e os avisos
+   antecipados (o que esta na tela e o momento do proximo que vem). */
 function marcaDosHorarios() {
   const ms = agora();
   const itens = paraHoje().filter(i => i.quando && !i.feitoEm)
     .map(i => { const f = faixaDoHorario(i.quando, ms); return `${i.id}:${f.classe}:${f.texto}`; }).join("|");
   const em = secoesDoHoje(ms), fim = fimDeBlocoPendente(ms), missao = hjMissao().missao;
   const blocos = em ? em.blocos.map(g => g.bloco.id + g.estado[0]).join(",") : "";
-  return [itens, blocos, fim ? fim.bloco.id + ":" + fim.itens.length : "", ceuDoDia(ms), missao ? missao.id : ""].join("#");
+  const todos = [...PV.itens.values()];
+  const avisos = avisosDoHoje(todos, PV.respostas, ms).map(a => a.aviso.id + "@" + a.aviso.momento).join(",");
+  const proximo = todos.flatMap(i => avisosDoItem(i, PV.respostas, ms)).filter(a => !a.visto && msDoQuando(a.momento) > ms)
+    .map(a => a.momento).sort()[0] || "";
+  return [itens, blocos, fim ? fim.bloco.id + ":" + fim.itens.length : "", ceuDoDia(ms), missao ? missao.id : "", avisos, proximo].join("#");
 }
 /* A cor do ceu do dia: madrugada (0-6h), manha (6-12h), tarde (12-18h) e noite (18-24h). O gradiente e do estilo.css. */
 function ceuDoDia(agoraMs) {
@@ -205,6 +211,7 @@ function telaHoje() {
     blocoConvites(),
     hjCeu(lista, ms),
     blocoTimer(),
+    blocoAvisosAntecipados(),
     faixaFimDeBloco(ms),
     blocoNaoConfirmados(),
     blocoDaVez(),
