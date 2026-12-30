@@ -88,12 +88,13 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
     console: consola, Date, document: documento, window: janela, localStorage: guarda, performance: { now: () => 0 },
     setTimeout: comUnref(setTimeout, false), setInterval: comUnref(setInterval, true),
     clearTimeout: (t) => { timers.delete(t); clearTimeout(t); }, clearInterval: (t) => { timers.delete(t); clearInterval(t); },
-    origemDoMcp: () => origem, lembrarNome: (t, id, nome) => { if (nome) nomes.set(t + ":" + id, nome); },
+    origemDoMcp: () => origem, reenvioDoMcp: () => antesDeReenviarAFila(), lembrarNome: (t, id, nome) => { if (nome) nomes.set(t + ":" + id, nome); },
   });
   const dentro = (codigo, nome) => vm.runInContext(codigo, ctx, { filename: nome });
   dentro(`const TIPOS_PADRAO = ${readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8")}; var NUVEM = ${JSON.stringify(nuvem)};`, "nuvem-do-mcp");
   for (const arq of ordemDoMontar().filter((a) => a !== "config.js" && a !== "acoes.js")) dentro(readFileSync(new URL(arq, RAIZ), "utf8"), arq);
   dentro(`origemDaPagina = () => origemDoMcp();
+    antesDeReenviar = () => reenvioDoMcp();
     var desenhar = () => {}; var brinde = () => {}; var aoMudarDados = () => {};
     for (const [metodo, tabela, mapa, campo] of [["apagarItem", "itens", "itens", "titulo"], ["apagarPlano", "planos", "planos", "destino"], ["apagarProcesso", "processos", "processos", "titulo"], ["apagarPagamento", "pagamentos", "pagamentos", "para"]]) {
       const original = Banco[metodo].bind(Banco);
@@ -109,18 +110,40 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
     set(v) {
       erroDaPagina = v;
       if (typeof v !== "string" || !v.startsWith(RECUSA)) return;
-      const op = enviada, d = (op && op.dados) || {};
+      const op = enviada;
       // A mesma coisa mudou de novo enquanto esta versao ia: a nova leva a linha inteira e sera julgada por si.
       // A configuracao fica de fora (cfg junta as chaves na fila, mas aqui se prefere dizer a mais).
       if (op && op.tabela !== "config" && !fila().some((o) => o.uid === op.uid)) return;
-      recusas.push({
-        origem: (op && op.rec && op.rec.origem) || origem,
-        titulo: d.titulo || d.destino || d.nome || d.para || (op && op.tabela === "config" ? "configuração"
-          : op && op.apagar ? nomes.get(op.tabela + ":" + op.id) || `${op.tabela} ${op.id}` : ""),
-        motivo: (/\((.*)\)\. As outras/s.exec(v) || [])[1] || "",
-      });
+      recusas.push(recusaDe(op, (/\((.*)\)\. As outras/s.exec(v) || [])[1] || ""));
     },
   });
+  function recusaDe(op, motivo) {
+    const d = (op && op.dados) || {};
+    return {
+      origem: (op && op.rec && op.rec.origem) || origem,
+      titulo: d.titulo || d.destino || d.nome || d.para || (op && op.tabela === "config" ? "configuração"
+        : op && op.apagar ? nomes.get(op.tabela + ":" + op.id) || `${op.tabela} ${op.id}` : ""),
+      motivo,
+    };
+  }
+  // So o banco diz se a IA segue ligada (a memoria tem a fila por cima, e pode ser de antes).
+  async function iaDesligadaNoBanco() {
+    const { data, error } = await cliente.from("config").select("dados").maybeSingle();
+    if (error) throw new Error(ERRO_BANCO);
+    return data?.dados?.["ia.desligada"] === true;
+  }
+  // Antes de o Banco reenviar o que ficou preso (nuvem.js): sem conseguir ler a chave, espera; com a IA desligada, a
+  // fila e descartada (sobe nada), e cada mudanca fica nas recusas, para ser contada quando a IA voltar.
+  async function antesDeReenviarAFila() {
+    let desligada;
+    try { desligada = await iaDesligadaNoBanco(); } catch { return false; }
+    if (desligada) {
+      for (const op of fila()) recusas.push(recusaDe(op, "o dono desligou a IA"));
+      guarda.setItem("pv:fila", "[]");
+      pv.pendentes = 0;
+    }
+    return true;
+  }
 
   const r = (codigo) => {
     let v;
@@ -152,10 +175,6 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
       await exigirSessao(cliente);
       const lidas = pv.itens;  // cada leitura boa poe um Map novo; a hora dela (leuEm) pode repetir no mesmo milissegundo
       if (fila().length) {  // o que ficou da vez passada sobe agora; o voltouRede ja le o banco depois (e nao se le de novo)
-        // antes de a sobra subir, a chave da IA e lida direto do banco: desligada, nada sobe
-        const { data, error } = await cliente.from("config").select("dados").maybeSingle();
-        if (error) throw new Error(ERRO_BANCO);
-        if (data?.dados?.["ia.desligada"] === true) throw new Error(ERRO_DESLIGADA);
         await r("Banco.voltouRede()");
         if (pv.itens === lidas) throw new Error(ERRO_BANCO);  // a leitura nao funcionou
       } else if (!(await r("Banco.atualizar()"))) throw new Error(ERRO_BANCO);

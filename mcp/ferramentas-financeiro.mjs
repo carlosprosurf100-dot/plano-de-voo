@@ -31,11 +31,17 @@ function acharPagamento(app, id) {
   const p = chamar(app, "id => PV.pagamentos.get(id) || null", id);
   return p || erro(`não achei o pagamento ${entreAspas(id, 60)}; veja o id com ver_financeiro`);
 }
+// O financeiro do pagamento, que precisa estar vivo: editar, pagar e mandar para o lixo param aqui.
+function financeiroDoPagamento(app, p) {
+  const { f, noLixo } = chamar(app, "id => ({ f: financeiro(id), noLixo: financeirosNoLixo().some(x => x.id === id) })", p.financeiro);
+  return f || erro(noLixo ? "o financeiro desse pagamento está no Lixo do app." : "o financeiro desse pagamento não existe mais.");
+}
 const centavos = (v) => (v === null || v === undefined ? null : Math.round(v * 100));
-function regraDe(r) {
+// `atual`: a regra que o pagamento ja tem. Sem antecipa no pedido, a mensal mantem a dela; a nova nasce com true.
+function regraDe(r, atual) {
   if (!r) return null;
   if (r.tipo !== "mes" && r.antecipa !== undefined) erro("antecipa só vale para repetir todo mês");
-  return r.tipo === "mes" ? { tipo: r.tipo, antecipa: r.antecipa ?? true } : { tipo: r.tipo };
+  return r.tipo === "mes" ? { tipo: r.tipo, antecipa: r.antecipa ?? (atual?.tipo === "mes" ? !!atual.antecipa : true) } : { tipo: r.tipo };
 }
 
 /* ---------- os campos ---------- */
@@ -126,9 +132,8 @@ const editarPagamento = {
   preparar(app, { id, ...args }) {
     exigirPagamentos(app);
     if (Object.values(args).every((v) => v === undefined)) erro("diga pelo menos um campo para mudar");
-    const p = acharPagamento(app, id);
+    const p = acharPagamento(app, id), f = financeiroDoPagamento(app, p);
     if (p.lixoEm) erro(`${entreAspas(p.para)} está no Lixo do Financeiro; traga de volta pelo app antes`);
-    const [f] = acharFinanceiros(app, p.financeiro);
     const campos = {
       para: args.para === undefined ? undefined : semQuebras(args.para),
       valor: args.valor === undefined ? undefined : centavos(args.valor),
@@ -136,7 +141,7 @@ const editarPagamento = {
       grupo: idDoRotulo(app, f, "grupos", args.grupo),
       categoria: idDoRotulo(app, f, "categorias", args.categoria),
       obs: args.obs,
-      rep: args.repetir === undefined ? undefined : regraDe(args.repetir),
+      rep: args.repetir === undefined ? undefined : regraDe(args.repetir, p.rep),
     };  // o undefined some no caminho (JSON): so vai o que foi pedido
     const problema = chamar(app, `(id, c) => { const antes = pagamentoGuardado(id), p = dadosDoPagamento(Object.assign({}, antes, { data: antes.ref }, c), antes);
       return erroDoPagamento(p, financeiro(p.financeiro)); }`, id, campos);
@@ -154,6 +159,7 @@ const marcarPago = {
   preparar(app, args) {
     exigirPagamentos(app);
     const p = acharPagamento(app, args.id), dia = args.dia === undefined ? data("hoje").dia : diaSemHora(args.dia, "dia");
+    financeiroDoPagamento(app, p);
     if (p.lixoEm) erro(`${entreAspas(p.para)} está no Lixo do Financeiro; traga de volta pelo app antes`);
     // o vencimento do proximo: o que ja existe vale mais que o calculado
     const prox = chamar(app, `id => { const x = proximoPagamento(pagamentoGuardado(id)), ja = x && PV.pagamentos.get(x.id);
@@ -174,6 +180,7 @@ const pagamentoParaOLixo = {
   preparar(app, args) {
     exigirPagamentos(app);
     const p = acharPagamento(app, args.id), nome = entreAspas(p.para);
+    financeiroDoPagamento(app, p);
     if (p.lixoEm) return { nada: `${nome} já está no Lixo do Financeiro.` };
     if (!args.confirmar) return { nada: `para mandar ${nome} para o lixo, chame de novo com confirmar: true.` };
     return { feito: `Mandou ${nome} para o lixo. Para trazer de volta, use o Lixo do Financeiro no app.`, custo: custo(1, 1),

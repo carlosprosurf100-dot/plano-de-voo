@@ -18,8 +18,8 @@ const pastaTemp = () => { const p = mkdtempSync(join(tmpdir(), "pv-fin-")); temp
 const copia = (v) => JSON.parse(JSON.stringify(v));
 const config = (sb, mais) => sb.tabelas.config.set("u1", { dono: "u1", dados: { ...copia(F.CFG), ...mais } });
 // o relogio parado em 08/01/2027 08:00 (so o Date: os temporizadores seguem de verdade)
-function banco(t, mais = {}) {
-  t.mock.timers.enable({ apis: ["Date"], now: F.AGORA });
+function banco(t, mais = {}, apis = ["Date"]) {
+  t.mock.timers.enable({ apis, now: F.AGORA });
   const sb = bancoFalsoDoMcp();
   config(sb, mais);
   for (const p of copia(F.PAGAMENTOS)) sb.tabelas.pagamentos.set(p.id, { id: p.id, dono: "u1", dados: p, mudado: new Date(p.mudado).toISOString() });
@@ -218,7 +218,66 @@ test("IA desligada depois de um pedido preso: a sobra da fila nao sobe", async (
     sb.estado.foraDoAr = false;
     config(sb, { "ia.desligada": true });
     await semGravar(sb, async () => assert.equal(await usar("ver_hoje"), DESLIGADA));
-    assert.ok(app.r('localStorage.getItem("pv:fila")').includes("escuro"), "segue na fila");
+    assert.equal(app.r('localStorage.getItem("pv:fila")'), "[]", "a sobra e descartada");
+    assert.equal(sb.tabelas.config.get("u1").dados.tema, undefined);
+  });
+});
+
+// deixa as promessas andarem sem depender do setTimeout (parado pelo mock)
+const assentar = async () => { for (let k = 0; k < 20; k++) await new Promise((ok) => setImmediate(ok)); };
+async function presa(sb, app) {
+  sb.estado.foraDoAr = true;
+  app.r('Banco.cfg({ tema: "escuro" }); 0');
+  await assentar();
+  sb.estado.foraDoAr = false;
+  assert.ok(app.r('localStorage.getItem("pv:fila")').includes("escuro"), "ficou na fila");
+}
+
+test("IA desligada: a nova tentativa do Banco nao sobe a fila, e a descarta", async (t) => {
+  const sb = banco(t, {}, ["Date", "setTimeout"]);
+  await comApp(sb, async (_, app) => {
+    await presa(sb, app);
+    config(sb, { "ia.desligada": true });
+    await semGravar(sb, async () => { t.mock.timers.tick(20000); await assentar(); });
+    assert.equal(app.r('localStorage.getItem("pv:fila")'), "[]");
+    assert.equal(app.r("PV.pendentes"), 0);
+    await semGravar(sb, async () => { t.mock.timers.tick(60000); await assentar(); });
+  });
+});
+
+test("com a IA ligada a nova tentativa sobe a fila", async (t) => {
+  const sb = banco(t, {}, ["Date", "setTimeout"]);
+  await comApp(sb, async (_, app) => {
+    await presa(sb, app);
+    t.mock.timers.tick(20000);
+    await assentar();
+    assert.equal(sb.tabelas.config.get("u1").dados.tema, "escuro");
+    assert.equal(app.r('localStorage.getItem("pv:fila")'), "[]");
+  });
+});
+
+test("pagamento de financeiro no lixo ou que nao existe: editar, pagar e lixo recusam", async (t) => {
+  const sb = banco(t, { "fin.empresa": { ...F.CFG["fin.empresa"], lixoEm: 1 } });
+  sb.tabelas.pagamentos.set("z1", { id: "z1", dono: "u1", dados: { ...copia(F.PAGAMENTOS[0]), id: "z1", financeiro: "sumiu" }, mudado: new Date(1).toISOString() });
+  await comApp(sb, (usar) => semGravar(sb, async () => {
+    for (const [nome, args] of [["editar_pagamento", { valor: 1 }], ["marcar_pago", {}], ["pagamento_para_o_lixo", { confirmar: true }], ["pagamento_para_o_lixo", {}]]) {
+      assert.equal(await usar(nome, { id: "e1", ...args }), "Não deu: o financeiro desse pagamento está no Lixo do app.", nome);
+      assert.equal(await usar(nome, { id: "z1", ...args }), "Não deu: o financeiro desse pagamento não existe mais.", nome);
+    }
+  }));
+});
+
+test("editar sem antecipa mantem o que o pagamento tinha; ao virar mensal, vale true", async (t) => {
+  const sb = banco(t);
+  sb.tabelas.pagamentos.get("p4").dados.rep = { tipo: "mes", dia: 16, antecipa: false };
+  Object.assign(sb.tabelas.pagamentos.get("p4").dados, { vencimento: "2027-01-16", ref: "2027-01-16" });  // um sabado
+  await comApp(sb, async (usar) => {
+    await usar("editar_pagamento", { id: "p4", repetir: { tipo: "mes" } });
+    assert.deepEqual([pag(sb, "p4").rep.antecipa, pag(sb, "p4").vencimento], [false, "2027-01-16"]);
+    await usar("editar_pagamento", { id: "p6", repetir: { tipo: "mes" } });
+    assert.deepEqual([pag(sb, "p6").rep.antecipa, pag(sb, "p6").vencimento], [true, "2027-01-15"]);
+    await usar("editar_pagamento", { id: "p4", repetir: { tipo: "mes", antecipa: true } });
+    assert.equal(pag(sb, "p4").vencimento, "2027-01-15");
   });
 });
 

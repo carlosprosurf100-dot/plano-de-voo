@@ -62,9 +62,14 @@ function comRecado(consulta, rec) {
   return q;
 }
 
+/* Perguntado antes de mandar de novo o que ficou preso na fila. Na pagina nao ha o que perguntar; o MCP poe a sua
+   (app-sem-tela.mjs: com a IA desligada, a sobra e descartada). false = agora nao: tenta mais tarde. */
+let antesDeReenviar = null;
+
 function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
+  let falhou = false;  // um envio falhou e a fila ainda nao esvaziou: o que sai agora e reenvio
   let donosOuvidos = "", nCanal = 0;  // as donas das listas que aceitei, como o canal aberto as escuta
   /* temPagamentos: a tabela ja foi lida uma vez. So entao o canal a escuta: o Supabase recusa o canal INTEIRO quando
      uma das tabelas pedidas nao existe. ouvePagamentos: o canal aberto ja a escuta. */
@@ -256,13 +261,18 @@ function criarBanco(cliente, guarda, opcoes) {
       return !c.error && !!c.data && c.data.estado === "aceito";
     } catch (e) { return false; }
   }
+  function tentarDeNovo() {
+    if (!novaTentativa) novaTentativa = setTimeout(() => { novaTentativa = null; enviar(); }, opcoes.espera || 20000);
+    if (novaTentativa && novaTentativa.unref) novaTentativa.unref();  // no teste (Node) nao segura o programa aberto
+  }
   async function enviar() {
     if (enviando || !dono) return;
     enviando = true;
     try {
+      if (falhou && antesDeReenviar && !(await antesDeReenviar())) { tentarDeNovo(); return; }
       for (;;) {
         const op = lerFila()[0];
-        if (!op) break;
+        if (!op) { falhou = false; break; }
         let r;
         try { r = await executar(op); } catch (e) { r = { error: e }; }
         /* a RLS recusou (42501 com 403) a mudanca de um item, com o login certo: tentar de novo nao adianta, e a fila presa
@@ -286,8 +296,8 @@ function criarBanco(cliente, guarda, opcoes) {
         }
         if (r && r.error) {
           PV.frescoEm = 0;
-          if (!novaTentativa) novaTentativa = setTimeout(() => { novaTentativa = null; enviar(); }, opcoes.espera || 20000);
-          if (novaTentativa && novaTentativa.unref) novaTentativa.unref();  // no teste (Node) nao segura o programa aberto
+          falhou = true;
+          tentarDeNovo();
           break;
         }
         gravarFila(lerFila().filter(o => o.uid !== op.uid));  // se o mesmo item mudou de novo no meio, a versao nova fica
