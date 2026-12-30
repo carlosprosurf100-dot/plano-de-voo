@@ -184,7 +184,7 @@ function memCorpo(sub = memSubAtual()) {
 }
 function telaMemoria() {
   const sub = memSubAtual();
-  const trilho = `<nav class="mem-subs" aria-label="Partes da memória">${pilulas(MEM_SUBS, sub, "memoria-sub")}${ajuda("memoria")}</nav>`;
+  const trilho = menuDeAbas("memoria", MEM_SUBS, sub, "memoria-sub", "memoria", "Partes da memória");
   /* Performance e Progresso so mostram numeros e as Percepcoes tem a grade dos meses: nao ha o que filtrar, entao nao tem a caixa */
   const busca = sub === "performance" || sub === "progresso" || sub === "percepcoes" ? "" : campo("Procurar", `<input type="search" id="mem-busca" placeholder="${MEM_DICA[sub]}" autocomplete="off" enterkeyhint="search" value="${esc(T.busca)}">`, "membusca");
   return trilho + busca + `<div id="mem-corpo" class="mem-corpo">${memCorpo(sub)}</div>`;
@@ -243,6 +243,7 @@ registrarAcoes(ACOES_ANOTACOES);
 registrarAcoes({
   /* a pilula (de novo na mesma, recarrega) */
   "memoria-sub"(d) {
+    MENU_ABERTO.memoria = false;
     T.subs.memoria = MEM_SUBS.some(([v]) => v === d.v) ? d.v : "listas";
     memAoEntrar();
     desenhar();

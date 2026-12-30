@@ -74,6 +74,36 @@ const fichas = (lista, opts) => `<div class="fichas">${lista.map(i => fichaItem(
 /* itens: [[valor, texto]]; a pilula atual fica marcada; o toque chama ACOES[acao] com data-v = valor. chave: o "?" */
 const pilulas = (itens, atual, acao, chave) => `<div class="trilho">${itens.map(([v, t]) =>
   `<button type="button" class="pilula" data-acao="${esc(acao)}" data-v="${esc(v)}" aria-pressed="${v === atual}">${esc(t)}</button>`).join("")}${chave ? ajuda(chave) : ""}</div>`;
+/* ---------- o menu de abas que expande (Memoria, Acoes e Planos) ---------- */
+/* aberto ou fechado so na memoria; escolher uma aba fecha (as acoes "*-sub" de cada tela) */
+const MENU_ABERTO = { memoria: false, acoes: false, planos: false };
+const MENU_CLASSE = { memoria: "mem-subs", acoes: "ac-subs", planos: "pl-subs" };
+/* A fileira de abas com o "Mais" no fim: aberta, todas as abas aparecem em linhas, sem arrastar. O botao so aparece
+   quando alguma aba nao cabe (data-transborda, medido depois de cada desenho) ou com o menu aberto (estilo.css). */
+function menuDeAbas(nome, itens, atual, acao, chave, rotulo) {
+  const aberto = !!MENU_ABERTO[nome];
+  return `<nav class="menu-abas ${MENU_CLASSE[nome]}" data-menu="${nome}" aria-label="${rotulo}"${aberto ? " data-aberto" : ""}>${pilulas(itens, atual, acao)}` +
+    `<button type="button" class="pilula menu-mais" data-acao="menu-abas" data-v="${nome}" aria-expanded="${aberto}" aria-label="${aberto ? "Mostrar as abas em uma linha só" : "Mostrar todas as abas"}">${aberto ? "▴ Menos" : "▾ Mais"}</button>${ajuda(chave)}</nav>`;
+}
+/* Mede sem o botao (ele tira largura da fileira: numa janela que alargou, ficaria para sempre). Aberta, a fileira quebra
+   de linha e nunca transborda: o data-aberto segura o botao. Fechada, o botao que apareceu pode ter coberto a escolhida:
+   mostrarEscolhidas rola so a fileira (scrollIntoView rolaria tambem a pagina, a cada dado que chega). */
+function marcarMenusQueTransbordam(raiz = document) {
+  if (!raiz || typeof raiz.querySelectorAll !== "function") return;
+  for (const menu of raiz.querySelectorAll(".menu-abas")) {
+    const trilho = menu.querySelector(".trilho");
+    if (!trilho) continue;
+    menu.toggleAttribute("data-transborda", false);
+    menu.toggleAttribute("data-transborda", trilho.scrollWidth > trilho.clientWidth + 1);
+    if (!menu.hasAttribute("data-aberto")) mostrarEscolhidas(menu);
+  }
+}
+/* a janela mudou de largura, ou as letras de verdade chegaram depois do desenho: mede de novo */
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("resize", () => marcarMenusQueTransbordam());
+if (typeof document !== "undefined" && document.fonts && document.fonts.addEventListener)
+  document.fonts.addEventListener("loadingdone", () => marcarMenusQueTransbordam());
+registrarAcoes({ "menu-abas"(d) { MENU_ABERTO[d.v] = !MENU_ABERTO[d.v]; desenhar(); } });
+
 /* O rotulo aponta para o controle (pelo id) e o "?" fica fora dele: dentro de um label, tocar no texto apertaria o "?". */
 function campo(rotulo, html, chaveAjuda) {
   const id = (/\bid="([^"]+)"/.exec(html) || [])[1];

@@ -19,6 +19,8 @@ Os caminhos, cada um numa pagina limpa:
         ficha (10 dias e + outro 3); e o bloco Avisos antecipados do Hoje (Ja vi; Adiar aviso para Amanha).
   5.7 - o Financeiro: a aba vazia; um pagamento para hoje e o cartao do Hoje; Paguei e Desfazer; o de todo mes cria o
         proximo; criar um financeiro; importar um CSV (previa e gravacao); a hora dos pagamentos e desligar a IA.
+  5.8 - o menu de abas (Memoria, Acoes e Planos): o "Mais" abre todas as abas sem arrastar, escolher fecha, o redesenho nao
+        rola a pagina e o botao some quando tudo cabe.
 
 O Edge escondido roda com movimento (--force-prefers-no-reduced-motion): sem isso ele pede movimento reduzido e o confete
 nem comeca. A transicao de tela (startViewTransition) fica desligada nestas paginas: no Edge escondido ela nunca termina
@@ -713,6 +715,40 @@ async function tudo() {
 }
 """
 
+FLUXO_58 = r"""
+async function tudo() {
+  const botao = c => q(`#palco .${c} .menu-mais`), visivel = e => !!e && e.offsetWidth > 0;
+  const pils = acao => todos(`#palco [data-acao="${acao}"]`), dentro = e => e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth;
+  /* a escolhida dentro do pedaco da fileira que aparece */
+  const aVista = acao => { const p = q(`#palco [data-acao="${acao}"][aria-pressed="true"]`); if (!p) return false;
+    const a = p.closest(".trilho").getBoundingClientRect(), b = p.getBoundingClientRect(); return b.left >= a.left - 1 && b.right <= a.right + 1; };
+  for (const [rota, classe, ultima] of [["memoria", "mem-subs", "performance"], ["acoes", "ac-subs", "matriz"], ["planos", "pl-subs", "mapa"]]) {
+    const acao = rota + "-sub";
+    await clica(`#abas [data-ir="${rota}"]`);
+    const antes = pils(acao).length, linha = q(`#palco .${classe} > .trilho`).offsetHeight;
+    diz(rota + ": com aba fora da tela aparece o ▾ Mais", visivel(botao(classe)) && q(`#palco .${classe}`).hasAttribute("data-transborda") && botao(classe).textContent === "▾ Mais");
+    await clica(botao(classe));
+    diz(rota + ": aberto, todas as abas cabem na largura da tela, sem arrastar", pils(acao).length === antes && pils(acao).every(dentro) && q(`#palco .${classe} > .trilho`).offsetHeight > linha,
+      pils(acao).filter(p => !dentro(p)).map(p => p.textContent).join());
+    diz(rota + ": e o botão vira ▴ Menos", visivel(botao(classe)) && botao(classe).textContent === "▴ Menos" && botao(classe).getAttribute("aria-expanded") === "true");
+    await clica(`#palco [data-acao="${acao}"][data-v="${ultima}"]`);
+    diz(rota + ": escolher fecha o menu numa linha só, com a escolhida à vista", !q(`#palco .${classe}`).hasAttribute("data-aberto") && botao(classe).textContent === "▾ Mais" &&
+      q(`#palco .${classe} > .trilho`).offsetHeight === linha && aVista(acao));
+  }
+  // um redesenho com a pagina rolada para baixo (um dado que chega) nao a puxa de volta para as abas
+  await clica('#abas [data-ir="memoria"]'); await clica('#palco .mem-subs .menu-mais'); await clica('#palco [data-acao="memoria-sub"][data-v="registro"]');
+  q("#palco").style.paddingBottom = "1500px"; scrollTo(0, 600);
+  const rolada = scrollY;
+  desenhar(); await pausa(40);
+  diz("redesenhar não rola a página na vertical", rolada > 300 && scrollY === rolada && aVista("memoria-sub"), rolada + " -> " + scrollY);
+  // tudo cabendo, o botao some (a janela e de 390 px: aqui saem abas, e o resize mede de novo)
+  scrollTo(0, 0);
+  pils("memoria-sub").slice(2).forEach(p => p.remove());
+  dispatchEvent(new Event("resize")); await pausa(40);
+  diz("com tudo cabendo, o botão some", !visivel(botao("mem-subs")) && !q("#palco .mem-subs").hasAttribute("data-transborda"));
+}
+"""
+
 
 def caminhar(nome, fluxo):
     """Roda um caminho numa pagina limpa e devolve as linhas (ok / FALHOU)."""
@@ -728,7 +764,7 @@ def caminhar(nome, fluxo):
 
 
 ruins = total = 0
-for nome, fluxo in (("4.0", FLUXO_40), ("3.0", FLUXO_30), ("5.4", FLUXO_54), ("5.5", FLUXO_55), ("5.6", FLUXO_56), ("5.7", FLUXO_57)):
+for nome, fluxo in (("4.0", FLUXO_40), ("3.0", FLUXO_30), ("5.4", FLUXO_54), ("5.5", FLUXO_55), ("5.6", FLUXO_56), ("5.7", FLUXO_57), ("5.8", FLUXO_58)):
     linhas = caminhar(nome, fluxo)
     print(f"--- caminho {nome}")
     print("\n".join(linhas))

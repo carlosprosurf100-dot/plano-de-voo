@@ -509,7 +509,7 @@ function telaPlanos() {
     : sub === "hangar" ? (typeof telaHangar === "function" ? telaHangar() : emObras("Hangar"))
     : sub === "mapa" ? telaMapa()
     : listaEmVoo();
-  return `<nav class="pl-subs" aria-label="Partes dos planos">${pilulas(PL_SUBS, sub, "planos-sub")}${ajuda("planossubs")}</nav>\n${corpo}`;
+  return `${menuDeAbas("planos", PL_SUBS, sub, "planos-sub", "planossubs", "Partes dos planos")}\n${corpo}`;
 }
 
 /* ---------- novo destino final ---------- */
@@ -603,6 +603,7 @@ function plLerLinha(form) {
 }
 const ACOES_PLANOS = {
   "planos-sub"(d) {
+    MENU_ABERTO.planos = false;
     T.subs.planos = PL_SUBS.some(([v]) => v === d.v) ? d.v : "voos"; T.planoAberto = null; T.processoAberto = null; T.ordenar = null;
     if (typeof procPararGravacao === "function") procPararGravacao();  // telas-processos.js: a gravacao nao segue sem a tela do processo
     if (T.subs.planos === "hangar" && typeof hgPedirArquivo === "function") hgPedirArquivo();  // o arquivo do equilibrio: ao entrar, nunca ao desenhar

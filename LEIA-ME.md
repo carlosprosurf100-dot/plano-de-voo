@@ -6,7 +6,8 @@ Android e no PC. Um usuário por banco (veja [Outras pessoas](#outras-pessoas)).
 
 A versão 4.0 ("cabine nova") trocou as telas e manteve o banco, as regras, o app Android e o Ditado. São
 seis abas (Hoje · Entrada · Ações · Planos · Memória · Financeiro, esta desde a 5.7), a busca em tudo e os Ajustes no cabeçalho, e o "+"
-para capturar de qualquer tela. Para voltar ao 3.0, veja [Voltar para o 3.0](#voltar-para-o-30).
+para capturar de qualquer tela. No alto da Memória, das Ações e dos Planos, quando alguma aba não cabe, o "▾ Mais" abre
+todas sem arrastar (desde a 5.8). Para voltar ao 3.0, veja [Voltar para o 3.0](#voltar-para-o-30).
 Desde a 4.4 a cor da marca é violeta (no site, no app, nos ícones e no atalho do PC) e o visual é mais futurista.
 
 - **Site:** https://carlosprosurf100-dot.github.io/plano-de-voo/

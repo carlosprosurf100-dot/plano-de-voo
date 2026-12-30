@@ -125,6 +125,7 @@ function pintarPagina() {
   nomearFichas(palco);
   if (typeof aplicarBlocos === "function") aplicarBlocos(palco);  // blocos.js: a chave de cada bloco e os escondidos
   mostrarEscolhidas(palco);
+  marcarMenusQueTransbordam();  // componentes.js: o "Mais" do menu de abas
   preencherFotos(palco);
   preencherAnexos(palco);
   voltarPosicoes(palco);

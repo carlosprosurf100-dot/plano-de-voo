@@ -183,7 +183,7 @@ function acDesenharFiltros() {
 function telaAcoes() {
   const sub = acSubAtual();
   const nVencidas = acVencidas().length, subs = AC_SUBS.map(([v, n]) => [v, v === "vencidos" && nVencidas ? `${n} · ${nVencidas}` : n]);
-  const trilho = `<nav class="ac-subs" aria-label="Listas de ações">${pilulas(subs, sub, "acoes-sub")}${ajuda("acoes")}</nav>`;
+  const trilho = menuDeAbas("acoes", subs, sub, "acoes-sub", "acoes", "Listas de ações");
   const corpo = sub === "todas" || sub === "proximas" ? acComFiltros(sub)
     : sub === "vencidos" ? acVencidos()
     : sub === "aguardando" ? acAguardando()
@@ -272,7 +272,7 @@ function acNovoDaLinha(form, campos) {
 registrarTela("acoes", telaAcoes);
 registrarAba("acoes", "Ações", ICO.acoes, 3);
 registrarAcoes({
-  "acoes-sub"(d) { T.subs.acoes = AC_SUBS.some(([v]) => v === d.v) ? d.v : "todas"; desenhar(); },
+  "acoes-sub"(d) { MENU_ABERTO.acoes = false; T.subs.acoes = AC_SUBS.some(([v]) => v === d.v) ? d.v : "todas"; desenhar(); },
   filtrar() { if (!toqueRepetido()) abrirFiltros(); },
   /* as pilulas da folha: o mesmo valor de novo nao muda nada, entao o eco do toque nao precisa de trava */
   filtro(d) { mudarFiltro(d.g, d.v); },
