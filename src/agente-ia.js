@@ -227,9 +227,10 @@ const ACOES_IA = {
 /* Na ficha da triagem nada se grava antes do Salvar e proximo: marcar e desmarcar so mudam a tela (como o iaTirar). */
 function iaNaTriagem(id, marcar) {
   const f = fxFichaDe(id);
-  if (!f || !f.Tr || f.E.ab.ia) return false;
+  if (!f || !f.Tr) return false;
   fxMexer(E => {
-    if (marcar) { E.ia = { agente: "", link: "", pedido: iaPedidoPadrao(E) }; return; }
+    E.iaNova = marcar;
+    if (marcar) { E.ia = { agente: "", link: "", pedido: (E.ab.ia && E.ab.ia.pedido) || iaPedidoPadrao(E) }; return; }
     if (E.quem === E.ia.agente) E.quem = "";
     if (E.lista === "aguardando") E.lista = E.comoLista = "proximas";
     E.ia = null;

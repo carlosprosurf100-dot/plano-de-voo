@@ -193,7 +193,7 @@ function triPreenchido(it, Tr, opcao) {
   else if (opcao === "ia") {
     /* "para mandar": a linha da aba Com IA oferece Copiar pedido e Mandei (nada fora do app le o quem). Fica em
        Aguardando, de Claude, ate ele marcar Mandei. */
-    iaMarcar(c, { agente: "Claude", pedido: iaPedidoPadrao(c) });
+    iaMarcar(c, { agente: "Claude", pedido: (iaDe(c) || {}).pedido });  // o pedido que o item ja tem fica
     c.lista = "aguardando";
     c.quem = "Claude";
   } else if (opcao === "anotacao") triNaPasta(c, Tr);
@@ -204,6 +204,7 @@ function triAbrirFicha(Tr, it, opcao) {
   const f = folhaAtual;
   f.E = fxNovoEstado(it, triPreenchido(it, Tr, opcao));
   f.id = it.id;
+  f.E.iaNova = opcao === "ia";  // o salvar marca de novo, mesmo no item que ja tem agente (salvarItem)
   f.opcoesDosPassos = () => ({ ordenando: f.E.ordenando });
   Tr.ficha = opcao;
   const [secao, foco] = { agendar: ["quando", "#e-dia"], esperar: ["ligacoes", "#e-quem"], ia: ["ligacoes", "#e-ia-pedido"] }[opcao] || [];

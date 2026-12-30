@@ -378,7 +378,9 @@ function fxCorpoLigacoes(it, E) {
   /* a lista do que esta ligado vem primeiro (4.5): plano, escala, mae, passos e processo */
   let h = mpLigacoesDaFicha(it) + (L !== "origem" ? campo("Plano de voo e escala", `<select id="e-plano">${fxOpcoesDePlano(it, E)}</select>`, "planos") : "");
   /* o agente escolhido e ainda nao salvo (a triagem) tambem mostra a secao */
-  h += iaSecaoDaFicha(Object.assign({}, it, { lista: L }, E.ia ? { ia: Object.assign({}, it.ia || { estado: "mandar", ajustes: [] }, E.ia) } : {}), !!E.ia && !E.ab.ia);
+  const nova = E.iaNova ? { estado: "mandar", ajustes: [] } : {};
+  const agente = E.ia ? { ia: Object.assign({}, it.ia || { estado: "mandar", ajustes: [] }, E.ia, nova) } : E.ab.ia ? { ia: null } : {};
+  h += iaSecaoDaFicha(Object.assign({}, it, { lista: L }, agente), !!E.ia && (!E.ab.ia || !!E.iaNova));
   h += campo("Esperando de quem", `<input type="text" id="e-quem" value="${esc(E.quem)}" autocomplete="off" placeholder="Nome da pessoa ou empresa">`, "aguardando");
   return h;
 }
@@ -604,15 +606,16 @@ async function salvarItem(id, extra = {}) {
   if (E.nota.trim() !== A.nota.trim()) it.nota = E.nota.trim();
   if (E.ctxs && !mesmosLugares(E.ctxs, A.ctxs)) porLugares(it, E.ctxs);  // o id de um local apagado fica, se ele nao mexeu
   if ((Number(E.minutos) || null) !== (Number(A.minutos) || null)) it.minutos = Math.min(600, Math.max(1, Math.round(Number(E.minutos)))) || null;
-  /* o agente escolhido antes de a tarefa ter um (a triagem). So vale se a lista da tela for Proximas acoes ou
-     Aguardando, e nunca troca a lista: a que ele escolheu e a que fica */
-  if (E.ia && !A.ia && !iaDe(it) && (lista === "proximas" || lista === "aguardando")) {
-    const daVez = it.lista;
+  /* o agente escolhido antes de a tarefa ter um, ou marcado de novo na triagem (E.iaNova). So vale se a lista da tela for
+     Proximas acoes ou Aguardando, e nunca troca a lista nem o quem: o que a tela mostra e o que fica */
+  if (E.ia && (E.iaNova || (!A.ia && !iaDe(it))) && (lista === "proximas" || lista === "aguardando")) {
+    const daVez = { lista: it.lista, quem: it.quem };
     iaMarcar(it, E.ia);
-    it.lista = daVez;
+    Object.assign(it, daVez);
   }
+  if (A.ia && !E.ia && iaDe(it)) it.ia = null;  // desmarcado na ficha da triagem
   if (E.quem.trim() !== A.quem.trim()) it.quem = E.quem.trim();
-  if (f === folhaAtual) iaGravarDaFicha(it, A.ia);
+  if (f === folhaAtual && !E.iaNova) iaGravarDaFicha(it, A.ia);  // a marca nova ja levou os campos, ou nao vale
   /* fotos e anexos: so os que ele tirou saem; os que chegaram por outro aparelho ficam */
   const fotosTiradas = A.fotos.filter(x => !E.fotos.includes(x)), anexosTirados = A.anexos.filter(a => !E.anexos.some(b => b.caminho === a.caminho)).map(a => a.caminho);
   if (fotosTiradas.length) it.fotos = (it.fotos || []).filter(x => !fotosTiradas.includes(x));

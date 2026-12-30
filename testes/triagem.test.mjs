@@ -508,3 +508,59 @@ test("repetir na triagem cria a serie", async () => {
   assert.ok(m.it("a").serie && m.it("a").serie.id);
   assert.equal(m.r(`PV.cfg["serie." + PV.itens.get("a").serie.id].regra.tipo`), "dia");
 });
+
+/* o item que ja tem IA e voltou para a Entrada (a ficha deixa trocar a Lista sem tirar o agente) */
+const IA_ANTIGA = { estado: "revisar", agente: "Outro", link: "", pedido: "Pedido antigo", ajustes: [{ em: 1, texto: "de novo" }], desde: 1 };
+const comIa = () => carregar({ agoraEm: AGORA, itens: [entrada("a", { ia: IA_ANTIGA }), entrada("b")] });
+
+test("item que ja tem IA: desmarcar na ficha da triagem so grava no Salvar e proximo", async () => {
+  const m = comIa();
+  m.r('triar("proxima", "a")');
+  m.semTrava();
+  await m.r('ACOES_IA["ia-tirar"]({ id: "a" })');
+  assert.deepEqual([m.r("__gravou.length"), folha(m).atual, m.it("a").lista], [0, "a", "entrada"]);
+  assert.match(m.html(), /data-acao="ia-marcar"/);
+  assert.ok(!m.html().includes('id="e-ia-agente"'), "a secao mostra o que vai ser gravado");
+  await salvar(m);
+  assert.equal(gravacoes(m, "a"), 1);
+  assert.deepEqual([m.it("a").lista, m.it("a").ia || null], ["proximas", null]);
+});
+
+test("item que ja tem IA: Para a IA abre a secao, volta a para mandar e guarda o pedido", async () => {
+  const m = comIa();
+  m.r('var __foco = []; { const real = redesenharFolha; redesenharFolha = s => { __foco.push(s); return real(s); }; } triar("ia", "a")');
+  assert.equal(m.r("__foco.at(-1)"), "#e-ia-pedido");
+  assert.match(m.html(), /<details class="ia-ficha" open>/);
+  assert.match(m.html(), /Estado: <b>Para mandar<\/b>/);
+  assert.match(m.html(), /<textarea id="e-ia-pedido"[^>]*>Pedido antigo<\/textarea>/);
+  await salvar(m);
+  const a = m.it("a");
+  assert.deepEqual([a.lista, a.quem, a.ia.estado, a.ia.agente, a.ia.pedido], ["aguardando", "Claude", "mandar", "Claude", "Pedido antigo"]);
+});
+
+test("item que ja tem IA: Para a IA com a lista de volta na Entrada deixa o agente como estava", async () => {
+  const m = comIa();
+  m.r('triar("ia", "a")');
+  m.preencher({ "e-lista": "entrada", "e-ia-agente": "Claude", "e-ia-link": "", "e-ia-pedido": "Pedido antigo" });
+  await salvar(m);
+  assert.deepEqual([m.it("a").lista, m.it("a").ia.estado, m.it("a").ia.agente], ["entrada", "revisar", "Outro"]);
+});
+
+test("item que ja tem IA: Para a IA mantem o quem que a tela mostra", async () => {
+  const m = carregar({ agoraEm: AGORA, itens: [entrada("a", { quem: "Claude", ia: Object.assign({}, IA_ANTIGA, { agente: "Claude" }) })] });
+  m.r('triar("ia", "a")');
+  await salvar(m);
+  assert.equal(m.it("a").quem, "Claude");
+});
+
+test("fora da triagem, desmarcar e marcar na ficha continuam gravando na hora", async () => {
+  const m = comIa();
+  m.r('abrirEdicao("a")');
+  m.semTrava();
+  await m.r('ACOES_IA["ia-tirar"]({ id: "a" })');
+  assert.deepEqual([m.it("a").ia || null, m.r("pilhaDeFolhas.length")], [null, 0]);
+  m.r('var x = PV.itens.get("a"); x.lista = "proximas"; abrirEdicao("a")');
+  m.semTrava();
+  await m.r('ACOES_IA["ia-marcar"]({ id: "a" })');
+  assert.equal(m.it("a").ia.estado, "mandar");
+});
