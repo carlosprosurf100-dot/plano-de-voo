@@ -50,4 +50,19 @@ public class AvisosTest {
         assertArrayEquals(new String[]{"Amanhã", "Outro dia…"}, Avisos.rotulosDoAviso(true, true));
         assertArrayEquals(new String[]{"Outro dia…"}, Avisos.rotulosDoAviso(true, false));
     }
+
+    @Test public void botoesDoAvisoNormaisNaoTemFeito() {
+        confere(Avisos.botoesDoAviso(false, true),
+            new String[]{"Adiar aviso", "resposta", "adiar"},
+            new String[]{"Abrir tarefa", "abrir", "tarefa"},
+            new String[]{"Já vi", "resposta", "visto"});
+    }
+
+    @Test public void botoesDoAvisoAdiando() {
+        confere(Avisos.botoesDoAviso(true, true),
+            new String[]{"Amanhã", "resposta", "amanha"},
+            new String[]{"Outro dia…", "abrir", "outro-dia"});
+        confere(Avisos.botoesDoAviso(true, false),
+            new String[]{"Outro dia…", "abrir", "outro-dia"});
+    }
 }

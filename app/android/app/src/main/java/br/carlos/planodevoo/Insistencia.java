@@ -105,7 +105,7 @@ final class Insistencia {
         PendingIntent pi = alarme(ctx, Sequencia.chave(estado));
         try {
             if (Agenda.podeExato(ctx)) {
-                am.setAlarmClock(new AlarmManager.AlarmClockInfo(quando, Avisos.abrirTarefa(ctx, estado.optString("item"))), pi);
+                am.setAlarmClock(new AlarmManager.AlarmClockInfo(quando, Avisos.abrirTarefa(ctx, Antecipados.tarefaDe(estado))), pi);
                 return;
             }
         } catch (SecurityException semPermissao) { /* tirou a permissao agora mesmo: usa o comum */ }
@@ -145,7 +145,7 @@ final class Insistencia {
     static void comecarAtrasados(Context ctx, JSONArray vencidos, Set<String> respondidos, Set<String> menosEstes) {
         for (int i = 0; vencidos != null && i < vencidos.length(); i++) {
             JSONObject l = vencidos.optJSONObject(i);
-            if (l == null || respondidos.contains(Sequencia.chaveDoLembrete(l)) || menosEstes.contains(l.optString("id"))) continue;
+            if (l == null || respondidos.contains(Sequencia.chaveDoLembrete(l)) || menosEstes.contains(Antecipados.tarefaDe(l))) continue;
             comecar(ctx, l, Long.valueOf(System.currentTimeMillis() + DAQUI_A_POUCO));
         }
     }
@@ -229,17 +229,28 @@ final class Insistencia {
         Avisos.tirarTodas(ctx);
     }
 
-    /** [{ item, quando, alarme }] das sequencias em andamento, para a pagina conferir. */
+    /** [{ item, quando, alarme }] das sequencias em andamento, para a pagina conferir; no aviso antes, tambem
+     *  { tarefa, dias, ancora } (ver provaDeFim, em src/avisos.js). */
     static synchronized JSONArray tocando(Context ctx) {
         JSONArray saida = new JSONArray();
         JSONObject todos = estados(ctx);
         for (Iterator<String> i = todos.keys(); i.hasNext(); ) {
             JSONObject e = todos.optJSONObject(i.next());
             try {
-                if (e != null) saida.put(new JSONObject().put("item", e.optString("item")).put("quando", e.optString("quando")).put("alarme", e.optString("alarme")));
+                if (e != null) saida.put(resumoTocando(e));
             } catch (JSONException ignorado) { /* pula */ }
         }
         return saida;
+    }
+
+    static JSONObject resumoTocando(JSONObject e) throws JSONException {
+        return levarAviso(e, new JSONObject().put("item", e.optString("item")).put("quando", e.optString("quando")).put("alarme", e.optString("alarme")));
+    }
+
+    /** Copia o que faz de um estado um aviso antes (nada, num lembrete comum). */
+    private static JSONObject levarAviso(JSONObject de, JSONObject para) throws JSONException {
+        for (String campo : new String[]{"tarefa", "dias", "ancora"}) if (de.has(campo)) para.put(campo, de.get(campo));
+        return para;
     }
 
     // ---- conferir com o banco ---------------------------------------------------------------
@@ -251,8 +262,9 @@ final class Insistencia {
             String chave = i.next();
             JSONObject e = todos.optJSONObject(chave);
             if (e == null) continue;
-            JSONObject item = itens.get(e.optString("item"));
-            boolean prova = !mudadosNaPagina.contains(e.optString("item")) && (item != null || listaInteira);
+            String tarefa = Antecipados.tarefaDe(e);
+            JSONObject item = itens.get(tarefa);
+            boolean prova = !mudadosNaPagina.contains(tarefa) && (item != null || listaInteira);
             agir(ctx, e, Sequencia.decidir(e, item, prova, respondidos.contains(chave)), item, tipos);
         }
     }
@@ -263,9 +275,9 @@ final class Insistencia {
         else if (decisao == Sequencia.Decisao.TROCA) trocar(ctx, chave, Agenda.lembreteDoItem(item, tipos, fabrica(ctx)));
     }
 
-    private static JSONObject lembreteDoEstado(JSONObject e) throws JSONException {
-        return new JSONObject().put("id", e.getString("item")).put("titulo", e.optString("titulo")).put("quando", e.getLong("quandoMs"))
-            .put("quandoTexto", e.getString("quando")).put("alarme", e.optString("alarme")).put("plano", e.getJSONObject("plano")).put("escolhido", 0);
+    static JSONObject lembreteDoEstado(JSONObject e) throws JSONException {
+        return levarAviso(e, new JSONObject().put("id", e.getString("item")).put("titulo", e.optString("titulo")).put("quando", e.getLong("quandoMs"))
+            .put("quandoTexto", e.getString("quando")).put("alarme", e.optString("alarme")).put("plano", e.getJSONObject("plano")).put("escolhido", 0));
     }
 
     private static String detalhe(JSONObject e) {
@@ -291,7 +303,7 @@ final class Insistencia {
                 Nuvem.Situacao s = situacoes.get(chave);
                 boolean veio = s != null;
                 JSONObject item = veio && s.item != null ? Respostas.aplicar(s.item, respostas) : null;
-                Sequencia.Decisao d = Sequencia.decidir(e, item, veio && !mudadosNaPagina.contains(e.optString("item")),
+                Sequencia.Decisao d = Sequencia.decidir(e, item, veio && !mudadosNaPagina.contains(Antecipados.tarefaDe(e)),
                     respondidos.contains(chave) || (veio && s.respondido));
                 if (d != Sequencia.Decisao.SEGUE) {
                     agir(ctx, e, d, item, veio ? s.tipos : null);

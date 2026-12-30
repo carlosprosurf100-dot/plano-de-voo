@@ -43,11 +43,13 @@ public class ConferirWorker extends Worker {
             boolean inteira = itens.length() < 1000;  // o banco devolve no maximo 1.000: acima disso, ausencia nao prova nada
             JSONArray tipos = Nuvem.tipos(ctx);
             Set<String> respondidos = Nuvem.respondidos(ctx);
+            Map<String, String> avisos = Nuvem.respostasDeAvisos(ctx);
             // as deste celular, lidas DEPOIS do banco: um Feito sem internet nao volta a tocar, e um Adiar nao perde o alarme
             List<JSONObject> locais = Insistencia.respostasLocais(ctx);
             respondidos.addAll(Respostas.chaves(locais));
+            Nuvem.somarAvisos(avisos, locais);  // um "Já vi" ou "Amanhã" ainda na fila tambem vale
             itens = Agenda.comRespostas(itens, locais);
-            JSONObject grupos = Agenda.lembretesDosItens(itens, tipos, Insistencia.fabrica(ctx), respondidos, System.currentTimeMillis());
+            JSONObject grupos = Agenda.lembretesDosItens(itens, tipos, Insistencia.fabrica(ctx), respondidos, avisos, System.currentTimeMillis());
             Agenda.reagendar(ctx, Agenda.paraOConferidor(ctx, grupos.getJSONArray("lembretes")));
             Map<String, JSONObject> porId = new HashMap<>();
             for (int i = 0; i < itens.length(); i++) porId.put(itens.getJSONObject(i).optString("id"), itens.getJSONObject(i));

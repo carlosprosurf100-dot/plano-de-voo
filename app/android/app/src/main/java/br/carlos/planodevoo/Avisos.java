@@ -20,6 +20,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.TimeZone;
 
 /**
  * As notificacoes dos lembretes, com Feito, Adiar e Visto. As dos avisos insistentes ficam num canal
@@ -100,6 +101,35 @@ final class Avisos {
         return podeAmanha ? new String[]{"Amanhã", "Outro dia…"} : new String[]{"Outro dia…"};
     }
 
+    /** As linhas de botoes do aviso antes, como em rotulos. Pura, para testar. */
+    static List<String[]> botoesDoAviso(boolean adiando, boolean podeAmanha) {
+        List<String[]> l = new ArrayList<>();
+        String[] r = rotulosDoAviso(adiando, podeAmanha);
+        if (!adiando) {
+            l.add(new String[]{r[0], "resposta", "adiar"});
+            l.add(new String[]{r[1], "abrir", "tarefa"});
+            l.add(new String[]{r[2], "resposta", "visto"});
+            return l;
+        }
+        if (podeAmanha) l.add(new String[]{r[0], "resposta", "amanha"});
+        l.add(new String[]{r[r.length - 1], "abrir", "outro-dia"});
+        return l;
+    }
+
+    /**
+     * Abre o app a partir de um aviso antes: a tarefa, ou a folha de adiar o aviso ("outro-dia"). O `calar` para o
+     * som neste celular (ver MainActivity); nada e gravado, e a tarefa nao muda.
+     */
+    private static PendingIntent abrirDoAviso(Context ctx, JSONObject aviso, String opcao) {
+        String chave = Sequencia.chaveDoLembrete(aviso), tarefa = Antecipados.tarefaDe(aviso);
+        String link = "outro-dia".equals(opcao) ? Agenda.linkDoAviso(tarefa, aviso.optString("quandoTexto"), aviso.optInt("dias"))
+            : "planodevoo://item?id=" + Uri.encode(tarefa);
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link), ctx, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("calar", chave);
+        // codigo proprio: com o 0 de abrirTarefa, um tomaria os extras do outro
+        return PendingIntent.getActivity(ctx, Agenda.codigo(chave + "|" + opcao), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     /** Botao que abre o app na tarefa: Activity direta (o Android 12+ barra "trampolim"), e a MainActivity cala o aviso. */
     private static NotificationCompat.Action abrir(Context ctx, JSONObject lembrete, String rotulo, String opcao) {
         String chave = Sequencia.chaveDoLembrete(lembrete);
@@ -111,6 +141,16 @@ final class Avisos {
     }
 
     private static void botoes(Context ctx, NotificationCompat.Builder n, JSONObject lembrete, String detalhe, boolean adiando, boolean comFeito) {
+        if (Antecipados.ehAviso(lembrete)) {  // os mesmos com a tela bloqueada: nenhum deles conclui nada
+            boolean podeAmanha = Antecipados.podeAmanha(lembrete, System.currentTimeMillis(), TimeZone.getDefault());
+            for (String[] r : botoesDoAviso(adiando, podeAmanha)) {
+                n.addAction("abrir".equals(r[1])
+                    ? new NotificationCompat.Action.Builder(0, r[0], abrirDoAviso(ctx, lembrete, r[2]))
+                        .setAuthenticationRequired(false).setShowsUserInterface(true).build()
+                    : botao(ctx, lembrete, detalhe, r[0], r[2]));
+            }
+            return;
+        }
         for (String[] r : rotulos(adiando, comFeito)) {
             n.addAction("abrir".equals(r[1]) ? abrir(ctx, lembrete, r[0], r[2]) : botao(ctx, lembrete, detalhe, r[0], r[2]));
         }
@@ -144,7 +184,7 @@ final class Avisos {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(insistente ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(!insistente)  // tocar no texto abre a tarefa; nos insistentes isso nao e resposta
-            .setContentIntent(abrirTarefa(ctx, lembrete.optString("id")));
+            .setContentIntent(Antecipados.ehAviso(lembrete) ? abrirDoAviso(ctx, lembrete, "tarefa") : abrirTarefa(ctx, lembrete.optString("id")));
     }
 
     private static PendingIntent abrirLink(Context ctx, String link, int codigo) {

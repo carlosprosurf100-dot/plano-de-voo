@@ -18,6 +18,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -232,6 +233,32 @@ public final class Nuvem {
         return chaves;
     }
 
+    /** As respostas dos avisos antes, no formato de Antecipados ("id@momento" -> `ate`), das 1.000 mais novas. */
+    static Map<String, String> respostasDeAvisos(Context ctx) throws Exception {
+        return mapaDeAvisos(ler(ctx, "respostas?select=item,quando,resposta,ate&item=like.*:av*&order=em.desc&limit=1000"));
+    }
+
+    /** As linhas do banco, da mais nova para a mais velha -> o Map dos avisos. */
+    static Map<String, String> mapaDeAvisos(JSONArray linhas) {
+        List<JSONObject> l = new ArrayList<>();
+        for (int i = 0; i < linhas.length(); i++) l.add(linhas.optJSONObject(i));
+        Map<String, String> mapa = new HashMap<>();
+        somarAvisos(mapa, l);
+        return mapa;
+    }
+
+    /**
+     * Junta ao Map as respostas de aviso destas linhas (o que nao for aviso fica de fora). Chave que ja esta la
+     * fica como esta: vale a primeira, como na pagina.
+     */
+    static void somarAvisos(Map<String, String> mapa, List<JSONObject> linhas) {
+        for (JSONObject r : linhas) {
+            if (r == null || Antecipados.lerId(r.optString("item")) == null) continue;
+            String chave = Respostas.chave(r);
+            if (!mapa.containsKey(chave)) mapa.put(chave, "adiado".equals(r.optString("resposta")) ? Agenda.texto(r, "ate") : "");
+        }
+    }
+
     /** O que o banco diz agora sobre um lembrete. item null = a tarefa nao existe mais. */
     static final class Situacao {
         JSONObject item;
@@ -241,13 +268,16 @@ public final class Nuvem {
 
     private static Situacao situacao(Context ctx, JSONObject estado) throws Exception {
         String item = URLEncoder.encode(estado.getString("item"), "UTF-8"), quando = URLEncoder.encode(estado.getString("quando"), "UTF-8");
+        // no aviso antes, a resposta e do aviso (`item`) e a tarefa lida e a dele
+        String tarefa = URLEncoder.encode(Antecipados.tarefaDe(estado), "UTF-8");
         Situacao s = new Situacao();
         JSONArray respostas = ler(ctx, "respostas?select=id&limit=1&item=eq." + item + "&quando=eq." + quando);
         s.respondido = respostas.length() > 0;
         if (s.respondido) return s;
-        JSONArray itens = ler(ctx, "itens?select=dados&limit=1&id=eq." + item);
+        JSONArray itens = ler(ctx, "itens?select=dados&limit=1&id=eq." + tarefa);
         s.item = itens.length() > 0 ? itens.getJSONObject(0).getJSONObject("dados") : null;
-        if (s.item != null && !Tipos.assinatura(s.item.opt("alarme")).equals(estado.optString("alarme"))) s.tipos = tipos(ctx);
+        // o aviso antes nunca troca de sequencia: nao precisa dos tipos
+        if (s.item != null && !Antecipados.ehAviso(estado) && !Tipos.assinatura(s.item.opt("alarme")).equals(estado.optString("alarme"))) s.tipos = tipos(ctx);
         return s;
     }
 

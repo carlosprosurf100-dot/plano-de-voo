@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.TimeZone;
@@ -32,10 +33,35 @@ public class RespostaReceiver extends BroadcastReceiver {
                 Avisos.mostrar(ctx, lembrete, in.getStringExtra("detalhe"), true);
                 return;
             }
-            responder(ctx, lembrete, chave, opcao);
+            if (Antecipados.ehAviso(lembrete)) responderAviso(ctx, lembrete, chave, opcao);
+            else responder(ctx, lembrete, chave, opcao);
         } catch (Exception estragado) {
             // botao de uma versao antiga, sem os dados: nada a fazer
         }
+    }
+
+    /**
+     * A linha de uma resposta a um aviso antes: nunca se aplica na tarefa. Adiado leva junto a copia do aviso no
+     * momento novo (`lembrete`, que so fica no celular).
+     */
+    static JSONObject linhaDoAviso(JSONObject lembrete, String resposta, String ate, long em) throws JSONException {
+        JSONObject linha = new JSONObject().put("item", lembrete.getString("id")).put("quando", lembrete.getString("quandoTexto"))
+            .put("resposta", resposta).put("ate", ate == null ? JSONObject.NULL : ate).put("aplicar", false).put("em", em);
+        if (ate != null) linha.put("lembrete", new JSONObject(lembrete.toString()).put("quandoTexto", ate)
+            .put("quando", Agenda.quandoEmMs(ate)).put("escolhido", em));
+        return linha;
+    }
+
+    /** "Já vi" e "Amanhã" de um aviso antes. Amanha que nao cabe mais (e qualquer outra opcao): so cala. */
+    private static void responderAviso(Context ctx, JSONObject lembrete, String chave, String opcao) throws Exception {
+        long agora = System.currentTimeMillis();
+        String ate = "amanha".equals(opcao) ? Antecipados.adiarPara(lembrete.getString("quandoTexto"), lembrete.getString("ancora"),
+            opcao, agora, TimeZone.getDefault()) : null;
+        if (!"visto".equals(opcao) && ate == null) {
+            Insistencia.parar(ctx, chave);
+            return;
+        }
+        guardarECalar(ctx, linhaDoAviso(lembrete, ate == null ? "visto" : "adiado", ate, agora).put("dono", Nuvem.usuario(ctx)), chave);
     }
 
     private static void responder(Context ctx, JSONObject lembrete, String chave, String opcao) throws Exception {
@@ -44,12 +70,16 @@ public class RespostaReceiver extends BroadcastReceiver {
         JSONObject linha = new JSONObject().put("dono", Nuvem.usuario(ctx)).put("item", lembrete.getString("id"))
             .put("quando", lembrete.getString("quandoTexto")).put("resposta", visto ? "visto" : feito ? "feito" : "adiado")
             .put("ate", JSONObject.NULL).put("aplicar", !visto).put("em", agora);
-        JSONObject novo = null;
         if (!visto && !feito) {
             String ate = Sequencia.adiarPara(lembrete.getString("quandoTexto"), opcao, agora, TimeZone.getDefault());
-            novo = new JSONObject(lembrete.toString()).put("quandoTexto", ate).put("quando", Agenda.quandoEmMs(ate)).put("escolhido", agora);
+            JSONObject novo = new JSONObject(lembrete.toString()).put("quandoTexto", ate).put("quando", Agenda.quandoEmMs(ate)).put("escolhido", agora);
             linha.put("ate", ate).put("lembrete", novo);  // `lembrete` so fica no celular (ver Agenda.comLocais)
         }
+        guardarECalar(ctx, linha, chave);
+    }
+
+    /** Guarda a resposta, cala e, se foi um adiar (`lembrete` na linha), ja arma o momento novo. */
+    private static void guardarECalar(Context ctx, JSONObject linha, String chave) throws Exception {
         boolean guardou;
         try {
             guardou = Respostas.guardar(Insistencia.pastaDasRespostas(ctx), linha);  // antes de calar: se o app morrer, a resposta vale
@@ -57,6 +87,7 @@ public class RespostaReceiver extends BroadcastReceiver {
             Insistencia.parar(ctx, chave);
         }
         if (!guardou) return;  // toque repetido: ja vale a primeira
+        JSONObject novo = linha.optJSONObject("lembrete");
         if (novo != null) Agenda.armarUm(ctx, novo);
         EntradaWorker.enviar(ctx);
         PlanoPlugin.avisarRespondeu(ctx);
