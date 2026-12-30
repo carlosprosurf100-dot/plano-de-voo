@@ -102,7 +102,10 @@ function marcarMenusQueTransbordam(raiz = document) {
 if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("resize", () => marcarMenusQueTransbordam());
 if (typeof document !== "undefined" && document.fonts && document.fonts.addEventListener)
   document.fonts.addEventListener("loadingdone", () => marcarMenusQueTransbordam());
-registrarAcoes({ "menu-abas"(d) { MENU_ABERTO[d.v] = !MENU_ABERTO[d.v]; desenhar(); } });
+/* abrir e fechar mudam os botoes de lugar debaixo do dedo: o segundo toque e eco (trava do toque duplo, nucleo.js) */
+registrarAcoes({ "menu-abas"(d) { if (toqueRepetido()) return; botoesMudaram(); MENU_ABERTO[d.v] = !MENU_ABERTO[d.v]; desenhar(); } });
+/* escolher uma aba fecha o menu; estando aberto, os botoes mudam de lugar */
+function fecharMenuDeAbas(nome) { if (MENU_ABERTO[nome]) botoesMudaram(); MENU_ABERTO[nome] = false; }
 
 /* O rotulo aponta para o controle (pelo id) e o "?" fica fora dele: dentro de um label, tocar no texto apertaria o "?". */
 function campo(rotulo, html, chaveAjuda) {

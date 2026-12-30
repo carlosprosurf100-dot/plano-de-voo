@@ -243,7 +243,8 @@ registrarAcoes(ACOES_ANOTACOES);
 registrarAcoes({
   /* a pilula (de novo na mesma, recarrega) */
   "memoria-sub"(d) {
-    MENU_ABERTO.memoria = false;
+    if (toqueRepetido()) return;
+    fecharMenuDeAbas("memoria");
     T.subs.memoria = MEM_SUBS.some(([v]) => v === d.v) ? d.v : "listas";
     memAoEntrar();
     desenhar();

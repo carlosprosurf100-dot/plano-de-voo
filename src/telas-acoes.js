@@ -272,7 +272,7 @@ function acNovoDaLinha(form, campos) {
 registrarTela("acoes", telaAcoes);
 registrarAba("acoes", "Ações", ICO.acoes, 3);
 registrarAcoes({
-  "acoes-sub"(d) { MENU_ABERTO.acoes = false; T.subs.acoes = AC_SUBS.some(([v]) => v === d.v) ? d.v : "todas"; desenhar(); },
+  "acoes-sub"(d) { if (toqueRepetido()) return; fecharMenuDeAbas("acoes"); T.subs.acoes = AC_SUBS.some(([v]) => v === d.v) ? d.v : "todas"; desenhar(); },
   filtrar() { if (!toqueRepetido()) abrirFiltros(); },
   /* as pilulas da folha: o mesmo valor de novo nao muda nada, entao o eco do toque nao precisa de trava */
   filtro(d) { mudarFiltro(d.g, d.v); },

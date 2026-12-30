@@ -603,7 +603,8 @@ function plLerLinha(form) {
 }
 const ACOES_PLANOS = {
   "planos-sub"(d) {
-    MENU_ABERTO.planos = false;
+    if (toqueRepetido()) return;
+    fecharMenuDeAbas("planos");
     T.subs.planos = PL_SUBS.some(([v]) => v === d.v) ? d.v : "voos"; T.planoAberto = null; T.processoAberto = null; T.ordenar = null;
     if (typeof procPararGravacao === "function") procPararGravacao();  // telas-processos.js: a gravacao nao segue sem a tela do processo
     if (T.subs.planos === "hangar" && typeof hgPedirArquivo === "function") hgPedirArquivo();  // o arquivo do equilibrio: ao entrar, nunca ao desenhar

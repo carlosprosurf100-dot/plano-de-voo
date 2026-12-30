@@ -46,6 +46,7 @@ test("Ações e Planos usam o menu", () => {
 test("escolher uma aba fecha o menu", () => {
   const m = carregar();
   for (const [nome, v] of [["memoria", "performance"], ["acoes", "matriz"], ["planos", "mapa"]]) {
+    m.semTrava();
     m.r(`T.rota = "${nome}"; MENU_ABERTO.${nome} = true; ACOES["${nome}-sub"]({ v: "${v}" })`);
     assert.equal(aberto(m, nome), false, nome);
     assert.equal(m.r(`T.subs.${nome}`), v);
@@ -57,6 +58,7 @@ test("o botão alterna, só o menu daquela tela, e redesenha", () => {
   const antes = m.r("__desenhou");
   m.r('ACOES["menu-abas"]({ v: "planos" })');
   assert.equal(aberto(m, "planos"), true);
+  m.semTrava();
   m.r('ACOES["menu-abas"]({ v: "planos" })');
   assert.equal(aberto(m, "planos"), false);
   assert.deepEqual([aberto(m, "memoria"), aberto(m, "acoes")], [false, false]);
@@ -113,4 +115,28 @@ test("trocar de aba principal fecha os menus; voltar acha fechado", () => {
   m.r('navegar("hoje"); navegar("memoria")');
   assert.deepEqual([aberto(m, "memoria"), aberto(m, "acoes"), aberto(m, "planos")], [false, false, false]);
   assert.ok(!nav(m.r("telaMemoria()"), "memoria").includes("data-aberto"));
+});
+
+/* o toque duplo: abrir ou fechar o menu muda os botoes de lugar debaixo do dedo; o segundo toque e eco (nucleo.js) */
+test("o segundo toque logo depois não desfaz o abrir do menu", () => {
+  const m = carregar();
+  m.r('ACOES["menu-abas"]({ v: "planos" }); ACOES["menu-abas"]({ v: "planos" })');
+  assert.equal(aberto(m, "planos"), true);
+});
+
+test("o segundo toque logo depois do ▾ Mais não escolhe aba", () => {
+  for (const [nome, v] of [["memoria", "performance"], ["acoes", "matriz"], ["planos", "hangar"]]) {
+    const m = carregar();
+    m.r(`T.rota = "${nome}"; ACOES["menu-abas"]({ v: "${nome}" }); ACOES["${nome}-sub"]({ v: "${v}" })`);
+    assert.equal(aberto(m, nome), true, nome);
+    assert.notEqual(m.r(`T.subs.${nome}`), v, nome);
+  }
+});
+
+test('o segundo toque depois do ▴ Menos, ou de escolher no menu aberto, não abre o "+ Lista"', () => {
+  for (const primeiro of ['ACOES["menu-abas"]({ v: "memoria" })', 'ACOES["memoria-sub"]({ v: "listas" })']) {
+    const m = carregar();
+    m.r(`T.rota = "memoria"; MENU_ABERTO.memoria = true; ${primeiro}; ACOES["ls-nova"]({})`);
+    assert.equal(m.r("pilhaDeFolhas.length + (folhaAtual ? 1 : 0)"), 0, primeiro);
+  }
 });
