@@ -20,7 +20,7 @@ const blocosEscondidos = new Map();  // chave -> quando escondeu (ms)
    captura da Entrada, uma fileira de pilulas solta (o recorte da Performance), o cabecalho do plano e do processo abertos
    (o unico voltar da tela, "Planos" / "Processos", mais Editar e Ver no mapa); e a tela de entrar */
 const BLOCOS_NAO = "nav, .segmentos-linha, .campo, .pg-nav, .pg-per, .pc-topo, .ls-fileira, .ag-topo, .hj-quem, .hj-ferramentas, .pl-novo, " +
-  ".pl-fim, .pl-cab, .mp-ctrl, .mem-cab, .fin-cab, .fin-nome, .ent-captura, .trilho, .entrar, .blocos-escondidos";
+  ".pl-fim, .pl-cab, .mp-ctrl, .mem-cab, .fin-cab, .fin-mesnav, .fin-nome, .ent-captura, .trilho, .entrar, .blocos-escondidos";
 const BLOCOS_EMBRULHO = "#mem-corpo, .hg, .fin-bloco";  // .fin-bloco: cada faixa se esconde sozinha, nunca o financeiro inteiro
 const BLOCOS_ROLAM = ".trilho, .av-grafico, .ls-quadro, .ls-arvore, .pg-dias.mes, .ag-rolo, canvas";
 const BLOCOS_NAO_PUXA = "[data-deslizar], [data-solta] [data-arrasta], input, textarea, select, [contenteditable], " + BLOCOS_ROLAM;

@@ -1223,3 +1223,16 @@ span.mp-rota .mp-b { flex: none; }
 .fin-lixo-linha { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; min-width: 0; }
 .fin-lixo-linha .sub { overflow-wrap: anywhere; }
 .fin-lixo-linha .lado { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.fin-mesnav { display: flex; align-items: center; gap: 8px; }
+.fin-mesnav > b { flex: 1; min-width: 0; text-align: center; }
+.fin-mesnav > .bt { min-width: 44px; min-height: 44px; }
+.fin-res-lista { display: flex; flex-direction: column; padding: 4px 12px; min-width: 0; }
+.fin-res-linha, .fin-res-rotulo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; min-width: 0; padding: 8px 0; }
+.fin-res-linha + .fin-res-linha, .fin-res-rotulo + .fin-res-rotulo { border-top: 1px solid var(--linha); }
+.fin-res-valores { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; font-size: .82rem; color: var(--tinta-2); text-align: right; }
+.fin-paga { padding: 8px 12px; }
+.fin-paga .fin-corpo { width: 100%; }
+.fin-hoje-linha { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; min-height: 44px; padding: 10px 12px; color: inherit; text-align: left; }
+.fin-hoje-linha b { overflow-wrap: anywhere; }
+.fin-hoje-conta { font-size: .85rem; }
+.fin-hoje-conta.atrasado { color: var(--vermelho); }

@@ -7,7 +7,8 @@
    com o contador, Fazer agora · Proximo · Trocar · Adiar e, no fim da fila, a saida para os proximos dias).
 
    O segmento Hoje, de cima para baixo: o ceu do dia (a cor muda com a hora; a data, o aviao que anda conforme ele conclui e os
-   contadores Entrada · Para hoje · Aguardando), o timer em andamento, as faixas que so aparecem quando existem (fim de bloco, nao confirmadas, a
+   contadores Entrada · Para hoje · Aguardando; antes dele, o cartao Financeiro do telas-financeiro.js, quando ha o que
+   pagar), o timer em andamento, as faixas que so aparecem quando existem (fim de bloco, nao confirmadas, a
    vez da escala, congestionamento, ajustes do celular, revisao atrasada, percepcoes, entrada envelhecendo), a rotina do dia, Quem
    faz, Montar o dia e os tres blocos da 5.3 (hojeEmTres): Planos de voo, Tarefas avulsas (com a linha rapida), a lembranca das
    listas e Rotina, recolhivel. Em cada bloco, a ordem de sempre (Vence hoje, os blocos da grade pelo relogio como etiqueta,
@@ -100,7 +101,7 @@ function faixaDoHorario(quando, agoraMs) {
 }
 /* Muda so quando algo que depende do relogio muda: o sinal de cada hora, o estado de cada bloco, o fim de bloco
    pendente, a cor do ceu, a missao do cartao Agora (um lembrete que passa da hora vira "vence agora") e os avisos
-   antecipados (o que esta na tela e o momento do proximo que vem). */
+   antecipados (o que esta na tela e o momento do proximo que vem) e o cartao Financeiro. */
 function marcaDosHorarios() {
   const ms = agora();
   const itens = paraHoje().filter(i => i.quando && !i.feitoEm)
@@ -111,7 +112,7 @@ function marcaDosHorarios() {
   const avisos = avisosDoHoje(todos, PV.respostas, ms).map(a => a.aviso.id + "@" + a.aviso.momento).join(",");
   const proximo = todos.flatMap(i => avisosDoItem(i, PV.respostas, ms)).filter(a => !a.visto && msDoQuando(a.momento) > ms)
     .map(a => a.momento).sort()[0] || "";
-  return [itens, blocos, fim ? fim.bloco.id + ":" + fim.itens.length : "", ceuDoDia(ms), missao ? missao.id : "", avisos, proximo].join("#");
+  return [itens, blocos, fim ? fim.bloco.id + ":" + fim.itens.length : "", ceuDoDia(ms), missao ? missao.id : "", avisos, proximo, marcaDoFinanceiro()].join("#");
 }
 /* A cor do ceu do dia: madrugada (0-6h), manha (6-12h), tarde (12-18h) e noite (18-24h). O gradiente e do estilo.css. */
 function ceuDoDia(agoraMs) {
@@ -208,6 +209,7 @@ function telaHoje() {
   const ms = agora(), lista = paraHoje(), rotina = rotinaDoDia(diaDeAgora(ms));
   return [
     topo,
+    blocoFinanceiroHoje(),
     blocoConvites(),
     hjCeu(lista, ms),
     blocoTimer(),
