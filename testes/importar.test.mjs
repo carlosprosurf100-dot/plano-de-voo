@@ -124,3 +124,46 @@ test("lerPlanilha recusa", async () => {
   assert.deepEqual(await planilha("a.xlsx", montarZip([["outra.txt", "x"]])), ruim);
   assert.deepEqual(await planilha("a.xlsx", montarZip([["xl/workbook.xml", " ".repeat(60 * 1024 * 1024)]])), ruim, "aberto grande demais");
 });
+
+/* um xlsx com o XML escrito a mao, para os quebrados e os inflados */
+const cru = ({ folha = "<row><c><v>1</v></c></row>", textos = "", estilos = "" }) => montarZip([
+  ["xl/workbook.xml", '<workbook xmlns:r="r"><sheets><sheet name="a" r:id="r1"/></sheets></workbook>'],
+  ["xl/_rels/workbook.xml.rels", '<Relationships><Relationship Id="r1" Target="s.xml"/></Relationships>'],
+  ["xl/s.xml", `<worksheet><sheetData>${folha}</sheetData></worksheet>`],
+  ["xl/sharedStrings.xml", `<sst>${textos}</sst>`],
+  ["xl/styles.xml", `<styleSheet>${estilos}</styleSheet>`],
+]);
+async function rapido(rotulo, partes, esperado) {
+  const b = cru(partes), antes = Date.now(), r = await planilha("a.xlsx", b);
+  assert.ok(Date.now() - antes < 1000, `${rotulo}: ${Date.now() - antes} ms`);
+  assert.deepEqual(r, esperado, rotulo);
+}
+const RUIM_XLSX = { erro: "Não consegui ler esse arquivo .xlsx." };
+
+test("xlsx com muitas tags sem fechar responde rápido", async () => {
+  await rapido("row", { folha: "<row>".repeat(40000) }, RUIM_XLSX);
+  await rapido("c", { folha: "<row>" + "<c>".repeat(40000) + "</row>" }, RUIM_XLSX);
+  await rapido("si", { textos: "<si>".repeat(40000) }, RUIM_XLSX);
+  await rapido("rPh", { textos: "<si>" + "<rPh>".repeat(40000) + "</si>" }, RUIM_XLSX);
+  await rapido("tag sem >", { folha: "<row ".repeat(40000) }, RUIM_XLSX);
+  await rapido("colchetes no formato", { estilos: `<numFmts><numFmt numFmtId="164" formatCode="${"[".repeat(100000)}"/></numFmts><cellXfs><xf numFmtId="164"/></cellXfs>` }, { linhas: [["1"]] });
+});
+test("xlsx com linhas vazias infladas responde rápido", async () => {
+  await rapido("linhas vazias", { folha: "<row/>".repeat(400000) }, RUIM_XLSX);
+  await rapido("células vazias", { folha: "<row>" + "<c/>".repeat(400000) + "</row>" }, RUIM_XLSX);
+  await rapido("textos demais", { textos: "<si/>".repeat(400000) }, RUIM_XLSX);
+  await rapido("aberto acima de 10 MB", { folha: " ".repeat(11 * 1024 * 1024) }, RUIM_XLSX);
+  await rapido("linhas demais", { folha: "<row><c><v>1</v></c></row>".repeat(30000) }, { erro: "O arquivo tem mais de 1.000 linhas; divida em partes." });
+});
+test("um texto enorme do xlsx vem cortado", async () => {
+  const b = cru({ folha: '<row><c t="s"><v>0</v></c></row>', textos: `<si><t>${"a".repeat(100000)}</t></si>` });
+  assert.equal((await xlsx(b))[0][0].length, 10000);
+});
+test("célula de data com zero ou só com a hora não é data", async () => {
+  const lido = await xlsx(montarXlsx({ linhas: [[{ n: 0, s: 1 }, { n: 0.5, s: 1 }, { n: 1, s: 1 }]], estilos: [14] }));
+  assert.deepEqual(lido, [["0", "0,5", "1899-12-31"]]);
+  assert.equal(preparar([["A", "10", lido[0][0], ""]], { temCabecalho: false }).linhas[0].erro, "Data não entendida");
+});
+test("csv com aspas sem fechar é recusado", async () => {
+  assert.deepEqual(await planilha("a.csv", bytes('Para;Obs\nLuz;"sem fim\nGás;x\n')), { erro: "O arquivo tem aspas sem fechar." });
+});
