@@ -18,6 +18,7 @@ let ajTemaPosto = "auto";  // o tema que esta no <html> agora (posto por aqui); 
 
 registrarAjuda({
   exemplos: ["Exemplos", "Na prévia, o app vem com tarefas, anotações e planos de exemplo, com o nome começando por “Exemplo:”, para você ver como cada parte funciona. Apagar os exemplos tira todos de uma vez, e só eles: o que você criou continua."],
+  ajfinanceiro: ["Financeiro", "A hora em que os pagamentos tocam no celular, no dia do vencimento. Vale para todos os financeiros. Na notificação, Paguei marca o pagamento como pago e Amanhã toca de novo no dia seguinte."],
   banco: ["Banco", "Onde seus dados ficam guardados. Cada pessoa tem o seu banco. Trocar de banco tira este aparelho do banco atual: os dados continuam lá e voltam quando você conectar de novo."],
   conta: ["Conta", "O e-mail com que você entrou. Sair deste aparelho desconecta só este aparelho: seus dados continuam guardados na conta e aparecem nos outros. Para voltar, você entra de novo com o código que chega no e-mail. O que ainda não subiu por falta de internet se perde ao sair."],
 });
@@ -66,6 +67,10 @@ function ajCorpoDoNome() {
   return '<p class="sub">Seu nome para quem compartilha com você.</p><div class="aj-botoes">' +
     `<input type="text" id="aj-nome" maxlength="40" value="${esc(atual)}" autocomplete="off" aria-label="Seu nome"><button type="button" class="bt forte" data-acao="aj-nome">Salvar</button></div>`;
 }
+function ajCorpoDoFinanceiro() {
+  return '<p class="sub">Hora em que os pagamentos tocam, no dia do vencimento.</p><div class="aj-botoes">' +
+    `<input type="time" id="aj-fin-hora" value="${esc(horaDosPagamentos())}" aria-label="Hora dos pagamentos"><button type="button" class="bt forte" data-acao="aj-fin-hora">Salvar</button></div>`;
+}
 function ajDesenhar() {
   const tema = ajTema(), cel = ajCelebracao(), lugar = lugarLigado();
   return cabecalhoFolha("Ajustes", "ajustes") + `<div class="aj-blocos">` +
@@ -80,6 +85,7 @@ function ajDesenhar() {
     ajBloco("Revisão semanal", "revisao", ajCorpoDaRevisao()) +
     (ajTemExemplos() ? ajBloco("Exemplos", "exemplos", `<p class="sub">Os itens marcados “Exemplo” são só para você ver como funciona.</p><div class="aj-botoes"><button type="button" class="bt perigo" data-acao="limpar-exemplos">Apagar os exemplos</button></div>`) : "") +
     (Banco.nuvem === true ? ajBloco("Seu nome", "", ajCorpoDoNome()) : "") +
+    ajBloco("Financeiro", "ajfinanceiro", ajCorpoDoFinanceiro()) +
     ajBloco("Conta", "conta", ajCorpoDaConta()) +
     `</div><p class="sub aj-versao">Plano de Voo <span class="mono">${VERSAO}</span></p>`;
 }
@@ -147,6 +153,14 @@ registrarAcoes({
       ajRefazer();
       brinde("Exemplos apagados. Agora é tudo seu.");
     });
+  },
+  "aj-fin-hora"() {
+    if (toqueRepetido()) return;
+    const hora = valor("#aj-fin-hora"), erro = mudarHoraDosPagamentos(hora);
+    if (erro) return brinde(erro);
+    botoesMudaram();
+    ajRefazer();
+    brinde(`Os pagamentos tocam às ${hora}.`);
   },
   "aj-nome"() {
     if (toqueRepetido()) return;

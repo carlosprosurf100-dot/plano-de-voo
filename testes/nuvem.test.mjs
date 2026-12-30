@@ -119,7 +119,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
 function carregar(cliente, guarda = guardaFalsa()) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout, setInterval, clearInterval });
   vm.runInContext("const TIPOS_PADRAO = " + readFileSync(new URL("tipos-padrao.json", RAIZ), "utf8"), ctx);
-  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "passos.js", "recorrencia.js", "antecipados.js", "anotacoes.js", "listas.js", "compartilhar.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
+  for (const arq of ["dados.js", "avisos.js", "planos.js", "rotas.js", "fila.js", "grade.js", "subtarefas.js", "passos.js", "recorrencia.js", "antecipados.js", "pagamentos.js", "financeiros.js", "anotacoes.js", "listas.js", "compartilhar.js", "nativo.js", "lugar.js", "nuvem.js"]) vm.runInContext(readFileSync(new URL(arq, RAIZ), "utf8"), ctx, { filename: arq });
   vm.runInContext("var B = criarBanco(__cliente, __guarda, { espera: 3600000 });", Object.assign(ctx, { __cliente: cliente, __guarda: guarda }));
   const r = codigo => vm.runInContext(codigo, ctx);
   return { ctx, r, B: r("B"), PV: r("PV"), guarda };
@@ -2247,6 +2247,19 @@ test("pagamentos: guardados no aparelho voltam sem rede", async () => {
   await dois.B.ligar(() => {});
   assert.deepEqual([dois.PV.pronto, dois.PV.pagamentos.get("a").para, dois.PV.pagamentos.get("fila").para], [true, "Luz", "Na fila"]);
   assert.ok(dois.PV.respostas.has("pag:a:2027-01-08@2027-01-08T09:00"), "a resposta do aviso do pagamento tambem fica guardada");
+});
+
+test("pagamentos: o guardado so leva a resposta de aviso de pagamento que ainda existe", async () => {
+  const sb = supabaseFalso(), guarda = guardaFalsa();
+  sb.tabelas.pagamentos.set("a", linhaPagamento("a"));
+  sb.tabelas.respostas.set("r1", linhaResposta("pag:a:2027-01-08", "2027-01-08T09:00", { id: "r1" }));
+  sb.tabelas.respostas.set("r2", linhaResposta("pag:sumiu:2027-01-08", "2027-01-08T09:00", { id: "r2" }));
+  const { B } = carregar(sb, guarda);
+  await B.ligar(() => {});
+  sb.estado.foraDoAr = true;
+  const dois = carregar(sb, guarda);
+  await dois.B.ligar(() => {});
+  assert.deepEqual([...dois.PV.respostas.keys()], ["pag:a:2027-01-08@2027-01-08T09:00"]);
 });
 
 test("pagamentos: a resposta antiga do aviso nao sai pela janela das 1000", async () => {

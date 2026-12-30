@@ -130,10 +130,11 @@ function criarBanco(cliente, guarda, opcoes) {
     respostas: op.tabela === "respostas" ? "r:" + chaveDoLembrete(op.dados) : "" })[op.tabela];
   const pendente = (tabela, id) => lerFila().some(op => op.tabela === tabela && op.id === id);
 
+  /* a resposta de um aviso de pagamento (item "pag:...") nao tem tarefa: fica enquanto o pagamento existir */
+  const temPagamento = item => { const lido = lerIdDoPagamento(item); return !!lido && PV.pagamentos.has(lido.pagamento); };
   function salvarCache() {
     gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], pagamentos: [...PV.pagamentos.values()], cfg: PV.cfg,
-      // as respostas dos avisos de pagamento (item "pag:...") nao tem tarefa: ficam todas
-      tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => String(x.item).startsWith("pag:") || PV.itens.has(itemDaResposta(x.item))),
+      tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => temPagamento(x.item) || PV.itens.has(itemDaResposta(x.item))),
       compartilhamentos: PV.compartilhamentos, pessoas: [...PV.pessoas], donoDe: [...PV.donoDe] });
   }
   /* poe na tela uma versao que NAO e mudanca desta pagina (veio do banco, do cache ou da notificacao) */

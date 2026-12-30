@@ -20,15 +20,16 @@ function lembreteDoItem(i, tipos) {
   return { id: String(i.id), titulo: String(i.titulo || "Lembrete").slice(0, 120), quando: msDoQuando(i.quando), quandoTexto: String(i.quando || ""),
     alarme: assinaturaDoAlarme(i.alarme), plano: planoDoItem(i, tipos), escolhido: (i.marcas && i.marcas.quando) || i.criado || 0 };
 }
-/* lembretes = os que ainda vao tocar, com os avisos antes (antecipados.js) no mesmo limite;
+/* lembretes = os que ainda vao tocar, com os avisos antes (antecipados.js) e os pagamentos no mesmo limite;
    vencidos = a hora ja passou (ate 12 h), tem sequencia e ninguem respondeu. Aviso antes nunca vence. */
-function planejarLembretes(itens, agoraMs, tipos, respostas) {
+function planejarLembretes(itens, agoraMs, tipos, respostas, pagamentos = [], hora = FIN_HORA_PADRAO) {
   const lista = [...itens];  // pode vir um iterador, e os itens sao lidos duas vezes
+  const contas = [...pagamentos].filter(p => financeiro(p.financeiro));  // financeiro apagado ou no Lixo nao toca
   const todos = lista.filter(i => i && !i.feitoEm && i.quando && ATIVAS.includes(i.lista)).map(i => [i, lembreteDoItem(i, tipos)])
     .filter(([, l]) => l.quando >= 0).sort(([, a], [, b]) => a.quando - b.quando);
   return {
     lembretes: todos.filter(([, l]) => l.quando > agoraMs).map(([, l]) => l)
-      .concat(avisosParaTocar(lista, respostas, tipos, agoraMs)).sort((a, b) => a.quando - b.quando).slice(0, MAX_ALARMES),
+      .concat(avisosParaTocar(lista, respostas, tipos, agoraMs), lembretesDePagamentos(contas, respostas, tipos, agoraMs, hora)).sort((a, b) => a.quando - b.quando).slice(0, MAX_ALARMES),
     vencidos: todos.filter(([i, l]) => l.quando <= agoraMs && agoraMs - l.quando <= JANELA_DO_AVISO && l.plano && escolhidoAntes(i)
       && !respostas.has(chaveDoLembrete({ id: i.id, quando: i.quando }))).slice(0, MAX_ALARMES).map(([, l]) => l),
   };
@@ -123,7 +124,8 @@ async function conciliarNoAparelho() {
       Nativo.tentouLerEm = Date.now();
       await Banco.atualizar();
     }
-    const decisoes = provaDeFim(tocando, PV.itens, PV.respostas, Banco.dadosFrescos(), Banco.idsPendentes());
+    /* com a leitura dos pagamentos falha, a copia daqui nao prova nada contra o aviso de um pagamento */
+    const decisoes = provaDeFim(tocando, PV.itens, PV.respostas, Banco.dadosFrescos(), Banco.idsPendentes(), PV.pagamentosLidos ? PV.pagamentos : null);
     const parar = tocando.filter((t, k) => decisoes[k] === "para").map(chaveDoLembrete);
     if (parar.length) await P.parar({ chaves: parar });
     for (const t of tocando.filter((_, k) => decisoes[k] === "troca"))
@@ -146,7 +148,7 @@ function avisarAndroid() {
 function enviarAoAndroid() {
   if (!PV.pronto || !Nativo.respostasLidas) return;
   conciliarNoAparelho();
-  const { lembretes, vencidos } = planejarLembretes(PV.itens.values(), Date.now(), PV.tipos, PV.respostas);
+  const { lembretes, vencidos } = planejarLembretes(PV.itens.values(), Date.now(), PV.tipos, PV.respostas, PV.pagamentos.values(), horaDosPagamentos());
   const paraHojeN = paraHoje().filter(i => !i.feitoEm).length;
   const t = PV.cfg.timer, timer = t && t.fim > Date.now() ? { quando: t.fim, titulo: String(t.titulo || ""), item: t.item || "", sub: t.sub || "" } : { quando: 0, titulo: "", item: "", sub: "" };
   /* o app 1.5 nao tem o metodo blocos: so manda se existir */
@@ -187,6 +189,13 @@ function abrirLinkDoApp(url) {
     if (folhaAtual) fecharFolha();
     navegar("hoje");
     if (b) abrirFimDeBloco(b.dia, b.id);
+    return;
+  }
+  if (rota === "pagamento") {
+    const id = new URLSearchParams(m[2] || "").get("id");
+    if (!id || !ID_DO_LINK.test(id)) return;
+    if (folhaAtual) fecharFolhaDoPedido();
+    abrirPagamento(id);
     return;
   }
   if (rota === "captura") abrirCaptura(TIPOS_DE_CAPTURA.some(([k]) => k === tipo) ? tipo : "entrada");

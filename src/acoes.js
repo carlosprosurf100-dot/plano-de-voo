@@ -15,6 +15,7 @@ function aoMudarDados() {
   varrer();
   gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir e quando chegam dados (na nuvem, so logo depois de ler o banco)
   acertarPassos();  // os passos (passos.js): a conversao dos antigos e o acerto das maes, tambem so logo depois de ler o banco
+  aplicarPagosDoCelular(agora());  // o "Paguei" da notificacao (financeiro-acoes.js), tambem so logo depois de ler o banco
   /* o nome da lista na frente (listas-nome.js): "lista filmes, Interestelar" que chegou na caixa vai para Filmes, na
      nuvem so com o banco recem-lido, e quem esta com o app aberto ve o aviso. So aqui: o MCP nao carrega este arquivo. */
   const levados = levarPeloNome(agora());

@@ -181,12 +181,19 @@ function naoConfirmados(itens, respostas, mapa, agoraMs) {
    Falta de informacao nunca cala: a tarefa so serve de prova se os dados acabaram de vir do banco
    (`fresco`) ou se a mudanca foi feita neste aparelho e ainda esta na fila (`pendentes`). Um cache
    velho pode ter a hora de antes de um Adiar, por exemplo. Resposta registrada sempre vale.
-   Aviso antes (`t.tarefa`): a prova e a tarefa dele, e ele nunca troca, so segue ou para. */
-function provaDeFim(tocando, itens, respostas, fresco, pendentes) {
+   Aviso antes (`t.tarefa`): a prova e a tarefa dele, e ele nunca troca, so segue ou para.
+   Pagamento (`t.pagamento`): a prova e ele (aberto, no mesmo vencimento, de financeiro vivo); tambem nunca troca.
+   `pagamentos` = null quando nao foram lidos: nada a provar. */
+function provaDeFim(tocando, itens, respostas, fresco, pendentes, pagamentos = new Map()) {
   const daqui = new Set(pendentes || []);
   return tocando.map(t => {
     if (respostas.has(chaveDoLembrete(t))) return "para";
-    if (!fresco && !daqui.has(t.tarefa || t.item)) return "segue";
+    if (!fresco && !daqui.has(t.tarefa || t.pagamento || t.item)) return "segue";
+    if (t.pagamento) {
+      if (!pagamentos) return "segue";
+      const p = pagamentos.get(t.pagamento);
+      return p && pagamentoAberto(p) && financeiro(p.financeiro) && p.vencimento === t.vencimento ? "segue" : "para";
+    }
     if (t.tarefa) return avisoVigente(itens.get(t.tarefa), t.dias, t.ancora, diaDeAgora(agora())) ? "segue" : "para";
     const it = itens.get(t.item);
     if (!it || it.feitoEm || it.quando !== t.quando || !ATIVAS.includes(it.lista)) return "para";

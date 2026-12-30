@@ -21,8 +21,8 @@ test("a engrenagem abre os Ajustes, na ordem do desenho, cada parte com o seu ?,
   const h = abrir(m);
   assert.equal(m.r("folhaAtual.ajustes"), true);
   assert.match(h, /<h2>Ajustes<\/h2><button type="button" class="ajuda" data-ajuda="ajustes"/);
-  emOrdem(h, [">Tema<", ">Tipos de aviso<", ">Gatilhos do Ditado<", ">Ajustes do celular<", ">Lugar no registro<", ">Celebrações<", ">Revisão semanal<", ">Conta<", "Plano de Voo <span class=\"mono\">5.6</span>"]);
-  for (const k of ["tema", "tipoaviso", "gatilhos", "celular", "lugar", "celebracoes", "revisao", "conta"]) assert.match(h, new RegExp(`data-ajuda="${k}"`), k);
+  emOrdem(h, [">Tema<", ">Tipos de aviso<", ">Gatilhos do Ditado<", ">Ajustes do celular<", ">Lugar no registro<", ">Celebrações<", ">Revisão semanal<", ">Financeiro<", ">Conta<", "Plano de Voo <span class=\"mono\">5.6</span>"]);
+  for (const k of ["tema", "tipoaviso", "gatilhos", "celular", "lugar", "celebracoes", "revisao", "ajfinanceiro", "conta"]) assert.match(h, new RegExp(`data-ajuda="${k}"`), k);
   assert.equal(m.r("VERSAO"), "5.6");
   assert.ok(m.r("AJUDA.conta[1].length") > 40);
   toque(m, "ajustes");

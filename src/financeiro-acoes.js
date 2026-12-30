@@ -80,6 +80,21 @@ function naoFoiPago(id) {
   if (p) gravarPago(p, null);
 }
 
+/* "Paguei" respondido na notificacao vira pago, no dia em que foi respondido. So com o banco recem-lido: gravar por
+   cima de uma copia velha desfaria o que mudou em outro aparelho. Resposta dada antes da ultima mudanca do "pago"
+   (marcas.pago) nao vale mais: e assim que o Desfazer e o "Nao foi pago" ficam de pe. */
+function aplicarPagosDoCelular(agoraMs) {
+  if (!Banco.dadosFrescos() || !PV.pagamentosLidos) return 0;
+  let n = 0;
+  for (const r of [...PV.respostas.values()]) {
+    if (r.resposta !== "feito") continue;
+    const lido = lerIdDoPagamento(r.item), p = lido && PV.pagamentos.get(lido.pagamento);
+    if (!p || !pagamentoAberto(p) || p.vencimento !== lido.vencimento || r.em <= ((p.marcas && p.marcas.pago) || 0)) continue;
+    if (!marcarPago(p.id, diaISO(new Date(r.em))).erro) n++;
+  }
+  return n;
+}
+
 /* ---------- Lixo ---------- */
 function gravarLixoDoPagamento(id, lixoEm) {
   const p = pagamentoGuardado(id);
