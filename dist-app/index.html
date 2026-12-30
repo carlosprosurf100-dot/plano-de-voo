@@ -98,6 +98,7 @@ img { max-width: 100%; }
 .abas button { flex: 1; min-width: 0; height: var(--barra); padding: 0 2px; border: 0; background: none; position: relative; display: grid; place-items: center; align-content: center; gap: 3px;
   font: 600 max(12px, .72rem)/1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; color: var(--tinta-2); }
 .abas button > span:not(.conta) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 439px) { .abas button { letter-spacing: .02em; } }  /* seis abas em 360 px: "Financeiro" cabe inteiro, sem baixar dos 12 px */
 .abas button svg { width: 22px; height: 22px; }
 .abas button[aria-current="page"] { color: var(--destaque); }
 .abas button[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 24%; right: 24%; height: 3px; border-radius: 0 0 3px 3px; background: var(--destaque); }
@@ -1206,6 +1207,44 @@ span.mp-rota .mp-b { flex: none; }
 .hj-rotina > .dobra { background: transparent; border-color: var(--linha); box-shadow: none; }
 .hj-rotina > .dobra > summary .dobra-titulo { color: var(--tinta-2); }
 
+/* ---------- Financeiro ---------- */
+.fin-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.fin-cab-lado { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; }
+@media (max-width: 379px) { .fin-cab-lado { gap: 0; } .fin-cab-lado .bt { padding-left: 8px; padding-right: 8px; } }  /* em 360 px o ? nao cai sozinho na linha de baixo */
+.fin-bloco { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.fin-nome { padding-bottom: 4px; border-bottom: 2px solid var(--borda-viva); letter-spacing: .06em; text-transform: uppercase; overflow-wrap: anywhere; }
+.fin-faixa > header { flex-wrap: wrap; }
+.fin-total { margin-left: auto; font-size: .82rem; color: var(--tinta-2); text-align: right; }
+.fin-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; }
+.fin-corpo { min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+.fin-para { overflow-wrap: anywhere; }
+.fin-valor { font-size: .95rem; }
+.fin-corpo .meta { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.fin-marcar { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.fin-marcar input { flex: none; }
+.fin-ger-linha { flex-wrap: wrap; justify-content: flex-end; }
+.fin-ger-linha input { flex: 1 1 10rem; }
+.fin-lixo-linha { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; min-width: 0; }
+.fin-lixo-linha .sub { overflow-wrap: anywhere; }
+.fin-lixo-linha .lado { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.imp-linha { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; padding: 8px 12px; }
+.imp-linha > span, .imp-nome, #folha.importar .sub { min-width: 0; overflow-wrap: anywhere; }
+.imp-linha .imp-dado { font-size: .9rem; color: var(--tinta-2); }
+#folha.importar input[type="file"] { width: 100%; min-width: 0; min-height: 44px; }
+.fin-mesnav { display: flex; align-items: center; gap: 8px; }
+.fin-mesnav > b { flex: 1; min-width: 0; text-align: center; }
+.fin-mesnav > .bt { min-width: 44px; min-height: 44px; }
+.fin-res-lista { display: flex; flex-direction: column; padding: 4px 12px; min-width: 0; }
+.fin-res-linha, .fin-res-rotulo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; min-width: 0; padding: 8px 0; }
+.fin-res-linha + .fin-res-linha, .fin-res-rotulo + .fin-res-rotulo { border-top: 1px solid var(--linha); }
+.fin-res-valores { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; font-size: .82rem; color: var(--tinta-2); text-align: right; }
+.fin-paga { padding: 8px 12px; }
+.fin-paga .fin-corpo { width: 100%; }
+.fin-hoje-linha { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; min-height: 44px; padding: 10px 12px; color: inherit; text-align: left; }
+.fin-hoje-linha b { overflow-wrap: anywhere; }
+.fin-hoje-conta { font-size: .85rem; }
+.fin-hoje-conta.atrasado { color: var(--vermelho); }
+
 </style>
 <div id="app"><header id="topo"></header><nav class="abas" id="abas" aria-label="Seções"></nav><main id="palco"></main></div>
 <button id="mais" type="button" aria-expanded="false" aria-label="Novo: tirar da cabeça" title="Novo (tecla N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -1316,20 +1355,23 @@ function conexaoChavesDoAparelho(guarda) {
   for (let i = 0; i < guarda.length; i++) chaves.push(guarda.key(i));
   return chaves;
 }
-/* quantas mudancas esperam para subir (pv:fila) */
+/* as filas deste aparelho: uma por conta (pv:fila:<dono>), e a antiga (pv:fila) ainda nao passada para uma */
+function conexaoFilas(guarda) { return conexaoChavesDoAparelho(guarda).filter(k => /^pv:fila(:|$)/.test(String(k))); }
+/* quantas mudancas esperam para subir, de todas as contas: trocar de banco perde todas */
 function conexaoFilaTamanho(guarda) {
-  try { const fila = JSON.parse(guarda.getItem("pv:fila")); return Array.isArray(fila) ? fila.length : 0; } catch (e) { return 0; }
+  return conexaoFilas(guarda).reduce((n, k) => {
+    try { const fila = JSON.parse(guarda.getItem(k)); return n + (Array.isArray(fila) ? fila.length : 0); } catch (e) { return n; }
+  }, 0);
 }
 /* limpo = nada esperando para ser enviado e nenhuma sessao de outro banco */
 function aparelhoLimpo(guarda) {
-  const fila = guarda.getItem("pv:fila");
-  if (fila && fila !== "[]") return false;
+  if (conexaoFilas(guarda).some(k => { const fila = guarda.getItem(k); return fila && fila !== "[]"; })) return false;
   return !conexaoChavesDoAparelho(guarda).some(k => String(k).startsWith("pv-sessao"));
 }
 /* trocar de banco: sai o que e do banco antigo; ficam o aparelho, o lugar, o mapa e o aviso dispensado */
 function limparAparelho(guarda) {
   for (const k of conexaoChavesDoAparelho(guarda)) if (/^pv-sessao/.test(k)) guarda.removeItem(k);
-  for (const k of [CONEXAO_CHAVE, "pv:fila", "pv:cache", "pv:fotos-pendentes"]) guarda.removeItem(k);
+  for (const k of [...conexaoFilas(guarda), CONEXAO_CHAVE, "pv:cache", "pv:fotos-pendentes"]) guarda.removeItem(k);
 }
 
 /* o banco que esta pagina usa; mexe em Conexao */
@@ -1397,8 +1439,10 @@ const NUVEM = conexaoNaPartida({ url: "https://nuwspqbuemkwinrfwqri.supabase.co"
    aberta fora do Claude) roda em modo local, no navegador. */
 
 /* arquivoJanela: o que PV.arquivo tem (Banco.buscarArquivo): { desde, completo } = tudo o que mudou desde `desde` (ms),
-   completo = false quando a leitura parou no limite de paginas; null = os 500 mais recentes, ou nada lido ainda */
-const PV = { itens: new Map(), planos: new Map(), processos: new Map(), cfg: {}, arquivo: [], arquivoJanela: null, pronto: false, local: false, erro: "",
+   completo = false quando a leitura parou no limite de paginas; null = os 500 mais recentes, ou nada lido ainda
+   pagamentos (Financeiro) ficam fora dos itens; pagamentosLidos = false quando a ultima leitura deles falhou;
+   pagamentosInteiros = false quando ela falhou ou veio cortada (ha abertas que ficaram de fora) */
+const PV = { itens: new Map(), planos: new Map(), processos: new Map(), pagamentos: new Map(), pagamentosLidos: true, pagamentosInteiros: true, cfg: {}, arquivo: [], arquivoJanela: null, pronto: false, local: false, erro: "",
   precisaEntrar: false, email: "", pendentes: 0,
   tipos: new Map(), respostas: new Map(), frescoEm: 0, leuEm: 0,
   eu: null, compartilhamentos: [], pessoas: new Map(), donoDe: new Map() };  // eu: quem esta na conta; donoDe: item de OUTRA pessoa -> dono  // tipos de aviso; "item@quando" -> resposta; quando o banco foi lido inteiro
@@ -1749,12 +1793,21 @@ function naoConfirmados(itens, respostas, mapa, agoraMs) {
    Falta de informacao nunca cala: a tarefa so serve de prova se os dados acabaram de vir do banco
    (`fresco`) ou se a mudanca foi feita neste aparelho e ainda esta na fila (`pendentes`). Um cache
    velho pode ter a hora de antes de um Adiar, por exemplo. Resposta registrada sempre vale.
-   Aviso antes (`t.tarefa`): a prova e a tarefa dele, e ele nunca troca, so segue ou para. */
-function provaDeFim(tocando, itens, respostas, fresco, pendentes) {
+   Aviso antes (`t.tarefa`): a prova e a tarefa dele, e ele nunca troca, so segue ou para.
+   Pagamento (`t.pagamento`): a prova e ele (aberto, no mesmo vencimento, de financeiro vivo); tambem nunca troca.
+   `lidos` = false quando a ultima leitura dos pagamentos falhou: ai so o que mudou aqui (pendentes) serve de prova.
+   `inteiros` = false quando ela veio cortada: ai o pagamento que nao veio e desconhecido, e nao apagado. */
+function provaDeFim(tocando, itens, respostas, fresco, pendentes, pagamentos = new Map(), lidos = true, inteiros = true) {
   const daqui = new Set(pendentes || []);
   return tocando.map(t => {
     if (respostas.has(chaveDoLembrete(t))) return "para";
-    if (!fresco && !daqui.has(t.tarefa || t.item)) return "segue";
+    if (!fresco && !daqui.has(t.tarefa || t.pagamento || t.item)) return "segue";
+    if (t.pagamento) {
+      if (!lidos && !daqui.has(t.pagamento)) return "segue";
+      const p = pagamentos.get(t.pagamento);
+      if (!p && !inteiros && !daqui.has(t.pagamento)) return "segue";
+      return p && pagamentoAberto(p) && financeiro(p.financeiro) && p.vencimento === t.vencimento ? "segue" : "para";
+    }
     if (t.tarefa) return avisoVigente(itens.get(t.tarefa), t.dias, t.ancora, diaDeAgora(agora())) ? "segue" : "para";
     const it = itens.get(t.item);
     if (!it || it.feitoEm || it.quando !== t.quando || !ATIVAS.includes(it.lista)) return "para";
@@ -3484,6 +3537,598 @@ function dataDoAviso(iso) {
 }
 
 "use strict";
+/* Regras dos pagamentos (Financeiro), sem tela e sem rede (testadas em testes/pagamentos.test.mjs).
+
+   - Dinheiro = centavos inteiros. valor null = "sem valor": conta na quantidade e fica fora da soma.
+   - `ref` e a data nominal da conta; `vencimento` e a data que vale (antecipada no fim de semana).
+   - Dados: { id, financeiro, para, valor, vencimento, ref, grupo, categoria, obs, rep, pagoEm, lixoEm, serie?,
+     marcas?: { pago: ms }, criado, mudado }.
+   - `fin` e o financeiro { id, nome, grupos, categorias }. Grupo ou categoria que saiu da lista conta
+     como "sem".
+   - Id do alarme = "pag:" + pagamento + ":" + vencimento. Atrasado nunca toca sozinho: so no dia do
+     vencimento ou no dia para onde foi adiado. */
+
+const FIN_HORA_PADRAO = "09:00";
+const ERRO_DO_VALOR = "Escreva o valor em reais, como 1.234,56.";
+const ID_DE_PAGAMENTO = /^pag:(.+):(\d{4}-\d{2}-\d{2})$/;
+
+/* ---------- valor ---------- */
+/* Centavos, ou null quando nao da para ler (ou nao e maior que zero). Com "," e "." o ultimo e o
+   decimal; so com ".", grupos de 3 digitos sao milhar. */
+function centavosDoTexto(t) {
+  let c = NaN;
+  if (typeof t === "number") c = Math.round(t * 100);
+  else {
+    const s = String(t ?? "").replace(/R\$/i, "").replace(/\s/g, "");
+    let m = null;
+    if (/^\d+$/.test(s)) m = [s, ""];
+    else if (/^\d+,\d{1,2}$/.test(s)) m = s.split(",");
+    else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) m = [s.replace(/\./g, ""), ""];
+    else if (/^\d+\.\d{1,2}$/.test(s)) m = s.split(".");
+    else if (/^[1-9]\d{0,2}(\.\d{3})+,\d{1,2}$/.test(s) || /^[1-9]\d{0,2}(,\d{3})+\.\d{1,2}$/.test(s)) {
+      const corte = s.length - 1 - /\d*$/.exec(s)[0].length;
+      m = [s.slice(0, corte).replace(/[.,]/g, ""), s.slice(corte + 1)];
+    }
+    if (m) c = Number(m[0]) * 100 + Number(m[1].padEnd(2, "0"));
+  }
+  return Number.isSafeInteger(c) && c > 0 ? c : null;
+}
+/* O campo Valor da ficha e da importacao: vazio e "sem valor"; texto ilegivel e erro. */
+function valorDoCampo(t) {
+  if (String(t ?? "").trim() === "") return { valor: null };
+  const valor = centavosDoTexto(t);
+  return valor === null ? { erro: ERRO_DO_VALOR } : { valor };
+}
+function reais(c) {
+  const n = Math.abs(c), inteiros = String(Math.floor(n / 100)).replace(/\B(?=(\d{3})+$)/g, ".");
+  return `${c < 0 ? "-" : ""}R$ ${inteiros},${dois(n % 100)}`;
+}
+function totalFalado({ n, total, semValor }) {
+  if (n && semValor >= n) return "sem valor";
+  return reais(total) + (semValor ? ` + ${semValor} sem valor` : "");
+}
+
+/* ---------- datas e repeticao ---------- */
+/* antecipa: sabado volta 1 dia, domingo volta 2 */
+function vencimentoDe(ref, antecipa) {
+  const volta = antecipa ? { 6: 1, 0: 2 }[diaDaSemana(ref)] : 0;
+  return volta ? somarDias(ref, -volta) : ref;
+}
+/* A proxima data nominal. Dia que o mes nao tem vira o ultimo do mes. */
+function proximaRef(rep, ref) {
+  if (rep.tipo === "semana") return somarDias(ref, 7);
+  let [a, m] = ref.split("-").map(Number);
+  if (rep.tipo === "ano") { a++; m = rep.mes; }
+  else if (++m > 12) { m = 1; a++; }
+  return `${a}-${dois(m)}-${dois(Math.min(rep.dia, diasNoMes(a, m)))}`;
+}
+/* O pagamento seguinte da serie (null = nao repete). O id sai da serie e da data: dois aparelhos
+   criam o mesmo. */
+function proximoPagamento(p) {
+  if (!p.rep) return null;
+  const serie = p.serie || p.id, ref = proximaRef(p.rep, p.ref);
+  return { id: `${serie}-${ref.replace(/-/g, "")}`, serie, financeiro: p.financeiro, para: p.para, valor: p.valor,
+    vencimento: vencimentoDe(ref, p.rep.antecipa), ref, grupo: p.grupo, categoria: p.categoria, obs: p.obs,
+    rep: copia(p.rep), pagoEm: null, lixoEm: null };
+}
+
+/* ---------- conferir ---------- */
+const diaQueExiste = d => ehDataISO(d) && somarDias(d, 0) === d;  // 30/02 nao existe
+function repeticaoDePagamentoValida(r) {
+  if (!r) return true;
+  if (r.tipo === "semana") return true;
+  if (r.tipo === "mes") return inteiro(r.dia, 1, 31);
+  return r.tipo === "ano" && inteiro(r.mes, 1, 12) && inteiro(r.dia, 1, 31);
+}
+/* "" quando pode gravar */
+function erroDoPagamento(p, fin) {
+  const para = String(p.para || "").trim();
+  if (!para) return "Diga para quem é o pagamento.";
+  if (para.length > 120) return "Use até 120 letras em Para.";
+  if (!diaQueExiste(p.vencimento)) return "Escolha o dia do vencimento.";
+  if (p.valor != null && !(Number.isSafeInteger(p.valor) && p.valor > 0)) return ERRO_DO_VALOR;
+  if (!fin) return "Esse financeiro não existe.";
+  if (p.grupo && !fin.grupos.some(g => g.id === p.grupo)) return "Esse grupo não existe neste financeiro.";
+  if (p.categoria && !fin.categorias.some(c => c.id === p.categoria)) return "Essa categoria não existe neste financeiro.";
+  if (!repeticaoDePagamentoValida(p.rep)) return "Repetição inválida.";
+  if (String(p.obs || "").length > 2000) return "Use até 2000 letras na observação.";
+  if (p.pagoEm && !diaQueExiste(p.pagoEm)) return "Data de pagamento inválida.";
+  return "";
+}
+function parecemIguais(a, b) {
+  const nome = p => semAcento(p.para).replace(/\s+/g, " ");
+  return a.financeiro === b.financeiro && nome(a) === nome(b) && (a.valor ?? null) === (b.valor ?? null) && a.vencimento === b.vencimento;
+}
+
+/* ---------- faixas e resumo do mes ---------- */
+const pagamentoAberto = p => !p.pagoEm && !p.lixoEm;
+const rotuloValido = (id, lista) => lista.some(x => x.id === id) ? id : "sem";
+const ordemDePagamento = (a, b) => a.vencimento.localeCompare(b.vencimento) || String(a.para).localeCompare(String(b.para), "pt-BR");
+function somaDePagamentos(lista) {
+  return { n: lista.length, total: lista.reduce((soma, p) => soma + (p.valor || 0), 0),
+    semValor: lista.filter(p => p.valor == null).length, lista: [...lista].sort(ordemDePagamento) };
+}
+/* So os abertos deste financeiro. filtro.grupo e filtro.categoria: "" = todos, um id, ou "sem". */
+function faixasDoFinanceiro(pags, fin, hoje, filtro = {}) {
+  const abertos = pags.filter(p => p.financeiro === fin.id && pagamentoAberto(p)
+    && (!filtro.grupo || rotuloValido(p.grupo, fin.grupos) === filtro.grupo)
+    && (!filtro.categoria || rotuloValido(p.categoria, fin.categorias) === filtro.categoria));
+  const seteDias = somarDias(hoje, 7);
+  return {
+    atrasados: somaDePagamentos(abertos.filter(p => p.vencimento < hoje)),
+    hoje: somaDePagamentos(abertos.filter(p => p.vencimento === hoje)),
+    semana: somaDePagamentos(abertos.filter(p => p.vencimento > hoje && p.vencimento <= seteDias)),
+    adiante: somaDePagamentos(abertos.filter(p => p.vencimento > seteDias)),
+  };
+}
+/* mes de 1 a 12. Pago e a pagar pelo vencimento no mes. */
+function resumoDoMes(pags, fin, ano, mes, hoje) {
+  const prefixo = `${ano}-${dois(mes)}`, dia1 = prefixo + "-01";
+  const meus = pags.filter(p => p.financeiro === fin.id && !p.lixoEm);
+  const doMes = meus.filter(p => p.vencimento.slice(0, 7) === prefixo);
+  const pagos = doMes.filter(p => p.pagoEm), abertos = doMes.filter(p => !p.pagoEm);
+  const porRotulo = (campo, rotulos, semNome) => [...rotulos, { id: "sem", nome: semNome }].map(({ id, nome }) => {
+    const dele = p => rotuloValido(p[campo], rotulos) === id;
+    return { id, nome, pago: somaDePagamentos(pagos.filter(dele)), aPagar: somaDePagamentos(abertos.filter(dele)) };
+  }).filter(linha => linha.pago.n || linha.aPagar.n);
+  const pago = somaDePagamentos(pagos);
+  return { pago, aPagar: somaDePagamentos(abertos),
+    porCategoria: porRotulo("categoria", fin.categorias, "Sem categoria"),
+    porGrupo: porRotulo("grupo", fin.grupos, "Sem grupo"),
+    atrasadosAntes: somaDePagamentos(meus.filter(p => !p.pagoEm && p.vencimento < dia1 && p.vencimento < hoje)),
+    pagos: pago.lista };
+}
+
+/* ---------- alarme ---------- */
+const idDoPagamento = (pid, venc) => `pag:${pid}:${venc}`;
+function lerIdDoPagamento(s) {
+  const m = ID_DE_PAGAMENTO.exec(String(s));
+  return m ? { pagamento: m[1], vencimento: m[2] } : null;
+}
+/* momento = quando toca; depois do dia do vencimento o titulo diz que venceu */
+function tituloDoPagamento(p, momento) {
+  const v = p.vencimento;
+  const quando = momento.slice(0, 10) > v ? `Venceu ${v.slice(8)}/${v.slice(5, 7)}` : "Vence hoje";
+  return `${quando}: ${p.para}${p.valor == null ? "" : " · " + reais(p.valor)}`.slice(0, 120);
+}
+/* O que o aparelho deve armar: os abertos cujo momento (na hora escolhida, ou adiado) ainda vai chegar. */
+function lembretesDePagamentos(pags, respostas, tipos, agoraMs, hora) {
+  const out = [];
+  for (const p of pags) {
+    if (!pagamentoAberto(p)) continue;
+    const id = idDoPagamento(p.id, p.vencimento);
+    const { momento, visto } = momentoEfetivo(id, p.vencimento + "T" + (hora || FIN_HORA_PADRAO), respostas);
+    const quando = msDoQuando(momento);
+    if (visto || quando <= agoraMs) continue;
+    out.push({ id, pagamento: p.id, vencimento: p.vencimento, titulo: tituloDoPagamento(p, momento),
+      quando, quandoTexto: momento, alarme: assinaturaDoAlarme("lembrete"),
+      plano: planoDoItem({ alarme: "lembrete" }, tipos), escolhido: 0 });
+  }
+  return out;
+}
+
+"use strict";
+/* Os financeiros (Pessoal, Empresa...), cada um com os seus grupos e categorias, no cfg["fin.<id>"] =
+   { nome, ordem, grupos: [{id, nome}], categorias: [{id, nome}], lixoEm? }; a hora dos pagamentos e a chave da IA.
+   Sem chave fin.* nenhuma vale o Pessoal de fabrica, gravado na primeira vez que for preciso. Chave com null e a marca
+   de apagado que o juntar_cfg do banco guarda: conta como existente, como nas rotas. So contas e cfg, sem tela. */
+
+const FIN_DE_FABRICA = { nome: "Pessoal", ordem: 1, grupos: [], categorias: [] };
+const FIN_ROTULOS = {
+  grupos: { prefixo: "g", vazio: "Dê um nome ao grupo.", repetido: "Já existe um grupo com esse nome.", sem: "Sem grupo" },
+  categorias: { prefixo: "c", vazio: "Dê um nome à categoria.", repetido: "Já existe uma categoria com esse nome.", sem: "Sem categoria" },
+};
+
+const semChaveDeFinanceiro = () => !Object.keys(PV.cfg || {}).some(k => k.startsWith("fin."));
+/* Todos os que existem (vivos e no Lixo), em ordem, em copia. */
+function todosOsFinanceiros() {
+  const pares = semChaveDeFinanceiro() ? [["fin.pessoal", FIN_DE_FABRICA]] : Object.entries(PV.cfg);
+  const saida = [];
+  for (const [chave, v] of pares) {
+    if (!chave.startsWith("fin.") || !v || typeof v !== "object" || Array.isArray(v)) continue;
+    saida.push(Object.assign({ id: chave.slice(4), nome: typeof v.nome === "string" ? v.nome : chave.slice(4), ordem: Number.isFinite(v.ordem) ? v.ordem : 99,
+      grupos: Array.isArray(v.grupos) ? copia(v.grupos) : [], categorias: Array.isArray(v.categorias) ? copia(v.categorias) : [] },
+      v.lixoEm ? { lixoEm: v.lixoEm } : {}));
+  }
+  return saida.sort((a, b) => (a.ordem - b.ordem) || a.nome.localeCompare(b.nome, "pt-BR"));
+}
+const financeiros = () => todosOsFinanceiros().filter(f => !f.lixoEm);
+const financeiro = id => financeiros().find(f => f.id === id) || null;
+const financeirosNoLixo = () => todosOsFinanceiros().filter(f => f.lixoEm);
+
+/* O financeiro como o cfg guarda (o objeto todo numa chave so). */
+const finGravavel = f => Object.assign({ nome: f.nome, ordem: f.ordem, grupos: f.grupos, categorias: f.categorias }, f.lixoEm ? { lixoEm: f.lixoEm } : {});
+const gravarFinanceiro = f => Banco.cfg({ ["fin." + f.id]: finGravavel(f) });
+
+function garantirFinanceiro(id) {
+  if (id === "pessoal" && semChaveDeFinanceiro()) Banco.cfg({ "fin.pessoal": copia(FIN_DE_FABRICA) });
+}
+
+/* 1 a 40 letras, sem repetir (sem contar acento nem caixa) entre os outros da lista */
+function erroDoNome(nome, lista, semId, vazio, repetido) {
+  if (!nome) return vazio;
+  if (nome.length > 40) return "Use até 40 letras no nome.";
+  return lista.some(x => x.id !== semId && semAcento(x.nome) === semAcento(nome)) ? repetido : "";
+}
+const erroDoNomeDoFinanceiro = (nome, semId) =>
+  erroDoNome(nome, todosOsFinanceiros(), semId, "Dê um nome ao financeiro.", "Já existe um financeiro com esse nome.");
+
+function criarFinanceiro(nome) {
+  const limpo = String(nome || "").trim(), erro = erroDoNomeDoFinanceiro(limpo);
+  if (erro) return { erro };
+  const id = "f" + novoId(), ordem = Math.max(0, ...todosOsFinanceiros().map(f => f.ordem)) + 1;
+  /* o primeiro novo leva junto o Pessoal de fabrica, senao ele sumiria */
+  Banco.cfg(Object.assign(semChaveDeFinanceiro() ? { "fin.pessoal": copia(FIN_DE_FABRICA) } : {},
+    { ["fin." + id]: { nome: limpo, ordem, grupos: [], categorias: [] } }));
+  return { id };
+}
+function renomearFinanceiro(id, nome) {
+  const f = financeiro(id), limpo = String(nome || "").trim();
+  if (!f) return "Esse financeiro não existe.";
+  const erro = erroDoNomeDoFinanceiro(limpo, id);
+  if (!erro) gravarFinanceiro(Object.assign(f, { nome: limpo }));
+  return erro;
+}
+
+/* ---------- grupos e categorias (tipo = "grupos" | "categorias") ---------- */
+function criarRotulo(finId, tipo, nome) {
+  const f = financeiro(finId), limpo = String(nome || "").trim(), t = FIN_ROTULOS[tipo];
+  if (!f) return { erro: "Esse financeiro não existe." };
+  const erro = erroDoNome(limpo, f[tipo], null, t.vazio, t.repetido);
+  if (erro) return { erro };
+  const id = t.prefixo + novoId();
+  f[tipo].push({ id, nome: limpo });
+  gravarFinanceiro(f);
+  return { id };
+}
+function renomearRotulo(finId, tipo, id, nome) {
+  const f = financeiro(finId), limpo = String(nome || "").trim(), t = FIN_ROTULOS[tipo];
+  const r = f && f[tipo].find(x => x.id === id);
+  if (!r) return "Esse nome não existe mais.";
+  const erro = erroDoNome(limpo, f[tipo], id, t.vazio, t.repetido);
+  if (!erro) { r.nome = limpo; gravarFinanceiro(f); }
+  return erro;
+}
+/* Os pagamentos nao mudam: o id que sai passa a contar como "sem". */
+function tirarRotulo(finId, tipo, id) {
+  const f = financeiro(finId);
+  if (!f || !f[tipo].some(x => x.id === id)) return;
+  f[tipo] = f[tipo].filter(x => x.id !== id);
+  gravarFinanceiro(f);
+}
+function nomeDoRotulo(fin, tipo, id) {
+  const r = fin && fin[tipo].find(x => x.id === id);
+  return r ? r.nome : FIN_ROTULOS[tipo].sem;
+}
+
+/* ---------- a hora dos pagamentos e a IA ---------- */
+const horaValida = h => typeof h === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(h);
+const horaDosPagamentos = () => (horaValida(PV.cfg.financeiroHora) ? PV.cfg.financeiroHora : FIN_HORA_PADRAO);
+function mudarHoraDosPagamentos(h) {
+  if (!horaValida(h)) return "Escolha uma hora.";
+  Banco.cfg({ financeiroHora: h });
+  return "";
+}
+/* ligada = sem a chave; desligada, o MCP recusa todo pedido */
+const iaDesligada = () => PV.cfg["ia.desligada"] === true;
+function desligarIa(desligada) { Banco.cfg({ "ia.desligada": desligada ? true : null }); }
+
+"use strict";
+/* Importar pagamentos de um arquivo, sem tela e sem rede (testado em testes/importar.test.mjs): o texto do arquivo,
+   CSV, XLSX (um zip com XML, lido a mao), datas, o palpite das colunas e o preparo das linhas. Nada aqui grava nem
+   registra o que veio do arquivo. */
+
+const IMP_MAX_BYTES = 5 * 1024 * 1024;
+const IMP_MAX_LINHAS = 1000;
+const IMP_MAX_COLUNAS = 100;
+/* E o que limita o trabalho num xlsx inflado: a leitura anda uma vez so pelo texto. Sem teto de contagem, que
+   recusaria planilha normal (muito texto, outras abas). */
+const IMP_MAX_ABERTO = 10 * 1024 * 1024;  // o que o xlsx pode ocupar depois de descomprimido
+const IMP_MAX_TEXTO = 10000;              // de uma celula; acima do que qualquer campo aceita
+const IMP_ERRO_TIPO = "Use um arquivo .csv ou .xlsx.";
+const IMP_ERRO_GRANDE = "Arquivo grande demais (até 5 MB).";
+const IMP_ERRO_LINHAS = "O arquivo tem mais de 1.000 linhas; divida em partes.";
+const IMP_ERRO_XLSX = "Não consegui ler esse arquivo .xlsx.";
+const IMP_ERRO_ASPAS = "O arquivo tem aspas sem fechar.";
+
+/* UTF-8 (sem a marca do comeco); o que nao for, windows-1252 (o "CSV" do Excel em portugues) */
+function textoDoArquivo(bytes) {
+  let t;
+  try { t = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+  catch (e) { t = new TextDecoder("windows-1252").decode(bytes); }
+  return t.replace(/^\uFEFF/, "");
+}
+
+/* ---------- CSV ---------- */
+/* o separador mais usado fora das aspas na primeira linha que nao e vazia; no empate, ";" */
+function impSeparador(texto) {
+  let conta = { ";": 0, ",": 0, "\t": 0 }, aspas = false, inicio = true, cheia = false;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto[i];
+    if (aspas) {
+      if (c === '"') { if (texto[i + 1] === '"') i++; else aspas = false; }
+    } else if (c === "\n") {
+      if (cheia) break;
+      conta = { ";": 0, ",": 0, "\t": 0 };
+      inicio = true;
+    } else {
+      if (c !== " ") cheia = true;
+      if (c === '"' && inicio) aspas = true;
+      inicio = c in conta;
+      if (inicio) conta[c]++;
+    }
+  }
+  return [",", "\t"].reduce((melhor, s) => (conta[s] > conta[melhor] ? s : melhor), ";");
+}
+/* aspas como no RFC 4180: "" dentro vira ", e o campo pode ter o separador e quebra de linha */
+function lerCsv(texto) {
+  const t = String(texto).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"), sep = impSeparador(t), linhas = [];
+  let linha = [], celula = "", aspas = false;
+  const fimDaLinha = () => {
+    linha.push(celula);
+    if (linha.some(x => x.trim() !== "")) linhas.push(linha);
+    linha = []; celula = "";
+  };
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (aspas) {
+      if (c !== '"') celula += c;
+      else if (t[i + 1] === '"') { celula += '"'; i++; }
+      else aspas = false;
+    } else if (c === '"' && celula === "") aspas = true;  // aspas no meio do texto sao texto
+    else if (c === sep) { linha.push(celula); celula = ""; }
+    else if (c === "\n") fimDaLinha();
+    else celula += c;
+  }
+  if (aspas) throw new Error(IMP_ERRO_ASPAS);  // o resto do arquivo teria virado uma celula so
+  fimDaLinha();
+  return linhas;
+}
+
+/* ---------- XLSX: o zip ---------- */
+/* Le o zip pelo indice do fim (EOCD e diretorio central). Devolve ler(nome) -> texto, ou null se nao ha a entrada. */
+function impAbrirZip(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const u16 = p => v.getUint16(p, true), u32 = p => v.getUint32(p, true);
+  const nomeEm = (p, n) => new TextDecoder("utf-8").decode(bytes.subarray(p, p + n));
+  let fim = bytes.length - 22;
+  const limite = Math.max(0, fim - 65535);
+  while (fim >= limite && u32(fim) !== 0x06054b50) fim--;
+  if (fim < limite) throw new Error("sem indice");
+  const entradas = new Map();
+  for (let k = 0, p = u32(fim + 16); k < u16(fim + 10); k++) {
+    if (u32(p) !== 0x02014b50) throw new Error("indice estragado");
+    const nomeLen = u16(p + 28);
+    entradas.set(nomeEm(p + 46, nomeLen), { metodo: u16(p + 10), tam: u32(p + 20), local: u32(p + 42) });
+    p += 46 + nomeLen + u16(p + 30) + u16(p + 32);
+  }
+  let sobra = IMP_MAX_ABERTO;
+  return async nome => {
+    const e = entradas.get(nome);
+    if (!e) return null;
+    const comeco = e.local + 30 + u16(e.local + 26) + u16(e.local + 28);
+    if (comeco + e.tam > bytes.length) throw new Error("cortado");
+    let dados = bytes.subarray(comeco, comeco + e.tam);
+    if (e.metodo === 8) dados = await impInflar(dados, sobra);
+    else if (e.metodo !== 0) throw new Error("compressao desconhecida");
+    sobra -= dados.length;
+    if (sobra < 0) throw new Error("grande demais");
+    return new TextDecoder("utf-8").decode(dados);
+  };
+}
+/* aos pedacos, para parar quando passar do limite (o tamanho escrito no zip pode mentir) */
+async function impInflar(dados, limite) {
+  const leitor = new Blob([dados]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  const partes = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    total += value.length;
+    if (total > limite) { leitor.cancel(); throw new Error("grande demais"); }
+    partes.push(value);
+  }
+  const junto = new Uint8Array(total);
+  partes.reduce((p, parte) => { junto.set(parte, p); return p + parte.length; }, 0);
+  return junto;
+}
+
+/* ---------- XLSX: o XML ---------- */
+const IMP_ENTIDADES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const impDesescapar = t => t.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (tudo, e) =>
+  (e[0] !== "#" ? IMP_ENTIDADES[e] : String.fromCodePoint(Number(e[1] === "x" ? "0" + e.slice(1) : e.slice(1)))));
+/* Os elementos com esse nome (com ou sem prefixo), um de cada vez e na ordem: { atr: os atributos, dentro: o miolo,
+   de/ate: onde comeca e acaba }. Anda uma vez so pelo texto: tag sem ">" ou sem fechamento e erro, nao nova busca. */
+function* impElementos(xml, nome) {
+  const abre = new RegExp(`<(?:[\\w-]+:)?${nome}(?=[\\s/>])`, "g"), fecha = new RegExp(`</(?:[\\w-]+:)?${nome}\\s*>`, "g");
+  for (let m; (m = abre.exec(xml));) {
+    let i = abre.lastIndex, aspa = "";
+    for (; i < xml.length && xml[i] !== "<"; i++) {
+      const c = xml[i];
+      if (aspa) { if (c === aspa) aspa = ""; }
+      else if (c === '"' || c === "'") aspa = c;
+      else if (c === ">") break;
+    }
+    if (xml[i] !== ">") throw new Error("tag sem fim");
+    const sozinho = xml[i - 1] === "/", atr = xml.slice(abre.lastIndex, sozinho ? i - 1 : i);
+    let dentro = "", ate = i + 1;
+    if (!sozinho) {
+      fecha.lastIndex = ate;
+      const f = fecha.exec(xml);
+      if (!f) throw new Error("sem fechamento");
+      dentro = xml.slice(ate, f.index);
+      ate = fecha.lastIndex;
+    }
+    abre.lastIndex = ate;
+    yield { atr, dentro, de: m.index, ate };
+  }
+}
+const impPrimeiro = (xml, nome) => impElementos(xml, nome).next().value;
+/* nome e um pedaco de expressao regular; null = nao tem */
+const impRegexDoAtributo = new Map();
+function impAtributo(atr, nome) {
+  if (!atr) return null;
+  let re = impRegexDoAtributo.get(nome);
+  if (!re) impRegexDoAtributo.set(nome, re = new RegExp(`(?:^|\\s)${nome}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`));
+  const m = re.exec(atr);
+  return m ? impDesescapar(m[1] ?? m[2]) : null;
+}
+/* o texto de um <si> ou <is>: os <t> em ordem (os trechos formatados), sem a leitura fonetica */
+function impTextoDe(dentro) {
+  if (!dentro) return "";
+  let semFonetica = "", p = 0, texto = "";
+  if (dentro.includes("rPh")) for (const e of impElementos(dentro, "rPh")) { semFonetica += dentro.slice(p, e.de); p = e.ate; }
+  for (const e of impElementos(semFonetica + dentro.slice(p), "t")) texto += impDesescapar(e.dentro);
+  return texto.slice(0, IMP_MAX_TEXTO);
+}
+
+/* os estilos de celula (cellXfs) que mostram data: formato de fabrica de data ou hora, ou proprio com d ou y */
+function impEstilosDeData(xml) {
+  /* texto entre aspas, escapado e [Red] nao contam; uma conta por formato, nao por estilo */
+  const proprios = new Map();
+  for (const f of impElementos(xml, "numFmt"))
+    proprios.set(impAtributo(f.atr, "numFmtId"), /[dy]/i.test((impAtributo(f.atr, "formatCode") || "").replace(/"[^"]*"|\\.|\[[^\][]*\]|[_*]./g, "")));
+  const ehData = id => {
+    const n = Number(id);
+    return (n >= 14 && n <= 22) || (n >= 45 && n <= 47) || !!proprios.get(id);
+  };
+  const lista = impPrimeiro(xml, "cellXfs"), datas = [];
+  for (const x of impElementos(lista ? lista.dentro : "", "xf")) datas.push(ehData(impAtributo(x.atr, "numFmtId")));
+  return datas;
+}
+/* "C2" -> 2 (a partir do zero) */
+function impColuna(r) {
+  let n = 0;
+  for (const c of /^[A-Z]*/.exec(r || "")[0]) n = n * 26 + c.charCodeAt(0) - 64;
+  return n - 1;
+}
+function impValorDaCelula(celula, textos, datas, base1904) {
+  if (!celula.dentro) return "";
+  const tipo = impAtributo(celula.atr, "t") || "n";
+  if (tipo === "inlineStr") return impTextoDe(celula.dentro);
+  const v = impPrimeiro(celula.dentro, "v"), bruto = v ? impDesescapar(v.dentro).slice(0, IMP_MAX_TEXTO) : "";
+  if (bruto === "") return "";
+  if (tipo === "s") return textos[Number(bruto)] ?? "";
+  if (tipo === "d") return bruto.slice(0, 10);
+  const num = Number(bruto);
+  if (tipo !== "n" || !Number.isFinite(num)) return bruto;
+  if (datas[Number(impAtributo(celula.atr, "s") || 0)] && num >= 1 && num < 2958466) {
+    const zero = base1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
+    return new Date(zero + Math.floor(num) * 864e5).toISOString().slice(0, 10);
+  }
+  return String(Math.round(num * 100) / 100).replace(".", ",");
+}
+/* a primeira planilha do arquivo, pelo workbook e os rels dele */
+async function impPrimeiraPlanilha(ler) {
+  const livro = await ler("xl/workbook.xml"), rels = await ler("xl/_rels/workbook.xml.rels");
+  const folha = impPrimeiro(livro, "sheet"), rid = impAtributo(folha.atr, "[\\w-]+:id");
+  const rel = [...impElementos(rels, "Relationship")].find(r => impAtributo(r.atr, "Id") === rid);
+  const alvo = impAtributo(rel.atr, "Target"), xml = await ler(alvo.startsWith("/") ? alvo.slice(1) : "xl/" + alvo);
+  if (xml === null) throw new Error("sem a planilha");
+  const pr = impPrimeiro(livro, "workbookPr");
+  return { xml, base1904: !!pr && /^(1|true)$/.test(impAtributo(pr.atr, "date1904") || "") };
+}
+async function lerXlsx(bytes) {
+  try {
+    const ler = impAbrirZip(bytes), { xml, base1904 } = await impPrimeiraPlanilha(ler);
+    const textos = [];
+    for (const s of impElementos((await ler("xl/sharedStrings.xml")) || "", "si")) textos.push(impTextoDe(s.dentro));
+    const datas = impEstilosDeData((await ler("xl/styles.xml")) || ""), linhas = [];
+    for (const row of impElementos(xml, "row")) {
+      if (!row.dentro) continue;
+      const celulas = [];
+      let proxima = 0;
+      for (const c of impElementos(row.dentro, "c")) {
+        const r = impAtributo(c.atr, "r"), k = r ? impColuna(r) : proxima;
+        proxima = k + 1;
+        if (k >= 0 && k < IMP_MAX_COLUNAS) celulas[k] = impValorDaCelula(c, textos, datas, base1904);
+      }
+      const linha = Array.from(celulas, x => x ?? "");
+      if (linha.some(x => x.trim() !== "")) linhas.push(linha);
+      if (linhas.length > IMP_MAX_LINHAS + 1) break;  // ja da para recusar
+    }
+    return linhas;
+  } catch (e) { throw new Error(IMP_ERRO_XLSX); }
+}
+
+/* { linhas } ou { erro }. Ate 1001 linhas: as 1000 de dados e o cabecalho, que aqui ainda nao se sabe se existe. */
+async function lerPlanilha(nome, bytes) {
+  const ext = /\.(csv|txt|xlsx)$/i.exec(String(nome));
+  if (!ext) return { erro: IMP_ERRO_TIPO };
+  if (bytes.length > IMP_MAX_BYTES) return { erro: IMP_ERRO_GRANDE };
+  let linhas;
+  try { linhas = ext[1].toLowerCase() === "xlsx" ? await lerXlsx(bytes) : lerCsv(textoDoArquivo(bytes)); }
+  catch (e) { return { erro: e.message }; }
+  return linhas.length > IMP_MAX_LINHAS + 1 ? { erro: IMP_ERRO_LINHAS } : { linhas };
+}
+
+/* ---------- datas, colunas e o preparo ---------- */
+/* dd/mm/aaaa, dd/mm/aa, dd-mm-aaaa ou aaaa-mm-dd -> aaaa-mm-dd; "" quando nao e um dia que existe */
+function dataDoTexto(t) {
+  const s = String(t ?? "").trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s), ano, mes, dia;
+  if (m) [, ano, mes, dia] = m;
+  else if ((m = /^(\d{1,2})([/-])(\d{1,2})\2(\d{4}|\d{2})$/.exec(s))) [, dia, , mes, ano] = m;
+  else return "";
+  const iso = `${ano.length === 2 ? "20" + ano : ano}-${mes.padStart(2, "0")}-${dia.padStart(2, "0")}`;
+  return diaQueExiste(iso) ? iso : "";
+}
+/* Na ordem de escolha: "Nome do grupo" e grupo antes de ser Para. Cada coluna serve a um campo so. */
+const IMP_PALPITES = [
+  ["vencimento", [/venc/, /data|^dia$/]],
+  ["categoria", [/categoria/, /^tipo$/]],
+  ["grupo", [/grupo/]],
+  ["valor", [/valor/, /preco|quantia|montante|total/]],
+  ["obs", [/^obs|observa/, /nota|coment|detalhe/]],
+  ["para", [/^para$/, /descri/, /fornecedor|favorecido|benefici|credor/, /nome|titulo|historico|conta/]],
+];
+function adivinharColunas(cab) {
+  const nomes = cab.map(semAcento), mapa = { para: -1, valor: -1, vencimento: -1, grupo: -1, categoria: -1, obs: -1 }, usadas = new Set();
+  for (const [campoDe, tentativas] of IMP_PALPITES) {
+    for (const re of tentativas) {
+      const k = nomes.findIndex((n, i) => !usadas.has(i) && re.test(n));
+      if (k >= 0) { mapa[campoDe] = k; usadas.add(k); break; }
+    }
+  }
+  return mapa;
+}
+const impUmaLinha = t => String(t ?? "").replace(/\s+/g, " ").trim();
+/* grupo ou categoria pelo nome, sem contar acento, caixa e espaco repetido */
+const impMesmoNome = (a, b) => semAcento(impUmaLinha(a)) === semAcento(impUmaLinha(b));
+
+const IMP_ERRO_COLUNAS = "Colunas a mais nesta linha; o valor tem vírgula? Use aspas ou ponto e vírgula.";
+/* ate onde a linha vai, sem contar as vazias do fim */
+const impLargura = linha => linha.reduce((n, c, k) => (String(c ?? "").trim() ? k + 1 : n), 0);
+
+/* Cada linha de dados vira { n, dados | null, erro, repetido }; n = a linha no arquivo, contando o cabecalho. O valor
+   vazio e "sem valor". repetido olha o que ja existe (fora o Lixo) e as linhas de antes deste arquivo. */
+function importarPreparar(linhas, mapa, { financeiro, fin, existentes, temCabecalho }) {
+  const vistos = existentes.filter(p => !p.lixoEm), saida = [], novas = { categorias: [], grupos: [] };
+  const anotar = (tipo, nome) => {
+    if (nome && !fin[tipo].some(x => impMesmoNome(x.nome, nome)) && !novas[tipo].some(x => impMesmoNome(x, nome))) novas[tipo].push(nome);
+  };
+  const largura = impLargura(linhas[0] || []);  // a do cabecalho; sem ele, a da primeira linha
+  for (let k = temCabecalho ? 1 : 0; k < linhas.length; k++) {
+    const de = campoDe => (mapa[campoDe] >= 0 ? String(linhas[k][mapa[campoDe]] ?? "") : "");
+    const para = impUmaLinha(de("para")), data = dataDoTexto(de("vencimento")), lido = valorDoCampo(de("valor"));
+    const obs = de("obs").trim(), grupoNome = impUmaLinha(de("grupo")), categoriaNome = impUmaLinha(de("categoria"));
+    /* os limites sao os do novoPagamento e do criarRotulo: barrar aqui, senao a linha se perderia calada */
+    /* "120,50" sem aspas num arquivo separado por virgula vira duas celulas e entraria como R$ 120,00 */
+    const erro = impLargura(linhas[k]) > largura ? IMP_ERRO_COLUNAS : !para ? "Sem Para" : !data ? "Data não entendida" : lido.erro ? "Valor não entendido"
+      : para.length > 120 ? "Para com mais de 120 letras" : obs.length > 2000 ? "Observação com mais de 2000 letras"
+      : grupoNome.length > 40 ? "Grupo com mais de 40 letras" : categoriaNome.length > 40 ? "Categoria com mais de 40 letras" : "";
+    if (erro) { saida.push({ n: k + 1, dados: null, erro, repetido: false }); continue; }
+    const este = { financeiro, para, valor: lido.valor, vencimento: data };
+    saida.push({ n: k + 1, dados: { financeiro, para, valor: lido.valor, data, grupoNome, categoriaNome, obs }, erro: "",
+      repetido: vistos.some(p => parecemIguais(este, p)) });
+    vistos.push(este);
+    anotar("grupos", grupoNome);
+    anotar("categorias", categoriaNome);
+  }
+  return { linhas: saida, novasCategorias: novas.categorias, novosGrupos: novas.grupos };
+}
+
+"use strict";
 /* Anotacoes: item da lista "referencia" (o id interno continua; so o nome na tela muda).
    Aqui so as regras: virar anotacao, a pasta de cada uma e a arvore de pastas. Sem tela e sem banco.
    A tela (a arvore na aba Memoria, telaAnotacoes e ACOES_ANOTACOES) mora em telas-memoria.js.
@@ -4004,6 +4649,18 @@ function regFrasesLista(l) {
   return out.length ? out : ["Mudou a lista " + n];
 }
 
+/* Um financeiro: o cfg["fin.<id>"]. O Pessoal existe de fabrica: gravar a primeira vez e mudar, nao criar. */
+function regFrasesFinanceiro(l) {
+  const c = l.campos || {}, [a, b] = c[l.alvo] || [null, null];
+  const solto = x => (x && typeof x === "object" && !Array.isArray(x) ? x : null);
+  const A = solto(a) || (l.alvo === "fin.pessoal" ? FIN_DE_FABRICA : null), B = solto(b);
+  if (!B) return ["Apagou o financeiro " + ((A && A.nome) || "")];
+  if (!A) return ["Criou o financeiro " + (B.nome || "")];
+  if (!A.lixoEm !== !B.lixoEm) return [(B.lixoEm ? "Mandou para o lixo" : "Tirou do lixo") + " o financeiro " + (B.nome || "")];
+  if (A.nome !== B.nome) return [`Mudou o financeiro: ${A.nome || ""} → ${B.nome || ""}`];
+  return ["Mudou o financeiro " + (B.nome || "")];
+}
+
 function regFrasesConfig(l) {
   const k = String(l.alvo || ""), [, depois] = (l.campos || {})[k] || [null, null];
   if (k.startsWith("rota.")) return regFrasesRota(l);
@@ -4011,6 +4668,9 @@ function regFrasesConfig(l) {
   if (k.startsWith("rotina.")) return regFrasesRotina(l);
   if (k.startsWith("serie.")) return regFrasesSerie(l);
   if (k.startsWith("lista.")) return regFrasesLista(l);
+  if (k.startsWith("fin.")) return regFrasesFinanceiro(l);
+  if (k === "financeiroHora") return ["Mudou a hora dos pagamentos para " + (depois || FIN_HORA_PADRAO)];
+  if (k === "ia.desligada") return [depois === true ? "Desligou a IA" : "Ligou a IA"];
   if (k.startsWith("grade.")) { const d = REG_DIAS[Number(k.slice(6))]; return [d && /^\d$/.test(k.slice(6)) ? "Mudou a grade de " + d : "Mudou a grade"]; }
   if (k === "revisao") return ["Fez a revisão semanal"];
   if (k === "agendaLigada") return [depois === true ? "Ligou a Agenda" : "Desligou a Agenda"];
@@ -4022,10 +4682,22 @@ function regFrasesConfig(l) {
   return ["Mudou uma configuração"];
 }
 
+/* Um pagamento (Financeiro): o titulo da linha e o "para". */
+function regFrasesPagamento(l) {
+  const c = l.campos || {}, nome = ` “${l.titulo || (c.para || [])[1] || (c.para || [])[0] || ""}”`;
+  if (l.acao === "criou") return ["Criou o pagamento" + nome];
+  if (l.acao === "apagou") return ["Apagou de vez o pagamento" + nome];
+  const virou = k => { const [a, b] = c[k] || []; return !a === !b ? "" : b ? "pos" : "tirou"; };
+  if (virou("pagoEm")) return [(virou("pagoEm") === "pos" ? "Marcou como pago" : "Desfez o pago de") + nome];
+  if (virou("lixoEm")) return [(virou("lixoEm") === "pos" ? "Mandou para o lixo" : "Tirou do lixo") + " o pagamento" + nome];
+  return ["Mudou o pagamento" + nome];
+}
+
 /* As frases de uma linha do log, em texto simples (a tela escapa). */
 function frasesDaLinha(linha, { atual, agoraMs } = {}) {
   const l = linha || {};
   if (l.tabela === "planos") return regFrasesPlano(l, agoraMs);
+  if (l.tabela === "pagamentos") return regFrasesPagamento(l);
   if (l.tabela === "tipos_aviso") {
     if (l.acao === "criou") return ["Criou o tipo de aviso " + (((l.campos || {}).nome || [])[1] || l.titulo || "")];
     return [l.acao === "apagou" ? "Apagou o tipo de aviso" : "Mudou o tipo de aviso"];
@@ -6207,6 +6879,147 @@ function procNovaAcao(p, { titulo = "", esperar = false } = {}) {
 }
 
 "use strict";
+/* Toda gravacao de pagamento: criar, editar, Paguei/Desfazer/Nao foi pago e o Lixo (do pagamento e do financeiro).
+   Cada funcao devolve o resultado e nao mexe na tela. Pagamento nunca vai para os itens.
+   marcas.pago = quando o "pago" foi mudado por ultimo: a resposta do celular dada antes disso nao vale mais. */
+
+const ERRO_SEM_PAGAMENTO = "Esse pagamento não existe.";
+const pagamentoGuardado = id => copia(PV.pagamentos.get(id) || null);
+
+/* Os campos da ficha (data = a data digitada) viram os dados do pagamento. `antes` = o que se edita. */
+function dadosDoPagamento(campos, antes) {
+  const fin = financeiro(campos.financeiro), data = String(campos.data || "");
+  let rep = null, vencimento = data;
+  if (campos.rep) {
+    const tipo = campos.rep.tipo;
+    /* sem trocar a data, o dia da serie fica: 28/02 de uma conta do dia 31 nao vira dia 28 */
+    const mesma = antes && antes.rep && antes.rep.tipo === tipo && antes.ref === data ? antes.rep : null;
+    const [, mes, dia] = data.split("-").map(Number);
+    rep = tipo === "mes" ? { tipo, dia: mesma ? mesma.dia : dia, antecipa: !!campos.rep.antecipa }
+      : tipo === "ano" ? { tipo, mes: mesma ? mesma.mes : mes, dia: mesma ? mesma.dia : dia }
+      : { tipo };
+    if (tipo === "mes" && rep.antecipa && diaQueExiste(data)) vencimento = vencimentoDe(data, true);
+  }
+  return Object.assign({ financeiro: campos.financeiro, para: String(campos.para || "").trim(), valor: campos.valor ?? null,
+    vencimento, ref: data }, semRotuloQueSaiu(campos, fin), { obs: String(campos.obs || ""), rep });
+}
+/* Grupo ou categoria que saiu do financeiro vira nenhum (antes de conferir: editar um antigo nao pode falhar por isso). */
+function semRotuloQueSaiu(p, fin) {
+  const vale = (id, lista) => (id && (!fin || lista.some(x => x.id === id)) ? id : null);
+  return { grupo: vale(p.grupo, fin && fin.grupos), categoria: vale(p.categoria, fin && fin.categorias) };
+}
+
+function novoPagamento(campos) {
+  const p = dadosDoPagamento(campos), erro = erroDoPagamento(p, financeiro(p.financeiro));
+  if (erro) return { erro };
+  garantirFinanceiro(p.financeiro);
+  const id = novoId();
+  Banco.pagamento(Object.assign({ id }, p, { pagoEm: null, lixoEm: null, criado: agora(), mudado: agora() }));
+  return { id };
+}
+/* campos: so o que mudou basta; o resto fica como esta */
+function mudarPagamento(id, campos) {
+  const antes = pagamentoGuardado(id);
+  if (!antes) return ERRO_SEM_PAGAMENTO;
+  const p = dadosDoPagamento(Object.assign({}, antes, { data: antes.ref }, campos), antes);
+  const erro = erroDoPagamento(p, financeiro(p.financeiro));
+  if (erro) return erro;
+  garantirFinanceiro(p.financeiro);
+  Banco.pagamento(Object.assign(antes, p));
+  return "";
+}
+
+/* ---------- pago ---------- */
+function gravarPago(p, pagoEm) {
+  p.pagoEm = pagoEm;
+  p.marcas = Object.assign({}, p.marcas, { pago: agora() });
+  Banco.pagamento(p);
+}
+function marcarPago(id, dia = diaISO(new Date(agora()))) {
+  const p = pagamentoGuardado(id);
+  if (!p || p.lixoEm) return { erro: ERRO_SEM_PAGAMENTO };
+  if (p.pagoEm) return { erro: "Esse pagamento já está pago." };
+  if (!diaQueExiste(dia)) return { erro: "Data de pagamento inválida." };
+  if (dia > diaISO(new Date(agora()))) return { erro: "O dia do pagamento não pode ser depois de hoje." };
+  gravarPago(p, dia);
+  const prox = proximoPagamento(p);
+  if (!prox) return { proximo: null, criou: false };
+  const criou = !PV.pagamentos.has(prox.id);
+  Banco.criarPagamento(Object.assign(prox, semRotuloQueSaiu(prox, financeiro(prox.financeiro)), { criado: agora(), mudado: agora() }));
+  return { proximo: prox.id, criou };
+}
+/* o Desfazer do brinde: apaga o seguinte so se foi este Paguei que o criou */
+function desfazerPago(id, { proximo, criou } = {}) {
+  const p = pagamentoGuardado(id);
+  if (!p) return;
+  gravarPago(p, null);
+  if (criou && proximo) Banco.apagarPagamento(proximo);
+}
+function naoFoiPago(id) {
+  const p = pagamentoGuardado(id);
+  if (p) gravarPago(p, null);
+}
+
+/* "Paguei" respondido na notificacao vira pago, no dia em que foi respondido. So com o banco recem-lido: gravar por
+   cima de uma copia velha desfaria o que mudou em outro aparelho. Resposta dada antes da ultima mudanca do "pago"
+   (marcas.pago) nao vale mais: e assim que o Desfazer e o "Nao foi pago" ficam de pe. */
+function aplicarPagosDoCelular(agoraMs) {
+  if (!Banco.dadosFrescos() || !PV.pagamentosLidos) return 0;
+  let n = 0;
+  for (const r of [...PV.respostas.values()]) {
+    if (r.resposta !== "feito") continue;
+    const lido = lerIdDoPagamento(r.item), p = lido && PV.pagamentos.get(lido.pagamento);
+    if (!p || !pagamentoAberto(p) || p.vencimento !== lido.vencimento || r.em <= ((p.marcas && p.marcas.pago) || 0)) continue;
+    if (!marcarPago(p.id, diaISO(new Date(r.em))).erro) n++;
+  }
+  return n;
+}
+
+/* ---------- Lixo ---------- */
+function gravarLixoDoPagamento(id, lixoEm) {
+  const p = pagamentoGuardado(id);
+  if (p) Banco.pagamento(Object.assign(p, { lixoEm }));
+}
+const pagamentoParaOLixo = id => gravarLixoDoPagamento(id, agora());
+const tirarPagamentoDoLixo = id => gravarLixoDoPagamento(id, null);
+const apagarPagamentoDeVez = id => Banco.apagarPagamento(id);
+const pagamentosDoFinanceiro = finId => [...PV.pagamentos.values()].filter(p => p.financeiro === finId);
+const pagamentosNoLixo = () => copia([...PV.pagamentos.values()].filter(p => p.lixoEm).sort((a, b) => b.lixoEm - a.lixoEm));
+
+/* os que a folha do Lixo lista um a um: so os de financeiro vivo; os outros voltam (ou somem) com o financeiro */
+const pagamentosSoltosNoLixo = () => pagamentosNoLixo().filter(p => financeiro(p.financeiro));
+
+/* O financeiro e os pagamentos dele vao com o mesmo lixoEm: e por ele que voltam juntos. */
+function financeiroParaOLixo(finId) {
+  const f = financeiro(finId);
+  if (!f) return 0;
+  const lixoEm = agora(), dele = pagamentosDoFinanceiro(finId).filter(p => !p.lixoEm);
+  Banco.emLote(() => {
+    gravarFinanceiro(Object.assign(f, { lixoEm }));
+    dele.forEach(p => gravarLixoDoPagamento(p.id, lixoEm));
+  });
+  return dele.length;
+}
+function tirarFinanceiroDoLixo(finId) {
+  const f = financeirosNoLixo().find(x => x.id === finId);
+  if (!f) return;
+  const dele = pagamentosDoFinanceiro(finId).filter(p => p.lixoEm === f.lixoEm);
+  delete f.lixoEm;
+  Banco.emLote(() => {
+    gravarFinanceiro(f);
+    dele.forEach(p => gravarLixoDoPagamento(p.id, null));
+  });
+}
+function apagarFinanceiroDeVez(finId) {
+  const dele = pagamentosDoFinanceiro(finId);
+  Banco.emLote(() => {
+    Banco.cfg({ ["fin." + finId]: null });
+    dele.forEach(p => Banco.apagarPagamento(p.id));
+  });
+  return dele.length;
+}
+
+"use strict";
 /* semana.js: as regras puras de Amanha e Semana. Sem tela e sem gravar: quais tarefas caem em cada dia, quanto custam
    contra o tempo livre da grade e os campos que levam uma tarefa para outro dia. A tela e o telas-semana.js.
    Nenhum campo novo: Amanha e Semana sao so leituras do mesmo modelo (dia, quando, bloco, hoje, prazo). */
@@ -6717,6 +7530,7 @@ const ICO = {
   link: svg('<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/>'),
   subir: svg('<path d="M12 19V5M6 11l6-6 6 6"/>'),
   descer: svg('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  dinheiro: svg('<rect x="2.5" y="6" width="19" height="12"/><circle cx="12" cy="12" r="3"/><path d="M5.5 9.5v5M18.5 9.5v5"/>'),
   bandeira: svg('<path d="M6 21V4M6 4h11l-2.5 4L17 12H6"/>'),
   aviao: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12c0 .8-.9 1.4-2 1.4h-5.2L9.6 21H7.4l2.4-7.6H5.6L4 15.6H2.4L3.3 12l-.9-3.6H4l1.6 2.2h4.2L7.4 3h2.2l5.2 7.6H20c1.1 0 2 .6 2 1.4z"/></svg>',
 };
@@ -7534,8 +8348,8 @@ const blocosEscondidos = new Map();  // chave -> quando escondeu (ms)
    captura da Entrada, uma fileira de pilulas solta (o recorte da Performance), o cabecalho do plano e do processo abertos
    (o unico voltar da tela, "Planos" / "Processos", mais Editar e Ver no mapa); e a tela de entrar */
 const BLOCOS_NAO = "nav, .segmentos-linha, .campo, .pg-nav, .pg-per, .pc-topo, .ls-fileira, .ag-topo, .hj-quem, .hj-ferramentas, .pl-novo, " +
-  ".pl-fim, .pl-cab, .mp-ctrl, .mem-cab, .ent-captura, .trilho, .entrar, .blocos-escondidos";
-const BLOCOS_EMBRULHO = "#mem-corpo, .hg";
+  ".pl-fim, .pl-cab, .mp-ctrl, .mem-cab, .fin-cab, .fin-mesnav, .fin-nome, .ent-captura, .trilho, .entrar, .blocos-escondidos";
+const BLOCOS_EMBRULHO = "#mem-corpo, .hg, .fin-bloco";  // .fin-bloco: cada faixa se esconde sozinha, nunca o financeiro inteiro
 const BLOCOS_ROLAM = ".trilho, .av-grafico, .ls-quadro, .ls-arvore, .pg-dias.mes, .ag-rolo, canvas";
 const BLOCOS_NAO_PUXA = "[data-deslizar], [data-solta] [data-arrasta], input, textarea, select, [contenteditable], " + BLOCOS_ROLAM;
 /* o titulo da digital: o primeiro que existir, nesta ordem; o puxador e o titulo de verdade (sem os de dentro do corpo).
@@ -7556,7 +8370,8 @@ function digitalDoBloco(el) {
   const titulo = t ? String(t.textContent || "").replace(/\d+/g, "").replace(/\s+/g, " ").trim() : "";
   return [String(el.tagName).toLowerCase(), ...classes].join(".") + "|" + titulo;
 }
-const baseDoBloco = el => (el.dataset && el.dataset.secao ? "s:" + el.dataset.secao : el.id ? "i:" + el.id : "d:" + digitalDoBloco(el));
+/* data-fin: a mesma faixa de dois financeiros sao dois blocos */
+const baseDoBloco = el => (el.dataset && el.dataset.secao ? "s:" + el.dataset.secao + (el.dataset.fin ? "@" + el.dataset.fin : "") : el.id ? "i:" + el.id : "d:" + digitalDoBloco(el));
 /* n: quantos blocos com a mesma base vieram antes deste na tela */
 const chaveDoBloco = (tela, el, n, base = baseDoBloco(el)) => tela + "/" + base + "#" + n;
 function blocosDe(raiz) {
@@ -10497,7 +11312,8 @@ registrarAcoes({
    com o contador, Fazer agora · Proximo · Trocar · Adiar e, no fim da fila, a saida para os proximos dias).
 
    O segmento Hoje, de cima para baixo: o ceu do dia (a cor muda com a hora; a data, o aviao que anda conforme ele conclui e os
-   contadores Entrada · Para hoje · Aguardando), o timer em andamento, as faixas que so aparecem quando existem (fim de bloco, nao confirmadas, a
+   contadores Entrada · Para hoje · Aguardando; antes dele, o cartao Financeiro do telas-financeiro.js, quando ha o que
+   pagar), o timer em andamento, as faixas que so aparecem quando existem (fim de bloco, nao confirmadas, a
    vez da escala, congestionamento, ajustes do celular, revisao atrasada, percepcoes, entrada envelhecendo), a rotina do dia, Quem
    faz, Montar o dia e os tres blocos da 5.3 (hojeEmTres): Planos de voo, Tarefas avulsas (com a linha rapida), a lembranca das
    listas e Rotina, recolhivel. Em cada bloco, a ordem de sempre (Vence hoje, os blocos da grade pelo relogio como etiqueta,
@@ -10590,7 +11406,7 @@ function faixaDoHorario(quando, agoraMs) {
 }
 /* Muda so quando algo que depende do relogio muda: o sinal de cada hora, o estado de cada bloco, o fim de bloco
    pendente, a cor do ceu, a missao do cartao Agora (um lembrete que passa da hora vira "vence agora") e os avisos
-   antecipados (o que esta na tela e o momento do proximo que vem). */
+   antecipados (o que esta na tela e o momento do proximo que vem) e o cartao Financeiro. */
 function marcaDosHorarios() {
   const ms = agora();
   const itens = paraHoje().filter(i => i.quando && !i.feitoEm)
@@ -10601,7 +11417,7 @@ function marcaDosHorarios() {
   const avisos = avisosDoHoje(todos, PV.respostas, ms).map(a => a.aviso.id + "@" + a.aviso.momento).join(",");
   const proximo = todos.flatMap(i => avisosDoItem(i, PV.respostas, ms)).filter(a => !a.visto && msDoQuando(a.momento) > ms)
     .map(a => a.momento).sort()[0] || "";
-  return [itens, blocos, fim ? fim.bloco.id + ":" + fim.itens.length : "", ceuDoDia(ms), missao ? missao.id : "", avisos, proximo].join("#");
+  return [itens, blocos, fim ? fim.bloco.id + ":" + fim.itens.length : "", ceuDoDia(ms), missao ? missao.id : "", avisos, proximo, marcaDoFinanceiro()].join("#");
 }
 /* A cor do ceu do dia: madrugada (0-6h), manha (6-12h), tarde (12-18h) e noite (18-24h). O gradiente e do estilo.css. */
 function ceuDoDia(agoraMs) {
@@ -10698,6 +11514,7 @@ function telaHoje() {
   const ms = agora(), lista = paraHoje(), rotina = rotinaDoDia(diaDeAgora(ms));
   return [
     topo,
+    blocoFinanceiroHoje(),
     blocoConvites(),
     hjCeu(lista, ms),
     blocoTimer(),
@@ -15245,6 +16062,7 @@ async function procMandarParaEntradaAgora(id) {
     if (caminho) { g.caminho = caminho; await procGuardarNoAparelho(g); }
   }
   if (!g.caminho) { desenhar(); brinde("Ainda sem internet. A gravação continua guardada neste aparelho."); return false; }
+  if (g.dono !== procDono() || PV.precisaEntrar) return false;  // saiu ou trocou de conta durante a subida: fica para a dona
   Banco.item(novoItem({ titulo: g.nome, lista: "entrada", anexos: [{ caminho: g.caminho, tipo: g.tipo, nome: g.nome }] }));
   await procApagarDoAparelho(g.id);
   desenhar();
@@ -15474,6 +16292,697 @@ if (typeof document !== "undefined" && document.addEventListener) {
 if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("online", () => { procEnviarGuardadas({ calado: true }); });
 if (typeof document !== "undefined" && document.addEventListener)
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") procEnviarGuardadas({ calado: true, porTempo: true }); });
+
+"use strict";
+/* telas-financeiro.js: a aba Financeiro, com o que ha a pagar e o resumo do mes, e o cartao Financeiro do Hoje. As regras sao do pagamentos.js, os financeiros do
+   financeiros.js, as gravacoes do financeiro-acoes.js e a ficha do ficha-pagamento.js. Todo texto do usuario passa
+   por esc(). Cada financeiro tem o seu total: os totais nunca se somam. */
+
+/* sel: o financeiro escolhido (null = o de sempre); grupo e categoria: "" = todos, um id, ou "sem". parte:
+   "vencimentos" ou "resumo"; mes: o "AAAA-MM" do resumo ("" = o mes de hoje) */
+const FIN = { sel: null, grupo: "", categoria: "", parte: "vencimentos", mes: "" };
+const FIN_LEITURA_FALHOU = "Não consegui ler os pagamentos agora. O que aparece pode estar velho.";
+const FIN_LEITURA_CORTADA = "A lista de pagamentos veio cortada: pode faltar conta aqui.";
+/* "nada a pagar" e "zero" so se afirmam com a leitura inteira; o aviso diz qual das duas faltou */
+const finLeituraInteira = () => PV.pagamentosLidos && PV.pagamentosInteiros;
+const finAvisoDaLeitura = () => (!PV.pagamentosLidos ? FIN_LEITURA_FALHOU : PV.pagamentosInteiros ? "" : FIN_LEITURA_CORTADA);
+
+registrarAjuda({
+  financeiro: ["Financeiro", "As contas a pagar. Cada financeiro (Pessoal, Empresa...) tem o seu total, e eles nunca se somam. Atrasados, Vencem hoje e Próximos 7 dias aparecem sempre; o que vence depois fica em Mais adiante. Paguei marca a conta como paga (dá para desfazer). O app nunca paga nada: é só o seu controle."],
+  financeiroresumo: ["Resumo do mês", "Quanto foi pago e quanto falta pagar das contas que vencem no mês, por categoria e por grupo. Cada financeiro tem o seu total, e eles nunca se somam. O que não tem valor é contado à parte. Atrasados de meses anteriores são as contas de antes deste mês que seguem em aberto."],
+  financeirohoje: ["Financeiro no Hoje", "O que vence hoje e o que está atrasado, um financeiro por linha, cada um com o seu total. Toque para abrir. Sem nada para hoje, o cartão não aparece."],
+});
+
+/* com um so financeiro, e ele; com varios, o escolhido ou "todos" */
+function finEscolhido(lista = financeiros()) {
+  if (lista.length === 1) return lista[0].id;
+  return lista.some(f => f.id === FIN.sel) ? FIN.sel : "todos";
+}
+/* o filtro que vale: um grupo que saiu (ou o ultimo que sobrava) deixa de filtrar */
+function finFiltro(valor, lista) {
+  return lista.length && (valor === "sem" || lista.some(x => x.id === valor)) ? valor : "";
+}
+const finNadaAberto = fin => ![...PV.pagamentos.values()].some(p => p.financeiro === fin.id && pagamentoAberto(p));
+const finBotaoNovo = (finId, forte = true) => `<button type="button" class="bt${forte ? " forte" : ""}" data-acao="fin-novo"${finId ? ` data-fin="${esc(finId)}"` : ""}>Novo pagamento</button>`;
+
+function finLinha(p, fin, atrasado) {
+  const id = esc(p.id), v = p.vencimento;
+  const etq = [`<span class="etq${atrasado ? " vermelho" : ""}">${atrasado ? `venceu ${v.slice(8)}/${v.slice(5, 7)}` : esc(dataCurta(v))}</span>`,
+    p.grupo ? `<span class="etq">${esc(nomeDoRotulo(fin, "grupos", p.grupo))}</span>` : "",
+    p.categoria ? `<span class="etq">${esc(nomeDoRotulo(fin, "categorias", p.categoria))}</span>` : ""].join("");
+  return `<div class="cartao fin-linha"><button type="button" class="fin-corpo" data-acao="fin-abrir" data-id="${id}">` +
+    `<span class="fin-para">${esc(p.para)}</span><span class="fin-valor mono">${p.valor == null ? "sem valor" : reais(p.valor)}</span><span class="meta">${etq}</span></button>` +
+    `<button type="button" class="bt" data-acao="fin-paguei" data-id="${id}">Paguei</button></div>`;
+}
+const finContaETotal = f => `${f.n} · ${totalFalado(f)}`;
+/* As faixas de um financeiro. O filtro so vale para o financeiro escolhido sozinho. */
+function secaoDoFinanceiro(fin, hoje) {
+  const sozinho = finEscolhido() === fin.id;
+  const faixas = faixasDoFinanceiro([...PV.pagamentos.values()], fin, hoje,
+    sozinho ? { grupo: finFiltro(FIN.grupo, fin.grupos), categoria: finFiltro(FIN.categoria, fin.categorias) } : {});
+  const linhas = (f, atrasado) => (f.n ? `<div class="fichas">${f.lista.map(p => finLinha(p, fin, atrasado)).join("")}</div>` : '<p class="sub">Nenhum.</p>');
+  const faixa = (nome, titulo, f, atrasado) => `<section class="secao fin-faixa" data-secao="${nome}" data-fin="${esc(fin.id)}"><header><div class="esq"><h2>${titulo}</h2></div>` +
+    `<span class="fin-total mono">${finContaETotal(f)}</span></header>${linhas(f, atrasado)}</section>`;
+  const adiante = faixas.adiante.n ? `<div data-secao="fin-adiante" data-fin="${esc(fin.id)}">${secaoRecolhivel("fin-adiante-" + fin.id,
+    `Mais adiante <span class="conta">${finContaETotal(faixas.adiante)}</span>`, linhas(faixas.adiante), false)}</div>` : "";
+  return faixa("fin-atrasados", "Atrasados", faixas.atrasados, true) + faixa("fin-hoje", "Vencem hoje", faixas.hoje) +
+    faixa("fin-semana", "Próximos 7 dias", faixas.semana) + adiante;
+}
+/* o que vai embaixo do nome: as faixas, ou o vazio. Sem a leitura inteira, "nada" nao se sabe: so o aviso de cima */
+function finCorpo(fin, hoje) {
+  if (!finNadaAberto(fin)) return secaoDoFinanceiro(fin, hoje);
+  return finLeituraInteira() ? `<div class="vazio" data-secao="fin-vazio" data-fin="${esc(fin.id)}"><p>Nada a pagar por aqui.</p>${finBotaoNovo(fin.id)}</div>` : "";
+}
+function finSeletor(lista, sel) {
+  const pil = (id, nome) => `<button type="button" class="pilula" data-acao="fin-sel" data-fin="${esc(id)}" aria-pressed="${id === sel}">${esc(nome)}</button>`;
+  return `<div class="trilho" role="group" aria-label="Financeiro">${pil("todos", "Todos")}${lista.map(f => pil(f.id, f.nome)).join("")}</div>`;
+}
+function finFiltros(fin) {
+  const um = (itens, atual, acao, todos, sem) => (itens.length
+    ? pilulas([["", todos], ...itens.map(x => [x.id, x.nome]), ["sem", sem]], finFiltro(atual, itens), acao) : "");
+  return um(fin.grupos, FIN.grupo, "fin-grupo", "Todos os grupos", "Sem grupo") +
+    um(fin.categorias, FIN.categoria, "fin-cat", "Todas as categorias", "Sem categoria");
+}
+/* ---------- o resumo do mes ---------- */
+const finMes = () => FIN.mes || diaISO(new Date(agora())).slice(0, 7);
+/* o "AAAA-MM" n meses adiante (ou atras) */
+function finMesMais(mes, n) {
+  const [a, m] = mes.split("-").map(Number), d = new Date(a, m - 1 + n, 1);
+  return `${d.getFullYear()}-${dois(d.getMonth() + 1)}`;
+}
+function finNavMes(mes) {
+  const [a, m] = mes.split("-").map(Number);
+  const seta = (n, nome, sinal) => `<button type="button" class="bt" data-acao="fin-mes" data-mes="${finMesMais(mes, n)}" aria-label="${nome}">${sinal}</button>`;
+  return `<div class="fin-mesnav">${seta(-1, "Mês anterior", "‹")}<b>${pcRotulo(a, m)}</b>${seta(1, "Próximo mês", "›")}${ajuda("financeiroresumo")}</div>`;
+}
+const finResSecao = (nome, fin, titulo, corpo) => `<section class="secao fin-res" data-secao="${nome}" data-fin="${esc(fin.id)}">` +
+  `${titulo ? `<header><div class="esq"><h2>${titulo}</h2></div></header>` : ""}${corpo}</section>`;
+const finResLinha = (nome, f) => `<div class="fin-res-linha"><span>${nome}</span> <span class="fin-total mono">${finContaETotal(f)}</span></div>`;
+const finResRotulos = linhas => `<div class="cartao fin-res-lista">${linhas.map(l => `<div class="fin-res-rotulo"><span class="fin-para">${esc(l.nome)}</span> ` +
+  `<span class="fin-res-valores mono"><span>Pago ${totalFalado(l.pago)}</span> <span>A pagar ${totalFalado(l.aPagar)}</span></span></div>`).join("")}</div>`;
+function finLinhaPaga(p) {
+  return `<div class="cartao fin-paga"><button type="button" class="fin-corpo" data-acao="fin-abrir" data-id="${esc(p.id)}"><span class="fin-para">${esc(p.para)}</span>` +
+    `<span class="fin-valor mono">${p.valor == null ? "sem valor" : reais(p.valor)}</span><span class="meta"><span class="etq">pago ${p.pagoEm.slice(8)}/${p.pagoEm.slice(5, 7)}</span></span></button></div>`;
+}
+function finResumo(fin, mes, hoje) {
+  const [a, m] = mes.split("-").map(Number), r = resumoDoMes([...PV.pagamentos.values()], fin, a, m, hoje);
+  /* sem a leitura inteira, um mes sem nada nao se sabe se e zero */
+  if (!finLeituraInteira() && !r.pago.n && !r.aPagar.n && !r.atrasadosAntes.n) return "";
+  const pagos = r.pagos.length ? `<div data-secao="fin-res-pagos" data-fin="${esc(fin.id)}">${secaoRecolhivel("fin-pagos-" + fin.id,
+    `Pagos em ${PC_MESES[m - 1].toLowerCase()} <span class="conta">${finContaETotal(r.pago)}</span>`, `<div class="fichas">${r.pagos.map(finLinhaPaga).join("")}</div>`, false)}</div>` : "";
+  return finResSecao("fin-res-totais", fin, "", `<div class="cartao fin-res-lista">${finResLinha("Pago", r.pago)}${finResLinha("A pagar", r.aPagar)}</div>`) +
+    (r.porCategoria.length ? finResSecao("fin-res-categorias", fin, "Por categoria", finResRotulos(r.porCategoria)) : "") +
+    (fin.grupos.length && r.porGrupo.length ? finResSecao("fin-res-grupos", fin, "Por grupo", finResRotulos(r.porGrupo)) : "") +
+    (r.atrasadosAntes.n ? finResSecao("fin-res-antes", fin, "", `<div class="cartao fin-res-lista">${finResLinha("Atrasados de meses anteriores", r.atrasadosAntes)}</div>`) : "") + pagos;
+}
+
+/* ---------- o cartao do Hoje ---------- */
+/* os financeiros com algo para hoje ou atrasado, pelo que esta na memoria (com a leitura falhando, o ultimo lido) */
+function finDoHoje() {
+  const hoje = diaISO(new Date(agora())), pags = [...PV.pagamentos.values()];
+  return financeiros().map(fin => ({ fin, faixas: faixasDoFinanceiro(pags, fin, hoje) })).filter(x => x.faixas.hoje.n || x.faixas.atrasados.n);
+}
+function blocoFinanceiroHoje() {
+  const lista = finDoHoje();
+  /* lista cortada: o cartao avisa mesmo sem nada no que veio (a conta de hoje pode ter ficado de fora) */
+  if (!lista.length && !(PV.pagamentosLidos && !PV.pagamentosInteiros)) return "";
+  const linha = (f, um, varios, classe = "") => (f.n ? `<span class="fin-hoje-conta mono${classe}">${plural(f.n, um, varios)} · ${totalFalado(f)}</span>` : "");
+  const aviso = finAvisoDaLeitura() ? `<p class="sub">${finAvisoDaLeitura()}</p>` : "";
+  return `<section class="aviso faixa fin-hoje" data-secao="financeiro-hoje"><div class="faixa-cab"><h2>Financeiro</h2>${ajuda("financeirohoje")}</div>${aviso}
+    <div class="fichas">${lista.map(({ fin, faixas }) => `<button type="button" class="cartao fin-hoje-linha" data-acao="fin-ir" data-fin="${esc(fin.id)}"><b>${esc(fin.nome)}</b> ` +
+      `${linha(faixas.hoje, "vence hoje", "vencem hoje")} ${linha(faixas.atrasados, "atrasado", "atrasados", " atrasado")}</button>`).join("")}</div></section>`;
+}
+/* muda quando muda o que o cartao diz: o dia, as contagens e os totais (entra na marcaDosHorarios do Hoje) */
+function marcaDoFinanceiro() {
+  const soma = f => `${f.n}:${f.total}:${f.semValor}`;
+  return [diaISO(new Date(agora())), finAvisoDaLeitura(),
+    ...finDoHoje().map(({ fin, faixas }) => `${fin.id}:${soma(faixas.hoje)}:${soma(faixas.atrasados)}`)].join("|");
+}
+
+function telaFinanceiro() {
+  const lista = financeiros(), sel = finEscolhido(lista), hoje = diaISO(new Date(agora()));
+  const um = sel === "todos" ? null : lista.find(f => f.id === sel);
+  const aviso = finAvisoDaLeitura() ? `<div class="aviso">${finAvisoDaLeitura()}</div>` : "";
+  /* o botao de cima some quando o vazio ja tem o dele */
+  const noResumo = FIN.parte === "resumo" && lista.length > 0;
+  const vazioTem = !lista.length || (!noResumo && um && finNadaAberto(um) && finLeituraInteira());
+  const partes = lista.length ? pilulas([["vencimentos", "Vencimentos"], ["resumo", "Resumo do mês"]], FIN.parte, "fin-parte") : "";
+  const importar = lista.length ? '<button type="button" class="bt leve" data-acao="fin-importar">Importar</button>' : "";
+  const cab = `<div class="fin-cab">${vazioTem ? "" : finBotaoNovo(um ? um.id : "")}<span class="fin-cab-lado">${importar}<button type="button" class="bt leve" data-acao="fin-gerir">Financeiros</button>` +
+    `<button type="button" class="bt leve" data-acao="fin-lixo">${ICO.lixo}Lixo</button>${ajuda("financeiro")}</span></div>`;
+  if (!lista.length) return aviso + cab + `<div class="vazio"><p>Nenhum financeiro. Crie um para começar.</p><button type="button" class="bt forte" data-acao="fin-gerir">Criar financeiro</button></div>`;
+  const seletor = lista.length > 1 ? finSeletor(lista, sel) : "";
+  const comNome = corpo => lista.map(f => `<section class="fin-bloco"><h2 class="fin-nome">${esc(f.nome)}</h2>${corpo(f)}</section>`).join("");
+  const topo = aviso + partes + cab + seletor;
+  if (noResumo) {
+    const mes = finMes();
+    return topo + finNavMes(mes) + (um ? finResumo(um, mes, hoje) : comNome(f => finResumo(f, mes, hoje)));
+  }
+  if (um) return topo + finFiltros(um) + finCorpo(um, hoje);
+  return topo + comNome(f => finCorpo(f, hoje));
+}
+
+/* Paguei (da linha e da ficha): o brinde com Desfazer. Devolve "" ou o motivo da recusa: quem chamou mostra. */
+function finPaguei(id, dia) {
+  const r = marcarPago(id, dia);
+  if (r.erro) return r.erro;
+  botoesMudaram();  // a linha de baixo sobe para debaixo do dedo
+  brinde(`Pago: “${PV.pagamentos.get(id).para}”.`, () => desfazerPago(id, r));
+  return "";
+}
+
+registrarTela("financeiro", telaFinanceiro);
+registrarAba("financeiro", "Financeiro", ICO.dinheiro, 6);
+registrarAcoes({
+  "fin-sel"(d) { FIN.sel = d.fin; FIN.grupo = ""; FIN.categoria = ""; desenhar(); },
+  "fin-parte"(d) { FIN.parte = d.v === "resumo" ? "resumo" : "vencimentos"; desenhar(); },
+  /* o mes de hoje volta a ser "": a tela segue o relogio na virada */
+  "fin-mes"(d) { FIN.mes = d.mes === diaISO(new Date(agora())).slice(0, 7) ? "" : d.mes || ""; desenhar(); },
+  "fin-ir"(d) {
+    if (toqueRepetido() || !d.fin) return;
+    Object.assign(FIN, { sel: d.fin, grupo: "", categoria: "", parte: "vencimentos" });
+    botoesMudaram();  // o Paguei pode nascer debaixo do dedo
+    navegar("financeiro");
+  },
+  "fin-grupo"(d) { FIN.grupo = d.v || ""; desenhar(); },
+  "fin-cat"(d) { FIN.categoria = d.v || ""; desenhar(); },
+  "fin-novo"(d) { if (!toqueRepetido()) abrirPagamento(null, { financeiro: d.fin }); },
+  "fin-abrir"(d) { if (!toqueRepetido() && d.id) abrirPagamento(d.id); },
+  "fin-paguei"(d) {
+    if (toqueRepetido() || !d.id) return;
+    const erro = finPaguei(d.id);
+    if (erro) brinde(erro);
+    else desenhar();
+  },
+});
+
+"use strict";
+/* ficha-pagamento.js: a folha de um pagamento (novo ou ja gravado). O que esta na tela mora em folha.P; as gravacoes
+   sao do financeiro-acoes.js. O campo Vencimento mostra a data digitada (ref), nunca a antecipada; ao salvar um
+   pagamento que ja existe, so vai o que ele mudou. */
+
+const PAG_REPETIR = [["", "Não"], ["mes", "Todo mês"], ["semana", "Toda semana"], ["ano", "Todo ano"]];
+
+registrarAjuda({
+  pagamento: ["Pagamento", "Para quem, quanto e quando. O valor pode ficar em branco se você ainda não sabe: ele conta na quantidade e fica fora da soma. Pagamento não vira tarefa: não aparece na Agenda, nas listas nem na busca."],
+  pagrepetir: ["Repetir", "Para contas que voltam. Ao marcar Paguei, a próxima é criada sozinha. Em Todo mês, dá para pagar na sexta antes quando o vencimento cair no sábado ou no domingo. Se o mês não tiver o dia, vale o último dia dele."],
+});
+
+/* o que a ficha mostra quando abre */
+function pagCampos(p, finId) {
+  if (!p) return { financeiro: finId, para: "", valor: "", data: "", rep: "", antecipa: true, grupo: "", categoria: "", obs: "" };
+  return { financeiro: p.financeiro, para: p.para, valor: p.valor == null ? "" : reais(p.valor).replace("R$ ", ""), data: p.ref,
+    rep: p.rep ? p.rep.tipo : "", antecipa: p.rep && p.rep.tipo === "mes" ? !!p.rep.antecipa : true,
+    grupo: p.grupo || "", categoria: p.categoria || "", obs: p.obs || "" };
+}
+/* guarda o que esta digitado, para a folha se refazer sem perder nada */
+function pagGuardar(P) {
+  const E = P.E;
+  for (const [campoE, sel] of [["financeiro", "#pag-fin"], ["para", "#pag-para"], ["valor", "#pag-valor"], ["data", "#pag-data"],
+    ["grupo", "#pag-grupo"], ["categoria", "#pag-categoria"], ["obs", "#pag-obs"]]) if (temCampo(sel)) E[campoE] = valor(sel);
+  if (temCampo("#pag-antecipa")) E.antecipa = marcado("#pag-antecipa");
+  if (temCampo("#pag-dia")) P.dia = valor("#pag-dia");
+}
+/* "Cai num sábado: vence sex, 08/01." */
+function pagDica(E) {
+  if (E.rep !== "mes" || !E.antecipa || !diaQueExiste(E.data)) return "";
+  const venc = vencimentoDe(E.data, true);
+  return venc === E.data ? "" : `Cai num ${diaDaSemana(E.data) === 6 ? "sábado" : "domingo"}: vence ${dataDoAviso(venc)}.`;
+}
+function pagDesenhar(P) {
+  const atual = P.id ? PV.pagamentos.get(P.id) : null;
+  const cab = cabecalhoFolha(P.id ? "Pagamento" : "Novo pagamento", "pagamento");
+  if (P.id && !atual) return cab + vazio("Não está mais aqui", "Este pagamento foi apagado em outro aparelho.") + rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
+  const E = P.E, lista = financeiros(), fin = financeiro(E.financeiro), hoje = diaISO(new Date(agora()));
+  const opcoes = (itens, sel) => itens.map(([v, t]) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(t)}</option>`).join("");
+  const rotulos = (itens, sel, id, rotulo, sem) => (itens && itens.length
+    ? campo(rotulo, `<select id="${id}">${opcoes([["", sem], ...itens.map(x => [x.id, x.nome])], sel)}</select>`) : "");
+  const pago = atual && atual.pagoEm, id = esc(P.id || "");
+  const corpo = [
+    lista.length > 1 ? campo("Financeiro", `<select id="pag-fin">${opcoes(lista.map(f => [f.id, f.nome]), E.financeiro)}</select>`) : "",
+    campo("Para", `<input type="text" id="pag-para" maxlength="120" autocomplete="off" value="${esc(E.para)}"${P.id ? "" : " data-foco"}>`),
+    campo("Valor", `<input type="text" id="pag-valor" inputmode="decimal" autocomplete="off" placeholder="Em branco: sem valor" value="${esc(E.valor)}">`),
+    campo("Vencimento", `<input type="date" id="pag-data" value="${esc(E.data)}">`),
+    campo("Repetir", pilulas(PAG_REPETIR, E.rep, "pag-rep"), "pagrepetir"),
+    E.rep === "mes" ? `<label class="fin-marcar"><input type="checkbox" id="pag-antecipa"${E.antecipa ? " checked" : ""}> Se cair no fim de semana, pagar na sexta antes</label>` : "",
+    `<p class="sub" id="pag-dica" role="status">${esc(pagDica(E))}</p>`,
+    rotulos(fin && fin.grupos, E.grupo, "pag-grupo", "Grupo", "Sem grupo"),
+    rotulos(fin && fin.categorias, E.categoria, "pag-categoria", "Categoria", "Sem categoria"),
+    campo("Observação", `<textarea id="pag-obs" maxlength="2000">${esc(E.obs)}</textarea>`),
+    pago ? `<p class="sub">Pago em ${esc(dataCurta(pago))}.</p>` : P.id ? campo("Dia do pagamento", `<input type="date" id="pag-dia" max="${hoje}" value="${esc(P.dia || hoje)}">`) : "",
+    P.erro ? `<p class="aviso" id="pag-erro" role="alert">${esc(P.erro)}</p>` : "",
+  ].join("");
+  const lixo = P.id ? `<button type="button" class="bt perigo" data-acao="pag-lixo" data-id="${id}">${ICO.lixo}Lixo</button>` : "<span></span>";
+  const marcar = !P.id ? "" : pago ? `<button type="button" class="bt" data-acao="pag-nao-pago">Não foi pago</button>` : `<button type="button" class="bt" data-acao="pag-paguei">Paguei</button>`;
+  return cab + `<div class="ficha-corpo">${corpo}</div><div class="rodape entre">${lixo}<span class="lado">${marcar}<button type="button" class="bt forte" data-acao="pag-salvar">Salvar</button></span></div>`;
+}
+
+/* id null = um novo, no financeiro pedido (ou no primeiro) */
+function abrirPagamento(id, { financeiro: finId } = {}) {
+  const p = id ? PV.pagamentos.get(id) : null;
+  if (id && !p) { brinde("Esse pagamento não existe."); return false; }
+  const lista = financeiros(), novoEm = lista.some(f => f.id === finId) ? finId : lista.length ? lista[0].id : "";
+  const E = pagCampos(p, novoEm);
+  const P = { id: id || null, E, abriu: pagCampos(p, novoEm), dia: "", erro: "" };
+  botoesMudaram();
+  abrirFolha({ P, cheia: true, classe: "pagamento", guardar() { pagGuardar(P); }, desenhar: () => pagDesenhar(P) });
+  return true;
+}
+const pagAberta = () => (folhaAtual && folhaAtual.P ? folhaAtual.P : null);
+function pagErro(P, texto) {
+  botoesMudaram();  // a folha refeita pode trocar Paguei por Nao foi pago debaixo do dedo
+  P.erro = texto;
+  redesenharFolha("#nenhum");
+  const el = document.getElementById("pag-erro");
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+}
+/* Grava o que esta na ficha. false = recusado (o motivo fica na ficha). */
+function pagGravar(P) {
+  pagGuardar(P);
+  const E = P.E, lido = valorDoCampo(E.valor);
+  if (lido.erro) { pagErro(P, lido.erro); return false; }
+  const campos = { financeiro: E.financeiro, para: E.para, valor: lido.valor, data: E.data,
+    rep: E.rep ? { tipo: E.rep, antecipa: E.antecipa } : null, grupo: E.grupo || null, categoria: E.categoria || null, obs: E.obs };
+  let erro;
+  if (!P.id) erro = novoPagamento(campos).erro;
+  else {
+    /* so o que ele mudou: o que veio de outro aparelho com a ficha aberta continua */
+    const mudou = (...nomes) => nomes.some(n => E[n] !== P.abriu[n]);
+    for (const [nome, ...de] of [["financeiro", "financeiro"], ["para", "para"], ["valor", "valor"], ["data", "data"], ["rep", "rep", "antecipa"],
+      ["grupo", "grupo"], ["categoria", "categoria"], ["obs", "obs"]]) if (!mudou(...de)) delete campos[nome];
+    erro = mudarPagamento(P.id, campos);
+  }
+  if (erro) pagErro(P, erro);
+  else P.abriu = Object.assign({}, E);  // ja gravado: o proximo Salvar so manda o que mudar daqui em diante
+  return !erro;
+}
+/* Os botoes que fecham a ficha: sem a trava, o segundo toque cairia no Paguei da linha de baixo */
+function pagFechar() {
+  botoesMudaram();
+  fecharFolha();
+}
+
+registrarAcoes({
+  "pag-rep"(d) {
+    const P = pagAberta();
+    if (!P) return;
+    pagGuardar(P);
+    P.E.rep = d.v || "";
+    redesenharFolha("#nenhum");
+  },
+  "pag-salvar"() {
+    const P = pagAberta();
+    if (P && !toqueRepetido() && pagGravar(P)) pagFechar();
+  },
+  "pag-paguei"() {
+    const P = pagAberta();
+    if (!P || toqueRepetido() || !pagGravar(P)) return;
+    const erro = finPaguei(P.id, P.dia || undefined);
+    if (erro) pagErro(P, erro);
+    else pagFechar();
+  },
+  "pag-nao-pago"() {
+    const P = pagAberta();
+    if (!P || toqueRepetido() || !pagGravar(P)) return;
+    naoFoiPago(P.id);
+    pagFechar();
+    brinde("Voltou para a pagar.");
+  },
+  "pag-lixo"() {
+    const P = pagAberta(), p = P && PV.pagamentos.get(P.id);
+    if (!p || toqueRepetido()) return;
+    const id = P.id;
+    pagamentoParaOLixo(id);
+    pagFechar();
+    brinde(`“${p.para}” foi para o lixo.`, () => tirarPagamentoDoLixo(id));
+  },
+});
+
+/* Trocar o financeiro refaz a folha (os grupos sao dele); a data e a caixa so refazem a dica, sem tirar o foco do
+   campo em que ele digita */
+if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("change", ev => {
+  const el = ev.target, P = pagAberta();
+  if (!P || !el || !/^pag-(fin|data|antecipa)$/.test(el.id || "")) return;
+  pagGuardar(P);
+  if (el.id === "pag-fin") { P.E.grupo = ""; P.E.categoria = ""; return redesenharFolha("#pag-fin"); }
+  const dica = document.getElementById("pag-dica");
+  if (dica) dica.textContent = pagDica(P.E);
+});
+
+"use strict";
+/* folhas-financeiro.js: a folha "Financeiros" (criar, renomear, mandar para o lixo; grupos e categorias de cada um) e a
+   do Lixo do financeiro. As regras sao do financeiros.js e as gravacoes do financeiro-acoes.js. Todo texto do usuario
+   passa por esc(); a pergunta do confirmar() ja escapa sozinha. */
+
+registrarAjuda({
+  financeiros: ["Financeiros", "Cada financeiro (Pessoal, Empresa...) tem as suas contas, o seu total e os seus grupos e categorias. Para mudar um nome, escreva por cima e toque em Salvar. Mandar para o lixo leva junto os pagamentos dele, e dá para restaurar."],
+  financeirolixo: ["Lixo do financeiro", "O que você mandou para o lixo. Restaurar traz de volta: um financeiro volta com os pagamentos que foram junto. Apagar de vez não tem como desfazer."],
+});
+
+/* os pagamentos de um financeiro na frase: "o 1 pagamento dele", "os 3 pagamentos dele" */
+const finDele = n => `${n === 1 ? "o" : "os"} ${plural(n, "pagamento", "pagamentos")} dele`;
+const FG_TIPOS = {
+  grupos: { titulo: "Grupos", nome: "Nome do grupo", novo: "Novo grupo", nenhum: "Nenhum ainda.", tirar: n => `Tirar o grupo “${n}”? Os pagamentos dele ficam sem grupo.` },
+  categorias: { titulo: "Categorias", nome: "Nome da categoria", novo: "Nova categoria", nenhum: "Nenhuma ainda.", tirar: n => `Tirar a categoria “${n}”? Os pagamentos dela ficam sem categoria.` },
+};
+
+/* ---------- a folha "Financeiros" ---------- */
+/* F guarda o que a folha mostrou (antes: chave -> nome), o que esta digitado nos nomes (digitado) e nos campos novos.
+   A chave e "fin|<id>" ou "<tipo>|<financeiro>|<id>". */
+const finGerAberta = () => (folhaAtual && folhaAtual.FG ? folhaAtual.FG : null);
+const finGerSel = F => (financeiro(F.sel) ? F.sel : (financeiros()[0] || {}).id || "");
+/* todo nome que a folha edita: chave, o id do campo e o nome de agora */
+function finGerNomes() {
+  const saida = [];
+  for (const f of financeiros()) {
+    saida.push({ chave: "fin|" + f.id, campo: "#fg-fin-" + f.id, nome: f.nome, fin: f.id });
+    for (const tipo of Object.keys(FG_TIPOS)) for (const r of f[tipo]) saida.push({ chave: `${tipo}|${f.id}|${r.id}`, campo: `#fg-${tipo}-${r.id}`, nome: r.nome, fin: f.id, tipo, id: r.id });
+  }
+  return saida;
+}
+function finGerLer(F) {
+  const sel = finGerSel(F);
+  for (const n of finGerNomes()) if ((!n.tipo || n.fin === sel) && temCampo(n.campo)) F.digitado[n.chave] = valor(n.campo);
+  for (const k of ["novo", "grupos", "categorias"]) { const id = k === "novo" ? "#fg-novo" : "#fg-novo-" + k; if (temCampo(id)) F.novos[k] = valor(id); }
+}
+function finGerDesenhar(F) {
+  const lista = financeiros(), sel = finGerSel(F), fin = financeiro(sel);
+  for (const n of finGerNomes()) {
+    /* o que ele nao mexeu acompanha o nome de agora (outro aparelho pode ter mudado) */
+    if (F.digitado[n.chave] === F.antes[n.chave]) delete F.digitado[n.chave];
+    if (!(n.chave in F.digitado)) F.antes[n.chave] = n.nome;
+  }
+  const escrito = (chave, nome) => esc(chave in F.digitado ? F.digitado[chave] : nome);
+  const linha = (id, chave, nome, rotulo, botao) => `<form class="rapido fin-ger-linha" data-form="fin-ger-salvar" autocomplete="off">` +
+    `<input type="text" id="${esc(id)}" maxlength="40" value="${escrito(chave, nome)}" aria-label="${rotulo}">${botao}</form>`;
+  const novo = (form, tipo, id, texto, dica, botao) => `<form class="rapido" data-form="${form}"${tipo ? ` data-tipo="${tipo}"` : ""} autocomplete="off">` +
+    `<input type="text" id="${id}" maxlength="40" value="${esc(texto)}" placeholder="${dica}" aria-label="${dica}"${lista.length || tipo ? "" : " data-foco"}><button type="submit" class="bt">${botao}</button></form>`;
+  const rotulos = tipo => {
+    const t = FG_TIPOS[tipo];
+    const linhas = fin[tipo].map(r => linha(`fg-${tipo}-${r.id}`, `${tipo}|${sel}|${r.id}`, r.nome, t.nome,
+      `<button type="button" class="bt perigo" data-acao="fin-ger-tirar" data-tipo="${tipo}" data-id="${esc(r.id)}">Tirar</button>`)).join("");
+    return `<div class="campo"><span class="rotulo">${t.titulo}</span>${linhas || `<p class="sub">${t.nenhum}</p>`}` +
+      novo("fin-ger-rotulo", tipo, "fg-novo-" + tipo, F.novos[tipo], t.novo, "Adicionar") + "</div>";
+  };
+  const nomes = lista.map(f => linha("fg-fin-" + f.id, "fin|" + f.id, f.nome, "Nome do financeiro",
+    `<button type="button" class="bt perigo" data-acao="fin-ger-lixo" data-id="${esc(f.id)}">Mandar para o lixo</button>`)).join("");
+  const escolher = lista.length > 1 ? `<div class="trilho" role="group" aria-label="Grupos e categorias de qual financeiro">${lista.map(f =>
+    `<button type="button" class="pilula" data-acao="fin-ger-sel" data-fin="${esc(f.id)}" aria-pressed="${f.id === sel}">${esc(f.nome)}</button>`).join("")}</div>` : "";
+  return cabecalhoFolha("Financeiros", "financeiros") + `<div class="ficha-corpo">` +
+    (F.erro ? `<p class="aviso" id="fg-erro" role="alert">${esc(F.erro)}</p>` : "") +
+    (lista.length ? `<div class="campo"><span class="rotulo">Seus financeiros</span>${nomes}</div>` : "") +
+    campo("Novo financeiro", novo("fin-ger-novo", "", "fg-novo", F.novos.novo, "Ex.: Empresa", "Criar")) +
+    (fin ? escolher + rotulos("grupos") + rotulos("categorias") : "") + "</div>" +
+    rodape('<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button><button type="button" class="bt forte" data-acao="fin-ger-salvar">Salvar</button>');
+}
+function abrirFinanceiros() {
+  const F = { sel: finEscolhido(), antes: {}, digitado: {}, novos: { novo: "", grupos: "", categorias: "" }, erro: "" };
+  botoesMudaram();
+  abrirFolha({ FG: F, cheia: true, guardar() { finGerLer(F); }, desenhar: () => finGerDesenhar(F) });
+}
+/* depois de gravar ou de recusar: a folha se refaz com o que ha agora, e a tela de baixo tambem */
+function finGerRefazer(F, erro = "") {
+  F.erro = erro;
+  botoesMudaram();  // as linhas mudam de lugar
+  if (finGerAberta() === F) redesenharFolha("#nenhum");
+  desenhar();
+  const el = erro && document.getElementById("fg-erro");
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+}
+/* os nomes que ele mudou; para no primeiro recusado. Salvo tudo, a folha fecha. */
+function finGerSalvar() {
+  const F = finGerAberta();
+  if (!F || toqueRepetido()) return "folha";
+  finGerLer(F);
+  for (const n of finGerNomes()) {
+    if (!(n.chave in F.digitado) || F.digitado[n.chave].trim() === F.antes[n.chave]) continue;
+    const erro = n.tipo ? renomearRotulo(n.fin, n.tipo, n.id, F.digitado[n.chave]) : renomearFinanceiro(n.fin, F.digitado[n.chave]);
+    if (erro) { finGerRefazer(F, erro); return "folha"; }
+    F.antes[n.chave] = F.digitado[n.chave] = F.digitado[n.chave].trim();
+  }
+  botoesMudaram();
+  fecharFolha();
+  brinde("Salvo.");
+  return "folha";
+}
+
+/* ---------- a folha do Lixo ---------- */
+function finLixoDesenhar() {
+  const fins = financeirosNoLixo(), soltos = pagamentosSoltosNoLixo();
+  const linha = (nome, detalhe, sufixo, id) => `<div class="cartao fin-lixo-linha"><span class="fin-para">${esc(nome)}</span><span class="sub">${esc(detalhe)}</span>` +
+    `<span class="lado"><button type="button" class="bt" data-acao="fin-lixo-voltar${sufixo}" data-id="${esc(id)}">Restaurar</button>` +
+    `<button type="button" class="bt perigo" data-acao="fin-lixo-apagar${sufixo}" data-id="${esc(id)}">Apagar de vez</button></span></div>`;
+  const parte = (titulo, linhas) => (linhas.length ? `<div class="campo"><span class="rotulo">${titulo}</span><div class="fichas">${linhas.join("")}</div></div>` : "");
+  const corpo = parte("Financeiros", fins.map(f => {
+    const n = pagamentosDoFinanceiro(f.id).length;
+    return linha(f.nome, n ? `e ${finDele(n)}` : "Sem pagamentos", "-fin", f.id);
+  })) + parte("Pagamentos", soltos.map(p => linha(p.para,
+    `${financeiro(p.financeiro).nome} · ${p.valor == null ? "sem valor" : reais(p.valor)} · vence ${dataCurta(p.vencimento)}`, "", p.id)));
+  return cabecalhoFolha("Lixo do financeiro", "financeirolixo") + `<div class="ficha-corpo">${corpo || '<p class="sub">O lixo está vazio.</p>'}</div>`;
+}
+function abrirLixoFinanceiro() {
+  botoesMudaram();
+  abrirFolha({ finLixo: true, viva: true, cheia: true, desenhar: finLixoDesenhar });
+}
+function finLixoRefazer(texto) {
+  botoesMudaram();  // a linha de baixo sobe para debaixo do dedo
+  if (folhaAtual && folhaAtual.finLixo) redesenharFolha("#nenhum");
+  desenhar();
+  brinde(texto);
+}
+const finNoLixo = id => financeirosNoLixo().find(f => f.id === id);
+const pagamentoNoLixo = id => pagamentosSoltosNoLixo().find(p => p.id === id);
+
+registrarForms({
+  "fin-ger-salvar": () => finGerSalvar(),
+  "fin-ger-novo"() {
+    const F = finGerAberta();
+    if (!F || toqueRepetido()) return "folha";
+    finGerLer(F);
+    const r = criarFinanceiro(F.novos.novo);
+    if (!r.erro) { F.novos = { novo: "", grupos: "", categorias: "" }; F.sel = r.id; }
+    /* o campo ja esvaziado nao pode voltar da folha antiga no redesenho */
+    finGerRefazer(F, r.erro);
+    return "folha";
+  },
+  "fin-ger-rotulo"(form) {
+    const F = finGerAberta(), tipo = form.dataset.tipo;
+    if (!F || !FG_TIPOS[tipo] || toqueRepetido()) return "folha";
+    finGerLer(F);
+    const r = criarRotulo(finGerSel(F), tipo, F.novos[tipo]);
+    if (!r.erro) F.novos[tipo] = "";
+    finGerRefazer(F, r.erro);
+    return "folha";
+  },
+});
+registrarAcoes({
+  "fin-gerir"() { if (!toqueRepetido()) abrirFinanceiros(); },
+  "fin-ger-salvar"() { finGerSalvar(); },
+  "fin-ger-sel"(d) {
+    const F = finGerAberta();
+    if (!F || toqueRepetido()) return;
+    finGerLer(F);
+    F.novos.grupos = F.novos.categorias = "";
+    F.sel = d.fin;
+    F.erro = "";
+    redesenharFolha("#nenhum");
+  },
+  "fin-ger-lixo"(d) {
+    const F = finGerAberta(), f = financeiro(d.id);
+    if (!F || !f || toqueRepetido()) return;
+    const n = pagamentosDoFinanceiro(f.id).filter(p => !p.lixoEm).length;
+    confirmar(`Mandar “${f.nome}”${n ? ` e ${finDele(n)}` : ""} para o lixo?`, "Mandar para o lixo", () => {
+      financeiroParaOLixo(f.id);
+      delete F.digitado["fin|" + f.id];
+      finGerRefazer(F);
+      brinde(`“${f.nome}” foi para o lixo.`);
+    });
+  },
+  "fin-ger-tirar"(d) {
+    const F = finGerAberta(), t = FG_TIPOS[d.tipo];
+    if (!F || !t || toqueRepetido()) return;
+    const finId = finGerSel(F), f = financeiro(finId), r = f && f[d.tipo].find(x => x.id === d.id);
+    if (!r) return;
+    confirmar(t.tirar(r.nome), "Tirar", () => {
+      tirarRotulo(finId, d.tipo, r.id);
+      delete F.digitado[`${d.tipo}|${finId}|${r.id}`];
+      finGerRefazer(F);
+    });
+  },
+
+  "fin-lixo"() { if (!toqueRepetido()) abrirLixoFinanceiro(); },
+  "fin-lixo-voltar-fin"(d) {
+    const f = finNoLixo(d.id);
+    if (!f || toqueRepetido()) return;
+    tirarFinanceiroDoLixo(f.id);
+    finLixoRefazer(`“${f.nome}” voltou.`);
+  },
+  "fin-lixo-voltar"(d) {
+    const p = pagamentoNoLixo(d.id);
+    if (!p || toqueRepetido()) return;
+    tirarPagamentoDoLixo(p.id);
+    finLixoRefazer(`“${p.para}” voltou.`);
+  },
+  "fin-lixo-apagar-fin"(d) {
+    const f = finNoLixo(d.id);
+    if (!f || toqueRepetido()) return;
+    const n = pagamentosDoFinanceiro(f.id).length;
+    confirmar(`Apagar de vez o financeiro “${f.nome}”${n ? ` e ${finDele(n)}` : ""}? Não dá para desfazer.`, "Apagar de vez", () => {
+      if (!finNoLixo(f.id)) return finLixoRefazer("Ele já tinha saído do lixo.");  // outro aparelho restaurou
+      apagarFinanceiroDeVez(f.id);
+      finLixoRefazer("Apagado de vez.");
+    });
+  },
+  "fin-lixo-apagar"(d) {
+    const p = pagamentoNoLixo(d.id);
+    if (!p || toqueRepetido()) return;
+    confirmar(`Apagar de vez “${p.para}”? Não dá para desfazer.`, "Apagar de vez", () => {
+      if (!pagamentoNoLixo(p.id)) return finLixoRefazer("Ele já tinha saído do lixo.");
+      apagarPagamentoDeVez(p.id);
+      finLixoRefazer("Apagado de vez.");
+    });
+  },
+});
+
+"use strict";
+/* telas-importar.js: a folha "Importar" (arquivo, colunas, previa). As regras sao do importar.js e as gravacoes do
+   financeiro-acoes.js. O que veio do arquivo mora so em folha.IMP, some quando a folha fecha, e passa por esc().
+   Nada vai para o Banco antes do botao Importar. */
+
+registrarAjuda({
+  importar: ["Importar", "Traz pagamentos de uma planilha .csv ou .xlsx (até 1.000 linhas). Escolha o arquivo, confira de que coluna vem cada coisa e veja a prévia: nada é gravado antes de Importar. O que parece repetido fica de fora, a não ser que você marque. Grupos e categorias que ainda não existem são criados. Os importados não se repetem sozinhos."],
+});
+
+const IMP_COLUNAS = [["para", "Para*"], ["valor", "Valor"], ["vencimento", "Vencimento*"], ["grupo", "Grupo"], ["categoria", "Categoria"], ["obs", "Observação"]];
+const IMP_PREVIA = 20;
+
+const impAberta = () => (folhaAtual && folhaAtual.IMP ? folhaAtual.IMP : null);
+/* o preparo com o que ha agora; null enquanto falta o arquivo ou uma coluna obrigatoria */
+function impPreparo(I) {
+  const fin = financeiro(I.finId);
+  if (!I.linhas || !fin || I.mapa.para < 0 || I.mapa.vencimento < 0) return null;
+  const prep = importarPreparar(I.linhas, I.mapa, { financeiro: fin.id, fin, existentes: [...PV.pagamentos.values()], temCabecalho: I.temCab });
+  const vao = prep.linhas.filter(l => l.dados && (I.repetidos || !l.repetido));
+  /* so se cria o que alguma linha que vai entrar usa */
+  const usados = (nomes, campoDe) => nomes.filter(n => vao.some(l => impMesmoNome(l.dados[campoDe], n)));
+  return { linhas: prep.linhas, vao, categorias: usados(prep.novasCategorias, "categoriaNome"), grupos: usados(prep.novosGrupos, "grupoNome") };
+}
+/* "A", "B"... quando nao ha cabecalho (ou ele esta vazio ali) */
+function impNomeDaColuna(I, k) {
+  const nome = I.temCab ? impUmaLinha((I.linhas[0] || [])[k]) : "";
+  return nome ? nome.slice(0, 40) : "Coluna " + (k >= 26 ? String.fromCharCode(64 + Math.floor(k / 26)) : "") + String.fromCharCode(65 + (k % 26));
+}
+function impLinhaDaPrevia(I, l) {
+  const bruto = campoDe => (I.mapa[campoDe] >= 0 ? impUmaLinha(I.linhas[l.n - 1][I.mapa[campoDe]]).slice(0, 120) : "");
+  const d = l.dados;
+  const textos = d ? [d.para, d.valor == null ? "sem valor" : reais(d.valor), `${d.data.slice(8)}/${d.data.slice(5, 7)}/${d.data.slice(0, 4)}`, d.grupoNome, d.categoriaNome]
+    : [bruto("para"), bruto("valor"), bruto("vencimento")];
+  const marca = l.erro ? `<span class="etq vermelho">${esc(l.erro)}</span>` : l.repetido ? '<span class="etq">parece repetido</span>' : "";
+  return `<div class="cartao imp-linha"><span class="sub">Linha ${l.n}</span>${textos.filter(Boolean).map((t, k) =>
+    `<span class="${k ? "imp-dado" : "fin-para"}">${esc(t)}</span>`).join("")}${marca}</div>`;
+}
+function impDesenharPrevia(I, prep) {
+  const erros = prep.linhas.filter(l => l.erro).length, iguais = prep.linhas.filter(l => l.repetido).length;
+  const novos = (rotulo, nomes) => (nomes.length ? `<p class="sub">${rotulo}: ${esc(nomes.join(", "))}</p>` : "");
+  return `<p role="status">${prep.vao.length} para importar · ${erros} com erro · ${iguais} ${iguais === 1 ? "parece repetido" : "parecem repetidos"}</p>` +
+    novos("Categorias novas", prep.categorias) + novos("Grupos novos", prep.grupos) +
+    `<label class="fin-marcar"><input type="checkbox" id="imp-rep"${I.repetidos ? " checked" : ""}> Importar também os que parecem repetidos</label>` +
+    `<div class="fichas">${prep.linhas.slice(0, IMP_PREVIA).map(l => impLinhaDaPrevia(I, l)).join("")}</div>` +
+    (prep.linhas.length > IMP_PREVIA ? `<p class="sub">Mostrando ${IMP_PREVIA} de ${prep.linhas.length} linhas.</p>` : "");
+}
+function impDesenhar(I) {
+  const opcoes = (itens, sel) => itens.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(sel) ? " selected" : ""}>${esc(t)}</option>`).join("");
+  const corpo = [
+    campo("Financeiro", `<select id="imp-fin">${opcoes(financeiros().map(f => [f.id, f.nome]), I.finId)}</select>`),
+    campo("Arquivo (.csv ou .xlsx)", '<input type="file" id="imp-arquivo" accept=".csv,.xlsx">'),
+    I.nome ? `<p class="sub imp-nome">${I.lendo ? "Lendo o arquivo" : "Arquivo"}: ${esc(I.nome)}</p>` : "",
+    I.erro ? `<p class="aviso" id="imp-erro" role="alert">${esc(I.erro)}</p>` : "",
+  ];
+  let prep = null;
+  if (I.linhas) {
+    const largura = I.linhas.reduce((n, l) => Math.max(n, l.length), 0);
+    const colunas = [[-1, "Nenhuma"], ...Array.from({ length: Math.min(largura, IMP_MAX_COLUNAS) }, (_, k) => [k, impNomeDaColuna(I, k)])];
+    prep = impPreparo(I);
+    corpo.push(...IMP_COLUNAS.map(([c, rotulo]) => campo(rotulo, `<select id="imp-col-${c}">${opcoes(colunas, I.mapa[c])}</select>`)),
+      `<label class="fin-marcar"><input type="checkbox" id="imp-cab"${I.temCab ? " checked" : ""}> A primeira linha é o cabeçalho</label>`,
+      prep ? impDesenharPrevia(I, prep) : '<p class="sub">Escolha as colunas Para e Vencimento.</p>');
+  }
+  const n = prep ? prep.vao.length : 0;
+  const botao = I.linhas ? `<button type="button" class="bt forte" data-acao="fin-imp-importar"${n ? "" : " disabled"}>Importar ${n}</button>` : "";
+  return cabecalhoFolha("Importar", "importar") + `<div class="ficha-corpo">${corpo.join("")}</div>` +
+    rodape(`<button type="button" class="bt leve" data-acao="fechar-folha">Cancelar</button>${botao}`);
+}
+function abrirImportar(finId) {
+  const I = { finId, nome: "", linhas: null, mapa: null, temCab: true, repetidos: false, erro: "", lendo: false, pedido: 0 };
+  botoesMudaram();
+  abrirFolha({ IMP: I, cheia: true, classe: "importar", desenhar: () => impDesenhar(I),
+    aoFechar() { I.pedido++; I.linhas = null; I.nome = ""; } });
+}
+function impRefazer(I, foco = "#nenhum") {
+  botoesMudaram();  // o que esta embaixo muda de lugar
+  if (impAberta() === I) redesenharFolha(foco);
+}
+/* so vale a ultima escolha; a folha fechada no meio da leitura nao recebe nada */
+async function impLerArquivo(I, arquivo) {
+  const pedido = ++I.pedido;
+  Object.assign(I, { nome: String(arquivo.name), linhas: null, erro: "", lendo: true, temCab: true, repetidos: false });
+  impRefazer(I);
+  let lido;
+  try {
+    /* o grande demais nem e lido */
+    lido = arquivo.size > IMP_MAX_BYTES ? { erro: IMP_ERRO_GRANDE } : await lerPlanilha(arquivo.name, new Uint8Array(await arquivo.arrayBuffer()));
+  } catch (e) { lido = { erro: "Não consegui abrir esse arquivo." }; }
+  if (pedido !== I.pedido) return;
+  I.lendo = false;
+  I.erro = lido.erro || "";
+  I.linhas = lido.linhas || null;
+  if (I.linhas) I.mapa = adivinharColunas(I.linhas[0] || []);
+  else I.nome = "";
+  impRefazer(I);
+}
+/* cria os grupos e categorias novos e depois um pagamento avulso por linha */
+function impImportar() {
+  const I = impAberta();
+  if (!I || toqueRepetido()) return;
+  const prep = impPreparo(I);
+  if (!prep || !prep.vao.length) return impRefazer(I);
+  let n = 0;
+  Banco.emLote(() => {  // ate 1.000 linhas: uma escrita no aparelho, e nao uma por linha
+    prep.grupos.forEach(nome => criarRotulo(I.finId, "grupos", nome));
+    prep.categorias.forEach(nome => criarRotulo(I.finId, "categorias", nome));
+    const fin = financeiro(I.finId);
+    const idDe = (tipo, nome) => (nome && fin[tipo].find(x => impMesmoNome(x.nome, nome)) || {}).id || null;
+    for (const { dados: d } of prep.vao) {
+      const r = novoPagamento({ financeiro: d.financeiro, para: d.para, valor: d.valor, data: d.data, obs: d.obs, rep: null,
+        grupo: idDe("grupos", d.grupoNome), categoria: idDe("categorias", d.categoriaNome) });
+      if (!r.erro) n++;
+    }
+  });
+  botoesMudaram();
+  fecharFolha();
+  brinde(plural(n, "pagamento importado.", "pagamentos importados."));
+}
+
+registrarAcoes({
+  "fin-importar"() {
+    if (toqueRepetido()) return;
+    const sel = finEscolhido();
+    abrirImportar(sel === "todos" ? financeiros()[0].id : sel);
+  },
+  "fin-imp-importar": () => impImportar(),
+});
+
+if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("change", ev => {
+  const el = ev.target, I = impAberta();
+  if (!I || !el || !/^imp-/.test(el.id || "")) return;
+  if (el.id === "imp-arquivo") { if (el.files && el.files[0]) impLerArquivo(I, el.files[0]); return; }
+  const sel = "#" + el.id;
+  if (el.id === "imp-fin") I.finId = valor(sel);
+  else if (el.id === "imp-cab") I.temCab = marcado(sel);
+  else if (el.id === "imp-rep") I.repetidos = marcado(sel);
+  else if (I.mapa) I.mapa[el.id.slice("imp-col-".length)] = Number(valor(sel));
+  impRefazer(I, sel);
+});
 
 "use strict";
 /* telas-memoria.js: a aba Memoria, com Listas · Anotacoes · Concluidos · Performance · Lixo · Registro (a escolha mora em
@@ -17520,7 +19029,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "5.6";
+const VERSAO = "5.7";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
@@ -17528,6 +19037,8 @@ let ajTemaPosto = "auto";  // o tema que esta no <html> agora (posto por aqui); 
 
 registrarAjuda({
   exemplos: ["Exemplos", "Na prévia, o app vem com tarefas, anotações e planos de exemplo, com o nome começando por “Exemplo:”, para você ver como cada parte funciona. Apagar os exemplos tira todos de uma vez, e só eles: o que você criou continua."],
+  ajia: ["IA", "A IA do computador lê e muda o Plano de Voo pelo MCP. Desligar a IA faz ela recusar todo pedido, de ler e de mudar, até você ligar de novo. O botão existe porque o app não consegue encerrar a sessão que a IA tem no computador; a chave vale mesmo com a sessão aberta."],
+  ajfinanceiro: ["Financeiro", "A hora em que os pagamentos tocam no celular, no dia do vencimento. Vale para todos os financeiros. Na notificação, Paguei marca o pagamento como pago e Amanhã toca de novo no dia seguinte."],
   banco: ["Banco", "Onde seus dados ficam guardados. Cada pessoa tem o seu banco. Trocar de banco tira este aparelho do banco atual: os dados continuam lá e voltam quando você conectar de novo."],
   conta: ["Conta", "O e-mail com que você entrou. Sair deste aparelho desconecta só este aparelho: seus dados continuam guardados na conta e aparecem nos outros. Para voltar, você entra de novo com o código que chega no e-mail. O que ainda não subiu por falta de internet se perde ao sair."],
 });
@@ -17576,6 +19087,15 @@ function ajCorpoDoNome() {
   return '<p class="sub">Seu nome para quem compartilha com você.</p><div class="aj-botoes">' +
     `<input type="text" id="aj-nome" maxlength="40" value="${esc(atual)}" autocomplete="off" aria-label="Seu nome"><button type="button" class="bt forte" data-acao="aj-nome">Salvar</button></div>`;
 }
+function ajCorpoDoFinanceiro() {
+  return '<p class="sub">Hora em que os pagamentos tocam, no dia do vencimento.</p><div class="aj-botoes">' +
+    `<input type="time" id="aj-fin-hora" value="${esc(horaDosPagamentos())}" aria-label="Hora dos pagamentos"><button type="button" class="bt forte" data-acao="aj-fin-hora">Salvar</button></div>`;
+}
+function ajCorpoDaIa() {
+  const fora = iaDesligada();
+  return `<p class="sub">${fora ? "A IA está desligada: não lê nem muda nada." : "A IA do computador pode ler e mudar o Plano de Voo."}</p>` +
+    `<div class="aj-botoes"><button type="button" class="bt" data-acao="aj-ia">${fora ? "Ligar a IA de novo" : "Desligar a IA"}</button></div>`;
+}
 function ajDesenhar() {
   const tema = ajTema(), cel = ajCelebracao(), lugar = lugarLigado();
   return cabecalhoFolha("Ajustes", "ajustes") + `<div class="aj-blocos">` +
@@ -17590,6 +19110,8 @@ function ajDesenhar() {
     ajBloco("Revisão semanal", "revisao", ajCorpoDaRevisao()) +
     (ajTemExemplos() ? ajBloco("Exemplos", "exemplos", `<p class="sub">Os itens marcados “Exemplo” são só para você ver como funciona.</p><div class="aj-botoes"><button type="button" class="bt perigo" data-acao="limpar-exemplos">Apagar os exemplos</button></div>`) : "") +
     (Banco.nuvem === true ? ajBloco("Seu nome", "", ajCorpoDoNome()) : "") +
+    ajBloco("Financeiro", "ajfinanceiro", ajCorpoDoFinanceiro()) +
+    ajBloco("IA", "ajia", ajCorpoDaIa()) +
     ajBloco("Conta", "conta", ajCorpoDaConta()) +
     `</div><p class="sub aj-versao">Plano de Voo <span class="mono">${VERSAO}</span></p>`;
 }
@@ -17657,6 +19179,22 @@ registrarAcoes({
       ajRefazer();
       brinde("Exemplos apagados. Agora é tudo seu.");
     });
+  },
+  "aj-fin-hora"() {
+    if (toqueRepetido()) return;
+    const hora = valor("#aj-fin-hora"), erro = mudarHoraDosPagamentos(hora);
+    if (erro) return brinde(erro);
+    botoesMudaram();
+    ajRefazer();
+    brinde(`Os pagamentos tocam às ${hora}.`);
+  },
+  "aj-ia"() {
+    if (toqueRepetido()) return;
+    const desligar = !iaDesligada();
+    desligarIa(desligar);
+    botoesMudaram();
+    ajRefazer();
+    brinde(desligar ? "IA desligada: ela não lê nem muda mais nada." : "IA ligada de novo.");
   },
   "aj-nome"() {
     if (toqueRepetido()) return;
@@ -17745,15 +19283,16 @@ function lembreteDoItem(i, tipos) {
   return { id: String(i.id), titulo: String(i.titulo || "Lembrete").slice(0, 120), quando: msDoQuando(i.quando), quandoTexto: String(i.quando || ""),
     alarme: assinaturaDoAlarme(i.alarme), plano: planoDoItem(i, tipos), escolhido: (i.marcas && i.marcas.quando) || i.criado || 0 };
 }
-/* lembretes = os que ainda vao tocar, com os avisos antes (antecipados.js) no mesmo limite;
+/* lembretes = os que ainda vao tocar, com os avisos antes (antecipados.js) e os pagamentos no mesmo limite;
    vencidos = a hora ja passou (ate 12 h), tem sequencia e ninguem respondeu. Aviso antes nunca vence. */
-function planejarLembretes(itens, agoraMs, tipos, respostas) {
+function planejarLembretes(itens, agoraMs, tipos, respostas, pagamentos = [], hora = FIN_HORA_PADRAO) {
   const lista = [...itens];  // pode vir um iterador, e os itens sao lidos duas vezes
+  const contas = [...pagamentos].filter(p => financeiro(p.financeiro));  // financeiro apagado ou no Lixo nao toca
   const todos = lista.filter(i => i && !i.feitoEm && i.quando && ATIVAS.includes(i.lista)).map(i => [i, lembreteDoItem(i, tipos)])
     .filter(([, l]) => l.quando >= 0).sort(([, a], [, b]) => a.quando - b.quando);
   return {
     lembretes: todos.filter(([, l]) => l.quando > agoraMs).map(([, l]) => l)
-      .concat(avisosParaTocar(lista, respostas, tipos, agoraMs)).sort((a, b) => a.quando - b.quando).slice(0, MAX_ALARMES),
+      .concat(avisosParaTocar(lista, respostas, tipos, agoraMs), lembretesDePagamentos(contas, respostas, tipos, agoraMs, hora)).sort((a, b) => a.quando - b.quando).slice(0, MAX_ALARMES),
     vencidos: todos.filter(([i, l]) => l.quando <= agoraMs && agoraMs - l.quando <= JANELA_DO_AVISO && l.plano && escolhidoAntes(i)
       && !respostas.has(chaveDoLembrete({ id: i.id, quando: i.quando }))).slice(0, MAX_ALARMES).map(([, l]) => l),
   };
@@ -17848,7 +19387,7 @@ async function conciliarNoAparelho() {
       Nativo.tentouLerEm = Date.now();
       await Banco.atualizar();
     }
-    const decisoes = provaDeFim(tocando, PV.itens, PV.respostas, Banco.dadosFrescos(), Banco.idsPendentes());
+    const decisoes = provaDeFim(tocando, PV.itens, PV.respostas, Banco.dadosFrescos(), Banco.idsPendentes(), PV.pagamentos, PV.pagamentosLidos, PV.pagamentosInteiros);
     const parar = tocando.filter((t, k) => decisoes[k] === "para").map(chaveDoLembrete);
     if (parar.length) await P.parar({ chaves: parar });
     for (const t of tocando.filter((_, k) => decisoes[k] === "troca"))
@@ -17871,7 +19410,7 @@ function avisarAndroid() {
 function enviarAoAndroid() {
   if (!PV.pronto || !Nativo.respostasLidas) return;
   conciliarNoAparelho();
-  const { lembretes, vencidos } = planejarLembretes(PV.itens.values(), Date.now(), PV.tipos, PV.respostas);
+  const { lembretes, vencidos } = planejarLembretes(PV.itens.values(), Date.now(), PV.tipos, PV.respostas, PV.pagamentos.values(), horaDosPagamentos());
   const paraHojeN = paraHoje().filter(i => !i.feitoEm).length;
   const t = PV.cfg.timer, timer = t && t.fim > Date.now() ? { quando: t.fim, titulo: String(t.titulo || ""), item: t.item || "", sub: t.sub || "" } : { quando: 0, titulo: "", item: "", sub: "" };
   /* o app 1.5 nao tem o metodo blocos: so manda se existir */
@@ -17912,6 +19451,13 @@ function abrirLinkDoApp(url) {
     if (folhaAtual) fecharFolha();
     navegar("hoje");
     if (b) abrirFimDeBloco(b.dia, b.id);
+    return;
+  }
+  if (rota === "pagamento") {
+    const id = new URLSearchParams(m[2] || "").get("id");
+    if (!id || !ID_DO_LINK.test(id)) return;
+    if (folhaAtual) fecharFolhaDoPedido();
+    abrirPagamento(id);
     return;
   }
   if (rota === "captura") abrirCaptura(TIPOS_DE_CAPTURA.some(([k]) => k === tipo) ? tipo : "entrada");
@@ -18205,22 +19751,27 @@ function recadoAgora() {
 
 "use strict";
 /* O banco na nuvem (Supabase). Mesma interface do Banco antigo (que morava dentro do Claude):
-   ligar, item, apagarItem, plano, apagarPlano, processo, apagarProcesso, cfg, buscarArquivo, existeItem,
-   gravarItem; e as leituras do registro (historico, primeiraVezDoAparelho), que so leem.
+   ligar, item, apagarItem, plano, apagarPlano, processo, apagarProcesso, pagamento, criarPagamento,
+   apagarPagamento, emLote, cfg, buscarArquivo, existeItem, gravarItem; e as leituras do registro (historico, primeiraVezDoAparelho), que so leem.
 
    Regras:
    - tudo o que vem do banco passa por copia(): os dados chegam congelados;
    - toda mudanca aparece na hora na tela e entra numa FILA guardada no aparelho; a fila sobe em
      ordem e, sem internet, espera a rede voltar (sobrevive a fechar o app);
+   - cada conta tem a sua fila: a de outra conta fica guardada, sem ser aplicada nem enviada, ate ela entrar de novo;
    - duas mudancas do mesmo item na fila viram uma (vale a mais nova);
    - tarefa nunca e trocada as cegas: o que chega e o que ja esta aqui passam por juntarItem
      (avisos.js), igual ao que o banco faz. Depois de subir, a pagina adota o que o banco guardou;
-   - respostas aos lembretes so se acrescentam; planos, processos e tipos de aviso valem pela gravacao mais nova.
+   - respostas aos lembretes so se acrescentam; planos, processos, pagamentos e tipos de aviso valem pela gravacao mais nova.
      O banco ainda recusa, SEM dar erro, um rascunho por cima de um plano que ja decolou.
    - listas compartilhadas (compartilhar.js): o item de lista de outra pessoa e lido, gravado e ouvido na linha do DONO da
      lista; PV.donoDe guarda de quem e cada um. Convite, resposta, saida, retrato e nome so mudam por funcao do banco. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
+/* onde a biblioteca do Supabase guarda o login no navegador */
+const CHAVE_SESSAO = "pv-sessao";
+/* a fila de uma conta. Sem conta nao ha fila: nada se grava nela, nem no cache */
+const chaveDaFila = conta => CHAVE_FILA + ":" + conta;
 const COLUNAS_COMPARTILHAMENTO = "dono,lista,convidado,estado,nome_lista,ver,colunas,mudado";
 const SEM_INTERNET = "Sem internet: tente de novo com conexão.";
 const SEM_CONEXAO = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
@@ -18248,6 +19799,15 @@ function criarRetratos() {
     semRegistro(fim) { return fim && !PV.respostas.has(chaveDoLembrete(fim)) ? fim : null; },
   };
 }
+/* Os mesmos dados? Compara por valor: o banco devolve as chaves do jsonb em outra ordem, e chave sem valor
+   (undefined) nao vai no JSON. */
+function mesmosDados(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const chaves = o => Object.keys(o).filter(k => o[k] !== undefined);
+  const daqui = chaves(a);
+  return daqui.length === chaves(b).length && daqui.every(k => mesmosDados(a[k], b[k]));
+}
 /* A hora da mudanca, sempre depois da versao que ela substitui: se o relogio do outro aparelho estava
    adiantado, o banco recusaria esta mudanca sem avisar. */
 const depoisDe = anterior => Math.max(agora(), (anterior || 0) + 1);
@@ -18267,10 +19827,18 @@ function comRecado(consulta, rec) {
   return q;
 }
 
+/* Perguntado antes de mandar de novo o que ficou preso na fila. Na pagina nao ha o que perguntar; o MCP poe a sua
+   (app-sem-tela.mjs: com a IA desligada, a sobra e descartada). false = agora nao: tenta mais tarde. */
+let antesDeReenviar = null;
+
 function criarBanco(cliente, guarda, opcoes) {
   opcoes = opcoes || {};
   let avisar = () => {}, dono = null, enviando = false, novaTentativa = null, canal = null;
+  let falhou = false;  // um envio falhou e a fila ainda nao esvaziou: o que sai agora e reenvio
   let donosOuvidos = "", nCanal = 0;  // as donas das listas que aceitei, como o canal aberto as escuta
+  /* temPagamentos: a tabela ja foi lida uma vez. So entao o canal a escuta: o Supabase recusa o canal INTEIRO quando
+     uma das tabelas pedidas nao existe. ouvePagamentos: o canal aberto ja a escuta. */
+  let temPagamentos = false, ouvePagamentos = false;
   let recadoDaRecusa = "";  // o recado de uma mudanca recusada: passa pela leitura que vem logo depois (a do voltouRede)
   let sondouPausa = false, leiturasBoas = 0;  // a sonda do banco pausado: uma vez por sequencia de falhas
   let doAparelho = [];  // respostas dadas na notificacao e ainda na fila do Android
@@ -18297,6 +19865,8 @@ function criarBanco(cliente, guarda, opcoes) {
       if (r.error) throw r.error;
     },
     async sair() { await cliente.auth.signOut({ scope: "local" }); },  // "deste aparelho": o celular continua logado
+    /* a conta da sessao guardada, lida na hora, sem rede */
+    guardada() { return ((ler(CHAVE_SESSAO, null) || {}).user || {}).id || null; },
   };
   /* No app, o ao vivo precisa do login do celular: a biblioteca (2.45) nao repassa o accessToken a ele
      e, com a chave anonima, o banco nao manda evento nenhum (achado da revisao de 28/11). */
@@ -18324,17 +19894,49 @@ function criarBanco(cliente, guarda, opcoes) {
   const gravar = (k, v) => { try { guarda.setItem(k, JSON.stringify(v)); } catch (e) { /* aparelho sem espaco: segue na memoria */ } };
   /* A fila mora no aparelho e e relida antes de cada mudanca: duas janelas abertas nao apagam
      a fila uma da outra (achado da revisao de 28/11/2026). */
-  const lerFila = () => ler(CHAVE_FILA, []);
-  const gravarFila = f => { gravar(CHAVE_FILA, f); PV.pendentes = f.length; };
+  let lote = null;  // a fila em memoria enquanto um emLote roda (null = fora de lote)
+  /* A conta da fila. Antes de o ligar() saber quem entrou (a pagina abrindo, e o "+" ja aparece: o login pode levar
+     segundos para responder) e a da sessao guardada no aparelho; no app, onde o login mora no Android, a do cache.
+     Depois de sair nao ha conta, mesmo que outra janela entre em uma. */
+  let saiu = false;
+  const contaDaFila = () => dono || (saiu ? null : sessao.guardada ? sessao.guardada() : (ler(CHAVE_CACHE, null) || {}).dono || null);
+  const lerFila = () => { if (lote) return lote; const conta = contaDaFila(); return conta ? ler(chaveDaFila(conta), []) : []; };
+  const gravarFila = f => {
+    const conta = contaDaFila();
+    if (lote) lote = f; else if (conta) gravar(chaveDaFila(conta), f);
+    PV.pendentes = f.length;
+  };
+  /* A fila antiga (uma so para o aparelho) passa a ser a da conta `conta`, a do cache. Sem conta no cache ela so pode ser
+     sobra gravada depois de sair (sair() ja descarta o que nao subiu): vai fora, e nunca para quem entrar depois.
+     Se a conta ja tem fila, as antigas vao na
+     frente, e o que mudou de novo depois vale. Sem espaco para as duas copias, tira a antiga antes de gravar; se ainda
+     assim nao couber, ela volta para onde estava. */
+  function migrarFila(conta) {
+    const texto = guarda.getItem(CHAVE_FILA);
+    if (!texto) return;
+    if (!conta) { guarda.removeItem(CHAVE_FILA); return; }
+    const antiga = ler(CHAVE_FILA, []), destino = chaveDaFila(conta), dela = ler(destino, []);
+    if (!antiga.length) { guarda.removeItem(CHAVE_FILA); return; }
+    const mudaram = new Set(dela.map(chave));
+    const junta = JSON.stringify([...antiga.filter(o => !mudaram.has(chave(o))), ...dela]);
+    try { guarda.setItem(destino, junta); guarda.removeItem(CHAVE_FILA); }
+    catch (e) {
+      guarda.removeItem(CHAVE_FILA);
+      try { guarda.setItem(destino, junta); } catch (e2) { guarda.setItem(CHAVE_FILA, texto); }
+    }
+  }
   const chave = op => op.tabela + ":" + op.id;
   /* o nome do que a operacao mudou, em `toques` (a configuracao nao tem) */
-  const toqueDe = op => ({ itens: "i:" + op.id, planos: "p:" + op.id, processos: "pr:" + op.id, tipos_aviso: "t:" + op.id,
+  const toqueDe = op => ({ itens: "i:" + op.id, planos: "p:" + op.id, processos: "pr:" + op.id, pagamentos: "pa:" + op.id, tipos_aviso: "t:" + op.id,
     respostas: op.tabela === "respostas" ? "r:" + chaveDoLembrete(op.dados) : "" })[op.tabela];
   const pendente = (tabela, id) => lerFila().some(op => op.tabela === tabela && op.id === id);
 
+  /* a resposta de um aviso de pagamento (item "pag:...") nao tem tarefa: fica enquanto o pagamento existir */
+  const temPagamento = item => { const lido = lerIdDoPagamento(item); return !!lido && PV.pagamentos.has(lido.pagamento); };
   function salvarCache() {
-    gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], cfg: PV.cfg,
-      tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => PV.itens.has(itemDaResposta(x.item))),
+    if (!dono) return;
+    gravar(CHAVE_CACHE, { dono, itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], pagamentos: [...PV.pagamentos.values()], cfg: PV.cfg,
+      tipos: [...PV.tipos], respostas: [...PV.respostas.values()].filter(x => temPagamento(x.item) || PV.itens.has(itemDaResposta(x.item))),
       compartilhamentos: PV.compartilhamentos, pessoas: [...PV.pessoas], donoDe: [...PV.donoDe] });
   }
   /* poe na tela uma versao que NAO e mudanca desta pagina (veio do banco, do cache ou da notificacao) */
@@ -18361,6 +19963,7 @@ function criarBanco(cliente, guarda, opcoes) {
       if (op.tabela === "tipos_aviso") { porTipo(op.id, op.dados); continue; }
       if (op.tabela === "planos") { if (op.apagar) PV.planos.delete(op.id); else PV.planos.set(op.id, copia(op.dados)); continue; }
       if (op.tabela === "processos") { if (op.apagar) PV.processos.delete(op.id); else PV.processos.set(op.id, copia(op.dados)); continue; }
+      if (op.tabela === "pagamentos") { if (op.apagar) PV.pagamentos.delete(op.id); else PV.pagamentos.set(op.id, copia(op.dados)); continue; }
       if (op.apagar) { PV.itens.delete(op.id); continue; }
       if (op.dono && op.dono !== dono) PV.donoDe.set(op.id, op.dono);  // item de outra pessoa (outra janela pode te-lo criado)
       const doBanco = PV.itens.get(op.id);
@@ -18369,13 +19972,27 @@ function criarBanco(cliente, guarda, opcoes) {
     for (const resp of doAparelho) porResposta(resp);
   }
   function enfileirar(op) {
+    if (!contaDaFila()) return;  // saiu da conta: o que um pedido atrasado ainda grava nao e de ninguem
     op.uid = novoId();
     op.rec = recadoAgora();  // quem e onde, desta hora: sem internet, sobe depois com o recado de agora
     const fila = lerFila().filter(o => chave(o) !== chave(op));
     fila.push(op);
     gravarFila(fila);
+    if (lote) return;  // o emLote guarda e envia uma vez so, no fim
     salvarCache();
     enviar();
+  }
+  /* Muitas gravacoes numa acao so (importar, um financeiro para o Lixo): a fila e o cache sao escritos uma vez e ha um
+     envio, no fim; sem isto cada linha reescreve tudo e a tela trava. `fn` tem de ser sincrona. Se ela quebrar, o que ja
+     entrou na fila e guardado e enviado, e o erro segue. Dentro de outro lote, quem fecha e o de fora. */
+  function emLote(fn) {
+    if (lote) return fn();
+    const antes = lote = lerFila();
+    try { return fn(); } finally {
+      const fila = lote;
+      lote = null;
+      if (fila !== antes) { gravarFila(fila); salvarCache(); enviar(); }
+    }
   }
   const statusDe = (r, e) => Number(r.status || e.status || e.statusCode || (/^\d{3}$/.test(String(e.code)) ? e.code : 0));
   /* 4xx que nao e falta de login, tempo esgotado nem excesso de pedidos: tentar de novo nao adianta. */
@@ -18393,6 +20010,8 @@ function criarBanco(cliente, guarda, opcoes) {
     if (op.apagar) return comRecado(cliente.from(op.tabela).delete(), rec).eq("id", op.id);
     const linha = { id: op.id, dono: op.dono || dono, dados: op.dados, mudado: new Date(op.dados.mudado || Date.now()).toISOString() };
     if (op.tabela === "tipos_aviso") return comRecado(cliente.from("tipos_aviso").upsert(linha, { onConflict: "dono,id" }), rec);
+    // criar pagamento (o proximo de uma serie, a importacao): o que ja existe no banco fica como esta
+    if (op.tabela === "pagamentos" && op.soSeNovo) return comRecado(cliente.from("pagamentos").upsert(linha, { onConflict: "id", ignoreDuplicates: true }), rec);
     if (op.tabela !== "itens") return comRecado(cliente.from(op.tabela).upsert(linha), rec);
     linha.lista = op.dados.lista;
     linha.formato = 2;  // avisa o banco que esta gravacao traz as marcas
@@ -18453,41 +20072,70 @@ function criarBanco(cliente, guarda, opcoes) {
       return !c.error && !!c.data && c.data.estado === "aceito";
     } catch (e) { return false; }
   }
+  function tentarDeNovo() {
+    if (!novaTentativa) novaTentativa = setTimeout(() => { novaTentativa = null; enviar(); }, opcoes.espera || 20000);
+    if (novaTentativa && novaTentativa.unref) novaTentativa.unref();  // no teste (Node) nao segura o programa aberto
+  }
+  /* Outra janela pode sair da conta e entrar em outra: a sessao do aparelho muda com esta pagina ainda na anterior. Por isso
+     se pergunta antes de ler e de enviar: true = a sessao e de outra conta. Sem sessao (ou sem saber) segue como antes. */
+  async function outraConta() {
+    if (!dono) return false;
+    try { const s = await sessao.obter(); return !!s && !!dono && s.usuario !== dono; } catch (e) { return false; }
+  }
+  let trocando = false;  // ja passando para a conta de agora: um pedido de dentro do ligar() nao o chama de novo
+  async function passarDeConta() {
+    if (trocando) return;
+    trocando = true;
+    try { await banco.ligar(); } finally { trocando = false; }
+  }
   async function enviar() {
     if (enviando || !dono) return;
     enviando = true;
+    const conta = dono;  // a fila que este envio esvazia; se a conta mudar no meio, ele para
+    let trocar = false;
+    /* tira a operacao da fila de onde ela saiu. Se o mesmo item mudou de novo no meio, a versao nova fica */
+    const tirar = uid => {
+      if (dono === conta) gravarFila(lerFila().filter(o => o.uid !== uid));
+      else gravar(chaveDaFila(conta), ler(chaveDaFila(conta), []).filter(o => o.uid !== uid));
+    };
     try {
+      if (falhou && antesDeReenviar && !(await antesDeReenviar())) { tentarDeNovo(); return; }
       for (;;) {
+        if (await outraConta()) { trocar = true; break; }  // a fila desta conta nao sobe com a sessao de outra
+        if (dono !== conta) break;
         const op = lerFila()[0];
-        if (!op) break;
+        if (!op) { falhou = false; break; }
         let r;
         try { r = await executar(op); } catch (e) { r = { error: e }; }
-        /* a RLS recusou (42501 com 403) a mudanca de um item, com o login certo: tentar de novo nao adianta, e a fila presa
-           nunca mais subiria nada. Item que e (ou foi) de outra pessoa: a lista nao esta mais comigo, ou o item saiu dela; a
+        if (dono !== conta) { if (r && !r.error) tirar(op.uid); break; }  // nada vai para a tela da outra conta
+        /* a RLS recusou (42501 com 403) com o login certo: tentar de novo nao adianta, em tabela nenhuma, e a fila presa
+           nunca mais subiria nada. Com a sessao ja de outra conta (outra janela entrou), a mudanca espera a dona voltar.
+           Item que e (ou foi) de outra pessoa: a lista nao esta mais comigo, ou o item saiu dela; a
            mudanca guardada pelo app 4.9.1 nao tem `dono` e e reconhecida pelo donoDe. Com a lista ainda compartilhada, quem
            saiu foi o item (a dona o virou tarefa dela, ou o 4.9.1 tentou tira-lo da lista). O 42501 com 401 e o pedido que saiu
            sem o login (foi com a chave anonima) e o 403 de outro codigo e sessao vencida: continuam sendo tentados. */
-        if (r && r.error && String(r.error.code) === "42501" && statusDe(r, r.error) === 403 && op.tabela === "itens") {
+        const recusada = !!(r && r.error) && String(r.error.code) === "42501" && statusDe(r, r.error) === 403 && await sessaoDe(conta);
+        if (recusada && op.tabela === "itens") {
           const alheio = (op.dono && op.dono !== dono) || PV.donoDe.has(op.id);
           const nome = alheio ? nomeDaListaRecusada(op) : "";
           PV.erro = recadoDaRecusa = alheio && await listaAindaComigo(op) ? "Essa mudança não foi salva: o item saiu da lista."
             : nome ? "A lista " + nome + " não está mais compartilhada com você; essa mudança não foi salva."
             : "Uma mudança não foi salva e foi descartada (" + String(r.error.message || "recusada pelo banco").slice(0, 80) + "). As outras seguiram.";
-          gravarFila(lerFila().filter(o => o.uid !== op.uid));
+          tirar(op.uid);
           continue;
         }
-        if (permanente(r)) {
+        if (recusada || permanente(r)) {
           PV.erro = recadoDaRecusa = "Uma mudança não foi salva e foi descartada (" + String(r.error.message || "recusada pelo banco").slice(0, 80) + "). As outras seguiram.";
-          gravarFila(lerFila().filter(o => o.uid !== op.uid));
+          tirar(op.uid);
           continue;
         }
         if (r && r.error) {
           PV.frescoEm = 0;
-          if (!novaTentativa) novaTentativa = setTimeout(() => { novaTentativa = null; enviar(); }, opcoes.espera || 20000);
-          if (novaTentativa && novaTentativa.unref) novaTentativa.unref();  // no teste (Node) nao segura o programa aberto
+          falhou = true;
+          tentarDeNovo();
           break;
         }
-        gravarFila(lerFila().filter(o => o.uid !== op.uid));  // se o mesmo item mudou de novo no meio, a versao nova fica
+        tirar(op.uid);
         // saiu da fila agora: uma leitura que ja tinha comecado traz a versao de antes e nao pode desfazer isto
         if (toqueDe(op)) tocar(toqueDe(op));
         if (op.tabela === "itens" && !op.apagar) await adotarOGravado(op.id, r && r.data, op.soSeNovo);
@@ -18498,7 +20146,13 @@ function criarBanco(cliente, guarda, opcoes) {
       const antes = PV.pendentes;
       PV.pendentes = lerFila().length;
       if (antes !== PV.pendentes || PV.erro) avisar();
+      if (trocar) await passarDeConta();
+      else if (dono && dono !== conta) enviar();  // a fila de quem entrou enquanto este envio ia
     }
+  }
+  /* o login do aparelho ainda e o desta conta? */
+  async function sessaoDe(conta) {
+    try { const s = await sessao.obter(); return !!s && s.usuario === conta; } catch (e) { return false; }
   }
   /* A linha de item de outra pessoa so vale se e da lista que ela compartilhou comigo e eu aceitei. `donas`: lista -> dona,
      de listasDeOutros() (a leitura inteira faz a conta uma vez so). */
@@ -18526,27 +20180,52 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   function aoVivo(tabela, evento) {
     if (tabela === "compartilhamentos") return aoVivoCompartilhamento(evento);
-    const mapa = tabela === "itens" ? PV.itens : tabela === "processos" ? PV.processos : PV.planos;
+    const mapa = { itens: PV.itens, processos: PV.processos, pagamentos: PV.pagamentos }[tabela] || PV.planos;
     if (tabela === "config") {
       if (evento.new) {  // o que este aparelho mudou e ainda nao subiu vale por cima do que chegou
         const op = lerFila().find(o => o.tabela === "config" && o.id === dono);
-        PV.cfg = Object.assign({}, copia(evento.new.dados || {}), op ? copia(op.dados) : {});
+        const cfg = Object.assign({}, copia(evento.new.dados || {}), op ? copia(op.dados) : {});
+        if (mesmosDados(PV.cfg, cfg)) return;  // o eco do que ja esta aqui
+        PV.cfg = cfg;
         avisar();
       }
       return;
     }
     const id = (evento.new && evento.new.id) || (evento.old && evento.old.id);
     if (!id) return;
-    if (tabela === "respostas") { if (evento.new && evento.new.item) { porResposta(copia(evento.new)); tocar("r:" + chaveDoLembrete(evento.new)); salvarCache(); avisar(); } return; }
-    if (tabela === "tipos_aviso") { if (evento.new && evento.new.dados) { porTipo(id, evento.new.dados); tocar("t:" + id); salvarCache(); avisar(); } return; }
+    /* O banco devolve ao vivo cada linha que este aparelho gravou (mil, depois de uma importacao): o que chega igual ao
+       que ja esta na memoria so e marcado (tocar), sem regravar o cache nem redesenhar. */
+    if (tabela === "respostas") {
+      if (!evento.new || !evento.new.item) return;
+      const k = chaveDoLembrete(evento.new);
+      tocar("r:" + k);
+      if (mesmosDados(PV.respostas.get(k), evento.new)) return;
+      porResposta(copia(evento.new));
+      salvarCache();
+      avisar();
+      return;
+    }
+    if (tabela === "tipos_aviso") {
+      if (!evento.new || !evento.new.dados) return;
+      tocar("t:" + id);
+      if (mesmosDados(PV.tipos.get(id), evento.new.dados)) return;
+      porTipo(id, evento.new.dados);
+      salvarCache();
+      avisar();
+      return;
+    }
     if (tabela === "itens" && evento.eventType !== "DELETE" && evento.new && evento.new.dono && evento.new.dono !== dono) {
       if (!linhaAlheiaVale(evento.new)) return;  // a mesma regra da leitura
       PV.donoDe.set(id, evento.new.dono);
     }
     const naFila = pendente(tabela, id), atual = mapa.get(id);
     if (naFila && (tabela !== "itens" || evento.eventType === "DELETE" || !atual)) return;
-    tocar((tabela === "itens" ? "i:" : tabela === "processos" ? "pr:" : "p:") + id);
-    if (evento.eventType === "DELETE") { mapa.delete(id); avisar(); return; }
+    tocar(toqueDe({ tabela, id }));
+    if (evento.eventType === "DELETE") {
+      if (!mapa.has(id)) return;  // ja nao esta aqui (o eco de um "apagar de vez"): nada a redesenhar
+      mapa.delete(id); avisar(); return;
+    }
+    if (atual && mesmosDados(atual, evento.new.dados)) return;
     const novo = copia(evento.new.dados);
     if (tabela === "itens") {
       // no empate, vale o que esta na fila daqui; sem fila, vale o banco
@@ -18565,15 +20244,22 @@ function criarBanco(cliente, guarda, opcoes) {
     if (canal && cliente.removeChannel) cliente.removeChannel(canal);
     canal = cliente.channel(++nCanal > 1 ? "plano-de-voo-" + nCanal : "plano-de-voo");
     const ouvir = (tabela, filtro, fn) => canal.on("postgres_changes", { event: "*", schema: "public", table: tabela, filter: filtro }, fn);
-    for (const tabela of ["itens", "planos", "processos", "config", "tipos_aviso", "respostas"]) ouvir(tabela, "dono=eq." + dono, ev => aoVivo(tabela, ev));
+    ouvePagamentos = temPagamentos;
+    for (const tabela of ["itens", "planos", "processos", "config", "tipos_aviso", "respostas", ...(ouvePagamentos ? ["pagamentos"] : [])]) ouvir(tabela, "dono=eq." + dono, ev => aoVivo(tabela, ev));
     donosOuvidos = donasAceitas();
     for (const d of donosOuvidos ? donosOuvidos.split(",") : []) ouvir("itens", "dono=eq." + d, ev => aoVivo("itens", ev));
     for (const campo of ["dono", "convidado"]) ouvir("compartilhamentos", campo + "=eq." + dono, ev => aoVivo("compartilhamentos", ev));
     canal.subscribe();
   }
   async function recarregar() {
-    const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
-    const [a, b, pr, c, t, resp, doAviso, dosPlanos, feitas, dasListas, feitasDasListas, comp, pess] = await Promise.all([
+    const conta = dono;
+    const marco = nToques;  // de antes de qualquer espera: o que mudar daqui em diante vale por cima da leitura
+    /* nada de outra conta entra na memoria, no cache ou na fila desta: confere antes de pedir e antes de aplicar (a
+       sessao pode mudar com os pedidos no ar) */
+    if (await outraConta()) { await passarDeConta(); return false; }
+    if (dono !== conta) return false;
+    const mexeu = oQue => (toques.get(oQue) || 0) > marco;
+    const [a, b, pr, c, t, resp, doAviso, dosPagamentos, dosPlanos, feitas, dasListas, feitasDasListas, comp, pess, aPagar, pagos, noLixo] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("processos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
@@ -18582,6 +20268,8 @@ function criarBanco(cliente, guarda, opcoes) {
       cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").order("em", { ascending: false }).limit(1000),
       // as dos avisos antes, a parte (como o Android): um "Ja vi" de 60 dias atras nao pode sair pela janela das 1000
       cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").like("item", "%:av%").order("em", { ascending: false }).limit(1000),
+      // e as dos avisos de pagamento, pelo mesmo motivo (o Android tambem as le a parte)
+      cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").like("item", "pag:%").order("em", { ascending: false }).limit(1000),
       // separadas da primeira: frescoEm depende de a leitura das listas ativas vir inteira
       cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).order("mudado", { ascending: false }).limit(1000),
       cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).order("mudado", { ascending: false }).limit(1000),
@@ -18592,16 +20280,28 @@ function criarBanco(cliente, guarda, opcoes) {
       // compartilhamentos e pessoas: a falha deles e tolerada, como a dos processos (fica o que havia)
       cliente.from("compartilhamentos").select(COLUNAS_COMPARTILHAMENTO),
       cliente.from("pessoas").select("id,nome,email"),
+      // pagamentos: as abertas, as pagas e as do Lixo em leituras separadas (as pagas antigas e o Lixo nao empurram as
+      // abertas para fora das 1000; o Android tambem deixa o Lixo de fora); a falha deles e tolerada, como a dos processos
+      cliente.from("pagamentos").select("id,dados").is("dados->>pagoEm", null).is("dados->>lixoEm", null).order("mudado", { ascending: false }).limit(1000),
+      cliente.from("pagamentos").select("id,dados").not("dados->>pagoEm", "is", null).order("mudado", { ascending: false }).limit(1000),
+      cliente.from("pagamentos").select("id,dados").not("dados->>lixoEm", "is", null).order("mudado", { ascending: false }).limit(1000),
     ]);
+    if (await outraConta()) { await passarDeConta(); return false; }
+    if (dono !== conta) return false;
+    const erroDosPagamentos = aPagar.error || pagos.error || noLixo.error;
+    if (erroDosPagamentos) {
+      PV.pagamentosLidos = PV.pagamentosInteiros = false;
+      console.warn("Plano de Voo: nao consegui ler os pagamentos; ficam os que ja estavam na tela.", erroDosPagamentos.message || erroDosPagamentos);
+    }
     /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
-    if ([a, b, c, t, resp, doAviso, dosPlanos, feitas].some(x => x.error)) {
+    if ([a, b, c, t, resp, doAviso, dosPagamentos, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
       if (!PV.pronto && PV.erro !== TEXTO_PAUSADO) PV.erro = SEM_CONEXAO;  // ja dito "pausado": nao volta atras
       avisar();
       suspeitarDePausa();
       return false;
     }
-    const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
+    const aqui = PV.itens, planosDaqui = PV.planos, processosDaqui = PV.processos, pagamentosDaqui = PV.pagamentos, tiposDaqui = PV.tipos, respostasDaqui = PV.respostas;
     /* de quem e cada lista: os compartilhamentos e a configuracao (a minha lista com o mesmo id vale) antes dos itens */
     if (comp.error) console.warn("Plano de Voo: nao consegui ler os compartilhamentos; ficam os que ja estavam.", comp.error.message || comp.error);
     else PV.compartilhamentos = comp.data.map(daLinha);
@@ -18644,16 +20344,31 @@ function criarBanco(cliente, guarda, opcoes) {
       }
       for (const [id, p] of processosDaqui) if (mexeu("pr:" + id) && !PV.processos.has(id)) PV.processos.set(id, p);
     }
+    if (!erroDosPagamentos) {
+      PV.pagamentos = new Map();
+      for (const l of [...aPagar.data, ...pagos.data, ...noLixo.data]) {
+        // mudou aqui durante a leitura: a versao daqui, se nao e mais velha (e o que apaguei nao volta)
+        const daqui = pagamentosDaqui.get(l.id);
+        const x = !mexeu("pa:" + l.id) ? copia(l.dados) : daqui && ((daqui.mudado || 0) >= (l.dados.mudado || 0) ? daqui : copia(l.dados));
+        // pago entre uma leitura e outra: veio duas vezes, fica a mais nova
+        if (x && !(PV.pagamentos.has(l.id) && (PV.pagamentos.get(l.id).mudado || 0) > (x.mudado || 0))) PV.pagamentos.set(l.id, x);
+      }
+      for (const [id, p] of pagamentosDaqui) if (mexeu("pa:" + id) && !PV.pagamentos.has(id)) PV.pagamentos.set(id, p);
+      PV.pagamentosLidos = true;
+      PV.pagamentosInteiros = aPagar.data.length < 1000;  // abertas cortadas: a ausencia de um pagamento nao prova nada
+      temPagamentos = true;
+    }
     PV.tipos = new Map();
     for (const l of t.data) porTipo(l.id, l.dados);
     for (const [id, dados] of tiposDaqui) if (mexeu("t:" + id)) porTipo(id, dados);
     PV.respostas = new Map();
     for (const [k, linha] of respostasDaqui) if (mexeu("r:" + k)) porResposta(linha);
-    for (const l of [...resp.data, ...doAviso.data]) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
+    for (const l of [...resp.data, ...doAviso.data, ...dosPagamentos.data]) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
     aplicarFila();
     esquecerListasQueSairam();  // e o donoDe do item que nao veio mais
-    /* as donas das listas aceitas mudaram sem o evento ao vivo (o aparelho dormia, ou aceitou em outro): escuta as de agora */
-    if (canal && donasAceitas() !== donosOuvidos) escutar();
+    /* as donas das listas aceitas mudaram sem o evento ao vivo (o aparelho dormia, ou aceitou em outro), ou os pagamentos
+       passaram a ser lidos: escuta de novo */
+    if (canal && (donasAceitas() !== donosOuvidos || temPagamentos !== ouvePagamentos)) escutar();
     PV.frescoEm = a.data.length < 1000 ? agora() : 0;  // lista cortada nao prova que uma tarefa sumiu
     PV.leuEm = agora();
     PV.pronto = true;
@@ -18685,6 +20400,7 @@ function criarBanco(cliente, guarda, opcoes) {
   /* Le de novo compartilhamentos e pessoas (o que falhar fica como estava). */
   async function lerCompartilhados() {
     let comp, pess;
+    if (await outraConta()) return passarDeConta();
     try {
       [comp, pess] = await Promise.all([cliente.from("compartilhamentos").select(COLUNAS_COMPARTILHAMENTO), cliente.from("pessoas").select("id,nome,email")]);
     } catch (e) { return; }
@@ -18718,18 +20434,44 @@ function criarBanco(cliente, guarda, opcoes) {
     }
   }
 
-  return {
+  function desligarCanal() {
+    if (canal && cliente.removeChannel) cliente.removeChannel(canal);
+    canal = null; donosOuvidos = ""; temPagamentos = ouvePagamentos = false;
+  }
+  /* nada da conta anterior fica na memoria da pagina (sair, ou outra conta entrando) */
+  function esquecerAMemoria() {
+    desligarCanal();
+    recadoDaRecusa = ""; falhou = false;
+    retratos.limpar();
+    toques.clear();
+    primeiras.clear();
+    PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false;
+    PV.pagamentos = new Map();
+    PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
+    PV.arquivo = []; PV.arquivoJanela = null; PV.erro = ""; PV.pendentes = 0;
+    PV.compartilhamentos = []; PV.pessoas = new Map(); PV.donoDe = new Map();
+    URLS_DE_FOTO.clear();
+  }
+
+  const banco = {
     nuvem: true,
     async ligar(aoMudar) {
       avisar = aoMudar || avisar;
       let quem = null;
       try { quem = await sessao.obter(); } catch (e) { quem = null; }
       if (!quem) { PV.precisaEntrar = true; PV.pronto = false; avisar(); return; }
+      const anterior = contaDaFila();  // o que se gravou abrindo ja e desta conta: fica na memoria
       dono = quem.usuario;
       PV.eu = dono;  // antes de tudo: sem ele, listasDeOutros() fica vazia e esquecerListasQueSairam() tiraria todo item alheio
       PV.precisaEntrar = false;
       PV.email = quem.email;
       const guardado = ler(CHAVE_CACHE, null);
+      migrarFila(guardado && guardado.dono);  // antes de o cache passar a ser de quem entrou
+      /* outra conta neste aparelho (ou nesta pagina): nada da anterior fica na memoria, mesmo que a leitura falhe */
+      const trocou = (anterior && anterior !== dono) || (guardado && guardado.dono !== dono);
+      // sem conta antes (saiu): tambem limpa o que um pedido atrasado ainda pos na memoria
+      if (trocou || !anterior) esquecerAMemoria();
+      if (trocou) PV.pagamentosLidos = PV.pagamentosInteiros = false;
       if (guardado && guardado.dono === dono) {  // abre na hora com o que tinha; o banco atualiza logo depois
         PV.itens = new Map();
         PV.tipos = new Map(guardado.tipos || []);
@@ -18741,6 +20483,7 @@ function criarBanco(cliente, guarda, opcoes) {
         for (const i of guardado.itens) adotar(i);
         PV.planos = new Map(guardado.planos.map(p => [p.id, p]));
         PV.processos = new Map((guardado.processos || []).map(p => [p.id, p]));  // cache de antes dos processos nao tem a chave
+        PV.pagamentos = new Map((guardado.pagamentos || []).map(p => [p.id, p]));  // idem, dos pagamentos
         PV.cfg = guardado.cfg || {};
         aplicarFila();
         PV.pronto = true;
@@ -18759,7 +20502,10 @@ function criarBanco(cliente, guarda, opcoes) {
     dadosFrescos() { return PV.frescoEm > 0 && agora() - PV.frescoEm <= VALIDADE_DOS_DADOS; },
     /* o id do dono que esta na conta (null fora dela): as gravacoes guardadas no aparelho so sobem para ele */
     quem() { return dono; },
-    idsPendentes() { return lerFila().filter(op => op.tabela === "itens").map(op => op.id); },
+    idsPendentes() { return lerFila().filter(op => op.tabela === "itens" || op.tabela === "pagamentos").map(op => op.id); },
+    /* a fila desta conta (o MCP a le) e a saida dela sem subir nada (o MCP, com a IA desligada) */
+    fila() { return lerFila().slice(); },
+    esvaziarFila() { gravarFila([]); },
     /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao. soSeNovo: veja criarItem.
        Item de outra pessoa (o que ja e dela, ou o novo na lista dela) sobe na linha dela, e so se continua item comum da
        mesma lista dela; senao lanca antes de mudar qualquer coisa. */
@@ -18779,7 +20525,7 @@ function criarBanco(cliente, guarda, opcoes) {
     /* Cria um item de id fixo. Se ele ja existe (aqui ou no banco, mesmo editado), nada muda. */
     criarItem(it) { if (!PV.itens.has(it.id)) this.item(it, { soSeNovo: true }); },
     resposta(r) {
-      const linha = novaResposta(dono, r);
+      const linha = novaResposta(contaDaFila(), r);
       porResposta(linha);
       tocar("r:" + chaveDoLembrete(linha));
       if (typeof pararNoAparelho === "function") pararNoAparelho(chaveDoLembrete(linha));  // no app, cala o aviso ja
@@ -18839,11 +20585,27 @@ function criarBanco(cliente, guarda, opcoes) {
       enfileirar({ tabela: "processos", id: p.id, dados: copia(p) });
     },
     apagarProcesso(id) { tocar("pr:" + id); PV.processos.delete(id); enfileirar({ tabela: "processos", id, apagar: true }); },
+    pagamento(p) {
+      tocar("pa:" + p.id);
+      p.mudado = depoisDe(Math.max(p.mudado || 0, (PV.pagamentos.get(p.id) || {}).mudado || 0));
+      PV.pagamentos.set(p.id, p);
+      enfileirar({ tabela: "pagamentos", id: p.id, dados: copia(p) });
+    },
+    /* Pagamento de id fixo: se ja existe (aqui ou no banco, mesmo editado), nada muda la. */
+    criarPagamento(p) {
+      if (PV.pagamentos.has(p.id)) return;
+      tocar("pa:" + p.id);
+      p.mudado = depoisDe(p.mudado);
+      PV.pagamentos.set(p.id, p);
+      enfileirar({ tabela: "pagamentos", id: p.id, dados: copia(p), soSeNovo: true });
+    },
+    apagarPagamento(id) { tocar("pa:" + id); PV.pagamentos.delete(id); enfileirar({ tabela: "pagamentos", id, apagar: true }); },
+    emLote,
     cfg(parcial) {
       PV.cfg = Object.assign({}, PV.cfg, parcial);
       /* so as chaves que mudaram: o banco junta chave por chave (juntar_cfg) */
-      const op = lerFila().find(o => o.tabela === "config" && o.id === dono);
-      enfileirar({ tabela: "config", id: dono, dados: Object.assign({}, op && op.dados, copia(parcial)) });
+      const conta = contaDaFila(), op = lerFila().find(o => o.tabela === "config" && o.id === conta);
+      enfileirar({ tabela: "config", id: conta, dados: Object.assign({}, op && op.dados, copia(parcial)) });
     },
     /* O arquivo (feitos e lixo). Sem `desde`: os 500 mais recentes, num pedido so (Concluidos, Lixo, o Hangar...). Com
        `desde` (ms): tudo o que mudou de la para ca, de ARQUIVO_PAGINA em ARQUIVO_PAGINA, ate a pagina que vem curta ou
@@ -18851,6 +20613,7 @@ function criarBanco(cliente, guarda, opcoes) {
        desempata o mudado igual (a arrumacao do dia grava muitos no mesmo ms): sem ele as paginas pulariam ou repetiriam
        linha. PV.arquivoJanela diz o que veio (dados.js). Na falha, ate no meio das paginas: PV.erro, e nada muda. */
     async buscarArquivo({ desde = null } = {}) {
+      if (await outraConta()) return passarDeConta();
       const pedir = () => cliente.from("itens").select("id,dono,dados").in("lista", ["feito", "lixo"]);
       let linhas, janela = null;
       if (desde === null) {
@@ -18930,21 +20693,16 @@ function criarBanco(cliente, guarda, opcoes) {
       await this.ligar();
     },
     async sair() {
-      if (canal && cliente.removeChannel) cliente.removeChannel(canal);
-      canal = null; donosOuvidos = ""; recadoDaRecusa = "";
+      desligarCanal();
       await sessao.sair();
       gravarFila([]);
       gravar(CHAVE_CACHE, null);
       dono = null;
+      saiu = true;
       doAparelho = [];
-      retratos.limpar();
-      toques.clear();
-      primeiras.clear();
-      PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
-      PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
-      PV.arquivo = []; PV.arquivoJanela = null; PV.email = ""; PV.erro = ""; PV.pendentes = 0;  // nada do dono anterior fica na memoria da pagina
-      PV.eu = null; PV.compartilhamentos = []; PV.pessoas = new Map(); PV.donoDe = new Map();
-      URLS_DE_FOTO.clear();
+      esquecerAMemoria();
+      PV.pagamentosLidos = PV.pagamentosInteiros = true;
+      PV.email = ""; PV.eu = null; PV.precisaEntrar = true;
       avisar();
     },
     /* ---- fotos (bucket privado "fotos", pasta do dono) ---- */
@@ -18973,6 +20731,7 @@ function criarBanco(cliente, guarda, opcoes) {
       },
     },
   };
+  return banco;
 }
 const URLS_DE_FOTO = new Map();
 
@@ -18982,8 +20741,10 @@ function criarBancoLocal() {
   const CHAVE = "plano-de-voo:v1";
   let avisar = () => {};
   const retratos = criarRetratos();
+  let emLoteLocal = false;
   const gravarLocal = () => {
-    try { localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], cfg: PV.cfg, tipos: [...PV.tipos], respostas: [...PV.respostas] })); } catch (e) { /* sem armazenamento */ }
+    if (emLoteLocal) return;
+    try { localStorage.setItem(CHAVE, JSON.stringify({ itens: [...PV.itens.values()], planos: [...PV.planos.values()], processos: [...PV.processos.values()], pagamentos: [...PV.pagamentos.values()], cfg: PV.cfg, tipos: [...PV.tipos], respostas: [...PV.respostas] })); } catch (e) { /* sem armazenamento */ }
   };
   return {
     nuvem: false,
@@ -18992,10 +20753,11 @@ function criarBancoLocal() {
       PV.local = true;
       let salvo = null;
       try { salvo = JSON.parse(localStorage.getItem(CHAVE) || "null"); } catch (e) { salvo = null; }
-      const origem = salvo && (salvo.itens.length || salvo.planos.length || (salvo.processos || []).length) ? salvo : EXEMPLOS();
+      const origem = salvo && (salvo.itens.length || salvo.planos.length || (salvo.processos || []).length || (salvo.pagamentos || []).length) ? salvo : EXEMPLOS();
       PV.itens = new Map(origem.itens.map(i => [i.id, i]));
       PV.planos = new Map(origem.planos.map(p => [p.id, p]));
       PV.processos = new Map((origem.processos || []).map(p => [p.id, p]));
+      PV.pagamentos = new Map((origem.pagamentos || []).map(p => [p.id, p]));
       PV.cfg = origem.cfg || {};
       PV.tipos = new Map(origem.tipos || []);
       PV.respostas = new Map(origem.respostas || []);
@@ -19027,6 +20789,14 @@ function criarBancoLocal() {
     apagarPlano(id) { PV.planos.delete(id); gravarLocal(); },
     processo(p) { p.mudado = agora(); PV.processos.set(p.id, p); gravarLocal(); },
     apagarProcesso(id) { PV.processos.delete(id); gravarLocal(); },
+    pagamento(p) { p.mudado = agora(); PV.pagamentos.set(p.id, p); gravarLocal(); },
+    criarPagamento(p) { if (!PV.pagamentos.has(p.id)) this.pagamento(p); },
+    apagarPagamento(id) { PV.pagamentos.delete(id); gravarLocal(); },
+    emLote(fn) {
+      if (emLoteLocal) return fn();
+      emLoteLocal = true;
+      try { return fn(); } finally { emLoteLocal = false; gravarLocal(); }
+    },
     cfg(parcial) { PV.cfg = Object.assign({}, PV.cfg, parcial); gravarLocal(); },
     /* aqui o aparelho tem tudo: o `desde` da Performance nao muda nada, e o arquivo vem inteiro (desde o comeco) */
     async buscarArquivo() { PV.arquivo = [...PV.itens.values()].filter(i => i.lista === "feito" || i.lista === "lixo"); PV.arquivoJanela = { desde: 0, completo: true }; },
@@ -19035,6 +20805,8 @@ function criarBancoLocal() {
     primeiraVezDoAparelho() { return Promise.resolve(null); },
     async enviarCodigo() {}, async confirmarCodigo() {}, async sair() {},
     idsPendentes() { return []; },
+    fila() { return []; },
+    esvaziarFila() {},
     /* sem banco nao ha com quem compartilhar */
     async convidar() { throw new Error(LOCAL_NAO_COMPARTILHA); },
     async responderConvite() { throw new Error(LOCAL_NAO_COMPARTILHA); },
@@ -19050,7 +20822,7 @@ const SESSAO_DO_APP = pluginDoApp() && typeof NUVEM !== "undefined" ? sessaoNati
 const Banco = (typeof window !== "undefined" && window.supabase && typeof NUVEM !== "undefined")
   ? criarBanco(window.supabase.createClient(NUVEM.url, NUVEM.chave, SESSAO_DO_APP
       ? { accessToken: () => SESSAO_DO_APP.token() }  // no app, o token vem do Android
-      : { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: "pv-sessao" } }),
+      : { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: CHAVE_SESSAO } }),
     window.localStorage, SESSAO_DO_APP ? { sessao: SESSAO_DO_APP } : {})
   : criarBancoLocal();
 
@@ -19605,6 +21377,7 @@ function aoMudarDados() {
   varrer();
   gerarSePuder(agora());  // as acoes que se repetem (recorrencia.js): ao abrir e quando chegam dados (na nuvem, so logo depois de ler o banco)
   acertarPassos();  // os passos (passos.js): a conversao dos antigos e o acerto das maes, tambem so logo depois de ler o banco
+  aplicarPagosDoCelular(agora());  // o "Paguei" da notificacao (financeiro-acoes.js), tambem so logo depois de ler o banco
   /* o nome da lista na frente (listas-nome.js): "lista filmes, Interestelar" que chegou na caixa vai para Filmes, na
      nuvem so com o banco recem-lido, e quem esta com o app aberto ve o aviso. So aqui: o MCP nao carrega este arquivo. */
   const levados = levarPeloNome(agora());
