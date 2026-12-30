@@ -57,7 +57,7 @@ const AJUDA = {
   iaajustes: ["Pedir ajustes", "Escreva o que o agente precisa mudar no trabalho. A tarefa volta para Com o agente, e o texto fica guardado: use Copiar ajustes para mandar a ele."],
   iacopiar: ["Copiar", "O app não conseguiu copiar sozinho. O texto está selecionado nesta folha: copie daqui e cole na conversa com o agente."],
   comia: ["Com IA", "As tarefas que você entregou a um agente de IA, em três grupos. Para mandar: copie o pedido e toque em Mandei. Com o agente: espera o trabalho; toque em Ficou pronto quando ele terminar. Para revisar: Aprovar conclui a tarefa; Pedir ajustes devolve ao agente com o que mudar. Concluir pelo check comum também tira a tarefa daqui."],
-  maisdetalhes: ["Mais detalhes", "Guarda o que você já escolheu e abre a ficha completa da tarefa, com todos os campos: lista, datas, passos, plano, minutos e o resto. Ao fechar a ficha, a triagem continua no próximo item."],
+  maisdetalhes: ["Mais detalhes", "Abre a ficha completa da tarefa dentro da triagem, com todos os campos: lista, datas, passos, plano, minutos e o resto. Salvar e próximo grava e segue; Voltar volta para a pergunta sem gravar. Passos e anexos novos valem na hora."],
   cadalinha: ["Cada linha vira", "Anotação guarda sem virar tarefa: não toca e não conta. Item da Caixa de entrada vai para a triagem, para você decidir depois."],
   anotacao: ["Anotação", "Fica guardada na pasta da rota e da subcategoria: não toca, não entra em Hoje e não conta em nada. Virar tarefa leva para Próximas ações, na mesma rota e subcategoria."],
   rota: ["Rota", "A área da vida a que esta tarefa serve, como Trabalho, Família ou Saúde. Cada rota tem um peso, e tarefas de rota mais pesada sobem na fila. Sem rota, a tarefa conta com o peso normal."],

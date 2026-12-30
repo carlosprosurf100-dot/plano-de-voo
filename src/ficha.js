@@ -378,7 +378,7 @@ function fxCorpoLigacoes(it, E) {
   /* a lista do que esta ligado vem primeiro (4.5): plano, escala, mae, passos e processo */
   let h = mpLigacoesDaFicha(it) + (L !== "origem" ? campo("Plano de voo e escala", `<select id="e-plano">${fxOpcoesDePlano(it, E)}</select>`, "planos") : "");
   /* o agente escolhido e ainda nao salvo (a triagem) tambem mostra a secao */
-  h += iaSecaoDaFicha(Object.assign({}, it, { lista: L }, E.ia ? { ia: Object.assign({}, it.ia || { estado: "mandar", ajustes: [] }, E.ia) } : {}));
+  h += iaSecaoDaFicha(Object.assign({}, it, { lista: L }, E.ia ? { ia: Object.assign({}, it.ia || { estado: "mandar", ajustes: [] }, E.ia) } : {}), !!E.ia && !E.ab.ia);
   h += campo("Esperando de quem", `<input type="text" id="e-quem" value="${esc(E.quem)}" autocomplete="off" placeholder="Nome da pessoa ou empresa">`, "aguardando");
   return h;
 }
@@ -392,7 +392,7 @@ function fxBlocoAnexos(E, id) {
 }
 /* Refaz so o bloco dos anexos: o que ele estiver escrevendo na ficha fica como esta. */
 function fxMostrarAnexos(f) {
-  if (!f || folhaAtual !== f) return;
+  if (!f || !f.E || folhaAtual !== f) return;
   const el = document.getElementById("e-anexos");
   if (!el) return;
   el.innerHTML = fxBlocoAnexos(f.E, f.id);
@@ -405,11 +405,11 @@ async function fxAnexar(id, arquivo) {
   if (!Cap.fotos) return brinde("Entre na sua conta para anexar arquivos.");
   const nome = String(arquivo.name || "arquivo");
   if (Number(arquivo.size) > LIMITE_DO_ANEXO) return brinde(`“${nome}” passa de 50 MB, o limite de cada arquivo.`);
-  const f = fxFichaDe(id);
-  if (f) { f.E.enviando++; fxMostrarAnexos(f); }
+  const f = fxFichaDe(id), E = f && f.E;  // na triagem a folha pode deixar de ser a ficha enquanto o arquivo sobe
+  if (E) { E.enviando++; fxMostrarAnexos(f); }
   let caminho = null;
   try { caminho = (await Cap.fotos.upload(arquivo)).id; } catch (e) { /* avisa abaixo */ }
-  if (f) f.E.enviando = Math.max(0, f.E.enviando - 1);
+  if (E) E.enviando = Math.max(0, E.enviando - 1);
   if (!caminho) { fxMostrarAnexos(f); return brinde(`Não consegui enviar “${nome}”. Confira a internet e tente de novo.`); }
   const imagem = String(arquivo.type || "").startsWith("image/"), anexo = { caminho, tipo: String(arquivo.type || "application/octet-stream"), nome };
   const it = acharItem(id);
@@ -443,7 +443,7 @@ function fxCorpoHistorico(it, H) {
   return `<ul class="hist-lista">${linhas}${criado ? `<li><span class="sub">${esc(criado)}</span></li>` : ""}</ul>`;
 }
 function fxMostrarHistorico(f) {
-  if (!f || folhaAtual !== f) return;
+  if (!f || !f.E || folhaAtual !== f) return;
   const el = document.getElementById("e-hist"), it = acharItem(f.id);
   if (el && it) el.innerHTML = fxCorpoHistorico(it, f.E.hist);
 }
@@ -502,9 +502,13 @@ function fxDesenhar(f) {
     secaoRecolhivel(sid("hist"), "Histórico", `<div id="e-hist">${fxCorpoHistorico(it, E.hist)}</div>`, false, "historico"),
   ].join("");
   const concluir = origem || anot || soItem ? "" : `<button type="button" class="bt" data-acao="concluir" data-id="${id}" data-para="${feita ? "aberta" : "feita"}" data-fecha="1">${feita ? "Reabrir" : "Concluir"}</button>`;
-  return cabecalhoFolha(FX_NOMES[L] || "Tarefa", "ficha") + `<div class="ficha-corpo">${topo}${secoes}${E.perguntaSerie ? fxPerguntaSerie(it.id) : ""}</div>` +
-    `<div class="rodape entre"><button type="button" class="bt-icone" data-acao="ficha-mais" data-id="${id}" aria-label="Mais opções">${ICO.opcoes}</button>` +
-    `<span class="lado">${concluir}<button type="button" class="bt forte" data-acao="salvar-item" data-id="${id}">Salvar</button></span></div>`;
+  /* dentro da triagem (f.Tr): o cabecalho e o dela, e o rodape volta para a pergunta ou grava e passa ao proximo */
+  const cab = f.Tr ? cabecalhoFolha("Triagem", "triagem", triConta(f.Tr)) : cabecalhoFolha(FX_NOMES[L] || "Tarefa", "ficha");
+  const mais = `<button type="button" class="bt-icone" data-acao="ficha-mais" data-id="${id}" aria-label="Mais opções">${ICO.opcoes}</button>`;
+  const salvar = `<button type="button" class="bt forte" data-acao="salvar-item" data-id="${id}">${f.Tr ? "Salvar e próximo" : "Salvar"}</button>`;
+  const pe = f.Tr ? `<button type="button" class="bt leve" data-acao="tri-ficha-voltar">${ICO.voltar}Voltar</button><span class="lado">${mais}${concluir}${salvar}</span>`
+    : `${mais}<span class="lado">${concluir}${salvar}</span>`;
+  return cab + `<div class="ficha-corpo">${topo}${secoes}${E.perguntaSerie ? fxPerguntaSerie(it.id) : ""}</div>` + `<div class="rodape entre">${pe}</div>`;
 }
 
 /* ---------- Repetir: a pergunta ao mudar uma ocorrencia (as regras moram em recorrencia.js) ---------- */
@@ -600,7 +604,13 @@ async function salvarItem(id, extra = {}) {
   if (E.nota.trim() !== A.nota.trim()) it.nota = E.nota.trim();
   if (E.ctxs && !mesmosLugares(E.ctxs, A.ctxs)) porLugares(it, E.ctxs);  // o id de um local apagado fica, se ele nao mexeu
   if ((Number(E.minutos) || null) !== (Number(A.minutos) || null)) it.minutos = Math.min(600, Math.max(1, Math.round(Number(E.minutos)))) || null;
-  if (E.ia && !A.ia && !iaDe(it)) iaMarcar(it, E.ia);  // o agente escolhido antes de a tarefa ter um
+  /* o agente escolhido antes de a tarefa ter um (a triagem). So vale se a lista da tela for Proximas acoes ou
+     Aguardando, e nunca troca a lista: a que ele escolheu e a que fica */
+  if (E.ia && !A.ia && !iaDe(it) && (lista === "proximas" || lista === "aguardando")) {
+    const daVez = it.lista;
+    iaMarcar(it, E.ia);
+    it.lista = daVez;
+  }
   if (E.quem.trim() !== A.quem.trim()) it.quem = E.quem.trim();
   if (f === folhaAtual) iaGravarDaFicha(it, A.ia);
   /* fotos e anexos: so os que ele tirou saem; os que chegaram por outro aparelho ficam */
@@ -679,8 +689,13 @@ function fxVoltouParaALista(listaId, rastro) {
   });
 }
 /* Fecha a ficha deste item e o que estiver em cima dela. */
+/* Na triagem a folha nao fecha: fecham as de cima, e ela volta a ser o cartao (triFichaFechou). */
 function fxFecharFicha(id) {
   const f = fxFichaDe(id);
+  if (f && f.Tr) {
+    while (folhaAtual && folhaAtual !== f) fecharFolha();
+    return triFichaFechou(f);
+  }
   while (f && folhaAtual && pilhaDeFolhas.includes(f)) fecharFolha();
 }
 
@@ -737,6 +752,7 @@ async function tocouEmConcluir(d, bt) {
   botoesMudaram();  // a linha muda de lugar (as feitas vao para o fim): o eco do toque nao vale
   desenhar();
   fxDepoisDeMexer();
+  if (typeof triAcompanhar === "function") triAcompanhar(id);
 }
 /* A folha de cima acompanha o que mudou nas tarefas: a viva se refaz; a ficha (a da mae, com a lista dos passos e o
    Concluir dela) se refaz com o que ele escreveu; o Dividir refaz a lista. */
@@ -808,6 +824,7 @@ function fxLixo(id) {
   fxFecharFicha(id);
   fxMandarParaOLixo(id);
   desenhar();
+  if (typeof triAcompanhar === "function") triAcompanhar(id);
 }
 /* Por cima da ficha: Cancelar (ou fechar) volta para ela; uma escolha fecha as duas. */
 function fxAbrirExcluirSerie(id) {
@@ -1022,7 +1039,7 @@ registrarAcoes({
     fxMostrarHistorico(f);
     let linhas = null;
     try { linhas = typeof Banco.historico === "function" ? await Banco.historico({ tabela: "itens", alvo: d.id, limite: 50 }) : null; } catch (e) { linhas = null; }
-    if (f.E.hist !== H) return;
+    if (!f.E || f.E.hist !== H) return;
     H.linhas = Array.isArray(linhas) ? linhas : [];
     H.estado = Array.isArray(linhas) ? "ok" : "sem";
     fxMostrarHistorico(f);

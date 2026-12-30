@@ -93,13 +93,13 @@ function iaEtiqueta(i) {
 /* A aba Com IA (iaBotoes, iaCartao, telaComIA) mora no telas-acoes.js. */
 
 /* ---------- a seção da Ficha ---------- */
-function iaSecaoDaFicha(it) {
+function iaSecaoDaFicha(it, aberta = false) {
   if (it.lista !== "proximas" && it.lista !== "aguardando") return "";
   const ia = iaDe(it);
   if (!ia) return `<details class="ia-ficha"><summary>Agente de IA ${ajuda("ia")}</summary><p class="sub">Uma tarefa que um agente de IA pode fazer: você manda o pedido e acompanha aqui.</p>
     <button type="button" class="bt ceu" data-acao="ia-marcar" data-id="${esc(it.id)}">Marcar para um agente de IA</button></details>`;
   const link = iaLinkSeguro(ia.link), ajustes = (Array.isArray(ia.ajustes) ? ia.ajustes : []);
-  return `<details class="ia-ficha"><summary>Agente de IA ${ajuda("ia")}</summary>
+  return `<details class="ia-ficha"${aberta ? " open" : ""}><summary>Agente de IA ${ajuda("ia")}</summary>
     <p class="sub">Estado: <b>${IA_ROTULO[ia.estado]}</b>${ia.estado === "com" ? " · " + esc(iaDiasCom(it)) : ""}</p>
     <label class="campo"><span class="rotulo">Agente</span><input type="text" id="e-ia-agente" value="${esc(ia.agente || "")}"></label>
     <label class="campo"><span class="rotulo">Link da conversa</span><input type="text" id="e-ia-link" inputmode="url" value="${esc(ia.link || "")}"></label>
@@ -210,6 +210,7 @@ const ACOES_IA = {
   async "ia-marcar"(d) {
     if (toqueRepetido()) return;
     botoesMudaram();
+    if (iaNaTriagem(d.id, true)) return;
     if (!(await salvarItem(d.id))) return;
     const it = acharItem(d.id); if (!it || iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
     mudarIa(it.id, "marcar"); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Marcada para um agente de IA.");
@@ -217,11 +218,24 @@ const ACOES_IA = {
   async "ia-tirar"(d) {
     if (toqueRepetido()) return;
     botoesMudaram();
+    if (iaNaTriagem(d.id, false)) return;
     if (!(await salvarItem(d.id))) return;
     const it = acharItem(d.id); if (!it || !iaDe(it)) { brinde("Esta tarefa mudou em outro aparelho."); return; }
     mudarIa(it.id, "tirar"); botoesMudaram(); iaRefazerDepoisDaFicha(); brinde("Voltou a ser uma próxima ação.");
   },
 };
+/* Na ficha da triagem nada se grava antes do Salvar e proximo: marcar e desmarcar so mudam a tela (como o iaTirar). */
+function iaNaTriagem(id, marcar) {
+  const f = fxFichaDe(id);
+  if (!f || !f.Tr || f.E.ab.ia) return false;
+  fxMexer(E => {
+    if (marcar) { E.ia = { agente: "", link: "", pedido: iaPedidoPadrao(E) }; return; }
+    if (E.quem === E.ia.agente) E.quem = "";
+    if (E.lista === "aguardando") E.lista = E.comoLista = "proximas";
+    E.ia = null;
+  });
+  return true;
+}
 function iaRefazerDepoisDaFicha() {
   desenhar();
   if (folhaAtual && folhaAtual.viva) redesenharFolha("#nenhum");

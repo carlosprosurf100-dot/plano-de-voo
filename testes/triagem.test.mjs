@@ -1,5 +1,5 @@
 // A triagem em cartoes (src/triagem.js): um item por vez, "N de M", a pergunta "E uma acao?", o passo 2 minimo
-// de cada escolha, Mais detalhes, e a celebracao quando a caixa esvazia.
+// de anotacao e lista, a ficha inteira dentro da triagem, e a celebracao quando a caixa esvazia.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { carregar, RUIM } from "./apoio-telas.mjs";
@@ -10,6 +10,11 @@ const entrada = (id, mais = {}) => Object.assign({ id, titulo: "Item " + id, lis
 const caixa = (...ids) => carregar({ agoraEm: AGORA, itens: ids.map(id => entrada(id)) });
 const espiar = m => m.r(`var __celebrou = []; celebrar = (n, o) => { __celebrou.push([n, o && o.texto, __gravou.length]); };
   var __timer = []; var iniciarTimer = (...a) => { __timer.push(a); };`);
+/* o Salvar e proximo da ficha que a triagem hospeda */
+const salvar = async m => { m.semTrava(); assert.equal(await m.r("salvarItem(folhaAtual.id)"), true); };
+/* as gravacoes do item `id` */
+const gravacoes = (m, id) => m.r(`__gravou.filter(g => g[0] === "item" && g[1].id === ${J(id)}).length`);
+const folha = m => m.r("({ E: folhaAtual.E ? { lista: folhaAtual.E.comoLista, quem: folhaAtual.E.quem, milhas: folhaAtual.E.milhas, prazo: folhaAtual.E.prazo } : null, id: folhaAtual.id || null, passo: folhaAtual.Tr.passo, atual: folhaAtual.Tr.atual, n: pilhaDeFolhas.length })");
 
 test("abrirTriagem: cartao do mais antigo, N de M, a pergunta e as duas colunas; o titulo passa por esc", () => {
   const m = carregar({ agoraEm: AGORA, itens: [entrada("velho", { titulo: RUIM, nota: "nota " + RUIM, fotos: ["dono/f.png"], origem: "voz", criado: AGORA - 864e5 }), entrada("novo", { criado: AGORA })] });
@@ -46,27 +51,18 @@ test("abrirTriagem(id) comeca pelo item pedido; o toque na ficha da Entrada faz 
   assert.match(m.html(), /1 de 3/);
 });
 
-test("esperar: o passo 2 pede de quem; confirmar grava aguardando com quem", () => {
+test("esperar: a ficha pede de quem; salvar grava aguardando com quem", async () => {
   const m = caixa("a", "b");
   espiar(m);
   m.r('abrirTriagem(); triar("esperar", "a")');
-  assert.match(m.html(), /id="t-quem"/);
-  assert.match(m.html(), /data-acao="tri-ok"/);
-  assert.match(m.html(), /data-acao="tri-voltar"/);
-  m.preencher({ "t-quem": "Contador" });
-  m.semTrava();
-  m.r('ACOES["tri-ok"]({})');
+  m.preencher({ "e-quem": "Contador" });
+  await salvar(m);
   assert.deepEqual([m.it("a").lista, m.it("a").quem], ["aguardando", "Contador"]);
   assert.match(m.html(), /id="t-titulo"[^>]*>Item b<\/textarea>/);
   assert.match(m.html(), /2 de 2/);
   assert.deepEqual(m.r("__celebrou"), [], "ainda ha item na caixa");
 });
 
-test("importante: 500 milhas, prazo de hoje + 3 e proximas, na hora", () => {
-  const m = caixa("a", "b");
-  m.r('triar("importante", "a")');
-  assert.deepEqual([m.it("a").milhas, m.it("a").prazo, m.it("a").lista], [500, "2026-12-14", "proximas"]);
-});
 
 test("faço já: liga o timer de 2 minutos e poe o item no hoje (o titulo editado, numa linha so)", () => {
   const m = caixa("a", "b");
@@ -95,7 +91,7 @@ test("anotacao: o passo 2 escolhe a pasta pelas rotas; confirmar grava referenci
 /* o item no lixo sai de PV.itens (fica so no arquivo): o que foi gravado por ultimo diz como ele ficou */
 const gravado = (m, id) => m.r(`__gravou.filter(g => g[0] === "item" && g[1].id === ${J(id)}).at(-1)[1]`);
 
-test("lixo, um dia e proxima ação (com lugares)", () => {
+test("lixo, um dia e proxima ação (com lugares)", async () => {
   const m = caixa("a", "b", "c", "d");
   m.r('triar("lixo", "a"); triar("umdia", "b")');
   assert.equal(gravado(m, "a").lista, "lixo");
@@ -105,10 +101,9 @@ test("lixo, um dia e proxima ação (com lugares)", () => {
   assert.equal(m.it("b").lista, "entrada");
   assert.equal(gravado(m, "a").lista, "lixo", "o Desfazer de b nao mexe no a");
   m.r('triar("proxima", "c")');
-  assert.match(m.html(), /data-acao="tri-ctx" data-v="pc"/);
-  m.r('ACOES["tri-ctx"]({ v: "pc" }); ACOES["tri-ctx"]({ v: "rua" }); ACOES["tri-ctx"]({ v: "pc" })');
-  m.semTrava();
-  m.r('ACOES["tri-ok"]({})');
+  assert.match(m.html(), /data-acao="ficha-ctx" data-v="pc"/);
+  m.r('ACOES["ficha-ctx"]({ v: "pc" }); ACOES["ficha-ctx"]({ v: "rua" }); ACOES["ficha-ctx"]({ v: "pc" })');
+  await salvar(m);
   assert.deepEqual([m.it("c").lista, m.it("c").contextos], ["proximas", ["rua"]]);
 });
 
@@ -119,33 +114,23 @@ test("o lixo da triagem tem desfazer: o item volta para a entrada", () => {
   assert.equal(m.it("a").lista, "entrada");
 });
 
-test("agendar: so o dia vira dia; dia e hora viram lembrete; sem dia nao grava", () => {
+test("agendar: so o dia vira dia; o lembrete vira quando", async () => {
   const m = caixa("a", "b", "c");
   m.r('triar("agendar", "a")');
-  assert.match(m.html(), /id="t-dia"/);
-  assert.match(m.html(), /id="t-hora"/);
-  m.preencher({ "t-dia": "", "t-hora": "" });
-  m.semTrava();
-  m.r('ACOES["tri-ok"]({})');
-  assert.equal(m.it("a").lista, "entrada");
-  assert.match(m.r("__brindes.at(-1)"), /dia/);
-  m.preencher({ "t-dia": "2026-12-20", "t-hora": "" });
-  m.r('ACOES["tri-ok"]({})');
-  assert.deepEqual([m.it("a").lista, m.it("a").dia, m.it("a").quando], ["proximas", "2026-12-20", null]);
+  m.preencher({ "e-dia": "2026-12-20" });
+  await salvar(m);
+  assert.deepEqual([m.it("a").lista, m.it("a").dia, m.it("a").quando || null], ["proximas", "2026-12-20", null]);
   m.r('triar("agendar", "b")');
-  m.preencher({ "t-dia": "2026-12-21", "t-hora": "09:30" });
-  m.semTrava();
-  m.r('ACOES["tri-ok"]({})');
-  assert.deepEqual([m.it("b").lista, m.it("b").quando, m.it("b").dia], ["proximas", "2026-12-21T09:30", null]);
+  m.preencher({ "e-quando": "2026-12-21T09:30" });
+  await salvar(m);
+  assert.deepEqual([m.it("b").lista, m.it("b").quando], ["proximas", "2026-12-21T09:30"]);
 });
 
-test("para um agente de IA: aguardando o Claude, ainda para mandar (a linha oferece Copiar pedido)", () => {
+test("para um agente de IA: aguardando o Claude, ainda para mandar (a linha oferece Copiar pedido)", async () => {
   const m = caixa("a", "b");
   m.r('triar("ia", "a")');
-  assert.match(m.html(), /<textarea id="t-pedido"[^>]*>Item a<\/textarea>/);
-  m.preencher({ "t-pedido": "Resumir o contrato" });
-  m.semTrava();
-  m.r('ACOES["tri-ok"]({})');
+  m.preencher({ "e-ia-agente": "Claude", "e-ia-link": "", "e-ia-pedido": "Resumir o contrato" });
+  await salvar(m);
   const a = m.it("a");
   assert.deepEqual([a.lista, a.quem, a.ia.agente, a.ia.pedido, a.ia.estado], ["aguardando", "Claude", "Claude", "Resumir o contrato", "mandar"]);
   assert.ok(m.r('iaAberta(PV.itens.get("a"))'), "continua na aba Com IA");
@@ -161,11 +146,7 @@ test("triar com o id de outro item nao leva para ele o titulo do cartao que esta
   assert.equal(m.it("a").titulo, "Item a");
   m.preencher({ "t-titulo": "Ligar para a Ana" });
   m.r('triar("esperar", "b")');
-  assert.match(m.html(), /id="t-titulo"[^>]*>Item b<\/textarea>/, "o passo 2 mostra o titulo do item escolhido");
-  m.preencher({ "t-quem": "Ana" });
-  m.semTrava();
-  m.r('ACOES["tri-mais"]({})');
-  assert.deepEqual([m.it("b").titulo, m.it("b").lista, m.it("b").quem], ["Item b", "aguardando", "Ana"]);
+  assert.match(m.html(), /id="e-titulo"[^>]*>Item b<\/textarea>/, "a ficha mostra o titulo do item escolhido");
 });
 
 test("virar plano: sem a tela de planos ainda, guarda como proxima e avisa", () => {
@@ -205,35 +186,13 @@ test("pular passa para o proximo sem gravar; o pulado volta no fim da fila", () 
   assert.match(m.html(), /id="t-titulo"[^>]*>Item a<\/textarea>/);
 });
 
-test("Mais detalhes guarda a escolha, abre a ficha e, ao fechar, a triagem esta no proximo", () => {
-  const m = caixa("a", "b");
-  m.r('var __editou = []; var abrirEdicao = id => { __editou.push(id); abrirFolha({ desenhar: () => "<p>ficha " + id + "</p>" }); }');
-  m.r('abrirTriagem(); triar("esperar", "a")');
-  m.preencher({ "t-quem": "Ana" });
-  m.semTrava();
-  m.r('ACOES["tri-mais"]({})');
-  assert.deepEqual([m.it("a").lista, m.it("a").quem], ["aguardando", "Ana"]);
-  assert.deepEqual(m.r("__editou"), ["a"]);
-  assert.match(m.html(), /ficha a/);
-  m.r("fecharFolha()");
-  assert.match(m.html(), /id="t-titulo"[^>]*>Item b<\/textarea>/);
-  assert.match(m.html(), /2 de 2/);
-});
 
-test("Mais detalhes no primeiro passo so abre a ficha; o item nao sai da entrada", () => {
-  const m = caixa("a", "b");
-  m.r('var __editou = []; var abrirEdicao = id => { __editou.push(id); }; abrirTriagem()');
-  m.semTrava();
-  m.r('ACOES["tri-mais"]({})');
-  assert.deepEqual(m.r("__editou"), ["a"]);
-  assert.equal(m.it("a").lista, "entrada");
-});
 
 test("voltar do passo 2 mantem o titulo editado; item decidido em outro aparelho nao recebe a escolha", () => {
   const m = caixa("a", "b");
   m.r("abrirTriagem()");
   m.preencher({ "t-titulo": "Ligar para a Ana" });
-  m.r('triar("esperar", "a")');
+  m.r('triar("anotacao", "a")');
   m.semTrava();
   m.r('ACOES["tri-voltar"]({})');
   assert.match(m.html(), /id="t-titulo"[^>]*>Ligar para a Ana<\/textarea>/);
@@ -255,7 +214,7 @@ test("abrir a triagem com a caixa vazia mostra Pista livre; toda ajuda da triage
     m2.r(`triar(${J(o)}, ${J(id)})`);
     usadas.push(...[...m2.html().matchAll(/data-ajuda="([^"]+)"/g)].map(x => x[1]));
     m2.semTrava();
-    m2.r('ACOES["tri-voltar"]({})');
+    m2.r('ACOES[folhaAtual.E ? "tri-ficha-voltar" : "tri-voltar"]({})');
   }
   for (const k of new Set(usadas)) assert.ok(m2.r(`Array.isArray(AJUDA[${J(k)}])`), k);
   assert.ok(usadas.includes("eacao") && usadas.includes("maisdetalhes") && usadas.includes("numalista"));
@@ -322,4 +281,230 @@ test("triagem: o item com data não vai para uma lista de itens (sem data); para
   m.semTrava();
   m.r('ACOES["tri-lista"]({ lista: "umdia" })');
   assert.deepEqual([m.it("a").lista, m.it("a").dia], ["umdia", "2026-12-20"], "Um dia, como antes");
+});
+
+/* ---------- a ficha inteira dentro da triagem ---------- */
+test("proxima abre a ficha pre-preenchida", () => {
+  const m = caixa("a", "b");
+  m.r("abrirTriagem()");
+  m.preencher({ "t-titulo": "Ligar para a Ana" });
+  m.r('ACOES.tri({ o: "proxima" })');  // sem a trava: abrir a ficha nao grava
+  const f = folha(m);
+  assert.deepEqual([f.E.lista, f.id, f.n], ["proximas", "a", 1]);
+  assert.deepEqual([m.it("a").lista, m.it("a").titulo], ["entrada", "Item a"]);
+  assert.equal(m.r("__gravou.length"), 0);
+  const h = m.html();
+  assert.match(h, /id="e-titulo"[^>]*>Ligar para a Ana<\/textarea>/);
+  assert.match(h, /<h2>Triagem<\/h2>[^]*1 de 2/);
+  assert.match(h, /<option value="proximas" selected>/);
+  assert.match(h, /data-acao="tri-ficha-voltar"[^]*data-acao="ficha-mais"[^]*data-acao="concluir"[^]*data-acao="salvar-item"[^>]*>Salvar e próximo</);
+});
+
+test("agendar abre Quando com foco no dia", () => {
+  const m = caixa("a");
+  m.r('var __foco = []; { const real = redesenharFolha; redesenharFolha = s => { __foco.push(s); return real(s); }; } triar("agendar", "a")');
+  assert.equal(m.r("__foco.at(-1)"), "#e-dia");
+  assert.match(m.html(), /<details class="dobra" id="fx-quando-a" open>/);
+});
+
+test("esperar abre Ligacoes com Aguardando", () => {
+  const m = caixa("a");
+  m.r('var __foco = []; { const real = redesenharFolha; redesenharFolha = s => { __foco.push(s); return real(s); }; } triar("esperar", "a")');
+  assert.equal(folha(m).E.lista, "aguardando");
+  assert.equal(m.r("__foco.at(-1)"), "#e-quem");
+  assert.match(m.html(), /<details class="dobra" id="fx-ligacoes-a" open>/);
+});
+
+test("importante abre a ficha com 500 milhas e prazo em 3 dias", async () => {
+  const m = caixa("a", "b");
+  m.r('abrirTriagem(); ACOES.tri({ o: "importante" })');
+  const f = folha(m);
+  assert.deepEqual([f.E.lista, f.E.milhas, f.E.prazo], ["proximas", 500, "2026-12-14"]);
+  assert.equal(m.r("__gravou.length"), 0);
+  await salvar(m);
+  assert.deepEqual([m.it("a").milhas, m.it("a").prazo, m.it("a").lista, !!m.it("a").hoje, !!m.it("a").sapo], [500, "2026-12-14", "proximas", false, false]);
+});
+
+test("ia abre a ficha com o pedido do Claude", () => {
+  const m = carregar({ agoraEm: AGORA, itens: [entrada("a", { nota: "o de 2026" })] });
+  m.r('var __foco = []; { const real = redesenharFolha; redesenharFolha = s => { __foco.push(s); return real(s); }; } triar("ia", "a")');
+  assert.equal(m.r("__foco.at(-1)"), "#e-ia-pedido");
+  assert.match(m.html(), /<details class="ia-ficha" open>/, "o pedido a vista");
+  assert.match(m.html(), /id="e-ia-agente" value="Claude"/);
+  assert.match(m.html(), /<textarea id="e-ia-pedido"[^>]*>Item a\n\no de 2026<\/textarea>/);
+  assert.deepEqual([folha(m).E.lista, folha(m).E.quem], ["aguardando", "Claude"]);
+  assert.equal(m.r("__gravou.length"), 0);
+});
+
+test("salvar e proximo grava uma vez e passa ao proximo", () => {
+  const m = caixa("a", "b", "c");
+  m.r('triar("proxima", "a")');
+  m.semTrava();
+  m.r('ACOES["salvar-item"]({ id: "a" })');
+  assert.equal(gravacoes(m, "a"), 1);
+  assert.equal(m.r("__gravou.length"), 1);
+  const f = folha(m);
+  assert.deepEqual([f.atual, f.E, f.id, f.passo], ["b", null, null, "raiz"]);
+  assert.match(m.html(), /id="t-titulo"[^>]*>Item b<\/textarea>/);
+});
+
+test("salvar a ultima celebra", async () => {
+  const m = caixa("a");
+  espiar(m);
+  m.r('triar("proxima", "a")');
+  await salvar(m);
+  const c = m.r("__celebrou");
+  assert.equal(c.length, 1);
+  assert.deepEqual(c[0], [m.r("NIVEIS.entrada"), "Caixa vazia, mente limpa", 1]);
+  assert.match(m.html(), /Caixa vazia, mente limpa/);
+});
+
+test("voltar nao grava nada", () => {
+  const m = caixa("a", "b");
+  m.r('triar("importante", "a")');
+  m.preencher({ "e-titulo": "Ligar para a Ana" });
+  m.r('ACOES["tri-ficha-voltar"]({})');
+  assert.equal(m.r("__gravou.length"), 0);
+  const f = folha(m);
+  assert.deepEqual([f.passo, f.atual, f.E], ["raiz", "a", null]);
+  assert.match(m.html(), /id="t-titulo"[^>]*>Ligar para a Ana<\/textarea>/);
+  assert.match(m.html(), /É uma ação\?/);
+  assert.deepEqual([m.it("a").lista, m.it("a").titulo], ["entrada", "Item a"]);
+});
+
+test("fechar a triagem com a ficha aberta nao grava nada", () => {
+  const m = caixa("a", "b");
+  m.r('triar("proxima", "a")');
+  m.preencher({ "e-titulo": "Outro" });
+  m.r("fecharFolha()");
+  assert.equal(m.r("__gravou.length"), 0);
+  assert.equal(m.r("pilhaDeFolhas.length"), 0);
+  assert.equal(m.it("a").titulo, "Item a");
+});
+
+test("item salvo ainda na Entrada nao volta na rodada", async () => {
+  const m = caixa("a", "b", "c");
+  m.r('abrirTriagem(); ACOES["tri-mais"]({})');
+  m.semTrava();
+  m.r('ACOES["tri-mais"]({})');
+  m.preencher({ "e-nota": "ver depois" });
+  await salvar(m);
+  assert.deepEqual([m.it("a").lista, m.it("a").nota], ["entrada", "ver depois"]);
+  assert.equal(folha(m).atual, "b");
+  m.r('triar("umdia", "b")');
+  assert.equal(folha(m).atual, "c", "o a foi pulado nesta rodada");
+  assert.match(m.html(), /id="t-titulo"[^>]*>Item c<\/textarea>/);
+});
+
+test("ia na triagem respeita a lista escolhida", async () => {
+  const m = caixa("a", "b");
+  m.r('triar("ia", "a")');
+  m.preencher({ "e-lista": "entrada" });
+  await salvar(m);
+  assert.deepEqual([m.it("a").lista, m.it("a").ia || null], ["entrada", null]);
+  assert.equal(folha(m).atual, "b");
+});
+
+test("ia some se a lista vira anotacao", async () => {
+  const m = caixa("a", "b");
+  m.r('triar("ia", "a")');
+  m.preencher({ "e-lista": "referencia" });
+  await salvar(m);
+  assert.deepEqual([m.it("a").lista, m.it("a").ia || null], ["referencia", null]);
+});
+
+test("ia na triagem com a lista em Proximas acoes marca e fica nela", async () => {
+  const m = caixa("a", "b");
+  m.r('triar("ia", "a")');
+  m.preencher({ "e-lista": "proximas" });
+  await salvar(m);
+  assert.deepEqual([m.it("a").lista, m.it("a").ia.estado], ["proximas", "mandar"]);
+});
+
+test("marcar e desmarcar a IA na ficha da triagem nao grava nem passa", async () => {
+  const m = caixa("a", "b");
+  m.r('triar("ia", "a")');
+  m.semTrava();
+  await m.r('ACOES_IA["ia-tirar"]({ id: "a" })');
+  assert.deepEqual([folha(m).atual, folha(m).E.lista, folha(m).E.quem, m.r("__gravou.length")], ["a", "proximas", "", 0]);
+  assert.match(m.html(), /data-acao="ia-marcar"/);
+  m.semTrava();
+  await m.r('ACOES_IA["ia-marcar"]({ id: "a" })');
+  assert.match(m.html(), /id="e-ia-pedido"[^>]*>Item a<\/textarea>/);
+  assert.equal(m.r("__gravou.length"), 0);
+});
+
+test("concluir pela ficha da triagem conclui e passa", async () => {
+  const m = caixa("a", "b");
+  m.r('triar("proxima", "a")');
+  m.semTrava();
+  await m.r('ACOES.concluir({ id: "a", para: "feita", fecha: "1" })');
+  assert.ok(m.it("a") ? m.it("a").feitoEm : gravado(m, "a").feitoEm);
+  assert.equal(folha(m).E, null);
+  assert.match(m.html(), /id="t-titulo"[^>]*>Item b<\/textarea>/);
+});
+
+test("concluir a ultima que ficou na Entrada celebra e o cartao sai", async () => {
+  const m = caixa("a");
+  espiar(m);
+  m.r('abrirTriagem(); ACOES["tri-mais"]({})');
+  m.semTrava();
+  m.r('ACOES["tri-mais"]({})');
+  m.semTrava();
+  await m.r('ACOES.concluir({ id: "a", para: "feita", fecha: "1" })');
+  assert.ok(gravado(m, "a").feitoEm);
+  assert.ok(m.r("__celebrou").some(c => c[1] === "Caixa vazia, mente limpa"));
+  assert.ok(!m.html().includes('id="t-titulo"'));
+  assert.match(m.html(), /Caixa vazia, mente limpa/);
+});
+
+test("lixo pela ficha da triagem leva ao lixo e passa", () => {
+  const m = caixa("a", "b");
+  m.r('triar("proxima", "a")');
+  m.semTrava();
+  m.r('ACOES["lixo-ficha"]({ id: "a" })');
+  assert.equal(gravado(m, "a").lista, "lixo");
+  assert.match(m.html(), /id="t-titulo"[^>]*>Item b<\/textarea>/);
+  m.r('triar("proxima", "b")');
+  m.semTrava();
+  m.r('ACOES["lixo-ficha"]({ id: "b" })');
+  assert.ok(!m.html().includes('id="t-titulo"'), "o que foi para o lixo nao fica no cartao");
+  assert.match(m.html(), /Caixa vazia, mente limpa/);
+});
+
+test("mais detalhes abre a ficha dentro da triagem", () => {
+  const m = caixa("a", "b");
+  m.r("var __editou = []; abrirEdicao = id => { __editou.push(id); }; abrirTriagem()");
+  m.preencher({ "t-titulo": "Ligar para a Ana" });
+  m.semTrava();
+  m.r('ACOES["tri-mais"]({})');
+  let f = folha(m);
+  assert.deepEqual([f.E.lista, f.id, f.n, m.r("__editou"), m.r("__gravou.length")], ["entrada", "a", 1, [], 0]);
+  assert.match(m.html(), /id="e-titulo"[^>]*>Ligar para a Ana<\/textarea>/);
+  m.r('ACOES["tri-ficha-voltar"]({}); triar("anotacao", "a")');
+  m.semTrava();
+  m.r('ACOES["tri-mais"]({})');
+  f = folha(m);
+  assert.deepEqual([f.E.lista, m.r("__gravou.length"), m.it("a").lista], ["referencia", 0, "entrada"]);
+});
+
+test("um toque continua um toque", () => {
+  const m = caixa("a", "b", "c", "d");
+  espiar(m);
+  for (const [o, id] of [["ja", "a"], ["lixo", "b"], ["umdia", "c"]]) {
+    m.r(`triar(${J(o)}, ${J(id)})`);
+    assert.equal(gravacoes(m, id), 1, o);
+    assert.equal(folha(m).E, null, o);
+  }
+});
+
+test("repetir na triagem cria a serie", async () => {
+  const m = caixa("a", "b");
+  m.r('triar("agendar", "a")');
+  m.preencher({ "e-dia": "2026-12-20" });
+  m.r('ACOES["ficha-repetir"]({ v: "dia" })');
+  assert.equal(m.r("__gravou.length"), 0);
+  await salvar(m);
+  assert.ok(m.it("a").serie && m.it("a").serie.id);
+  assert.equal(m.r(`PV.cfg["serie." + PV.itens.get("a").serie.id].regra.tipo`), "dia");
 });
