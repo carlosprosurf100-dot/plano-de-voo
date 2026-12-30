@@ -44,17 +44,36 @@ public class ConferirWorker extends Worker {
             JSONArray tipos = Nuvem.tipos(ctx);
             Set<String> respondidos = Nuvem.respondidos(ctx);
             Map<String, String> avisos = Nuvem.respostasDeAvisos(ctx);
+            // Pagamentos. Falha aqui (ate a tabela que ainda nao existe) nao derruba os lembretes das tarefas
+            String hora = Pagamentos.HORA_PADRAO;
+            Set<String> vivos = null;  // null: sem a configuracao, nenhum pagamento e tirado
+            try {
+                JSONObject cfg = Nuvem.configDoFinanceiro(ctx);
+                hora = Pagamentos.hora(Agenda.texto(cfg, "financeiroHora"));
+                vivos = Pagamentos.financeirosVivos(cfg);
+            } catch (Exception semConfig) { /* 09:00, e todos valem */ }
+            JSONArray pagamentos = new JSONArray();
+            boolean leuPagamentos = false, pagamentosInteiros = false;
+            try {
+                JSONArray doBanco = Nuvem.pagamentos(ctx);
+                avisos.putAll(Nuvem.respostasDePagamentos(ctx));
+                pagamentos = Pagamentos.dosVivos(doBanco, vivos);
+                leuPagamentos = true;
+                pagamentosInteiros = doBanco.length() < 1000;
+            } catch (Exception semPagamentos) { /* os alarmes armados continuam (manterPagamentos) */ }
             // as deste celular, lidas DEPOIS do banco: um Feito sem internet nao volta a tocar, e um Adiar nao perde o alarme
             List<JSONObject> locais = Insistencia.respostasLocais(ctx);
             respondidos.addAll(Respostas.chaves(locais));
             Nuvem.somarAvisos(avisos, locais);  // um "Já vi" ou "Amanhã" ainda na fila tambem vale
+            Nuvem.somarPagamentos(avisos, locais);
             itens = Agenda.comRespostas(itens, locais);
-            JSONObject grupos = Agenda.lembretesDosItens(itens, tipos, Insistencia.fabrica(ctx), respondidos, avisos, System.currentTimeMillis());
-            Agenda.reagendar(ctx, Agenda.paraOConferidor(ctx, grupos.getJSONArray("lembretes")));
-            Map<String, JSONObject> porId = new HashMap<>();
-            for (int i = 0; i < itens.length(); i++) porId.put(itens.getJSONObject(i).optString("id"), itens.getJSONObject(i));
+            JSONObject grupos = Agenda.lembretesDosItens(itens, tipos, Insistencia.fabrica(ctx), respondidos, avisos, pagamentos, hora,
+                System.currentTimeMillis());
+            JSONArray lembretes = grupos.getJSONArray("lembretes");
+            if (!leuPagamentos) lembretes = Agenda.manterPagamentos(lembretes, Agenda.guardados(ctx));
+            Agenda.reagendar(ctx, Agenda.paraOConferidor(ctx, lembretes));
             Set<String> mudados = Agenda.mudadosNaPagina(ctx);
-            Insistencia.conciliar(ctx, porId, inteira, respondidos, tipos, mudados);
+            Insistencia.conciliar(ctx, porId(itens, pagamentos), inteira, pagamentosInteiros, respondidos, tipos, mudados);
             Insistencia.comecarAtrasados(ctx, grupos.getJSONArray("vencidos"), respondidos, mudados);
             Avisos.tirarRespondidas(ctx, respondidos);
             PlanoWidget.atualizar(ctx, Agenda.paraHoje(itens));
@@ -62,6 +81,18 @@ public class ConferirWorker extends Worker {
         } catch (Exception e) {
             return Result.retry();
         }
+    }
+
+    /** Id -> tarefa e id -> pagamento, para o conferir das sequencias (Antecipados.tarefaDe diz qual procurar). */
+    static Map<String, JSONObject> porId(JSONArray itens, JSONArray pagamentos) {
+        Map<String, JSONObject> m = new HashMap<>();
+        for (JSONArray lista : new JSONArray[]{itens, pagamentos}) {
+            for (int i = 0; i < lista.length(); i++) {
+                JSONObject o = lista.optJSONObject(i);
+                if (o != null) m.put(o.optString("id"), o);
+            }
+        }
+        return m;
     }
 
     /** Uma conferencia extra, assim que houver internet. */

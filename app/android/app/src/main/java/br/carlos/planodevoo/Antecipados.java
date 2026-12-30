@@ -209,9 +209,10 @@ final class Antecipados {
     }
 
     /* ---------- de quem e ---------- */
-    /** A tarefa de um lembrete ou de um estado de sequencia (no aviso antes, o id e o do aviso). */
+    /** A tarefa de um lembrete ou de um estado de sequencia (no aviso antes, o id e o do aviso; no de pagamento, e o pagamento). */
     static String tarefaDe(JSONObject o) {
         String t = Agenda.texto(o, "tarefa");
+        if (t.isEmpty()) t = Agenda.texto(o, "pagamento");
         if (t.isEmpty()) t = Agenda.texto(o, "id");
         return t.isEmpty() ? Agenda.texto(o, "item") : t;
     }

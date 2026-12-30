@@ -96,6 +96,9 @@ public final class Agenda {
         return linkDeAcao(tarefa, "adiar-aviso", momento, null) + "&dias=" + dias;
     }
 
+    /** O link que abre um pagamento (a pagina trata em abrirLinkDoApp, src/nativo.js). */
+    static String linkDoPagamento(String pid) { return "planodevoo://pagamento?id=" + cod(pid); }
+
     /** Um lembrete no mesmo formato da pagina (lembreteDoItem, em src/nativo.js). null = sem dia e hora. */
     static JSONObject lembreteDoItem(JSONObject it, JSONArray tipos, JSONObject fabrica) {
         String texto = it == null || it.isNull("quando") ? "" : it.optString("quando", "");
@@ -132,6 +135,12 @@ public final class Agenda {
 
     static JSONObject lembretesDosItens(JSONArray itens, JSONArray tipos, JSONObject fabrica, Set<String> respondidos,
             Map<String, String> avisos, long agora) throws Exception {
+        return lembretesDosItens(itens, tipos, fabrica, respondidos, avisos, null, Pagamentos.HORA_PADRAO, agora);
+    }
+
+    /** Com os pagamentos (ver Pagamentos): `respostas` sao as dos avisos antes e as dos pagamentos; o limite e um so. */
+    static JSONObject lembretesDosItens(JSONArray itens, JSONArray tipos, JSONObject fabrica, Set<String> respondidos,
+            Map<String, String> respostas, JSONArray pagamentos, String hora, long agora) throws Exception {
         List<JSONObject> futuros = new ArrayList<>(), vencidos = new ArrayList<>();
         for (int i = 0; itens != null && i < itens.length(); i++) {
             JSONObject it = itens.optJSONObject(i);
@@ -141,7 +150,8 @@ public final class Agenda {
             if (l.optLong("quando") > agora) futuros.add(l);
             else if (Sequencia.podeComecar(l, agora, Collections.<String>emptySet(), respondidos)) vencidos.add(l);
         }
-        futuros.addAll(Antecipados.lembretes(itens, tipos, fabrica, avisos, agora));
+        futuros.addAll(Antecipados.lembretes(itens, tipos, fabrica, respostas, agora));
+        futuros.addAll(Pagamentos.lembretes(pagamentos, tipos, fabrica, respostas, agora, hora));
         return new JSONObject().put("lembretes", emOrdem(futuros)).put("vencidos", emOrdem(vencidos));
     }
 
@@ -216,7 +226,18 @@ public final class Agenda {
         sp.edit().putString("lista", guardar.toString()).commit();
     }
 
-    private static JSONArray guardados(Context ctx) {
+    /** A leitura dos pagamentos falhou: os alarmes deles que ja estavam armados continuam. */
+    static JSONArray manterPagamentos(JSONArray novos, JSONArray armados) {
+        List<JSONObject> saida = new ArrayList<>();
+        for (int i = 0; novos != null && i < novos.length(); i++) saida.add(novos.optJSONObject(i));
+        for (int i = 0; armados != null && i < armados.length(); i++) {
+            JSONObject l = armados.optJSONObject(i);
+            if (l != null && Pagamentos.ehPagamento(l)) saida.add(l);
+        }
+        return emOrdem(saida);
+    }
+
+    static JSONArray guardados(Context ctx) {
         try { return new JSONArray(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lista", "[]")); }
         catch (Exception nadaGuardado) { return new JSONArray(); }
     }
@@ -280,17 +301,17 @@ public final class Agenda {
         return mesclar(doBanco, pagina, pend);
     }
 
-    /** Dos guardados, os que podem comecar atrasados: aviso antes nunca toca atrasado (ele aparece no Hoje). */
+    /** Dos guardados, os que podem comecar atrasados: aviso antes e pagamento nunca tocam atrasados (aparecem no Hoje). */
     static JSONArray atrasadosQueTocam(JSONArray guardados) {
         JSONArray saida = new JSONArray();
         for (int i = 0; guardados != null && i < guardados.length(); i++) {
             JSONObject l = guardados.optJSONObject(i);
-            if (l != null && !Antecipados.ehAviso(l)) saida.put(l);
+            if (l != null && !Antecipados.ehAviso(l) && !Pagamentos.ehPagamento(l)) saida.put(l);
         }
         return saida;
     }
 
-    /** Celular religado ou app atualizado: rearma os futuros; os que passaram nesse meio tempo comecam ja (menos os avisos antes). */
+    /** Celular religado ou app atualizado: rearma os futuros; os que passaram nesse meio tempo comecam ja (menos os avisos antes e os pagamentos). */
     static void reagendarDoGuardado(Context ctx) {
         JSONArray lista = guardados(ctx);
         reagendar(ctx, lista);

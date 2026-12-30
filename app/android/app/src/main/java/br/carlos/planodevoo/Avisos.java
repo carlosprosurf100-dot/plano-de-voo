@@ -116,6 +116,32 @@ final class Avisos {
         return l;
     }
 
+    /** Os botoes do alarme de pagamento (so os rotulos). Pura, para testar. */
+    static String[] rotulosDoPagamento() { return new String[]{"Paguei", "Amanhã", "Abrir"}; }
+
+    /** As linhas de botoes do pagamento, como em rotulos; sem o Paguei na tela bloqueada. Pura, para testar. */
+    static List<String[]> botoesDoPagamento(boolean comPaguei) {
+        List<String[]> l = new ArrayList<>();
+        String[] r = rotulosDoPagamento();
+        if (comPaguei) l.add(new String[]{r[0], "resposta", "feito"});
+        l.add(new String[]{r[1], "resposta", "amanha"});
+        l.add(new String[]{r[2], "abrir", "pagamento"});
+        return l;
+    }
+
+    /** Abre o app no pagamento e para o som neste celular (ver MainActivity); nada e gravado. */
+    private static PendingIntent abrirDoPagamento(Context ctx, JSONObject lembrete) {
+        String chave = Sequencia.chaveDoLembrete(lembrete), link = Agenda.linkDoPagamento(Antecipados.tarefaDe(lembrete));
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link), ctx, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("calar", chave);
+        return PendingIntent.getActivity(ctx, Agenda.codigo(chave + "|abrir"), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** O pagamento sem calar nada: o que o relogio do Android abre (ver Insistencia.armar). */
+    static PendingIntent abrirPagamento(Context ctx, String pid) {
+        return abrirLink(ctx, Agenda.linkDoPagamento(pid), Agenda.codigo("pag:" + pid));
+    }
+
     /**
      * Abre o app a partir de um aviso antes: a tarefa, ou a folha de adiar o aviso ("outro-dia"). O `calar` para o
      * som neste celular (ver MainActivity); nada e gravado, e a tarefa nao muda.
@@ -146,6 +172,15 @@ final class Avisos {
             for (String[] r : botoesDoAviso(adiando, podeAmanha)) {
                 n.addAction("abrir".equals(r[1])
                     ? new NotificationCompat.Action.Builder(0, r[0], abrirDoAviso(ctx, lembrete, r[2]))
+                        .setAuthenticationRequired(false).setShowsUserInterface(true).build()
+                    : botao(ctx, lembrete, detalhe, r[0], r[2]));
+            }
+            return;
+        }
+        if (Pagamentos.ehPagamento(lembrete)) {
+            for (String[] r : botoesDoPagamento(comFeito)) {
+                n.addAction("abrir".equals(r[1])
+                    ? new NotificationCompat.Action.Builder(0, r[0], abrirDoPagamento(ctx, lembrete))
                         .setAuthenticationRequired(false).setShowsUserInterface(true).build()
                     : botao(ctx, lembrete, detalhe, r[0], r[2]));
             }
@@ -184,7 +219,8 @@ final class Avisos {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(insistente ? NotificationCompat.CATEGORY_ALARM : NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(!insistente)  // tocar no texto abre a tarefa; nos insistentes isso nao e resposta
-            .setContentIntent(Antecipados.ehAviso(lembrete) ? abrirDoAviso(ctx, lembrete, "tarefa") : abrirTarefa(ctx, lembrete.optString("id")));
+            .setContentIntent(Pagamentos.ehPagamento(lembrete) ? abrirDoPagamento(ctx, lembrete)
+                : Antecipados.ehAviso(lembrete) ? abrirDoAviso(ctx, lembrete, "tarefa") : abrirTarefa(ctx, lembrete.optString("id")));
     }
 
     private static PendingIntent abrirLink(Context ctx, String link, int codigo) {

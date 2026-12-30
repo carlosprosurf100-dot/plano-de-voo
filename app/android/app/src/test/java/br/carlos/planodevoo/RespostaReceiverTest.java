@@ -6,6 +6,8 @@ import static org.junit.Assert.assertTrue;
 
 import org.json.JSONObject;
 import org.junit.Test;
+import static org.junit.Assert.assertNull;
+import java.util.TimeZone;
 
 public class RespostaReceiverTest {
     private static final String AV = "t1:av10:2027-01-18T09:00";
@@ -61,5 +63,49 @@ public class RespostaReceiverTest {
         JSONObject depois = Respostas.aplicar(tarefa, java.util.Collections.singletonList(l));
         assertEquals("2027-01-18T09:00", depois.getString("quando"));
         assertTrue(depois.isNull("feitoEm"));
+    }
+
+    /* ---------- pagamentos ---------- */
+    private static JSONObject doPagamento() throws Exception {
+        return new JSONObject().put("id", "pag:p1:2027-01-05").put("pagamento", "p1").put("vencimento", "2027-01-05")
+            .put("titulo", "Vence hoje: Luz · R$ 120,00").put("quando", Agenda.quandoEmMs("2027-01-05T09:00"))
+            .put("quandoTexto", "2027-01-05T09:00").put("alarme", "lembrete").put("plano", new JSONObject()).put("escolhido", 0);
+    }
+    private static final long AS_DEZ = Agenda.quandoEmMs("2027-01-05T10:00");
+
+    @Test
+    public void pagueiViraFeitoSemAplicar() throws Exception {
+        JSONObject l = RespostaReceiver.linhaDoPagamento(doPagamento(), "feito", AS_DEZ, TimeZone.getDefault());
+        assertEquals("pag:p1:2027-01-05", l.getString("item"));
+        assertEquals("2027-01-05T09:00", l.getString("quando"));
+        assertEquals("feito", l.getString("resposta"));
+        assertTrue(l.isNull("ate"));
+        assertFalse(l.getBoolean("aplicar"));
+        assertEquals(AS_DEZ, l.getLong("em"));
+        assertFalse(l.has("lembrete"));
+    }
+
+    @Test
+    public void amanhaViraAdiadoComCopia() throws Exception {
+        JSONObject l = RespostaReceiver.linhaDoPagamento(doPagamento(), "amanha", AS_DEZ, TimeZone.getDefault());
+        assertEquals("adiado", l.getString("resposta"));
+        assertEquals("2027-01-06T09:00", l.getString("ate"));
+        assertFalse(l.getBoolean("aplicar"));
+        JSONObject novo = l.getJSONObject("lembrete");
+        assertEquals("pag:p1:2027-01-05", novo.getString("id"));
+        assertEquals("p1", novo.getString("pagamento"));
+        assertEquals("2027-01-05", novo.getString("vencimento"));
+        assertEquals("2027-01-06T09:00", novo.getString("quandoTexto"));
+        assertEquals(Agenda.quandoEmMs("2027-01-06T09:00"), novo.getLong("quando"));
+        assertEquals(AS_DEZ, novo.getLong("escolhido"));
+        assertEquals("Venceu 05/01: Luz · R$ 120,00", novo.getString("titulo"));
+        // adiar a copia de novo nao repete o comeco do titulo
+        JSONObject outra = RespostaReceiver.linhaDoPagamento(novo, "amanha", Agenda.quandoEmMs("2027-01-06T10:00"), TimeZone.getDefault());
+        assertEquals("Venceu 05/01: Luz · R$ 120,00", outra.getJSONObject("lembrete").getString("titulo"));
+    }
+
+    @Test
+    public void abrirNaoViraResposta() throws Exception {
+        assertNull(RespostaReceiver.linhaDoPagamento(doPagamento(), "pagamento", AS_DEZ, TimeZone.getDefault()));
     }
 }

@@ -308,4 +308,54 @@ public class SequenciaTest {
         assertEquals(Sequencia.Decisao.SEGUE, decide(null, false, false));
         assertEquals(Sequencia.Decisao.SEGUE, decide(tarefaDoAviso().put("feitoEm", 5L), false, false));
     }
+
+    /* ---------- pagamentos ---------- */
+    private static final String ID_PAG = "pag:p2:2027-01-08";
+    static JSONObject estadoDePagamento() throws Exception {
+        long q = ms("2027-01-08T09:00:00");
+        return Sequencia.nova(new JSONObject().put("id", ID_PAG).put("pagamento", "p2").put("vencimento", "2027-01-08")
+            .put("titulo", "Vence hoje: Aluguel").put("quando", q).put("quandoTexto", "2027-01-08T09:00")
+            .put("alarme", "lembrete").put("plano", padrao("lembrete")).put("escolhido", 0), q);
+    }
+    private static JSONObject conta() throws Exception { return PagamentosTest.p("p2", "Aluguel", 150000, "2027-01-08"); }
+
+    @Test
+    public void pagamentoNovaCopia() throws Exception {
+        JSONObject e = estadoDePagamento();
+        assertEquals("p2", e.getString("pagamento"));
+        assertEquals("2027-01-08", e.getString("vencimento"));
+        assertEquals(ID_PAG + "@2027-01-08T09:00", Sequencia.chave(e));
+        JSONObject comum = Sequencia.nova(lembrete(padrao("urgente"), T0), T0);
+        assertFalse(comum.has("pagamento") || comum.has("vencimento"));
+    }
+
+    @Test
+    public void pagamentoRespondidoPara() throws Exception {
+        assertEquals(Sequencia.Decisao.PARA, Sequencia.decidir(estadoDePagamento(), conta(), true, true));
+        assertEquals(Sequencia.Decisao.PARA, Sequencia.decidir(estadoDePagamento(), null, false, true));
+    }
+
+    @Test
+    public void pagamentoPagoPara() throws Exception {
+        assertEquals(Sequencia.Decisao.SEGUE, Sequencia.decidir(estadoDePagamento(), conta(), true, false));
+        assertEquals(Sequencia.Decisao.PARA, Sequencia.decidir(estadoDePagamento(), conta().put("pagoEm", "2027-01-08"), true, false));
+        assertEquals(Sequencia.Decisao.PARA, Sequencia.decidir(estadoDePagamento(), conta().put("lixoEm", 5L), true, false));
+        assertEquals(Sequencia.Decisao.PARA, Sequencia.decidir(estadoDePagamento(), null, true, false));
+    }
+
+    @Test
+    public void pagamentoVencimentoMudouPara() throws Exception {
+        assertEquals(Sequencia.Decisao.PARA, Sequencia.decidir(estadoDePagamento(), conta().put("vencimento", "2027-01-09"), true, false));
+    }
+
+    @Test
+    public void pagamentoNuncaTroca() throws Exception {
+        assertEquals(Sequencia.Decisao.SEGUE, Sequencia.decidir(estadoDePagamento(), conta().put("alarme", "urgente"), true, false));
+    }
+
+    @Test
+    public void pagamentoSemProvaSegue() throws Exception {
+        assertEquals(Sequencia.Decisao.SEGUE, Sequencia.decidir(estadoDePagamento(), null, false, false));
+        assertEquals(Sequencia.Decisao.SEGUE, Sequencia.decidir(estadoDePagamento(), conta().put("pagoEm", "2027-01-08"), false, false));
+    }
 }

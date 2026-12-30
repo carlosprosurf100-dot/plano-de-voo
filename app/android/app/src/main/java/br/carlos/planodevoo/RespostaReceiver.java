@@ -10,7 +10,7 @@ import org.json.JSONObject;
 import java.util.TimeZone;
 
 /**
- * Os botoes da notificacao: Feito, Adiar (e as tres opcoes) e Visto. Funcionam com a tela bloqueada e
+ * Os botoes da notificacao: Feito, Adiar (e as tres opcoes), Visto e, no pagamento, Paguei e Amanha. Funcionam com a tela bloqueada e
  * sem internet: calam na hora, guardam a resposta no celular e ela sobe quando der.
  */
 public class RespostaReceiver extends BroadcastReceiver {
@@ -33,7 +33,8 @@ public class RespostaReceiver extends BroadcastReceiver {
                 Avisos.mostrar(ctx, lembrete, in.getStringExtra("detalhe"), true);
                 return;
             }
-            if (Antecipados.ehAviso(lembrete)) responderAviso(ctx, lembrete, chave, opcao);
+            if (Pagamentos.ehPagamento(lembrete)) responderPagamento(ctx, lembrete, chave, opcao);
+            else if (Antecipados.ehAviso(lembrete)) responderAviso(ctx, lembrete, chave, opcao);
             else responder(ctx, lembrete, chave, opcao);
         } catch (Exception estragado) {
             // botao de uma versao antiga, sem os dados: nada a fazer
@@ -48,8 +49,25 @@ public class RespostaReceiver extends BroadcastReceiver {
         JSONObject linha = new JSONObject().put("item", lembrete.getString("id")).put("quando", lembrete.getString("quandoTexto"))
             .put("resposta", resposta).put("ate", ate == null ? JSONObject.NULL : ate).put("aplicar", false).put("em", em);
         if (ate != null) linha.put("lembrete", new JSONObject(lembrete.toString()).put("quandoTexto", ate)
-            .put("titulo", Antecipados.tituloAdiado(lembrete, ate)).put("quando", Agenda.quandoEmMs(ate)).put("escolhido", em));
+            .put("titulo", Pagamentos.ehPagamento(lembrete) ? Pagamentos.tituloAdiado(lembrete, ate) : Antecipados.tituloAdiado(lembrete, ate))
+            .put("quando", Agenda.quandoEmMs(ate)).put("escolhido", em));
         return linha;
+    }
+
+    /**
+     * A linha de "Paguei" (feito) ou "Amanhã" (adiado) de um pagamento; como a do aviso antes, nunca se aplica em
+     * tarefa: quem marca como pago e a pagina. null = opcao que nao vira resposta (so cala).
+     */
+    static JSONObject linhaDoPagamento(JSONObject lembrete, String opcao, long agora, TimeZone fuso) throws JSONException {
+        if ("feito".equals(opcao)) return linhaDoAviso(lembrete, "feito", null, agora);
+        if (!"amanha".equals(opcao)) return null;
+        return linhaDoAviso(lembrete, "adiado", Sequencia.adiarPara(lembrete.getString("quandoTexto"), opcao, agora, fuso), agora);
+    }
+
+    private static void responderPagamento(Context ctx, JSONObject lembrete, String chave, String opcao) throws Exception {
+        JSONObject linha = linhaDoPagamento(lembrete, opcao, System.currentTimeMillis(), TimeZone.getDefault());
+        if (linha == null) Insistencia.parar(ctx, chave);
+        else guardarECalar(ctx, linha.put("dono", Nuvem.usuario(ctx)), chave);
     }
 
     /** "Já vi" e "Amanhã" de um aviso antes. Amanha que nao cabe mais (e qualquer outra opcao): so cala. */

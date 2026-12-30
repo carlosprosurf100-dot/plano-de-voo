@@ -486,4 +486,64 @@ public class AgendaTest {
         assertEquals("planodevoo://item?id=a%20b&acao=adiar-aviso&q=2027-01-08T09%3A00&dias=10",
             Agenda.linkDoAviso("a b", "2027-01-08T09:00", 10));
     }
+
+    /* ---------- pagamentos ---------- */
+    private static JSONObject comPagamentos(JSONArray itens, JSONArray pags, long agora) throws Exception {
+        return Agenda.lembretesDosItens(itens, new JSONArray(), TiposTest.fabrica(), Collections.<String>emptySet(),
+            Collections.<String, String>emptyMap(), pags, "09:00", agora);
+    }
+
+    @Test
+    public void lembretesDosItensIncluiPagamentos() throws Exception {
+        long agora = Agenda.quandoEmMs("2027-01-08T08:00");
+        JSONArray itens = new JSONArray().put(comAviso("t1", "2027-01-18T09:00"));
+        JSONArray pags = new JSONArray().put(PagamentosTest.p("p2", "Aluguel", 150000, "2027-01-08"));
+        JSONObject r = comPagamentos(itens, pags, agora);
+        assertEquals("pag:p2:2027-01-08,t1:av1:2027-01-18T09:00,t1,", ids(r.getJSONArray("lembretes")));
+        assertEquals(0, r.getJSONArray("vencidos").length());
+        // passou da hora: nao volta como atrasado
+        r = comPagamentos(new JSONArray(), pags, Agenda.quandoEmMs("2027-01-08T10:00"));
+        assertEquals("", ids(r.getJSONArray("lembretes")));
+        assertEquals(0, r.getJSONArray("vencidos").length());
+    }
+
+    @Test
+    public void duzentosNoTotalComPagamentos() throws Exception {
+        JSONArray itens = new JSONArray(), pags = new JSONArray();
+        for (int i = 0; i < 120; i++) itens.put(comAviso("t" + i, "2027-01-18T09:00"));
+        for (int i = 0; i < 50; i++) pags.put(PagamentosTest.p("p" + i, "Luz", 100, "2027-01-08"));
+        JSONArray l = comPagamentos(itens, pags, Agenda.quandoEmMs("2027-01-01T08:00")).getJSONArray("lembretes");
+        assertEquals(200, l.length());
+        int contas = 0;
+        for (int i = 0; i < l.length(); i++) if (Pagamentos.ehPagamento(l.getJSONObject(i))) contas++;
+        assertEquals(50, contas);  // os mais proximos ganham
+    }
+
+    @Test
+    public void linkDoPagamento() {
+        assertEquals("planodevoo://pagamento?id=p2-20270208", Agenda.linkDoPagamento("p2-20270208"));
+        assertEquals("planodevoo://pagamento?id=a%20b", Agenda.linkDoPagamento("a b"));
+    }
+
+    @Test
+    public void pagamentoVaiPeloIdDeleNaFilaDaPagina() throws Exception {
+        JSONArray banco = new JSONArray().put(l("pag:p1:x", 10).put("pagamento", "p1"));
+        JSONArray pagina = new JSONArray().put(l("pag:p1:y", 30).put("pagamento", "p1"));
+        Set<String> pend = Collections.singleton("p1");
+        assertEquals("pag:p1:y,", ids(Agenda.mesclar(banco, pagina, pend)));
+        assertEquals("pag:p1:y,", ids(Agenda.paginaSemBanco(banco, pagina, pend)));
+    }
+
+    @Test
+    public void semLeituraOsPagamentosArmadosFicam() throws Exception {
+        JSONArray novos = new JSONArray().put(l("a", 20));
+        JSONArray armados = new JSONArray().put(l("velha", 5)).put(l("pag:p1:x", 10).put("pagamento", "p1"));
+        assertEquals("pag:p1:x,a,", ids(Agenda.manterPagamentos(novos, armados)));
+    }
+
+    @Test
+    public void pagamentoNaoTocaAtrasadoAoReligar() throws Exception {
+        JSONArray armados = new JSONArray().put(l("a", 5)).put(l("pag:p1:x", 10).put("pagamento", "p1"));
+        assertEquals("a,", ids(Agenda.atrasadosQueTocam(armados)));
+    }
 }

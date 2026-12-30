@@ -65,4 +65,15 @@ public class AvisosTest {
         confere(Avisos.botoesDoAviso(true, false),
             new String[]{"Outro dia…", "abrir", "outro-dia"});
     }
+
+    @Test public void rotulosDoPagamento() {
+        assertArrayEquals(new String[]{"Paguei", "Amanhã", "Abrir"}, Avisos.rotulosDoPagamento());
+        confere(Avisos.botoesDoPagamento(true),
+            new String[]{"Paguei", "resposta", "feito"},
+            new String[]{"Amanhã", "resposta", "amanha"},
+            new String[]{"Abrir", "abrir", "pagamento"});
+        confere(Avisos.botoesDoPagamento(false),  // tela bloqueada: nao marca como pago as cegas
+            new String[]{"Amanhã", "resposta", "amanha"},
+            new String[]{"Abrir", "abrir", "pagamento"});
+    }
 }

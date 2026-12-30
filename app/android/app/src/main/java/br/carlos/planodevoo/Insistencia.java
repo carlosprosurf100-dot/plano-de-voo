@@ -105,7 +105,9 @@ final class Insistencia {
         PendingIntent pi = alarme(ctx, Sequencia.chave(estado));
         try {
             if (Agenda.podeExato(ctx)) {
-                am.setAlarmClock(new AlarmManager.AlarmClockInfo(quando, Avisos.abrirTarefa(ctx, Antecipados.tarefaDe(estado))), pi);
+                PendingIntent ver = Pagamentos.ehPagamento(estado) ? Avisos.abrirPagamento(ctx, Antecipados.tarefaDe(estado))
+                    : Avisos.abrirTarefa(ctx, Antecipados.tarefaDe(estado));
+                am.setAlarmClock(new AlarmManager.AlarmClockInfo(quando, ver), pi);
                 return;
             }
         } catch (SecurityException semPermissao) { /* tirou a permissao agora mesmo: usa o comum */ }
@@ -230,7 +232,7 @@ final class Insistencia {
     }
 
     /** [{ item, quando, alarme }] das sequencias em andamento, para a pagina conferir; no aviso antes, tambem
-     *  { tarefa, dias, ancora } (ver provaDeFim, em src/avisos.js). */
+     *  { tarefa, dias, ancora } e, no de pagamento, { pagamento, vencimento } (ver provaDeFim, em src/avisos.js). */
     static synchronized JSONArray tocando(Context ctx) {
         JSONArray saida = new JSONArray();
         JSONObject todos = estados(ctx);
@@ -247,25 +249,35 @@ final class Insistencia {
         return levarAviso(e, new JSONObject().put("item", e.optString("item")).put("quando", e.optString("quando")).put("alarme", e.optString("alarme")));
     }
 
-    /** Copia o que faz de um estado um aviso antes (nada, num lembrete comum). */
+    /** Copia o que faz de um estado um aviso antes ou um pagamento (nada, num lembrete comum). Sem o `pagamento`, a
+     *  pagina acharia que e uma tarefa que sumiu e calaria o alarme. */
     private static JSONObject levarAviso(JSONObject de, JSONObject para) throws JSONException {
-        for (String campo : new String[]{"tarefa", "dias", "ancora"}) if (de.has(campo)) para.put(campo, de.get(campo));
+        for (String campo : new String[]{"tarefa", "dias", "ancora", "pagamento", "vencimento"}) if (de.has(campo)) para.put(campo, de.get(campo));
         return para;
     }
 
     // ---- conferir com o banco ---------------------------------------------------------------
-    /** Conferencia de fundo. `itens` = id -> tarefa recem-lida do banco, ja com as respostas deste celular. */
-    static void conciliar(Context ctx, Map<String, JSONObject> itens, boolean listaInteira, Set<String> respondidos, JSONArray tipos, Set<String> mudadosNaPagina) {
+    /** O que a conferencia de fundo faz com uma sequencia. Pura, para testar. */
+    static Sequencia.Decisao decisaoDoFundo(JSONObject e, Map<String, JSONObject> itens, boolean listaInteira, boolean pagamentosInteiros,
+            Set<String> respondidos, Set<String> mudadosNaPagina) {
+        String tarefa = Antecipados.tarefaDe(e);
+        JSONObject item = itens.get(tarefa);
+        // a ausencia so prova se a lista daquele tipo veio inteira
+        boolean prova = !mudadosNaPagina.contains(tarefa) && (item != null || (Pagamentos.ehPagamento(e) ? pagamentosInteiros : listaInteira));
+        return Sequencia.decidir(e, item, prova, respondidos.contains(Sequencia.chave(e)));
+    }
+
+    /** Conferencia de fundo. `itens` = id -> tarefa (ou pagamento em aberto) recem-lida do banco, ja com as respostas deste celular. */
+    static void conciliar(Context ctx, Map<String, JSONObject> itens, boolean listaInteira, boolean pagamentosInteiros,
+            Set<String> respondidos, JSONArray tipos, Set<String> mudadosNaPagina) {
         JSONObject todos;
         synchronized (Insistencia.class) { todos = estados(ctx); }
         for (Iterator<String> i = todos.keys(); i.hasNext(); ) {
             String chave = i.next();
             JSONObject e = todos.optJSONObject(chave);
             if (e == null) continue;
-            String tarefa = Antecipados.tarefaDe(e);
-            JSONObject item = itens.get(tarefa);
-            boolean prova = !mudadosNaPagina.contains(tarefa) && (item != null || listaInteira);
-            agir(ctx, e, Sequencia.decidir(e, item, prova, respondidos.contains(chave)), item, tipos);
+            agir(ctx, e, decisaoDoFundo(e, itens, listaInteira, pagamentosInteiros, respondidos, mudadosNaPagina),
+                itens.get(Antecipados.tarefaDe(e)), tipos);
         }
     }
 

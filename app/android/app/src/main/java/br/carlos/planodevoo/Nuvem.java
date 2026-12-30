@@ -252,11 +252,47 @@ public final class Nuvem {
      * fica como esta: vale a primeira, como na pagina.
      */
     static void somarAvisos(Map<String, String> mapa, List<JSONObject> linhas) {
-        for (JSONObject r : linhas) {
-            if (r == null || Antecipados.lerId(r.optString("item")) == null) continue;
-            String chave = Respostas.chave(r);
-            if (!mapa.containsKey(chave)) mapa.put(chave, "adiado".equals(r.optString("resposta")) ? Agenda.texto(r, "ate") : "");
+        for (JSONObject r : linhas) if (r != null && Antecipados.lerId(r.optString("item")) != null) somar(mapa, r);
+    }
+
+    /** O mesmo, para as respostas dos alarmes de pagamento. */
+    static void somarPagamentos(Map<String, String> mapa, List<JSONObject> linhas) {
+        for (JSONObject r : linhas) if (r != null && Pagamentos.lerId(r.optString("item")) != null) somar(mapa, r);
+    }
+
+    private static void somar(Map<String, String> mapa, JSONObject r) {
+        String chave = Respostas.chave(r);
+        if (!mapa.containsKey(chave)) mapa.put(chave, "adiado".equals(r.optString("resposta")) ? Agenda.texto(r, "ate") : "");
+    }
+
+    /** As respostas dos pagamentos ("id@momento" -> `ate`), das 1.000 mais novas. */
+    static Map<String, String> respostasDePagamentos(Context ctx) throws Exception {
+        JSONArray linhas = ler(ctx, "respostas?select=item,quando,resposta,ate&item=like.pag:*&order=em.desc&limit=1000");
+        List<JSONObject> l = new ArrayList<>();
+        for (int i = 0; i < linhas.length(); i++) l.add(linhas.optJSONObject(i));
+        Map<String, String> mapa = new HashMap<>();
+        somarPagamentos(mapa, l);
+        return mapa;
+    }
+
+    /** Os pagamentos em aberto (os "dados" de cada linha). */
+    static JSONArray pagamentos(Context ctx) throws Exception {
+        return dados(ler(ctx, "pagamentos?select=dados&dados->>pagoEm=is.null&dados->>lixoEm=is.null&limit=1000"));
+    }
+
+    /** A configuracao da conta (uma linha so): a hora dos pagamentos e os financeiros. Sem linha, vazia. */
+    static JSONObject configDoFinanceiro(Context ctx) throws Exception {
+        JSONArray linhas = dados(ler(ctx, "config?select=dados"));
+        return linhas.length() > 0 ? linhas.getJSONObject(0) : new JSONObject();
+    }
+
+    private static JSONArray dados(JSONArray linhas) throws Exception {
+        JSONArray saida = new JSONArray();
+        for (int i = 0; i < linhas.length(); i++) {
+            JSONObject d = linhas.getJSONObject(i).optJSONObject("dados");
+            if (d != null) saida.put(d);
         }
+        return saida;
     }
 
     /** O que o banco diz agora sobre um lembrete. item null = a tarefa nao existe mais. */
@@ -274,6 +310,11 @@ public final class Nuvem {
         JSONArray respostas = ler(ctx, "respostas?select=id&limit=1&item=eq." + item + "&quando=eq." + quando);
         s.respondido = respostas.length() > 0;
         if (s.respondido) return s;
+        if (Pagamentos.ehPagamento(estado)) {  // a prova e o pagamento; ele nunca troca
+            JSONArray pagamento = dados(ler(ctx, "pagamentos?id=eq." + tarefa + "&select=dados"));
+            s.item = pagamento.length() > 0 ? pagamento.getJSONObject(0) : null;
+            return s;
+        }
         JSONArray itens = ler(ctx, "itens?select=dados&limit=1&id=eq." + tarefa);
         s.item = itens.length() > 0 ? itens.getJSONObject(0).getJSONObject("dados") : null;
         // o aviso antes nunca troca de sequencia: nao precisa dos tipos

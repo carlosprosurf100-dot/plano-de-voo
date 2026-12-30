@@ -56,7 +56,8 @@ final class Sequencia {
             .put("quandoMs", hora).put("titulo", lembrete.optString("titulo", "Lembrete")).put("alarme", lembrete.optString("alarme", "um"))
             .put("plano", lembrete.getJSONObject("plano")).put("passo", 0).put("rodada", 0).put("proximo", Math.max(agora, hora));
         // aviso antes: `item` e o id do aviso; a tarefa, os dias e a ancora dizem se ele ainda vale
-        for (String campo : new String[]{"tarefa", "dias", "ancora"}) if (lembrete.has(campo)) estado.put(campo, lembrete.get(campo));
+        // pagamento: o mesmo, com o pagamento e o vencimento
+        for (String campo : new String[]{"tarefa", "dias", "ancora", "pagamento", "vencimento"}) if (lembrete.has(campo)) estado.put(campo, lembrete.get(campo));
         return estado;
     }
 
@@ -97,7 +98,8 @@ final class Sequencia {
      * O que fazer com uma sequencia que esta tocando (igual a provaDeFim, da pagina).
      * FALTA DE INFORMACAO NUNCA CALA: a tarefa so vale como prova se `fresco` (acabou de vir do banco,
      * ja com as respostas deste celular por cima, e sem mudanca da pagina esperando para subir).
-     * No aviso antes, `item` e a TAREFA dele (Antecipados.tarefaDe), e ele nunca troca.
+     * No aviso antes, `item` e a TAREFA dele (Antecipados.tarefaDe), e ele nunca troca. No de pagamento, `item`
+     * sao os dados do PAGAMENTO, e ele tambem nunca troca.
      */
     static Decisao decidir(JSONObject estado, JSONObject item, boolean fresco, boolean respondido) {
         return decidir(estado, item, fresco, respondido, new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()));
@@ -106,6 +108,7 @@ final class Sequencia {
     static Decisao decidir(JSONObject estado, JSONObject item, boolean fresco, boolean respondido, String hoje) {
         if (respondido) return Decisao.PARA;
         if (!fresco) return Decisao.SEGUE;
+        if (Pagamentos.ehPagamento(estado)) return Pagamentos.vigente(item, estado.optString("vencimento")) ? Decisao.SEGUE : Decisao.PARA;
         if (Antecipados.ehAviso(estado)) {
             return Antecipados.vigente(item, estado.optInt("dias"), estado.optString("ancora"), hoje) ? Decisao.SEGUE : Decisao.PARA;
         }

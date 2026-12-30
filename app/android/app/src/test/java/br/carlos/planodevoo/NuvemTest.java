@@ -53,4 +53,21 @@ public class NuvemTest {
         assertEquals("", m.get(AV + "@2027-01-08T09:00"));
         assertEquals("2027-01-10T09:00", m.get(AV + "@2027-01-09T09:00"));
     }
+
+    @Test
+    public void somarPagamentosSoPagamentos() throws Exception {
+        String pag = "pag:p1:2027-01-05";
+        Map<String, String> m = new HashMap<>();
+        m.put(pag + "@2027-01-05T09:00", "");
+        Nuvem.somarPagamentos(m, Arrays.asList(
+            linha(pag, "2027-01-05T09:00", "adiado", "2027-01-09T09:00"),
+            linha(pag, "2027-01-08T09:00", "adiado", "2027-01-09T09:00"),
+            linha(pag, "2027-01-09T09:00", "feito", JSONObject.NULL),
+            linha(AV, "2027-01-08T09:00", "visto", JSONObject.NULL),
+            linha("t1", "2027-01-18T09:00", "feito", JSONObject.NULL)));
+        assertEquals(3, m.size());
+        assertEquals("", m.get(pag + "@2027-01-05T09:00"));
+        assertEquals("2027-01-09T09:00", m.get(pag + "@2027-01-08T09:00"));
+        assertEquals("", m.get(pag + "@2027-01-09T09:00"));
+    }
 }
