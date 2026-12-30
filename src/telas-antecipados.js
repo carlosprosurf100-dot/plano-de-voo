@@ -21,7 +21,7 @@ function blocoAvisosAntecipados() {
 }
 
 /* ---------- Adiar aviso ---------- */
-/* Falso quando nao ha aviso na tela ou nao sobra dia antes da tarefa. O botao "Adiar aviso" da notificacao tambem chama. */
+/* Falso quando nao ha aviso na tela ou nao sobra dia antes do proximo aviso e da tarefa. O botao "Adiar aviso" da notificacao tambem chama. */
 function abrirAdiarAviso(tarefaId) {
   const atual = aaAvisoDaTarefa(tarefaId);
   if (!atual || !podeAdiarAviso(atual, agora())) return false;
@@ -46,7 +46,8 @@ function aaAdiar(opcao) {
   const dia = opcao || String(valor("#aa-dia") || "").trim();
   if (!dia) return brinde("Escolha o dia.");
   const ate = adiarAvisoPara(aviso, dia, agora());
-  if (!ate) return brinde("Escolha um dia antes da tarefa.");
+  if (!ate) return brinde(dia > ultimoDiaDoAdiar(aviso) && dia < aviso.ancora.slice(0, 10)
+    ? "Escolha um dia antes do próximo aviso." : "Escolha um dia antes da tarefa.");
   Banco.resposta({ item: aviso.id, quando: aviso.momento, resposta: "adiado", ate });
   botoesMudaram();
   fecharFolha();

@@ -280,11 +280,21 @@ public final class Agenda {
         return mesclar(doBanco, pagina, pend);
     }
 
-    /** Celular religado ou app atualizado: rearma os futuros; os que passaram nesse meio tempo comecam ja. */
+    /** Dos guardados, os que podem comecar atrasados: aviso antes nunca toca atrasado (ele aparece no Hoje). */
+    static JSONArray atrasadosQueTocam(JSONArray guardados) {
+        JSONArray saida = new JSONArray();
+        for (int i = 0; guardados != null && i < guardados.length(); i++) {
+            JSONObject l = guardados.optJSONObject(i);
+            if (l != null && !Antecipados.ehAviso(l)) saida.put(l);
+        }
+        return saida;
+    }
+
+    /** Celular religado ou app atualizado: rearma os futuros; os que passaram nesse meio tempo comecam ja (menos os avisos antes). */
     static void reagendarDoGuardado(Context ctx) {
         JSONArray lista = guardados(ctx);
         reagendar(ctx, lista);
-        Insistencia.comecarAtrasados(ctx, lista, Respostas.chaves(Insistencia.respostasLocais(ctx)), Collections.<String>emptySet());
+        Insistencia.comecarAtrasados(ctx, atrasadosQueTocam(lista), Respostas.chaves(Insistencia.respostasLocais(ctx)), Collections.<String>emptySet());
     }
 
     /** O timer leva a tarefa (e o passo): o "Tempo!" com o app fechado abre a pergunta "Terminou?" dela. */

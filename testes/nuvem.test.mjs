@@ -34,6 +34,7 @@ function supabaseFalso({ sessao = { user: { id: "u1", email: "c@x.com" } } } = {
       lt(campo, valor) { filtros.push(l => l[campo] < valor); return q; },
       gte(campo, valor) { filtros.push(l => l[campo] >= valor); gte = [campo, valor]; return q; },
       range(de, ate) { faixa = [de, ate]; return q; },
+      like(campo, padrao) { const re = new RegExp("^" + padrao.split("%").map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$"); filtros.push(l => re.test(l[campo])); return q; },
       not(campo) { const [a, b] = campo.split("->>"); filtros.push(l => (b ? (l[a] || {})[b] : l[a]) != null); return q; },  // so "is null"
       limit(n) { lim = n; return q; },
       order(campo, { ascending = true } = {}) { ordens.push([campo, ascending]); return q; },  // a segunda desempata a primeira
@@ -1551,7 +1552,7 @@ test("falha das leituras novas não é falta de internet", async () => {
   await B.ligar(() => {});
   assert.deepEqual([...PV.itens.keys()].sort(), ["c1", "f1"]);
   /* so as duas leituras novas falham (a de lista = colecao e a de feito com colecao); as outras seguem */
-  const falha = { select: () => falha, in: () => falha, eq: () => falha, not: () => falha, order: () => falha, limit: () => falha,
+  const falha = { select: () => falha, like: () => falha, in: () => falha, eq: () => falha, not: () => falha, order: () => falha, limit: () => falha,
     then: (ok, erro) => Promise.resolve({ data: null, error: { message: "tabela sem rede" } }).then(ok, erro) };
   const original = sb.from;
   sb.from = nome => {
@@ -2111,4 +2112,16 @@ test("o cache guarda a resposta de um aviso", async () => {
     const salvas = JSON.parse(guarda.getItem("pv:cache")).respostas.map(x => x.item);
     assert.deepEqual(salvas, temTarefa ? [aviso] : []);
   }
+});
+
+test("resposta de aviso fora das 1000 mais novas continua chegando", async () => {
+  const aviso = "t1:av60:2027-03-18T09:00", sb = supabaseFalso();
+  sb.tabelas.itens.set("t1", linhaItem("t1", { quando: "2027-03-18T09:00", avisarAntes: [60] }));
+  sb.tabelas.respostas.set("r-aviso", linhaResposta(aviso, "2027-01-17T09:00", { em: 1 }));
+  for (let k = 0; k < 1000; k++) sb.tabelas.respostas.set("r" + k, linhaResposta("x" + k, "2027-01-20T09:00", { id: "r" + k, em: 1000 + k }));
+  const { B, PV } = carregar(sb);
+  await B.ligar(() => {});
+  await varias();
+  assert.equal(PV.respostas.has(aviso + "@2027-01-17T09:00"), true);
+  assert.equal(PV.respostas.size, 1001);
 });

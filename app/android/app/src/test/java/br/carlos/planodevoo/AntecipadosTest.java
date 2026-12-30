@@ -46,6 +46,21 @@ public class AntecipadosTest {
         return s;
     }
 
+    @Test public void adiadoTocaComOsDiasQueFaltamNoTitulo() throws Exception {
+        JSONObject it = tarefa().put("avisarAntes", j(10));
+        List<JSONObject> l = tocar(it, "2027-01-08T10:00", respostas(AV10 + "@2027-01-08T09:00", "2027-01-17T09:00"));
+        assertEquals(Arrays.asList("Em 1 dia: Aniversário da Ana"), campo(l, "titulo"));
+        assertEquals(Arrays.asList(AV10), campo(l, "id"));
+    }
+
+    @Test public void avisoNaoTocaAtrasadoAoReligar() throws Exception {
+        JSONObject lembrete = new JSONObject().put("id", "t2").put("quandoTexto", "2027-01-08T09:00");
+        JSONObject aviso = new JSONObject().put("id", AV10).put("tarefa", "t1").put("quandoTexto", "2027-01-08T09:00");
+        JSONArray tocam = Agenda.atrasadosQueTocam(j(aviso, lembrete));
+        assertEquals(1, tocam.length());
+        assertEquals("t2", tocam.getJSONObject(0).getString("id"));
+    }
+
     @Test public void normalizaOsDias() {
         assertEquals(Arrays.asList(10, 5, 1), Antecipados.normalizar(j(1, 10, 5, 10, "x", 0, 366, 2.5)));
         assertEquals(Arrays.asList(6, 5, 4, 3, 2), Antecipados.normalizar(j(1, 2, 3, 4, 5, 6)));

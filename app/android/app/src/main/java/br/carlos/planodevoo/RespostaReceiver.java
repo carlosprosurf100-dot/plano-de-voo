@@ -48,7 +48,7 @@ public class RespostaReceiver extends BroadcastReceiver {
         JSONObject linha = new JSONObject().put("item", lembrete.getString("id")).put("quando", lembrete.getString("quandoTexto"))
             .put("resposta", resposta).put("ate", ate == null ? JSONObject.NULL : ate).put("aplicar", false).put("em", em);
         if (ate != null) linha.put("lembrete", new JSONObject(lembrete.toString()).put("quandoTexto", ate)
-            .put("quando", Agenda.quandoEmMs(ate)).put("escolhido", em));
+            .put("titulo", Antecipados.tituloAdiado(lembrete, ate)).put("quando", Agenda.quandoEmMs(ate)).put("escolhido", em));
         return linha;
     }
 

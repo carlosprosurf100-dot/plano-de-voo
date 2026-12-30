@@ -86,7 +86,7 @@ test("adiar grava adiado com ate", () => {
   const h = m.html();
   assert.match(h, /<h2>Adiar aviso<\/h2>/);
   assert.match(h, /data-acao="aa-adiar-ok" data-o="amanha">Amanhã</);
-  assert.match(h, /<input type="date" id="aa-dia" min="2026-12-11" max="2026-12-19" value="">/);
+  assert.match(h, /<input type="date" id="aa-dia" min="2026-12-11" max="2026-12-14" value="">/);
   assert.match(h, /data-acao="aa-adiar-ok">Adiar</);
   acao(m, "aa-adiar-ok", { o: "amanha" });
   assert.deepEqual(m.r("__resp"), [{ item: "a:av10:2026-12-20", quando: "2026-12-10T09:00", resposta: "adiado", ate: "2026-12-11T09:00" }]);
@@ -98,16 +98,16 @@ test("adiar grava adiado com ate", () => {
   /* o outro dia, escolhido no campo */
   const d = com([tarefa("a")]);
   acao(d, "aa-adiar", { id: "a" });
-  for (const [dia, texto] of [["", "Escolha o dia."], ["2026-12-20", "Escolha um dia antes da tarefa."]]) {
+  for (const [dia, texto] of [["", "Escolha o dia."], ["2026-12-20", "Escolha um dia antes da tarefa."], ["2026-12-15", "Escolha um dia antes do próximo aviso."]]) {
     d.preencher({ "aa-dia": dia });
     acao(d, "aa-adiar-ok");
     assert.equal(d.r("__brindes").pop(), texto);
   }
   assert.equal(d.r("__resp.length"), 0);
-  d.preencher({ "aa-dia": "2026-12-15" });
+  d.preencher({ "aa-dia": "2026-12-14" });
   acao(d, "aa-adiar-ok");
-  assert.equal(d.r("__resp[0].ate"), "2026-12-15T09:00");
-  assert.equal(d.r("__brindes").pop(), "Aviso adiado para ter, 15/12 às 09:00.");
+  assert.equal(d.r("__resp[0].ate"), "2026-12-14T09:00");
+  assert.equal(d.r("__brindes").pop(), "Aviso adiado para seg, 14/12 às 09:00.");
 });
 
 test("abrirAdiarAviso diz se abriu a folha", () => {
@@ -170,4 +170,20 @@ test("a marca dos horarios muda quando um aviso chega, e leva o proximo que vem"
   const depois = m.r("marcaDosHorarios()");
   assert.notEqual(depois, antes);
   assert.match(depois, /a:av5:2026-12-15@2026-12-10T09:00/);
+});
+
+test("adiar para no dia antes do proximo aviso", () => {
+  const m = com([tarefa("a", { avisarAntes: [10, 5] })]);
+  acao(m, "aa-adiar", { id: "a" });
+  assert.match(m.html(), /id="aa-dia" min="2026-12-11" max="2026-12-14"/);  // o de 5 dias chega em 15/12
+  for (const dia of ["2026-12-15", "2026-12-18"]) {
+    m.preencher({ "aa-dia": dia });
+    acao(m, "aa-adiar-ok");
+    assert.equal(m.r("__brindes").pop(), "Escolha um dia antes do próximo aviso.");
+  }
+  assert.equal(m.r("__resp.length"), 0);
+  /* o proximo aviso chega amanha: nao sobra dia, o botao some */
+  const v = com([tarefa("b", { dia: "2026-12-16", avisarAntes: [10, 5] })]);
+  assert.ok(!bloco(tela(v)).includes("aa-adiar"));
+  assert.equal(v.r('abrirAdiarAviso("b")'), false);
 });

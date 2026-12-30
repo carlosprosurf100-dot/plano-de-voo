@@ -804,7 +804,11 @@ function fxMandarParaOLixo(id, bt) {
      aparelho nunca a ve aberta sem passo aberto); aqui ficam o brinde, a celebracao e o Desfazer */
   const { antes, levados, maeConcluida: m, eraDeHoje } = mandarParaOLixoComRastro(id);
   const mae = m;
-  const voltar = () => { const x = acharItem(id) || it; x.lista = antes; Banco.item(x); devolverPassos(levados); };
+  const voltar = () => {
+    const x = acharItem(id) || it; x.lista = antes; Banco.item(x); devolverPassos(levados);
+    // na triagem o cartao se refaz: o item voltou para a caixa (guarda antes o que ele escreveu no cartao de agora)
+    if (typeof triEstado === "function" && triEstado()) { folhaAtual.guardar(); redesenharFolha("#nenhum"); }
+  };
   if (m) {
     return fxDepoisDeConcluir(m, Object.assign({ eraDeHoje, desfazer: () => {
       voltar();

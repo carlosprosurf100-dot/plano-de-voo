@@ -40,6 +40,7 @@ export function supabaseFalso() {
       select() { return q; },
       in(campo, valores) { filtros.push(l => valores.includes(l[campo])); return q; },
       gte(campo, valor) { filtros.push(l => l[campo] >= valor); return q; },
+      like(campo, padrao) { filtros.push(l => String(l[campo]).includes(padrao.replace(/%/g, ""))); return q; },
       range(de, ate) { faixa = [de, ate]; return q; },
       eq(campo, valor) { filtros.push(l => l[campo] === valor); return q; },
       not(campo) { const [a, b] = campo.split("->>"); filtros.push(l => (b ? (l[a] || {})[b] : l[a]) != null); return q; },

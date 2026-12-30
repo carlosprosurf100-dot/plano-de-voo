@@ -74,7 +74,7 @@ test("segue os adiamentos ate o fim", () => {
 test("marca o alcancado, o atual e o superado", () => {
   const avisos = r(`avisosDoItem(${j(T)}, new Map(), ${ms("2027-01-15T10:00")})`);
   assert.deepEqual(avisos.map(a => [a.dias, a.alcancado, a.atual, a.superado]), [[10, true, false, true], [5, true, true, false], [1, false, false, false]]);
-  assert.deepEqual(avisos[0], { id: AV10, item: "t1", dias: 10, ancora: "2027-01-18T09:00", base: "2027-01-08T09:00", momento: "2027-01-08T09:00", visto: false, alcancado: true, atual: false, superado: true });
+  assert.deepEqual(avisos[0], { id: AV10, item: "t1", dias: 10, ancora: "2027-01-18T09:00", base: "2027-01-08T09:00", momento: "2027-01-08T09:00", visto: false, alcancado: true, atual: false, superado: true, proximo: "2027-01-13T09:00" });
 });
 
 test("tres avisos para tocar", () => {
@@ -200,4 +200,12 @@ test("nunca quebra com lixo no campo", () => {
     assert.deepEqual(hoje({ ...T, avisarAntes }, "2027-01-08T10:00"), []);
   }
   assert.deepEqual(tocar({ ...T, quando: "amanha" }, "2027-01-08T08:00"), []);
+});
+
+test("aviso adiado toca com os dias que faltam no titulo, e o id nao muda", () => {
+  const it = Object.assign({}, T, { avisarAntes: [10] });
+  const [a] = tocar(it, "2027-01-08T10:00", linhas([[AV10 + "@2027-01-08T09:00", { resposta: "adiado", ate: "2027-01-17T09:00" }]]));
+  assert.equal(a.titulo, "Em 1 dia: Aniversário da Ana");
+  assert.equal(a.id, AV10);
+  assert.equal(a.dias, 10);
 });

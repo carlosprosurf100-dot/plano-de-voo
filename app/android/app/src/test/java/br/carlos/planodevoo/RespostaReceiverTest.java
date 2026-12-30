@@ -46,6 +46,15 @@ public class RespostaReceiverTest {
     }
 
     @Test
+    public void amanhaAtualizaOsDiasDoTituloSemMudarOId() throws Exception {
+        JSONObject novo = RespostaReceiver.linhaDoAviso(aviso(), "adiado", "2027-01-17T09:00", 5000L).getJSONObject("lembrete");
+        assertEquals("Em 1 dia: Ana", novo.getString("titulo"));
+        assertEquals(AV, novo.getString("id"));
+        assertEquals("Em 9 dias: Ana",
+            RespostaReceiver.linhaDoAviso(aviso(), "adiado", "2027-01-09T09:00", 5000L).getJSONObject("lembrete").getString("titulo"));
+    }
+
+    @Test
     public void aLinhaDeUmAvisoNaoMexeNaTarefa() throws Exception {
         JSONObject tarefa = new JSONObject().put("id", "t1").put("quando", "2027-01-18T09:00").put("feitoEm", JSONObject.NULL);
         JSONObject l = RespostaReceiver.linhaDoAviso(aviso(), "adiado", "2027-01-09T09:00", 5000L);

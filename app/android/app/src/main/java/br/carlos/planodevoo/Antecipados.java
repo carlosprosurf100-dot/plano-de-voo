@@ -100,6 +100,21 @@ final class Antecipados {
         return m.matches() ? new String[]{m.group(1), String.valueOf(Integer.parseInt(m.group(2))), m.group(3)} : null;
     }
 
+    /* ---------- titulo ---------- */
+    /** "Em N dias: titulo", N = dias do momento em que toca ate a data (tituloDoAviso, na pagina). */
+    static String titulo(String momento, String ancora, String daTarefa) {
+        int n = 0;
+        while (n <= DIAS_MAX && somarDias(soDia(momento), n).compareTo(soDia(ancora)) < 0) n++;
+        String t = "Em " + n + (n == 1 ? " dia: " : " dias: ") + daTarefa;
+        return t.substring(0, Math.min(120, t.length()));
+    }
+
+    /** O titulo de um aviso ja montado, levado para outro momento: so o numero de dias muda. */
+    static String tituloAdiado(JSONObject lembrete, String ate) {
+        String antes = Agenda.texto(lembrete, "titulo");
+        return titulo(ate, Agenda.texto(lembrete, "ancora"), antes.replaceFirst("^Em \\d+ dias?: ", ""));
+    }
+
     /* ---------- respostas ---------- */
     /** Segue os adiamentos a partir de `base`: {momento, "1" se ja foi visto, "0" se nao}. */
     static String[] momentoEfetivo(String aid, String base, Map<String, String> respostas) {
@@ -157,9 +172,8 @@ final class Antecipados {
             }
             Object alarme = it.isNull("alarme") ? "lembrete" : it.opt("alarme");
             JSONObject plano = Tipos.planoDoItem(new JSONObject().put("alarme", alarme), tipos, fabrica);
-            String titulo = "Em " + n + (n == 1 ? " dia: " : " dias: ") + Agenda.texto(it, "titulo");
             saida.add(new JSONObject().put("id", id).put("tarefa", tarefa).put("dias", n).put("ancora", ancora)
-                .put("titulo", titulo.substring(0, Math.min(120, titulo.length()))).put("quando", Agenda.quandoEmMs(momento))
+                .put("titulo", titulo(momento, ancora, Agenda.texto(it, "titulo"))).put("quando", Agenda.quandoEmMs(momento))
                 .put("quandoTexto", momento).put("alarme", Tipos.assinatura(alarme))
                 .put("plano", plano == null ? JSONObject.NULL : plano).put("escolhido", 0));
         }

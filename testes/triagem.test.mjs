@@ -564,3 +564,15 @@ test("fora da triagem, desmarcar e marcar na ficha continuam gravando na hora", 
   await m.r('ACOES_IA["ia-marcar"]({ id: "a" })');
   assert.equal(m.it("a").ia.estado, "mandar");
 });
+
+test("desfazer o lixo da ficha na triagem volta o item para o cartao", () => {
+  const m = caixa("a");
+  m.r('triar("proxima", "a")');
+  m.semTrava();
+  m.r('ACOES["lixo-ficha"]({ id: "a" })');
+  assert.match(m.html(), /Caixa vazia, mente limpa/);
+  m.r("__desfazer()");
+  assert.equal(m.it("a").lista, "entrada");
+  assert.match(m.html(), /id="t-titulo"[^>]*>Item a<\/textarea>/);
+  assert.ok(!m.html().includes("Caixa vazia"));
+});

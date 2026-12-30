@@ -67,7 +67,8 @@ function avisosDoItem(it, respostas, agoraMs) {
     return { id, item: it.id, dias, ancora, base, ...momentoEfetivo(id, base, respostas), alcancado: msDoQuando(base) <= agoraMs };
   });
   const atual = avisos.filter(a => a.alcancado).pop();
-  return avisos.map(a => Object.assign(a, { atual: a === atual, superado: a.alcancado && a !== atual }));
+  return avisos.map((a, k) => Object.assign(a, { atual: a === atual, superado: a.alcancado && a !== atual,
+    proximo: avisos[k + 1] ? avisos[k + 1].base : "" }));
 }
 const tituloDoAviso = (it, dias) => `Em ${dias} ${dias === 1 ? "dia" : "dias"}: ${it.titulo}`.slice(0, 120);
 /* O que o aparelho deve armar: os que ainda vao chegar e o atual que foi adiado (se ainda cabe antes do
@@ -85,7 +86,8 @@ function avisosParaTocar(itens, respostas, tipos, agoraMs) {
         momento = a.momento;
       }
       const alarme = it.alarme ?? "lembrete";
-      out.push({ id: a.id, tarefa: it.id, dias: a.dias, ancora: a.ancora, titulo: tituloDoAviso(it, a.dias),
+      out.push({ id: a.id, tarefa: it.id, dias: a.dias, ancora: a.ancora, // o titulo diz quantos dias faltam quando ele toca (adiado, sao menos que os do aviso)
+        titulo: tituloDoAviso(it, diasEntre(momento.slice(0, 10), a.ancora.slice(0, 10))),
         quando: msDoQuando(momento), quandoTexto: momento, alarme: assinaturaDoAlarme(alarme),
         plano: planoDoItem({ alarme }, tipos), escolhido: 0 });
     });
@@ -103,14 +105,15 @@ function avisosDoHoje(itens, respostas, agoraMs) {
 }
 
 /* ---------- adiar e "ja vi" ---------- */
-/* opcao = "amanha" ou "AAAA-MM-DD"; a hora continua a mesma. null = cairia no dia da tarefa ou no passado. */
+/* o ultimo dia para onde da para adiar: a vespera do proximo aviso (dali em diante vale ele) ou a da tarefa */
+const ultimoDiaDoAdiar = aviso => somarDias((aviso.proximo || aviso.ancora).slice(0, 10), -1);
+/* opcao = "amanha" ou "AAAA-MM-DD"; a hora continua a mesma. null = passaria do ultimo dia ou cairia no passado. */
 function adiarAvisoPara(aviso, opcao, agoraMs) {
   const dia = opcao === "amanha" ? somarDias(diaDeAgora(agoraMs), 1) : opcao;
-  if (!ehDataISO(dia) || dia >= aviso.ancora.slice(0, 10)) return null;
+  if (!ehDataISO(dia) || dia > ultimoDiaDoAdiar(aviso)) return null;
   const novo = dia + "T" + (horaNoTexto(aviso.momento) || "09:00");
   return msDoQuando(novo) > agoraMs ? novo : null;
 }
-const ultimoDiaDoAdiar = aviso => somarDias(aviso.ancora.slice(0, 10), -1);
 const podeAdiarAviso = (aviso, agoraMs) => adiarAvisoPara(aviso, "amanha", agoraMs) !== null;
 const respostasDoJaVi = (it, respostas, agoraMs) => avisosDoItem(it, respostas, agoraMs)
   .filter(a => a.alcancado && !a.visto).map(a => ({ item: a.id, quando: a.momento, resposta: "visto" }));

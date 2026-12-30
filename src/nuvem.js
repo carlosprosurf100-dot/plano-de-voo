@@ -368,13 +368,15 @@ function criarBanco(cliente, guarda, opcoes) {
   }
   async function recarregar() {
     const marco = nToques, mexeu = oQue => (toques.get(oQue) || 0) > marco;
-    const [a, b, pr, c, t, resp, dosPlanos, feitas, dasListas, feitasDasListas, comp, pess] = await Promise.all([
+    const [a, b, pr, c, t, resp, doAviso, dosPlanos, feitas, dasListas, feitasDasListas, comp, pess] = await Promise.all([
       cliente.from("itens").select("id,dados").in("lista", ATIVAS).limit(1000),
       cliente.from("planos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("processos").select("id,dados").order("mudado", { ascending: false }).limit(1000),
       cliente.from("config").select("dados").maybeSingle(),
       cliente.from("tipos_aviso").select("id,dados").limit(300),
       cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").order("em", { ascending: false }).limit(1000),
+      // as dos avisos antes, a parte (como o Android): um "Ja vi" de 60 dias atras nao pode sair pela janela das 1000
+      cliente.from("respostas").select("id,item,quando,resposta,ate,aplicar,em").like("item", "%:av%").order("em", { ascending: false }).limit(1000),
       // separadas da primeira: frescoEm depende de a leitura das listas ativas vir inteira
       cliente.from("itens").select("id,dados").in("lista", ["passo", "origem"]).order("mudado", { ascending: false }).limit(1000),
       cliente.from("itens").select("id,dados").eq("lista", "feito").not("dados->>plano", "is", null).order("mudado", { ascending: false }).limit(1000),
@@ -387,7 +389,7 @@ function criarBanco(cliente, guarda, opcoes) {
       cliente.from("pessoas").select("id,nome,email"),
     ]);
     /* os processos ficam fora da conta: a tabela que falta (ou falha) nao pode fazer o app parecer sem internet */
-    if ([a, b, c, t, resp, dosPlanos, feitas].some(x => x.error)) {
+    if ([a, b, c, t, resp, doAviso, dosPlanos, feitas].some(x => x.error)) {
       PV.frescoEm = 0;
       if (!PV.pronto && PV.erro !== TEXTO_PAUSADO) PV.erro = SEM_CONEXAO;  // ja dito "pausado": nao volta atras
       avisar();
@@ -442,7 +444,7 @@ function criarBanco(cliente, guarda, opcoes) {
     for (const [id, dados] of tiposDaqui) if (mexeu("t:" + id)) porTipo(id, dados);
     PV.respostas = new Map();
     for (const [k, linha] of respostasDaqui) if (mexeu("r:" + k)) porResposta(linha);
-    for (const l of resp.data) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
+    for (const l of [...resp.data, ...doAviso.data]) porResposta(copia(l));  // da mais nova para a mais velha: fica a mais nova
     aplicarFila();
     esquecerListasQueSairam();  // e o donoDe do item que nao veio mais
     /* as donas das listas aceitas mudaram sem o evento ao vivo (o aparelho dormia, ou aceitou em outro): escuta as de agora */
