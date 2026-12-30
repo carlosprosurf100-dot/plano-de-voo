@@ -138,4 +138,54 @@ public class PagamentosTest {
         assertEquals(new HashSet<>(Arrays.asList("empresa")), Pagamentos.financeirosVivos(cfg));
         assertEquals(Collections.<String>emptySet(), Pagamentos.financeirosVivos(new JSONObject().put("fin.pessoal", JSONObject.NULL)));
     }
+
+    /* ---------- o que vale nesta rodada do conferidor ---------- */
+    private static JSONArray umaConta() throws Exception { return new JSONArray().put(p("p1", "Luz", 1, "2027-01-08")); }
+
+    @Test
+    public void configComHoraRecalculaNela() throws Exception {
+        Pagamentos.Rodada r = Pagamentos.daRodada(new JSONObject().put("financeiroHora", "20:00"), umaConta());
+        assertTrue(r.recalcular);
+        assertEquals("20:00", r.hora);
+        assertEquals(1, r.pagamentos.length());
+        assertTrue(r.inteiros);
+    }
+
+    @Test
+    public void configSemHoraRecalculaAsNove() throws Exception {
+        for (JSONObject cfg : new JSONObject[]{new JSONObject(), new JSONObject().put("financeiroHora", "25:00")}) {
+            Pagamentos.Rodada r = Pagamentos.daRodada(cfg, umaConta());
+            assertTrue(r.recalcular);
+            assertEquals("09:00", r.hora);
+            assertEquals(1, r.pagamentos.length());
+        }
+    }
+
+    @Test
+    public void configTiraOFinanceiroApagado() throws Exception {
+        Pagamentos.Rodada r = Pagamentos.daRodada(new JSONObject().put("fin.pessoal", JSONObject.NULL), umaConta());
+        assertEquals(0, r.pagamentos.length());
+        assertTrue(r.inteiros);
+    }
+
+    private static void mantemOArmado(Pagamentos.Rodada r) {
+        assertFalse(r.recalcular);
+        assertEquals(0, r.pagamentos.length());
+        assertFalse(r.inteiros);  // a ausencia nao prova nada: o que toca continua
+    }
+
+    @Test
+    public void configFalhouMantemPagamentosArmados() throws Exception { mantemOArmado(Pagamentos.daRodada(null, umaConta())); }
+
+    @Test
+    public void leituraDosPagamentosFalhouMantemPagamentosArmados() throws Exception {
+        mantemOArmado(Pagamentos.daRodada(new JSONObject(), null));
+    }
+
+    @Test
+    public void milPagamentosNaoProvamAusencia() throws Exception {
+        JSONArray muitos = new JSONArray();
+        for (int i = 0; i < 1000; i++) muitos.put(p("p" + i, "Luz", 1, "2027-01-08"));
+        assertFalse(Pagamentos.daRodada(new JSONObject(), muitos).inteiros);
+    }
 }

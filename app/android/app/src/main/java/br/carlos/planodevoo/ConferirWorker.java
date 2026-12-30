@@ -45,35 +45,30 @@ public class ConferirWorker extends Worker {
             Set<String> respondidos = Nuvem.respondidos(ctx);
             Map<String, String> avisos = Nuvem.respostasDeAvisos(ctx);
             // Pagamentos. Falha aqui (ate a tabela que ainda nao existe) nao derruba os lembretes das tarefas
-            String hora = Pagamentos.HORA_PADRAO;
-            Set<String> vivos = null;  // null: sem a configuracao, nenhum pagamento e tirado
+            JSONObject cfg = null;
+            JSONArray doBanco = null;
             try {
-                JSONObject cfg = Nuvem.configDoFinanceiro(ctx);
-                hora = Pagamentos.hora(Agenda.texto(cfg, "financeiroHora"));
-                vivos = Pagamentos.financeirosVivos(cfg);
-            } catch (Exception semConfig) { /* 09:00, e todos valem */ }
-            JSONArray pagamentos = new JSONArray();
-            boolean leuPagamentos = false, pagamentosInteiros = false;
+                cfg = Nuvem.configDoFinanceiro(ctx);
+            } catch (Exception semConfig) { /* nada de pagamento e recalculado (Pagamentos.daRodada) */ }
             try {
-                JSONArray doBanco = Nuvem.pagamentos(ctx);
+                JSONArray lidos = Nuvem.pagamentos(ctx);
                 avisos.putAll(Nuvem.respostasDePagamentos(ctx));
-                pagamentos = Pagamentos.dosVivos(doBanco, vivos);
-                leuPagamentos = true;
-                pagamentosInteiros = doBanco.length() < 1000;
-            } catch (Exception semPagamentos) { /* os alarmes armados continuam (manterPagamentos) */ }
+                doBanco = lidos;
+            } catch (Exception semPagamentos) { /* idem */ }
+            Pagamentos.Rodada rodada = Pagamentos.daRodada(cfg, doBanco);
             // as deste celular, lidas DEPOIS do banco: um Feito sem internet nao volta a tocar, e um Adiar nao perde o alarme
             List<JSONObject> locais = Insistencia.respostasLocais(ctx);
             respondidos.addAll(Respostas.chaves(locais));
             Nuvem.somarAvisos(avisos, locais);  // um "Já vi" ou "Amanhã" ainda na fila tambem vale
             Nuvem.somarPagamentos(avisos, locais);
             itens = Agenda.comRespostas(itens, locais);
-            JSONObject grupos = Agenda.lembretesDosItens(itens, tipos, Insistencia.fabrica(ctx), respondidos, avisos, pagamentos, hora,
+            JSONObject grupos = Agenda.lembretesDosItens(itens, tipos, Insistencia.fabrica(ctx), respondidos, avisos, rodada.pagamentos, rodada.hora,
                 System.currentTimeMillis());
             JSONArray lembretes = grupos.getJSONArray("lembretes");
-            if (!leuPagamentos) lembretes = Agenda.manterPagamentos(lembretes, Agenda.guardados(ctx));
+            if (!rodada.recalcular) lembretes = Agenda.manterPagamentos(lembretes, Agenda.guardados(ctx));
             Agenda.reagendar(ctx, Agenda.paraOConferidor(ctx, lembretes));
             Set<String> mudados = Agenda.mudadosNaPagina(ctx);
-            Insistencia.conciliar(ctx, porId(itens, pagamentos), inteira, pagamentosInteiros, respondidos, tipos, mudados);
+            Insistencia.conciliar(ctx, porId(itens, rodada.pagamentos), inteira, rodada.inteiros, respondidos, tipos, mudados);
             Insistencia.comecarAtrasados(ctx, grupos.getJSONArray("vencidos"), respondidos, mudados);
             Avisos.tirarRespondidas(ctx, respondidos);
             PlanoWidget.atualizar(ctx, Agenda.paraHoje(itens));

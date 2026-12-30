@@ -3,10 +3,11 @@ package br.carlos.planodevoo;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
+
 import java.util.Collections;
-import org.json.JSONArray;
 
 public class InsistenciaTest {
     private static final String AV = "t1:av10:2027-01-18T09:00";
@@ -78,6 +79,5 @@ public class InsistenciaTest {
         assertEquals(0, Agenda.lembretesDosItens(new JSONArray(), new JSONArray(), TiposTest.fabrica(), Collections.<String>emptySet(),
             Collections.<String, String>emptyMap(), vivos, "09:00", Agenda.quandoEmMs("2027-01-08T08:00")).getJSONArray("lembretes").length());
         assertEquals(Sequencia.Decisao.PARA, noFundo(new JSONArray(), vivos, true));
-        assertEquals(1, Pagamentos.dosVivos(pags, null).length());  // sem ler a configuracao, nenhum e tirado
     }
 }

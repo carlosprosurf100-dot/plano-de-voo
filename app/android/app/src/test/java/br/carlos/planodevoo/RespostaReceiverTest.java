@@ -2,11 +2,12 @@ package br.carlos.planodevoo;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.json.JSONObject;
 import org.junit.Test;
-import static org.junit.Assert.assertNull;
+
 import java.util.TimeZone;
 
 public class RespostaReceiverTest {

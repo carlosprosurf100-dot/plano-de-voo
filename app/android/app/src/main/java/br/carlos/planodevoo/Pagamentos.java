@@ -110,9 +110,33 @@ final class Pagamentos {
         return vivos;
     }
 
-    /** Os pagamentos de financeiro vivo. vivos = null (nao deu para ler a configuracao): nenhum e tirado. */
+    /** O que vale nesta rodada do conferidor (ver daRodada). */
+    static final class Rodada {
+        final boolean recalcular;    // false: ficam os alarmes que ja estao armados, com a hora deles
+        final String hora;
+        final JSONArray pagamentos;  // os abertos de financeiro vivo
+        final boolean inteiros;      // veio tudo: a ausencia de um pagamento prova que ele saiu
+        private Rodada(boolean recalcular, String hora, JSONArray pagamentos, boolean inteiros) {
+            this.recalcular = recalcular;
+            this.hora = hora;
+            this.pagamentos = pagamentos;
+            this.inteiros = inteiros;
+        }
+    }
+
+    /**
+     * cfg e doBanco = null quando a leitura falhou. Sem uma das duas nada e recalculado: a hora e parte da chave
+     * das respostas, e chutar 09:00 desarmaria o alarme certo ou tocaria de novo o que ja foi respondido.
+     * 09:00 so vale quando a configuracao foi lida e nao tem hora valida.
+     */
+    static Rodada daRodada(JSONObject cfg, JSONArray doBanco) {
+        if (cfg == null || doBanco == null) return new Rodada(false, HORA_PADRAO, new JSONArray(), false);
+        return new Rodada(true, hora(Agenda.texto(cfg, "financeiroHora")), dosVivos(doBanco, financeirosVivos(cfg)),
+            doBanco.length() < 1000);  // o banco devolve no maximo 1.000
+    }
+
+    /** Os pagamentos de financeiro vivo. */
     static JSONArray dosVivos(JSONArray pagamentos, Set<String> vivos) {
-        if (vivos == null) return pagamentos;
         JSONArray saida = new JSONArray();
         for (int i = 0; i < pagamentos.length(); i++) {
             JSONObject p = pagamentos.optJSONObject(i);
