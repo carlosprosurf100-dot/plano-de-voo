@@ -37,7 +37,7 @@ function explicarPedido({ issues }) {
 const tardias = (app) => app.recusasTardias().map((r) => `Atenção: uma mudança de um pedido anterior não foi salva: ${limpar(r)}`);
 
 /* ---------- a fila: o que o banco ainda nao confirmou ---------- */
-const daFila = (app) => app.r('JSON.parse(localStorage.getItem("pv:fila") || "[]")');
+const daFila = (app) => app.r("Banco.fila()");
 const TABELAS = ["itens", "planos", "pagamentos"];
 const daTabela = (o) => TABELAS.includes(o.tabela);
 const nomeDe = (o) => entreAspas(o.dados?.titulo || o.dados?.destino || o.dados?.para, 80);

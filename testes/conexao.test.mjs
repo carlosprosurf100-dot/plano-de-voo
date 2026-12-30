@@ -185,3 +185,12 @@ test("conferirPausa: banco nao responde mas o site responde -> pausado; sem inte
   const c = comRede(u => (u.endsWith("/auth/v1/health") ? "cai" : { status: 404 }));
   assert.equal(await c.m.r(`conferirPausa(${JSON.stringify(URL_P)}, "k")`), false);
 });
+
+test("as filas por conta contam: aparelho não está limpo, o aviso soma todas e a troca de banco as tira", () => {
+  const guarda = guardaDe({ "pv:fila": "[]", "pv:fila:u1": "[{}]", "pv:fila:u2": "[{},{}]", "pv:aparelho": "a" });
+  const m = carregar({ globais: { __g: guarda } });
+  assert.equal(m.r("aparelhoLimpo(__g)"), false);
+  assert.equal(m.r("conexaoFilaTamanho(__g)"), 3);
+  m.r("limparAparelho(__g)");
+  assert.deepEqual([guarda.getItem("pv:fila"), guarda.getItem("pv:fila:u1"), guarda.getItem("pv:fila:u2"), guarda.getItem("pv:aparelho")], [null, null, null, "a"]);
+});

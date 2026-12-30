@@ -28,7 +28,7 @@ export const COM_NOMES = `(i => {
 export async function carregarArquivo(app, { desde = null } = {}) {
   const pedido = desde === null ? "" : `{ desde: ${Number(desde)} }`;
   const leu = await app.r(`(async () => { PV.arquivo = []; PV.arquivoJanela = null; PV.erro = ""; await Banco.buscarArquivo(${pedido}); if (PV.erro) return false;
-    for (const op of JSON.parse(localStorage.getItem("pv:fila") || "[]")) if (op.tabela === "itens") {
+    for (const op of Banco.fila()) if (op.tabela === "itens") {
       PV.arquivo = PV.arquivo.filter(i => i.id !== op.id);
       if (!op.apagar && !ficaNaMemoria(op.dados)) PV.arquivo.unshift(copia(op.dados));
     }

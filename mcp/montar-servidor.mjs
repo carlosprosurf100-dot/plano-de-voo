@@ -29,7 +29,7 @@ const resposta = (texto, deTeste) => ({ content: [{ type: "text", text: deTeste 
 // O que a abertura diz em portugues serve a quem le (sessao.mjs, app-sem-tela.mjs); o resto e erro de dentro.
 const DITO = /precisa entrar de novo|banco não respondeu|outra janela/;
 const NAO_ABRIU = "não consegui abrir o Plano de Voo agora; tente de novo em instantes";
-const fila = (app) => app.r('JSON.parse(localStorage.getItem("pv:fila") || "[]").length');
+const fila = (app) => app.r("Banco.fila().length");
 
 // abrir(): Promise do app (app-sem-tela.mjs). avisar(texto): o que vai para o stderr. deTeste: o banco e o de mentira.
 export function montarServidor({ abrir, avisar = (t) => process.stderr.write(t + "\n"), deTeste = false }) {

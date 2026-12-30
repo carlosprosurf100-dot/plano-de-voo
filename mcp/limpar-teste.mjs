@@ -114,7 +114,7 @@ async function listasNoBanco(app) {
 // `ids`: as linhas desta rodada (as criadas e as mandadas apagar), conferidas tambem pelo id. As listas de teste sao
 // procuradas pelo nome na configuracao que o banco guarda.
 export async function conferir(app, { ids = [], espera = ESPERA } = {}) {
-  const subiu = await app.esperarFila(espera), naFila = app.r("JSON.parse(localStorage.getItem('pv:fila') || '[]').length"), pendentes = app.r("PV.pendentes");
+  const subiu = await app.esperarFila(espera), naFila = app.r("Banco.fila().length"), pendentes = app.r("PV.pendentes");
   if (!subiu || naFila || pendentes > 0)
     throw new Error(`a fila do app ainda não subiu (${plural(Math.max(naFila, pendentes), "mudança", "mudanças")} sem a confirmação do banco); as linhas de teste podem continuar lá`);
   const { itens, planos } = await acharDeTeste(app);

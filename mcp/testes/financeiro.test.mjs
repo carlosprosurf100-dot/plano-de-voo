@@ -208,7 +208,7 @@ test("IA desligada: ver_hoje e criar_tarefa recusam e nada vai para a fila", asy
     for (const [nome, args] of [["ver_hoje", {}], ["criar_tarefa", { titulo: "Regar" }], ["ver_financeiro", {}], ["marcar_pago", { id: "p2" }], ["o_que_a_ia_mudou", {}]]) {
       assert.equal(await usar(nome, args), DESLIGADA, nome);
     }
-    assert.equal(app.r('localStorage.getItem("pv:fila") || "[]"'), "[]");
+    assert.deepEqual(app.r("Banco.fila()"), []);
     assert.equal(sb.tabelas.itens.size, 0, "nem a repeticao foi gerada");
   }));
 });
@@ -230,7 +230,7 @@ test("IA desligada depois de um pedido preso: a sobra da fila nao sobe", async (
     sb.estado.foraDoAr = false;
     config(sb, { "ia.desligada": true });
     await semGravar(sb, async () => assert.equal(await usar("ver_hoje"), DESLIGADA));
-    assert.equal(app.r('localStorage.getItem("pv:fila")'), "[]", "a sobra e descartada");
+    assert.deepEqual(app.r("Banco.fila()"), [], "a sobra e descartada");
     assert.equal(sb.tabelas.config.get("u1").dados.tema, undefined);
   });
 });
@@ -242,7 +242,7 @@ async function presa(sb, app) {
   app.r('Banco.cfg({ tema: "escuro" }); 0');
   await assentar();
   sb.estado.foraDoAr = false;
-  assert.ok(app.r('localStorage.getItem("pv:fila")').includes("escuro"), "ficou na fila");
+  assert.ok(JSON.stringify(app.r("Banco.fila()")).includes("escuro"), "ficou na fila");
 }
 
 test("IA desligada: a nova tentativa do Banco nao sobe a fila, e a descarta", async (t) => {
@@ -251,7 +251,7 @@ test("IA desligada: a nova tentativa do Banco nao sobe a fila, e a descarta", as
     await presa(sb, app);
     config(sb, { "ia.desligada": true });
     await semGravar(sb, async () => { t.mock.timers.tick(20000); await assentar(); });
-    assert.equal(app.r('localStorage.getItem("pv:fila")'), "[]");
+    assert.deepEqual(app.r("Banco.fila()"), []);
     assert.equal(app.r("PV.pendentes"), 0);
     await semGravar(sb, async () => { t.mock.timers.tick(60000); await assentar(); });
   });
@@ -264,7 +264,7 @@ test("com a IA ligada a nova tentativa sobe a fila", async (t) => {
     t.mock.timers.tick(20000);
     await assentar();
     assert.equal(sb.tabelas.config.get("u1").dados.tema, "escuro");
-    assert.equal(app.r('localStorage.getItem("pv:fila")'), "[]");
+    assert.deepEqual(app.r("Banco.fila()"), []);
   });
 });
 

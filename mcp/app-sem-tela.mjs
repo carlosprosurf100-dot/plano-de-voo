@@ -76,7 +76,7 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
     return t;
   };
   let origem = ORIGEM, fechado = false, varreuEm = "";
-  let enviada = null;  // a mudanca que o Banco esta enviando: a copia de pv:fila[0] no instante do pedido
+  let enviada = null;  // a mudanca que o Banco esta enviando: a copia da primeira da fila no instante do pedido
   const nomes = new Map();  // tabela:id -> nome de quem vai ser excluido (a exclusao nao leva o titulo)
   const recusas = [], tardias = [];  // { origem, titulo, motivo }: o que o banco recusou, e o que ja foi dito
 
@@ -101,7 +101,7 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
       Banco[metodo] = id => { const x = PV[mapa].get(id) || (mapa === "itens" ? PV.arquivo.find(i => i.id === id) : null); lembrarNome(tabela, id, x && x[campo]); return original(id); };
     }`, "sem-tela");
 
-  const fila = () => { try { return JSON.parse(guarda.getItem("pv:fila") || "[]"); } catch { return []; } };
+  const fila = () => dentro("Banco.fila()", "fila");  // a da conta que entrou
   // O Banco poe o aviso em PV.erro durante o envio, e `enviada` e a mudanca que estava indo (nao a primeira da fila de agora).
   const pv = dentro("PV");
   let erroDaPagina = pv.erro;
@@ -139,8 +139,7 @@ export async function abrirApp({ pasta, criarCliente = criarClienteDoMcp }) {
     try { desligada = await iaDesligadaNoBanco(); } catch { return false; }
     if (desligada) {
       for (const op of fila()) recusas.push(recusaDe(op, "o dono desligou a IA"));
-      guarda.setItem("pv:fila", "[]");
-      pv.pendentes = 0;
+      dentro("Banco.esvaziarFila()", "fila");
     }
     return true;
   }

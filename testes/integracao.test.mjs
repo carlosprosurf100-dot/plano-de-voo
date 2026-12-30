@@ -18,7 +18,7 @@ async function recargaCruzada(m) {
   m.sb.estado.leituras = portao();  // as leituras feitas depois nao esperam
   m.sb.estado.gravacoes.abrir();
   await assentar(20);
-  assert.deepEqual(JSON.parse(m.guarda.getItem("pv:fila")), [], "a fila subiu inteira");
+  assert.deepEqual(JSON.parse(m.guarda.getItem("pv:fila:u1")), [], "a fila subiu inteira");
   leituras.abrir();
   await recarga;
   await assentar();
@@ -233,7 +233,7 @@ test("sem internet: guardar, ticar e virar tarefa esperam na fila, e o banco rec
   m.r(`ticarItemDaLista(${J(ids[0])}, true)`);
   m.r(`itemViraTarefa(${J(ids[1])}, { modo: "hoje" })`);
   await assentar(10);
-  assert.ok(JSON.parse(m.guarda.getItem("pv:fila")).length > 0, "esperando na fila");
+  assert.ok(JSON.parse(m.guarda.getItem("pv:fila:u1")).length > 0, "esperando na fila");
   assert.equal(m.sb.tabelas.itens.size, 0, "nada chegou ao banco");
   const local = ids.map(id => m.it(id));
   assert.deepEqual(local.map(i => [i.lista, !!i.feitoEm, i.colecao]), [["colecao", true, lista.id], ["proximas", false, lista.id], ["colecao", false, lista.id]]);
@@ -241,7 +241,7 @@ test("sem internet: guardar, ticar e virar tarefa esperam na fila, e o banco rec
   m.sb.estado.foraDoAr = false;
   await m.r("Banco.voltouRede()");
   await assentar(12);
-  assert.deepEqual(JSON.parse(m.guarda.getItem("pv:fila")), [], "a fila subiu inteira");
+  assert.deepEqual(JSON.parse(m.guarda.getItem("pv:fila:u1")), [], "a fila subiu inteira");
   for (const x of local) assert.deepEqual(m.sb.tabelas.itens.get(x.id).dados, x, x.titulo);
   assert.deepEqual(m.sb.tabelas.config.get("u1").dados["lista." + lista.id], cfgLocal);
   assert.deepEqual(ids.map(id => m.it(id)), local, "e a tela continua igual");

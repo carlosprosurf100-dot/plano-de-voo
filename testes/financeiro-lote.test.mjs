@@ -7,7 +7,7 @@ import { assentar, carregar, guardaFalsa } from "./apoio-integracao.mjs";
 /* guarda que conta as escritas da fila e do cache */
 function guardaContada() {
   const g = guardaFalsa(), conta = { fila: 0, cache: 0 }, original = g.setItem;
-  g.setItem = (k, v) => { if (k === "pv:fila") conta.fila++; if (k === "pv:cache") conta.cache++; original(k, v); };
+  g.setItem = (k, v) => { if (k === "pv:fila:u1") conta.fila++; if (k === "pv:cache") conta.cache++; original(k, v); };
   return Object.assign(g, { conta });
 }
 /* ligada, e com o banco parado na primeira gravacao: o que se conta e so o que a acao escreveu */
@@ -19,7 +19,7 @@ async function pagina(pagamentos = []) {
   m.sb.estado.gravacoes.fechar();
   const zerar = () => { guarda.conta.fila = 0; guarda.conta.cache = 0; m.sb.estado.chamadas.length = 0; };
   zerar();
-  const fila = () => JSON.parse(guarda.getItem("pv:fila") || "[]");
+  const fila = () => JSON.parse(guarda.getItem("pv:fila:u1") || "[]");
   const envios = () => m.sb.estado.chamadas.filter(c => c[0] === "upsert" || c[0] === "delete").length;
   const soltar = async () => { m.sb.estado.gravacoes.abrir(); await assentar(); zerar(); m.sb.estado.gravacoes.fechar(); };
   return { m, guarda, fila, envios, soltar };

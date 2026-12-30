@@ -7,6 +7,7 @@
    - tudo o que vem do banco passa por copia(): os dados chegam congelados;
    - toda mudanca aparece na hora na tela e entra numa FILA guardada no aparelho; a fila sobe em
      ordem e, sem internet, espera a rede voltar (sobrevive a fechar o app);
+   - cada conta tem a sua fila: a de outra conta fica guardada, sem ser aplicada nem enviada, ate ela entrar de novo;
    - duas mudancas do mesmo item na fila viram uma (vale a mais nova);
    - tarefa nunca e trocada as cegas: o que chega e o que ja esta aqui passam por juntarItem
      (avisos.js), igual ao que o banco faz. Depois de subir, a pagina adota o que o banco guardou;
@@ -16,6 +17,8 @@
      lista; PV.donoDe guarda de quem e cada um. Convite, resposta, saida, retrato e nome so mudam por funcao do banco. */
 
 const CHAVE_FILA = "pv:fila", CHAVE_CACHE = "pv:cache";
+/* a fila de uma conta. Sem conta (antes de entrar), a chave antiga, que o ligar() passa para a conta certa */
+const chaveDaFila = conta => (conta ? CHAVE_FILA + ":" + conta : CHAVE_FILA);
 const COLUNAS_COMPARTILHAMENTO = "dono,lista,convidado,estado,nome_lista,ver,colunas,mudado";
 const SEM_INTERNET = "Sem internet: tente de novo com conexão.";
 const SEM_CONEXAO = "Sem conexão. Mostrando o que estava guardado neste aparelho.";
@@ -137,8 +140,24 @@ function criarBanco(cliente, guarda, opcoes) {
   /* A fila mora no aparelho e e relida antes de cada mudanca: duas janelas abertas nao apagam
      a fila uma da outra (achado da revisao de 28/11/2026). */
   let lote = null;  // a fila em memoria enquanto um emLote roda (null = fora de lote)
-  const lerFila = () => lote || ler(CHAVE_FILA, []);
-  const gravarFila = f => { if (lote) lote = f; else gravar(CHAVE_FILA, f); PV.pendentes = f.length; };
+  const lerFila = () => lote || ler(chaveDaFila(dono), []);
+  const gravarFila = f => { if (lote) lote = f; else gravar(chaveDaFila(dono), f); PV.pendentes = f.length; };
+  /* A fila antiga (uma so para o aparelho) passa a ser a da conta `conta`. Se a conta ja tem fila, as antigas vao na
+     frente, e o que mudou de novo depois vale. Sem espaco para as duas copias, tira a antiga antes de gravar; se ainda
+     assim nao couber, ela volta para onde estava. */
+  function migrarFila(conta) {
+    const texto = guarda.getItem(CHAVE_FILA);
+    if (!texto) return;
+    const antiga = ler(CHAVE_FILA, []), destino = chaveDaFila(conta), dela = ler(destino, []);
+    if (!antiga.length) { guarda.removeItem(CHAVE_FILA); return; }
+    const mudaram = new Set(dela.map(chave));
+    const junta = JSON.stringify([...antiga.filter(o => !mudaram.has(chave(o))), ...dela]);
+    try { guarda.setItem(destino, junta); guarda.removeItem(CHAVE_FILA); }
+    catch (e) {
+      guarda.removeItem(CHAVE_FILA);
+      try { guarda.setItem(destino, junta); } catch (e2) { guarda.setItem(CHAVE_FILA, texto); }
+    }
+  }
   const chave = op => op.tabela + ":" + op.id;
   /* o nome do que a operacao mudou, em `toques` (a configuracao nao tem) */
   const toqueDe = op => ({ itens: "i:" + op.id, planos: "p:" + op.id, processos: "pr:" + op.id, pagamentos: "pa:" + op.id, tipos_aviso: "t:" + op.id,
@@ -291,30 +310,40 @@ function criarBanco(cliente, guarda, opcoes) {
   async function enviar() {
     if (enviando || !dono) return;
     enviando = true;
+    const conta = dono;  // a fila que este envio esvazia; se a conta mudar no meio, ele para
+    /* tira a operacao da fila de onde ela saiu. Se o mesmo item mudou de novo no meio, a versao nova fica */
+    const tirar = uid => {
+      if (dono === conta) gravarFila(lerFila().filter(o => o.uid !== uid));
+      else gravar(chaveDaFila(conta), ler(chaveDaFila(conta), []).filter(o => o.uid !== uid));
+    };
     try {
       if (falhou && antesDeReenviar && !(await antesDeReenviar())) { tentarDeNovo(); return; }
       for (;;) {
+        if (dono !== conta) break;
         const op = lerFila()[0];
         if (!op) { falhou = false; break; }
         let r;
         try { r = await executar(op); } catch (e) { r = { error: e }; }
-        /* a RLS recusou (42501 com 403) a mudanca de um item, com o login certo: tentar de novo nao adianta, e a fila presa
-           nunca mais subiria nada. Item que e (ou foi) de outra pessoa: a lista nao esta mais comigo, ou o item saiu dela; a
+        if (dono !== conta) { if (r && !r.error) tirar(op.uid); break; }  // nada vai para a tela da outra conta
+        /* a RLS recusou (42501 com 403) com o login certo: tentar de novo nao adianta, em tabela nenhuma, e a fila presa
+           nunca mais subiria nada. Com a sessao ja de outra conta (outra janela entrou), a mudanca espera a dona voltar.
+           Item que e (ou foi) de outra pessoa: a lista nao esta mais comigo, ou o item saiu dela; a
            mudanca guardada pelo app 4.9.1 nao tem `dono` e e reconhecida pelo donoDe. Com a lista ainda compartilhada, quem
            saiu foi o item (a dona o virou tarefa dela, ou o 4.9.1 tentou tira-lo da lista). O 42501 com 401 e o pedido que saiu
            sem o login (foi com a chave anonima) e o 403 de outro codigo e sessao vencida: continuam sendo tentados. */
-        if (r && r.error && String(r.error.code) === "42501" && statusDe(r, r.error) === 403 && op.tabela === "itens") {
+        const recusada = !!(r && r.error) && String(r.error.code) === "42501" && statusDe(r, r.error) === 403 && await sessaoDe(conta);
+        if (recusada && op.tabela === "itens") {
           const alheio = (op.dono && op.dono !== dono) || PV.donoDe.has(op.id);
           const nome = alheio ? nomeDaListaRecusada(op) : "";
           PV.erro = recadoDaRecusa = alheio && await listaAindaComigo(op) ? "Essa mudança não foi salva: o item saiu da lista."
             : nome ? "A lista " + nome + " não está mais compartilhada com você; essa mudança não foi salva."
             : "Uma mudança não foi salva e foi descartada (" + String(r.error.message || "recusada pelo banco").slice(0, 80) + "). As outras seguiram.";
-          gravarFila(lerFila().filter(o => o.uid !== op.uid));
+          tirar(op.uid);
           continue;
         }
-        if (permanente(r)) {
+        if (recusada || permanente(r)) {
           PV.erro = recadoDaRecusa = "Uma mudança não foi salva e foi descartada (" + String(r.error.message || "recusada pelo banco").slice(0, 80) + "). As outras seguiram.";
-          gravarFila(lerFila().filter(o => o.uid !== op.uid));
+          tirar(op.uid);
           continue;
         }
         if (r && r.error) {
@@ -323,7 +352,7 @@ function criarBanco(cliente, guarda, opcoes) {
           tentarDeNovo();
           break;
         }
-        gravarFila(lerFila().filter(o => o.uid !== op.uid));  // se o mesmo item mudou de novo no meio, a versao nova fica
+        tirar(op.uid);
         // saiu da fila agora: uma leitura que ja tinha comecado traz a versao de antes e nao pode desfazer isto
         if (toqueDe(op)) tocar(toqueDe(op));
         if (op.tabela === "itens" && !op.apagar) await adotarOGravado(op.id, r && r.data, op.soSeNovo);
@@ -334,7 +363,12 @@ function criarBanco(cliente, guarda, opcoes) {
       const antes = PV.pendentes;
       PV.pendentes = lerFila().length;
       if (antes !== PV.pendentes || PV.erro) avisar();
+      if (dono && dono !== conta) enviar();  // a fila de quem entrou enquanto este envio ia
     }
+  }
+  /* o login do aparelho ainda e o desta conta? */
+  async function sessaoDe(conta) {
+    try { const s = await sessao.obter(); return !!s && s.usuario === conta; } catch (e) { return false; }
   }
   /* A linha de item de outra pessoa so vale se e da lista que ela compartilhou comigo e eu aceitei. `donas`: lista -> dona,
      de listasDeOutros() (a leitura inteira faz a conta uma vez so). */
@@ -604,6 +638,25 @@ function criarBanco(cliente, guarda, opcoes) {
     }
   }
 
+  function desligarCanal() {
+    if (canal && cliente.removeChannel) cliente.removeChannel(canal);
+    canal = null; donosOuvidos = ""; temPagamentos = ouvePagamentos = false;
+  }
+  /* nada da conta anterior fica na memoria da pagina (sair, ou outra conta entrando) */
+  function esquecerAMemoria() {
+    desligarCanal();
+    recadoDaRecusa = ""; falhou = false;
+    retratos.limpar();
+    toques.clear();
+    primeiras.clear();
+    PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false;
+    PV.pagamentos = new Map();
+    PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
+    PV.arquivo = []; PV.arquivoJanela = null; PV.erro = ""; PV.pendentes = 0;
+    PV.compartilhamentos = []; PV.pessoas = new Map(); PV.donoDe = new Map();
+    URLS_DE_FOTO.clear();
+  }
+
   return {
     nuvem: true,
     async ligar(aoMudar) {
@@ -611,11 +664,18 @@ function criarBanco(cliente, guarda, opcoes) {
       let quem = null;
       try { quem = await sessao.obter(); } catch (e) { quem = null; }
       if (!quem) { PV.precisaEntrar = true; PV.pronto = false; avisar(); return; }
+      const anterior = dono;
       dono = quem.usuario;
       PV.eu = dono;  // antes de tudo: sem ele, listasDeOutros() fica vazia e esquecerListasQueSairam() tiraria todo item alheio
       PV.precisaEntrar = false;
       PV.email = quem.email;
       const guardado = ler(CHAVE_CACHE, null);
+      migrarFila((guardado && guardado.dono) || dono);  // antes de o cache passar a ser de quem entrou
+      /* outra conta neste aparelho (ou nesta pagina): nada da anterior fica na memoria, mesmo que a leitura falhe */
+      if ((anterior && anterior !== dono) || (guardado && guardado.dono !== dono)) {
+        esquecerAMemoria();
+        PV.pagamentosLidos = PV.pagamentosInteiros = false;
+      }
       if (guardado && guardado.dono === dono) {  // abre na hora com o que tinha; o banco atualiza logo depois
         PV.itens = new Map();
         PV.tipos = new Map(guardado.tipos || []);
@@ -632,9 +692,6 @@ function criarBanco(cliente, guarda, opcoes) {
         aplicarFila();
         PV.pronto = true;
         avisar();
-      } else if (guardado && guardado.dono !== dono) {  // outra conta neste aparelho: as contas da anterior saem ja
-        PV.pagamentos = new Map(); PV.processos = new Map();
-        PV.pagamentosLidos = PV.pagamentosInteiros = false;
       }
       PV.pendentes = lerFila().length;
       await recarregar();
@@ -650,6 +707,9 @@ function criarBanco(cliente, guarda, opcoes) {
     /* o id do dono que esta na conta (null fora dela): as gravacoes guardadas no aparelho so sobem para ele */
     quem() { return dono; },
     idsPendentes() { return lerFila().filter(op => op.tabela === "itens" || op.tabela === "pagamentos").map(op => op.id); },
+    /* a fila desta conta (o MCP a le) e a saida dela sem subir nada (o MCP, com a IA desligada) */
+    fila() { return lerFila().slice(); },
+    esvaziarFila() { gravarFila([]); },
     /* porAdiar: a data mudou pelo Adiar, e nao porque ele a trocou a mao. soSeNovo: veja criarItem.
        Item de outra pessoa (o que ja e dela, ou o novo na lista dela) sobe na linha dela, e so se continua item comum da
        mesma lista dela; senao lanca antes de mudar qualquer coisa. */
@@ -836,22 +896,15 @@ function criarBanco(cliente, guarda, opcoes) {
       await this.ligar();
     },
     async sair() {
-      if (canal && cliente.removeChannel) cliente.removeChannel(canal);
-      canal = null; donosOuvidos = ""; recadoDaRecusa = ""; temPagamentos = ouvePagamentos = false;
+      desligarCanal();
       await sessao.sair();
       gravarFila([]);
       gravar(CHAVE_CACHE, null);
       dono = null;
       doAparelho = [];
-      retratos.limpar();
-      toques.clear();
-      primeiras.clear();
-      PV.itens = new Map(); PV.planos = new Map(); PV.processos = new Map(); PV.cfg = {}; PV.pronto = false; PV.precisaEntrar = true;
-      PV.pagamentos = new Map(); PV.pagamentosLidos = PV.pagamentosInteiros = true;
-      PV.tipos = new Map(); PV.respostas = new Map(); PV.frescoEm = 0; PV.leuEm = 0;
-      PV.arquivo = []; PV.arquivoJanela = null; PV.email = ""; PV.erro = ""; PV.pendentes = 0;  // nada do dono anterior fica na memoria da pagina
-      PV.eu = null; PV.compartilhamentos = []; PV.pessoas = new Map(); PV.donoDe = new Map();
-      URLS_DE_FOTO.clear();
+      esquecerAMemoria();
+      PV.pagamentosLidos = PV.pagamentosInteiros = true;
+      PV.email = ""; PV.eu = null; PV.precisaEntrar = true;
       avisar();
     },
     /* ---- fotos (bucket privado "fotos", pasta do dono) ---- */
@@ -953,6 +1006,8 @@ function criarBancoLocal() {
     primeiraVezDoAparelho() { return Promise.resolve(null); },
     async enviarCodigo() {}, async confirmarCodigo() {}, async sair() {},
     idsPendentes() { return []; },
+    fila() { return []; },
+    esvaziarFila() {},
     /* sem banco nao ha com quem compartilhar */
     async convidar() { throw new Error(LOCAL_NAO_COMPARTILHA); },
     async responderConvite() { throw new Error(LOCAL_NAO_COMPARTILHA); },

@@ -97,20 +97,23 @@ function conexaoChavesDoAparelho(guarda) {
   for (let i = 0; i < guarda.length; i++) chaves.push(guarda.key(i));
   return chaves;
 }
-/* quantas mudancas esperam para subir (pv:fila) */
+/* as filas deste aparelho: uma por conta (pv:fila:<dono>), e a antiga (pv:fila) ainda nao passada para uma */
+function conexaoFilas(guarda) { return conexaoChavesDoAparelho(guarda).filter(k => /^pv:fila(:|$)/.test(String(k))); }
+/* quantas mudancas esperam para subir, de todas as contas: trocar de banco perde todas */
 function conexaoFilaTamanho(guarda) {
-  try { const fila = JSON.parse(guarda.getItem("pv:fila")); return Array.isArray(fila) ? fila.length : 0; } catch (e) { return 0; }
+  return conexaoFilas(guarda).reduce((n, k) => {
+    try { const fila = JSON.parse(guarda.getItem(k)); return n + (Array.isArray(fila) ? fila.length : 0); } catch (e) { return n; }
+  }, 0);
 }
 /* limpo = nada esperando para ser enviado e nenhuma sessao de outro banco */
 function aparelhoLimpo(guarda) {
-  const fila = guarda.getItem("pv:fila");
-  if (fila && fila !== "[]") return false;
+  if (conexaoFilas(guarda).some(k => { const fila = guarda.getItem(k); return fila && fila !== "[]"; })) return false;
   return !conexaoChavesDoAparelho(guarda).some(k => String(k).startsWith("pv-sessao"));
 }
 /* trocar de banco: sai o que e do banco antigo; ficam o aparelho, o lugar, o mapa e o aviso dispensado */
 function limparAparelho(guarda) {
   for (const k of conexaoChavesDoAparelho(guarda)) if (/^pv-sessao/.test(k)) guarda.removeItem(k);
-  for (const k of [CONEXAO_CHAVE, "pv:fila", "pv:cache", "pv:fotos-pendentes"]) guarda.removeItem(k);
+  for (const k of [...conexaoFilas(guarda), CONEXAO_CHAVE, "pv:cache", "pv:fotos-pendentes"]) guarda.removeItem(k);
 }
 
 /* o banco que esta pagina usa; mexe em Conexao */
