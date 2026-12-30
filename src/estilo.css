@@ -182,6 +182,7 @@ img { max-width: 100%; }
   font: 600 .86rem/1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
 .pilula::after { content: ""; position: absolute; inset: -4px 0; }  /* 38 px no desenho, 44 px no toque (o trilho tem folga para isso) */
 .pilula[aria-pressed="true"], .pilula[aria-selected="true"] { background: var(--tinta); border-color: var(--tinta); color: var(--papel); }
+.pilula:disabled { opacity: .4; }
 
 .bt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 10px 16px; border: 1px solid var(--linha); border-radius: var(--raio-p);
   background: var(--folha); color: var(--tinta); font: 600 .95rem/1.1 var(--titulo); letter-spacing: .06em; text-transform: uppercase; text-decoration: none; }

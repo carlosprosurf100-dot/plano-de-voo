@@ -1044,3 +1044,153 @@ test("ficha: item alheio mostra fotos e anexos sem o tirar, e o toque em tirar e
   assert.deepEqual(m.r("[folhaAtual.E.fotos, folhaAtual.E.anexos.length]"), [["u2/f1.png"], 1]);
   assert.deepEqual(m.r("__brindes"), ["Só quem criou a lista muda isso."]);
 });
+
+/* ---------- Avisar antes (5.6) ---------- */
+const SEG = "2027-01-18";  // segunda-feira; 10 dias antes = sexta, 08/01
+const chip = (n, rotulo, ligado) => new RegExp(`data-acao="ficha-avisar" data-v="${n}" aria-pressed="${ligado}">${rotulo}<`);
+const abrirComAvisos = (mais = {}) => { const m = comTarefas(tarefa("a", mais)); m.r('abrirEdicao("a")'); return m; };
+const trechoDoAviso = h => h.slice(h.indexOf('id="e-avisar-trecho"'), h.indexOf('id="e-bloco-trecho"'));
+function outroValor(m, v) {
+  m.r('ACOES["ficha-avisar-outro"]({})');
+  m.preencher({ "e-avisar-dias": v });
+  m.r('ACOES["ficha-avisar-dias"]({})');
+}
+
+test("ficha abre igual com fxNovoEstado", () => {
+  const m = abrirComAvisos({ dia: SEG, avisarAntes: [10] });
+  const E = m.r('{ const x = fxNovoEstado(acharItem("a")); ({ lista: x.comoLista, ab: x.ab, avisar: x.avisar, blocoDia: x.blocoDia, blocoOutro: x.blocoOutro }) }');
+  assert.deepEqual([E.lista, E.avisar, E.ab.avisar, E.blocoDia, E.blocoOutro], ["proximas", [10], [10], SEG, true]);
+  assert.equal(m.r('fxDesenhar({ id: "a", E: fxNovoEstado(acharItem("a")) })'), m.html());
+});
+
+test("linha Avisar antes mostra 1 5 10", () => {
+  const m = abrirComAvisos({ dia: SEG });
+  const h = trechoDoAviso(m.html());
+  assert.match(h, /<span class="rotulo">Avisar antes<\/span>.*?data-ajuda="avisarantes"/);
+  assert.match(h, chip(1, "1 dia", false));
+  assert.match(h, chip(5, "5 dias", false));
+  assert.match(h, chip(10, "10 dias", false));
+  assert.match(h, /data-acao="ficha-avisar-outro"[^>]*>\+ outro</);
+  assert.doesNotMatch(h, /id="e-avisar-dias"| antes: | disabled/);
+  assert.ok(m.r('AJUDA.avisarantes[1].length > 40'));
+});
+
+test("escolher 10 mostra quando toca", () => {
+  const m = abrirComAvisos({ dia: SEG });
+  m.r('ACOES["ficha-avisar"]({ v: "10" })');
+  assert.match(m.html(), chip(10, "10 dias", true));
+  assert.match(m.html(), />10 dias antes: sex, 08\/01 às 09:00</);
+  m.r('ACOES["ficha-avisar"]({ v: "1" })');
+  assert.match(m.html(), />10 dias antes: [^<]*<\/p><p class="sub">1 dia antes: dom, 17\/01 às 09:00</, "o maior primeiro");
+  m.r('ACOES["ficha-avisar"]({ v: "10" })');
+  assert.doesNotMatch(m.html(), /10 dias antes/);
+  // um momento que ja passou
+  const n = abrirComAvisos({ prazo: "2026-12-15T18:30" });
+  n.r('ACOES["ficha-avisar"]({ v: "10" })');
+  assert.match(n.html(), />10 dias antes: sáb, 05\/12 às 18:30 \(já passou: aparece no Hoje\)</);
+});
+
+test("outro valor vira chip escolhido", () => {
+  const m = abrirComAvisos({ dia: SEG });
+  m.r('ACOES["ficha-avisar-outro"]({})');
+  assert.match(m.html(), /<form class="rapido" data-form="ficha-avisar-dias"[^>]*><input type="number" id="e-avisar-dias" min="1" max="365" inputmode="numeric"/);
+  assert.match(m.html(), /data-acao="ficha-avisar-dias">OK</);
+  m.preencher({ "e-avisar-dias": "17" });
+  m.r('FORMS["ficha-avisar-dias"]()');  // o Enter
+  assert.match(m.html(), chip(17, "17 dias", true));
+  assert.match(m.html(), />17 dias antes: sex, 01\/01 às 09:00</);
+  assert.doesNotMatch(m.html(), /id="e-avisar-dias"/, "o campo fecha");
+  assert.ok(m.html().indexOf('data-v="10" aria-pressed') < m.html().indexOf('data-v="17" aria-pressed'), "em ordem");
+});
+
+test("sem data a linha fica desligada", () => {
+  const m = abrirComAvisos();
+  let h = trechoDoAviso(m.html());
+  assert.equal((h.match(/class="pilula"[^>]* disabled>/g) || []).length, 4, "os tres e o + outro");
+  assert.match(h, /Ponha um dia, um lembrete ou um prazo para avisar antes\./);
+  // o prazo digitado liga a linha, sem refazer a folha
+  m.preencher({ "e-prazo": SEG });
+  m.noDocumento("change", { target: { id: "e-prazo", value: SEG } });
+  h = m.el("e-avisar-trecho").innerHTML;
+  assert.match(h, chip(10, "10 dias", false));
+  assert.doesNotMatch(h, /disabled|Ponha um dia/);
+  m.preencher({ "e-prazo": SEG, "e-prazo-hora": "15:00" });
+  m.noDocumento("change", { target: { id: "e-prazo-hora", value: "15:00" } });
+  assert.equal(m.r("folhaAtual.E.prazoHora"), "15:00");
+});
+
+test("sexto valor recusa", () => {
+  const m = abrirComAvisos({ dia: SEG, avisarAntes: [20, 15, 10, 5, 1] });
+  outroValor(m, "30");
+  assert.equal(m.r("__brindes").pop(), "No máximo 5 avisos por tarefa.");
+  assert.deepEqual(m.r("folhaAtual.E.avisar"), [20, 15, 10, 5, 1]);
+  for (const v of ["0", "366", "1.5", ""]) {
+    outroValor(m, v);
+    assert.equal(m.r("__brindes").pop(), "Use de 1 a 365 dias.", v);
+  }
+  assert.deepEqual(m.r("folhaAtual.E.avisar"), [20, 15, 10, 5, 1]);
+});
+
+test("salvar grava avisarAntes ordenado", async () => {
+  const m = abrirComAvisos({ dia: SEG });
+  m.r('ACOES["ficha-avisar"]({ v: "1" }); ACOES["ficha-avisar"]({ v: "10" })');
+  outroValor(m, "17");
+  await m.r('salvarItem("a")');
+  assert.deepEqual(ultimo(m, "a").avisarAntes, [17, 10, 1]);
+  // tirar todos grava null; nao mexer deixa como esta
+  m.r('abrirEdicao("a"); for (const v of ["17", "10", "1"]) ACOES["ficha-avisar"]({ v })');
+  await m.r('salvarItem("a")');
+  assert.equal(ultimo(m, "a").avisarAntes, null);
+});
+
+test("tirar a data no salvar tira os avisos", async () => {
+  const m = abrirComAvisos({ dia: SEG, avisarAntes: [10] });
+  m.preencher({ "e-dia": "" });
+  await m.r('salvarItem("a")');
+  assert.deepEqual([ultimo(m, "a").dia, ultimo(m, "a").avisarAntes], [null, null]);
+});
+
+test("mudar so o aviso numa repeticao pergunta esta ou proximas", async () => {
+  const m = comSerie();
+  m.r('abrirEdicao("r-s1-20261210"); ACOES["ficha-avisar"]({ v: "10" })');
+  assert.equal(await m.r('salvarItem("r-s1-20261210")'), false);
+  assert.deepEqual(gravados(m, "r-s1-20261210"), []);
+  assert.match(m.html(), /Mudar só esta ou esta e as próximas\?/);
+  m.semTrava(); m.r('ACOES["serie-salvar"]({ id: "r-s1-20261210", v: "proximas" })');
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual([m.it("r-s1-20261210").avisarAntes, m.it("r-s1-20270110").avisarAntes, m.r('PV.cfg["serie.s1"].modelo.avisarAntes')], [[10], [10], [10]]);
+  assert.ok(!m.it("r-s1-20261110").avisarAntes, "a anterior fica como estava");
+});
+
+test("dica da repeticao semanal", () => {
+  const m = abrirComAvisos({ dia: SEG, avisarAntes: [10] });
+  assert.doesNotMatch(m.html(), /Com esta repetição/);
+  m.r('ACOES["ficha-repetir"]({ v: "semana" })');
+  assert.match(trechoDoAviso(m.html()), /Com esta repetição, avisos de 7 dias ou mais só aparecem no Hoje, sem tocar\./);
+});
+
+test("comoLista desenha a ficha como a lista pre-escolhida", () => {
+  const m = comTarefas(tarefa("a", { lista: "entrada", dia: SEG }));
+  const h = m.r('{ const it = acharItem("a"); fxDesenhar({ id: "a", E: fxNovoEstado(it, Object.assign({}, it, { lista: "referencia" })) }) }');
+  assert.match(h, /<span class="dobra-titulo">Pasta/);
+  assert.doesNotMatch(h, /<span class="dobra-titulo">(Quando|Ligações|Onde e quanto)/);
+  assert.match(h, /<option value="referencia" selected>/);
+  assert.equal(m.r('{ const it = acharItem("a"); fxNovoEstado(it, Object.assign({}, it, { lista: "referencia" })).ab.lista }'), "entrada", "o salvar compara com o que a tarefa e");
+});
+
+test("texto passa por esc", () => {
+  const m = abrirComAvisos({ titulo: RUIM, dia: SEG, avisarAntes: [10] });
+  assert.match(trechoDoAviso(m.html()), />10 dias antes: sex, 08\/01 às 09:00</);
+  assert.ok(!m.html().includes("<img src=x"));
+  assert.match(m.html(), /&quot;&gt;&lt;img src=x onerror=1&gt;/);
+});
+
+test("agente de IA escolhido e ainda nao salvo: a secao aparece e o salvar marca", async () => {
+  const m = comTarefas(tarefa("a", { lista: "entrada" }));
+  m.r(`{ const it = acharItem("a"), E = fxNovoEstado(it, Object.assign({}, it, { lista: "proximas", ia: { estado: "mandar", agente: "Claude", link: "", pedido: "Fazer isso" } }));
+    const f = { E, id: "a", cheia: true }; f.desenhar = () => fxDesenhar(f); abrirFolha(f); }`);
+  assert.match(m.html(), /id="e-ia-agente" value="Claude"/);
+  await m.r('salvarItem("a")');
+  const g = ultimo(m, "a");
+  assert.deepEqual([g.lista, g.ia.estado, g.ia.agente, g.ia.pedido], ["proximas", "mandar", "Claude", "Fazer isso"]);
+});

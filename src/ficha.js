@@ -27,6 +27,7 @@ registrarAjuda({
   fonde: ["Onde e quanto", "Onde dá para fazer (vários lugares), quantos minutos leva, quantas milhas vale (100, 250 ou 500), a rota e a subcategoria, se é o sapo do dia e se é rotina."],
   rotinamarca: ["Rotina", "Marca esta tarefa como rotina: no Hoje, ela vai para o bloco Rotina, no fim, em vez de Planos de voo ou Tarefas avulsas. O que se repete já vem marcado; desmarque se não quiser. Numa repetição, você escolhe se a mudança vale só para esta ou também para as próximas."],
   fligacoes: ["Ligações", "A que plano de voo e escala a tarefa pertence, o processo que ela acompanha, o agente de IA que a faz e de quem você está esperando algo. No alto fica a lista do que está ligado a ela (o plano, a escala, a tarefa-mãe, os passos e o processo): toque num deles para abrir."],
+  avisarantes: ["Avisar antes", "Avisos alguns dias antes da data (lembrete, dia ou prazo). Tocam como o lembrete e aparecem no Hoje. Nunca concluem, movem nem mudam a data da tarefa."],
   maisficha: ["Mais opções", "Virar tarefa, no passo de um plano ou no item de uma lista, leva para Próximas ações. Virar plano abre o assistente com esta tarefa como destino; se um plano em voo já nasceu dela, Abrir o plano de voo leva até ele. Virar anotação guarda como material de consulta, sem data. Virar processo junta a um caso que você acompanha. Lixo manda para o lixo, com Desfazer; na lixeira, apaga de vez."],
 });
 
@@ -57,21 +58,28 @@ function fxTela(it) {
     rep: ["proximas", "aguardando"].includes(it.lista) ? fxRepDaRegra(serie && serie.regra) : null,  // null = sem o campo Repetir
     fotos: (it.fotos || []).filter(Boolean), anexos: copia((it.anexos || []).filter(a => a && a.caminho)),
     ia: ia ? { agente: ia.agente || "", link: ia.link || "", pedido: ia.pedido || "" } : null,
+    avisar: normalizarAvisarAntes(it.avisarAntes),
   };
 }
 /* A ficha aberta deste item na pilha (a de cima, se houver mais de uma), ou null. */
 const fxFichaDe = id => [...pilhaDeFolhas].reverse().find(f => f.E && f.id === id) || null;
 const fxAberta = () => (folhaAtual && folhaAtual.E ? folhaAtual : null);
 
+/* O estado de uma ficha que abre. comoFica: a tarefa como ela vai aparecer (a triagem ja escolheu lista, datas...); E.ab
+   continua sendo a tarefa como ela e, e o salvar grava a diferenca. comoLista: a lista que manda no desenho. */
+function fxNovoEstado(it, comoFica = it) {
+  const E0 = copia(it), ab = fxTela(copia(it)), hoje = diaISO();
+  const E = Object.assign(fxTela(comoFica), { E0, ab, comoLista: comoFica.lista, abertaEm: hoje, diaDoBloco: "", novaSub: false, subNome: "", ordenando: false, passoNovo: "",
+    avisarOutro: false, avisarDias: "", perguntaSerie: false, forcar: null, enviando: 0, hist: { estado: "nada", linhas: [] } });
+  E.blocoDia = E.blocoEm || (E.dia > hoje ? E.dia : hoje);  // o dia que o campo Bloco mostra (o do bloco, ou o Fazer no dia que nao chegou)
+  E.blocoOutro = E.blocoDia !== hoje && E.blocoDia !== diaMais(agora(), 1);
+  return E;
+}
 function abrirEdicao(id) {
   const it = acharItem(id);
   if (!it) return;
   if (folhaAtual && folhaAtual.E && folhaAtual.id === id) return redesenharFolha("#nenhum");
-  const E0 = copia(it), ab = fxTela(E0), hoje = diaISO();
-  const E = Object.assign(fxTela(it), { E0, ab, abertaEm: hoje, diaDoBloco: "", novaSub: false, subNome: "", ordenando: false, passoNovo: "",
-    perguntaSerie: false, forcar: null, enviando: 0, hist: { estado: "nada", linhas: [] } });
-  E.blocoDia = E.blocoEm || (E.dia > hoje ? E.dia : hoje);  // o dia que o campo Bloco mostra (o do bloco, ou o Fazer no dia que nao chegou)
-  E.blocoOutro = E.blocoDia !== hoje && E.blocoDia !== diaMais(agora(), 1);
+  const E = fxNovoEstado(it);
   const f = { E, id, cheia: true, classe: "ficha-tarefa", guardar() { fxGuardar(E); }, opcoesDosPassos: () => ({ ordenando: E.ordenando }) };
   f.desenhar = () => fxDesenhar(f);
   botoesMudaram();
@@ -83,7 +91,7 @@ function fxGuardar(E) {
   const ler = (sel, k) => { if (temCampo(sel)) E[k] = valor(sel); };
   ler("#e-titulo", "titulo"); ler("#e-nota", "nota"); ler("#e-lista", "lista"); ler("#e-quando", "quando");
   ler("#e-prazo", "prazo"); ler("#e-prazo-hora", "prazoHora"); ler("#e-min", "minutos"); ler("#e-quem", "quem");
-  ler("#e-sub-novo", "passoNovo"); ler("#e-sub-nome", "subNome");
+  ler("#e-sub-novo", "passoNovo"); ler("#e-sub-nome", "subNome"); ler("#e-avisar-dias", "avisarDias");
   if (temCampo("#e-alarme")) { const v = valor("#e-alarme"); if (v !== FX_SO_NESTA) E.alarme = v; }
   if (temCampo("#e-plano")) { const [p, e] = String(valor("#e-plano")).split("|"); E.plano = p || null; E.escala = (p && e) || null; }
   if (E.rep && E.rep.tipo === "mes" && temCampo("#e-rep-dia")) E.rep.diaDoMes = Number(valor("#e-rep-dia")) || null;
@@ -164,7 +172,7 @@ function fxEscolherDiaDoBloco(E, v) {
   fxPoeDia(E, E.dia, E.diaDoBloco);  // o campo Fazer no dia mostra o dia (o fxGuardar le os dois campos)
 }
 function fxCampoBloco(E) {
-  if (!ATIVAS.includes(E.ab.lista) || E.ab.lista === "referencia") return "";
+  if (!ATIVAS.includes(E.comoLista) || E.comoLista === "referencia") return "";
   if (E.quando) {  // com horario, o horario manda: so diz em que bloco ele cai
     const b = E.quando.slice(0, 10) === diaISO() ? blocoNaHora(E.quando) : null;
     return b ? `<p class="sub">No bloco do horário: ${esc(b.nome)} ${ajuda("bloco")}</p>` : "";
@@ -192,6 +200,31 @@ function fxCampoRepetir(E) {
     ${R.tipo === "semana" ? `<div class="trilho" role="group" aria-label="Dias da semana">${DIAS_DA_REPETICAO.map((n, d) => pil("ficha-repetir-dia", d, n, R.dias.includes(d))).join("")}</div>` : ""}
     ${R.tipo === "mes" ? campo("No dia do mês", `<input type="number" id="e-rep-dia" min="1" max="31" inputmode="numeric" value="${esc(R.diaDoMes || "")}">`) : ""}</div>`;
 }
+/* Avisar antes (antecipados.js): os atalhos e os valores ja escolhidos viram chips; abaixo, quando cada um toca, contado
+   da data que esta na tela. Sem data, a linha fica desligada. */
+const fxEmDias = n => `${n} ${n === 1 ? "dia" : "dias"}`;
+const fxDataNaTela = E => ({ quando: E.quando, dia: E.dia, prazo: fxPrazo(E) });
+function fxTrechoAvisar(E) {
+  const naTela = fxDataNaTela(E), tem = !!ancoraDoAviso(naTela), desligado = tem ? "" : " disabled";
+  const chips = [...new Set(AVISAR_RAPIDOS.concat(E.avisar))].sort((a, b) => a - b)
+    .map(n => `<button type="button" class="pilula" data-acao="ficha-avisar" data-v="${n}" aria-pressed="${E.avisar.includes(n)}"${desligado}>${fxEmDias(n)}</button>`).join("");
+  let h = `<div class="trilho" role="group" aria-label="Avisar antes">${chips}<button type="button" class="pilula" data-acao="ficha-avisar-outro" aria-expanded="${tem && !!E.avisarOutro}"${desligado}>+ outro</button></div>`;
+  if (!tem) return campo("Avisar antes", h + '<p class="sub">Ponha um dia, um lembrete ou um prazo para avisar antes.</p>', "avisarantes");
+  if (E.avisarOutro) h += `<form class="rapido" data-form="ficha-avisar-dias" autocomplete="off" novalidate><input type="number" id="e-avisar-dias" min="${AVISAR_ANTES.min}" max="${AVISAR_ANTES.max}" inputmode="numeric" aria-label="Quantos dias antes" enterkeyhint="done" value="${esc(E.avisarDias)}"><button type="button" class="bt" data-acao="ficha-avisar-dias">OK</button></form>`;
+  h += E.avisar.map(n => {
+    const m = momentoDoAviso(naTela, n);
+    return `<p class="sub">${fxEmDias(n)} antes: ${esc(dataDoAviso(m))}${msDoQuando(m) <= agora() ? " (já passou: aparece no Hoje)" : ""}</p>`;
+  }).join("");
+  const dica = E.rep && E.rep.tipo ? dicaDaSerie(E.avisar, fxRegraDoRep(E.rep)) : "";
+  return campo("Avisar antes", h + (dica ? `<p class="sub">${esc(dica)}</p>` : ""), "avisarantes");
+}
+/* Poe o valor (ou, se ja esta, deixa). false = recusado, e nada muda. */
+function fxPorAviso(E, n) {
+  const novo = E.avisar.includes(n) ? E.avisar : E.avisar.concat(n), erro = erroDoAvisarAntes(novo);
+  if (erro) { brinde(erro); return false; }
+  E.avisar = normalizarAvisarAntes(novo);
+  return true;
+}
 /* Os trechos do Quando que dependem do dia e do lembrete: cada um num envoltorio (.trecho) que fxRefazerQuando refaz. */
 /* A estrela de outro dia continua valendo (marcadaParaHojeEm); a ficha diz de quando ela e (4.8.2, 18/12/2026). */
 const fxEstrelaDe = d => (dataCurta(d) === "ontem" ? "marcada ontem" : `marcada em ${dataCurta(d)}`);
@@ -207,10 +240,11 @@ function fxCorpoQuando(it, E) {
     campo("Lembrete: dia e hora (toca)", `<input type="datetime-local" id="e-quando" value="${esc(E.quando)}">`, "lembrete") +
     `<div class="trecho" id="e-lembrete-extra">${fxTrechoLembrete(it, E)}</div>` +
     `<div class="linha2">${campo("Prazo", `<input type="date" id="e-prazo" value="${esc(E.prazo)}">`, "prazo")}${campo("Hora do prazo", `<input type="time" id="e-prazo-hora" value="${esc(E.prazoHora)}">`)}</div>` +
+    `<div class="trecho" id="e-avisar-trecho">${fxTrechoAvisar(E)}</div>` +
     `<div class="trecho" id="e-bloco-trecho">${fxCampoBloco(E)}</div>` + (E.rep ? fxCampoRepetir(E) : "");
 }
-/* Mexeu no dia, no lembrete ou no Outro dia do bloco: o estado acompanha e so os trechos que dependem deles sao refeitos
-   (a estrela, a dica da grade, o tipo de aviso, o Bloco). O campo em que ele digita nunca e refeito nem perde o foco:
+/* Mexeu no dia, no lembrete, no prazo ou no Outro dia do bloco: o estado acompanha e so os trechos que dependem deles sao refeitos
+   (a estrela, a dica da grade, o tipo de aviso, o Avisar antes, o Bloco). O campo em que ele digita nunca e refeito nem perde o foco:
    no PC o Chromium manda um change a cada tecla num campo de data, e refazer a folha inteira jogava fora o resto do que
    ele digitava (o "5" de "15" ia para lugar nenhum). O seletor do celular manda um change so, pelo mesmo caminho. */
 function fxRefazerQuando(f, campoId) {
@@ -219,6 +253,7 @@ function fxRefazerQuando(f, campoId) {
   const trocar = (id, html) => { const el = document.getElementById(id); if (el) { el.innerHTML = html; mostrarEscolhidas(el); } };
   trocar("e-hoje-linha", fxTrechoHoje(E));
   trocar("e-lembrete-extra", fxTrechoLembrete(it, E));
+  trocar("e-avisar-trecho", fxTrechoAvisar(E));
   if (campoId === "e-bloco-dia") trocar("e-bloco-lista", fxListaDeBlocos(E));  // o campo do Outro dia mora no Bloco
   else trocar("e-bloco-trecho", fxCampoBloco(E));
 }
@@ -227,7 +262,7 @@ function fxRefazerQuando(f, campoId) {
 /* A mae (passos.js) voa a soma dos passos: no lugar das milhas, uma linha que diz isso. O valor guardado nela fica (o
    Salvar nao o toca) e o controle volta se ela perder os passos. */
 function fxCorpoOnde(E, it) {
-  const L = E.ab.lista, anot = L === "referencia", rota = rotaPorId(E.rota), sub = rota ? subDaRota(rota.id, E.sub) : null;
+  const L = E.comoLista, anot = L === "referencia", rota = rotaPorId(E.rota), sub = rota ? subDaRota(rota.id, E.sub) : null;
   const pil = (acao, v, rot, on) => `<button type="button" class="pilula" data-acao="${acao}" data-v="${esc(v)}" aria-pressed="${on}">${esc(rot)}</button>`;
   const trilho = (rotulo, html) => `<div class="trilho" role="group" aria-label="${rotulo}">${html}</div>`;
   let h = "";
@@ -337,10 +372,11 @@ function fxOpcoesDePlano(it, E) {
   return h;
 }
 function fxCorpoLigacoes(it, E) {
-  const L = E.ab.lista;
+  const L = E.comoLista;
   /* a lista do que esta ligado vem primeiro (4.5): plano, escala, mae, passos e processo */
   let h = mpLigacoesDaFicha(it) + (L !== "origem" ? campo("Plano de voo e escala", `<select id="e-plano">${fxOpcoesDePlano(it, E)}</select>`, "planos") : "");
-  h += iaSecaoDaFicha(E.ia && it.ia ? Object.assign({}, it, { ia: Object.assign({}, it.ia, E.ia) }) : it);
+  /* o agente escolhido e ainda nao salvo (a triagem) tambem mostra a secao */
+  h += iaSecaoDaFicha(Object.assign({}, it, { lista: L }, E.ia ? { ia: Object.assign({}, it.ia || { estado: "mandar", ajustes: [] }, E.ia) } : {}));
   h += campo("Esperando de quem", `<input type="text" id="e-quem" value="${esc(E.quem)}" autocomplete="off" placeholder="Nome da pessoa ou empresa">`, "aguardando");
   return h;
 }
@@ -437,7 +473,7 @@ function fxDesenhar(f) {
   E.antesDoDia = null;  // a folha refeita comeca outra edicao do dia (fxDiaDigitado)
   if (!it) return cabecalhoFolha("Tarefa", "ficha") + vazio("Não está mais aqui", "Este item foi apagado em outro aparelho.") +
     rodape('<button type="button" class="bt forte" data-acao="fechar-folha">Fechar</button>');
-  const L = E.ab.lista, id = esc(it.id), passo = L === "passo", origem = L === "origem", anot = L === "referencia", feita = !!it.feitoEm;
+  const L = E.comoLista, id = esc(it.id), passo = L === "passo", origem = L === "origem", anot = L === "referencia", feita = !!it.feitoEm;
   const soItem = L === "colecao";  // o so item de uma lista: titulo, detalhes, a lista, fotos e anexos; nada de data, milhas, plano ou concluir
   const alheio = PV.donoDe.has(it.id);  // item da lista de outra pessoa: nao muda de lista (a lista vira texto)
   const aviso = FX_AVISOS[L] ? `<p class="sub">${FX_AVISOS[L][0]} ${ajuda(FX_AVISOS[L][1])}</p>` : "";
@@ -483,7 +519,7 @@ function fxLerRepetir(E) {
   const regra = fxRegraDoRep(E.rep);
   return regra ? { regra } : { regra: null, erro: E.rep.tipo === "semana" ? "Escolha pelo menos um dia da semana." : "Escolha o dia do mês, de 1 a 31." };
 }
-/* Os campos do modelo que ele mudou na tela (os que perguntam). Datas, lista e alarme nunca perguntam. */
+/* Os campos do modelo que ele mudou na tela (os que perguntam). Datas, lista e alarme nunca perguntam; o Avisar antes sim. */
 function fxConteudoMudado(E) {
   const A = E.ab, m = [];
   if ((fxTitulo(E) || A.titulo) !== A.titulo) m.push("titulo");
@@ -495,6 +531,7 @@ function fxConteudoMudado(E) {
   if (E.ctxs && !mesmosLugares(E.ctxs, A.ctxs)) m.push("lugares");
   if (E.quem.trim() !== A.quem.trim()) m.push("quem");
   if (E.rotina !== A.rotina) m.push("rotina");
+  if (String(E.avisar) !== String(A.avisar)) m.push("avisarAntes");
   return m;
 }
 function fxPerguntaSerie(id) {
@@ -557,6 +594,7 @@ async function salvarItem(id, extra = {}) {
   if (E.nota.trim() !== A.nota.trim()) it.nota = E.nota.trim();
   if (E.ctxs && !mesmosLugares(E.ctxs, A.ctxs)) porLugares(it, E.ctxs);  // o id de um local apagado fica, se ele nao mexeu
   if ((Number(E.minutos) || null) !== (Number(A.minutos) || null)) it.minutos = Math.min(600, Math.max(1, Math.round(Number(E.minutos)))) || null;
+  if (E.ia && !A.ia && !iaDe(it)) iaMarcar(it, E.ia);  // o agente escolhido antes de a tarefa ter um
   if (E.quem.trim() !== A.quem.trim()) it.quem = E.quem.trim();
   if (f === folhaAtual) iaGravarDaFicha(it, A.ia);
   /* fotos e anexos: so os que ele tirou saem; os que chegaram por outro aparelho ficam */
@@ -591,6 +629,8 @@ async function salvarItem(id, extra = {}) {
     if (!fxMesmoAlarme(E.alarme, A.alarme)) it.alarme = E.alarme;
     const prazo = fxPrazo(E);  // hora sem data nao guarda nada
     if (prazo !== fxPrazo(A)) it.prazo = prazo || null;
+    const temData = !!ancoraDoAviso(it), av = temData ? E.avisar : [];  // sem data nao ha aviso
+    if (String(av) !== String(A.avisar) || (!temData && it.avisarAntes)) it.avisarAntes = av.length ? av : null;
   }
   if (E.rota !== A.rota) it.rota = E.rota || null;
   if (E.sub !== A.sub) it.sub = E.sub || null;
@@ -918,6 +958,20 @@ registrarAcoes({
       botoesMudaram();
     });
   },
+  "ficha-avisar"(d) {
+    const n = Number(d.v);
+    fxMexer(E => {
+      if (!E.avisar.includes(n)) return fxPorAviso(E, n);
+      E.avisar = E.avisar.filter(x => x !== n);
+    });
+  },
+  "ficha-avisar-outro"() { fxMexer(E => { E.avisarOutro = true; }, "#e-avisar-dias"); },
+  "ficha-avisar-dias"() {
+    fxMexer(E => {
+      if (!fxPorAviso(E, Number(E.avisarDias))) return false;
+      E.avisarOutro = false; E.avisarDias = "";
+    });
+  },
   "ficha-sapo"() { fxMexer(E => { E.sapo = !E.sapo; }); },
   "ficha-rotina"() { fxMexer(E => { E.rotina = !E.rotina; }); },
   /* Passos: cada passo e uma tarefa (a caixa conclui pelo concluir, o titulo abre a ficha dele) */
@@ -1027,14 +1081,15 @@ registrarForms({
   /* Enter no campo do proximo passo (ficha e Dividir): cria o passo e o campo continua pronto */
   "passo-novo"() { fxAdicionarPasso(folhaAtual && folhaAtual.id); return "folha"; },
   "ficha-sub-nova"() { ACOES["ficha-sub-nova"]({}); return "folha"; },
+  "ficha-avisar-dias"() { ACOES["ficha-avisar-dias"]({}); return "folha"; },
 });
 
-/* Mexeu no dia, no lembrete ou no Outro dia do bloco: a folha acompanha (a estrela, o bloco, o tipo de aviso), sem
+/* Mexeu no dia, no lembrete, no prazo ou no Outro dia do bloco: a folha acompanha (a estrela, o bloco, os avisos), sem
    refazer o campo em que ele digita (fxRefazerQuando). */
 if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("change", ev => {
     const el = ev.target, f = fxAberta();
-    if (!f || !el || !/^e-(dia|quando|bloco-dia)$/.test(el.id || "")) return;
+    if (!f || !el || !/^e-(dia|quando|bloco-dia|prazo|prazo-hora)$/.test(el.id || "")) return;
     fxGuardar(f.E);
     fxRefazerQuando(f, el.id);
   });
