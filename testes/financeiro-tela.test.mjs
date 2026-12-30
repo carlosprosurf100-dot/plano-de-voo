@@ -306,3 +306,18 @@ test("em Todos o bloco é a seção, nunca o financeiro inteiro", () => {
   assert.deepEqual(r, ["secao", "vazio"]);
   assert.match(tela(m), /<section class="fin-bloco"><h2 class="fin-nome">Pessoal<\/h2>/);
 });
+
+test("toque dobrado no Paguei da ficha não desfaz o pago de outro aparelho", () => {
+  for (const valor of ["120,00", "abc"]) {  // recusa do Paguei e recusa ao salvar: as duas redesenham o botao
+    const m = pagina({ cfg: PESSOAL, pagamentos: meus() });
+    m.r('abrirPagamento("p1")');
+    m.r('PV.pagamentos.get("p1").pagoEm = "2027-01-07"');  // pago em outro aparelho com a ficha aberta
+    m.preencher({ "pag-para": "Luz", "pag-valor": valor, "pag-data": "2027-01-05", "pag-obs": "", "pag-grupo": "g-eu", "pag-categoria": "c-luz", "pag-dia": "2027-01-08" });
+    toca(m, "pag-paguei");
+    assert.match(m.html(), /id="pag-erro"[^]*data-acao="pag-nao-pago"/);
+    m.preencher({ "pag-para": "Luz", "pag-valor": "120,00", "pag-data": "2027-01-05", "pag-obs": "", "pag-grupo": "g-eu", "pag-categoria": "c-luz" });
+    m.r('ACOES["pag-nao-pago"]({})');  // o segundo toque do mesmo dedo
+    assert.equal(pg(m, "p1").pagoEm, "2027-01-07", valor);
+    assert.notEqual(m.r("folhaAtual"), null, valor);
+  }
+});

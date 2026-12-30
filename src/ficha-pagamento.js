@@ -72,6 +72,7 @@ function abrirPagamento(id, { financeiro: finId } = {}) {
 }
 const pagAberta = () => (folhaAtual && folhaAtual.P ? folhaAtual.P : null);
 function pagErro(P, texto) {
+  botoesMudaram();  // a folha refeita pode trocar Paguei por Nao foi pago debaixo do dedo
   P.erro = texto;
   redesenharFolha("#nenhum");
   const el = document.getElementById("pag-erro");
