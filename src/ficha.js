@@ -211,9 +211,11 @@ function fxTrechoAvisar(E) {
   let h = `<div class="trilho" role="group" aria-label="Avisar antes">${chips}<button type="button" class="pilula" data-acao="ficha-avisar-outro" aria-expanded="${tem && !!E.avisarOutro}"${desligado}>+ outro</button></div>`;
   if (!tem) return campo("Avisar antes", h + '<p class="sub">Ponha um dia, um lembrete ou um prazo para avisar antes.</p>', "avisarantes");
   if (E.avisarOutro) h += `<form class="rapido" data-form="ficha-avisar-dias" autocomplete="off" novalidate><input type="number" id="e-avisar-dias" min="${AVISAR_ANTES.min}" max="${AVISAR_ANTES.max}" inputmode="numeric" aria-label="Quantos dias antes" enterkeyhint="done" value="${esc(E.avisarDias)}"><button type="button" class="bt" data-acao="ficha-avisar-dias">OK</button></form>`;
+  /* o aviso que passou so aparece no Hoje enquanto o dia da tarefa nao chegou (avisosDoItem) */
+  const passou = diaISO() < ancoraDoAviso(naTela).slice(0, 10) ? " (já passou: aparece no Hoje)" : " (já passou)";
   h += E.avisar.map(n => {
     const m = momentoDoAviso(naTela, n);
-    return `<p class="sub">${fxEmDias(n)} antes: ${esc(dataDoAviso(m))}${msDoQuando(m) <= agora() ? " (já passou: aparece no Hoje)" : ""}</p>`;
+    return `<p class="sub">${fxEmDias(n)} antes: ${esc(dataDoAviso(m))}${msDoQuando(m) <= agora() ? passou : ""}</p>`;
   }).join("");
   const dica = E.rep && E.rep.tipo ? dicaDaSerie(E.avisar, fxRegraDoRep(E.rep)) : "";
   return campo("Avisar antes", h + (dica ? `<p class="sub">${esc(dica)}</p>` : ""), "avisarantes");
@@ -540,10 +542,14 @@ function fxPerguntaSerie(id) {
     <div class="escolhas">${op("esta", "Só esta", "As outras repetições ficam como estão.")}${op("proximas", "Esta e as próximas", "Vale também para as que vêm depois desta e para as que ainda vão nascer.")}</div></div>`;
 }
 /* O que a ficha muda na repeticao antes de gravar o item. Devolve o que fazer depois de grava-lo (ou null). */
-function fxRepeticaoAoSalvar(it, { rep, repMudou, serie, conteudo, resposta }) {
+function fxRepeticaoAoSalvar(it, { rep, repMudou, serie, conteudo, resposta, avisar }) {
   if (serie && repMudou) return mudarRegraDaOcorrencia(it, serie, rep.regra, conteudo);
   if (!serie && repMudou && rep.regra && ["proximas", "aguardando"].includes(it.lista)) return criarSerieDoItem(it, rep.regra);
-  if (serie && resposta === "proximas" && conteudo.length) return () => aplicarNasProximas(it, conteudo);
+  if (serie && resposta === "proximas" && conteudo.length) {
+    /* esta pode ter perdido a data, e com ela os avisos; as proximas tem as datas delas: levam o que ele escolheu */
+    const escolhido = Object.assign({}, it, { avisarAntes: avisar.length ? avisar : null });
+    return () => aplicarNasProximas(escolhido, conteudo);
+  }
   return null;
 }
 
@@ -648,7 +654,7 @@ async function salvarItem(id, extra = {}) {
   if (it.lista !== antes.lista || it.plano !== antes.plano || it.escala !== antes.escala) delete it.depois;
   if (it.sapo) for (const o of PV.itens.values()) if (o.id !== it.id && o.sapo && !o.feitoEm) { o.sapo = false; Banco.item(o); }
   if (it.lista === "referencia") paraAnotacao(it);  // virou anotacao (ou ja era): nada de data, plano ou lembrete
-  const depois = fxRepeticaoAoSalvar(it, { rep, repMudou, serie, conteudo, resposta: extra.serie });
+  const depois = fxRepeticaoAoSalvar(it, { rep, repMudou, serie, conteudo, resposta: extra.serie, avisar: E.avisar });
   try { Banco.item(it); } catch (e) {
     for (const k of Object.keys(it)) if (!(k in comoEra)) delete it[k];
     Object.assign(it, comoEra);

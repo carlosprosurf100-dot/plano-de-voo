@@ -1194,3 +1194,27 @@ test("agente de IA escolhido e ainda nao salvo: a secao aparece e o salvar marca
   const g = ultimo(m, "a");
   assert.deepEqual([g.lista, g.ia.estado, g.ia.agente, g.ia.pedido], ["proximas", "mandar", "Claude", "Fazer isso"]);
 });
+
+test("aviso passado com a data a frente aparece no Hoje", () => {
+  const m = abrirComAvisos({ dia: "2026-12-15", avisarAntes: [10] });
+  assert.match(m.html(), />10 dias antes: sáb, 05\/12 às 09:00 \(já passou: aparece no Hoje\)</);
+});
+
+test("aviso passado com a data hoje so diz ja passou", () => {
+  for (const [dia, linha] of [[HOJE, "qua, 09/12"], ["2026-12-08", "seg, 07/12"]]) {  // hoje e no passado
+    const m = abrirComAvisos({ dia, avisarAntes: [1] });
+    assert.match(m.html(), new RegExp(`>1 dia antes: ${linha} às 09:00 \\(já passou\\)<`), dia);
+    assert.doesNotMatch(m.html(), /aparece no Hoje\)/, dia);
+  }
+});
+
+test("tirar a data desta e valer para as proximas leva os avisos escolhidos", async () => {
+  const m = comSerie();
+  m.r('abrirEdicao("r-s1-20261210"); ACOES["ficha-avisar"]({ v: "10" }); ACOES["ficha-avisar"]({ v: "1" })');
+  m.preencher({ "e-prazo": "" });
+  assert.equal(await m.r('salvarItem("r-s1-20261210")'), false);
+  m.semTrava(); m.r('ACOES["serie-salvar"]({ id: "r-s1-20261210", v: "proximas" })');
+  await new Promise(r => setTimeout(r, 0));
+  assert.deepEqual([m.it("r-s1-20261210").prazo, m.it("r-s1-20261210").avisarAntes || null], [null, null], "esta, sem data, fica sem aviso");
+  assert.deepEqual([m.it("r-s1-20270110").avisarAntes, m.r('PV.cfg["serie.s1"].modelo.avisarAntes')], [[10, 1], [10, 1]]);
+});
