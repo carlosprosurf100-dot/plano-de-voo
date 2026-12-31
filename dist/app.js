@@ -3044,7 +3044,7 @@ const REG_LISTAS = { entrada: "Caixa de entrada", proximas: "Próximas ações",
 const REG_CRIOU = { entrada: "Criou na Caixa de entrada", proximas: "Criou em Próximas ações", aguardando: "Criou em Aguardando", umdia: "Criou em Um dia, talvez", passo: "Criou como passo de um plano", origem: "Criou guardado num plano", feito: "Criou já concluída", lixo: "Criou no Lixo" };
 const REG_DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
-function rotuloDaOrigem({ origem, agente, via } = {}) {
+function rotuloDaOrigem({ origem, agente, via, acao, campos } = {}) {
   const ag = typeof agente === "string" ? agente : "";
   const celular = REG_MOBILE.test(ag);
   let r;
@@ -3058,6 +3058,8 @@ function rotuloDaOrigem({ origem, agente, via } = {}) {
   else if (ag.includes("Python-urllib")) r = "PC · Ditado";
   else if (ag.includes("Dalvik")) r = "Celular · app 1.6 (fora da tela)";
   else if (/^Mozilla\//.test(ag)) r = celular ? "Celular · versão antiga (app 1.6 ou site sem recarregar)" : "PC · site (versão antiga, sem recarregar)";
+  /* o Atalho do iPhone grava sem sessao: o pedido chega sem origem nem programa, e quem conta e o item criado */
+  else if (!agente && acao === "criou" && campos && campos.origem && campos.origem[1] === "atalho") r = "iPhone · atalho";
   else if (!agente) r = "Manutenção (direto no banco)";
   else r = "Outro programa";
   if (via === "aviso:feito") r += " · pelo aviso (Feito)";
@@ -7529,8 +7531,8 @@ const CAMPO_DA_CAPTURA = { entrada: ["Caixa de entrada", "entrada", "O que está
 const GUARDADO_NA_CAPTURA = { entrada: "Guardado na caixa de entrada.", tarefa: "Próxima ação criada.", hoje: "Entrou na lista de hoje.", lembrete: "Lembrete criado.",
   plano: "A tela de planos chega em breve: guardei como próxima ação." };
 const CAP_CHAVE_LISTA = "pv:lista-do-mais";  // a ultima lista usada no tipo Lista, so neste aparelho
-/* de onde o item veio, como a Entrada mostra: o Ditado do PC, o Compartilhar do celular, um agente, esta pagina */
-const NOMES_DA_ORIGEM = { voz: "voz", compartilhado: "compartilhado", agente: "agente", pagina: "digitado" };
+/* de onde o item veio, como a Entrada mostra: o Ditado do PC, o Compartilhar do celular, o Atalho do iPhone, um agente, esta pagina */
+const NOMES_DA_ORIGEM = { voz: "voz", compartilhado: "compartilhado", atalho: "atalho do iPhone", agente: "agente", pagina: "digitado" };
 
 registrarAjuda({
   novo: ["O que criar", "Entrada guarda sem decidir nada. Lista guarda direto numa das suas listas. Tarefa vira próxima ação. Para hoje entra na lista de hoje. Lembrete toca no dia e na hora. Timer liga um relógio de foco. Plano abre o assistente. O que faço? mostra a próxima missão. Despejo mental guarda várias linhas de uma vez."],
@@ -17803,20 +17805,27 @@ registrarForms({
    Na ordem do desenho: Tema (cfg.tema: auto | claro | escuro) · Tipos de aviso · Gatilhos do Ditado (telas-gatilhos.js) · Ajustes do celular (o bloco do
    nativo.js) · Lugar no registro (cfg["registro.lugar"], a chave que era do Registro do 3.0) · Celebracoes
    (cfg.celebracao = { vibrar, som }; de fabrica vibra e nao toca som) · Revisao semanal (fazer agora, a ultima e a
-   sequencia) · Exemplos (so quando existem) · Conta (o e-mail e sair deste aparelho) · Versao.
+   sequencia) · Exemplos (so quando existem) · Atalho do iPhone (so na nuvem) · Conta (o e-mail e sair deste aparelho)
+   · Versao.
+   - A chave do atalho do iPhone aparece uma vez: fica so em ajAtChave, nunca no aparelho, no cfg ou no PV.
    - Todo ajuste grava pelo Banco.cfg (so a chave que mudou) e o retorno (brinde, a folha refeita) vem depois de gravar.
      Os botoes que gravam tem a trava do toque duplo; numa caixa de marcar travada, a folha volta a mostrar o gravado.
    - A folha e viva (so botoes e caixas, nenhum texto digitado): o que muda em outro aparelho aparece nela.
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "5.8";
+const VERSAO = "5.9";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
 let ajTemaPosto = "auto";  // o tema que esta no <html> agora (posto por aqui); "auto" = sem data-theme
+/* o atalho do iPhone: o estado lido do banco (undefined = ainda nao; null = sem chave; { criada, usada }), a chave recem
+   gerada (so aqui, ate o Pronto ou a proxima abertura), o erro da leitura e se ha um pedido de gerar ou apagar no ar */
+let ajAtEstado, ajAtChave = "", ajAtErro = "", ajAtOcupado = false;
+let ajAtVez = 0;  // sobe a cada leitura, geracao e desligamento: a resposta de uma leitura ja ultrapassada nao vale
 
 registrarAjuda({
+  atalho: ["Atalho do iPhone", "O atalho do iPhone guarda na sua caixa de entrada o link ou o texto que você compartilhar de outro app. A sua chave só serve para isso: não lê nem muda nada do que é seu. Gerar uma chave nova faz a antiga parar de funcionar; Desligar apaga a chave. Sem internet o atalho avisa e não guarda; fotos e arquivos não entram."],
   exemplos: ["Exemplos", "Na prévia, o app vem com tarefas, anotações e planos de exemplo, com o nome começando por “Exemplo:”, para você ver como cada parte funciona. Apagar os exemplos tira todos de uma vez, e só eles: o que você criou continua."],
   ajia: ["IA", "A IA do computador lê e muda o Plano de Voo pelo MCP. Desligar a IA faz ela recusar todo pedido, de ler e de mudar, até você ligar de novo. O botão existe porque o app não consegue encerrar a sessão que a IA tem no computador; a chave vale mesmo com a sessão aberta."],
   ajfinanceiro: ["Financeiro", "A hora em que os pagamentos tocam no celular, no dia do vencimento. Vale para todos os financeiros. Na notificação, Paguei marca o pagamento como pago e Amanhã toca de novo no dia seguinte."],
@@ -17877,6 +17886,66 @@ function ajCorpoDaIa() {
   return `<p class="sub">${fora ? "A IA está desligada: não lê nem muda nada." : "A IA do computador pode ler e mudar o Plano de Voo."}</p>` +
     `<div class="aj-botoes"><button type="button" class="bt" data-acao="aj-ia">${fora ? "Ligar a IA de novo" : "Desligar a IA"}</button></div>`;
 }
+/* ---------- Atalho do iPhone ---------- */
+const ajAtEndereco = () => (Conexao.atual ? Conexao.atual.url + "/rest/v1/rpc/guardar_na_entrada" : "");
+/* o que cada botao Copiar leva (data-v) */
+const ajAtValor = v => (v === "endereco" ? ajAtEndereco() : v === "publica" ? (Conexao.atual ? Conexao.atual.chave : "") : v === "chave" ? ajAtChave : "");
+const ajAtLinha = (v, rotulo) => {
+  const valor = ajAtValor(v);
+  return valor ? `<div class="aj-copiar"><label for="aj-at-${v}">${rotulo}</label><input id="aj-at-${v}" class="mono" readonly value="${esc(valor)}"><button type="button" class="bt" data-acao="aj-atalho-copiar" data-v="${v}">Copiar</button></div>` : "";
+};
+const ajAtBotao = (acao, texto, classe) => `<button type="button" class="bt${classe ? " " + classe : ""}" data-acao="${acao}">${texto}</button>`;
+const ajAtPassos = `<ol class="aj-passos">
+<li>No app Atalhos, toque em + e adicione a ação <b>Obter conteúdo do URL</b>. No endereço, cole o <b>Endereço</b>.</li>
+<li>Toque na seta da ação: Método <b>POST</b>. Em Cabeçalhos, adicione <b>apikey</b> com a <b>Chave pública</b>. Em Corpo da Solicitação, escolha <b>JSON</b> e adicione dois campos de texto: <b>chave</b>, com a <b>Sua chave</b>, e <b>texto</b>, com a variável <b>Entrada do Atalho</b>.</li>
+<li>Adicione <b>Obter Valor do Dicionário</b> com a chave <b>message</b> e depois <b>Mostrar Notificação</b> com o <b>Valor do Dicionário</b>.</li>
+<li>Nos detalhes do atalho (o ⓘ), ligue <b>Mostrar na Planilha de Compartilhamento</b> e dê o nome <b>Plano de Voo</b>.</li>
+<li>Teste: no Safari, toque em Compartilhar e escolha <b>Plano de Voo</b>. Na primeira vez, toque em <b>Sempre Permitir</b>.</li>
+</ol>`;
+function ajAtCorpo() {
+  if (ajAtChave) {
+    return '<div class="aviso"><span>Copie agora: <b>a sua chave só aparece esta vez.</b> Se ela sumir antes de terminar, gere outra.</span></div>' +
+      ajAtLinha("endereco", "Endereço") + ajAtLinha("publica", "Chave pública") + ajAtLinha("chave", "Sua chave") + ajAtPassos +
+      `<div class="aj-botoes">${ajAtBotao("aj-atalho-pronto", "Pronto", "forte")}</div>`;
+  }
+  if (ajAtErro) return `<p class="sub">${esc(ajAtErro)}</p><div class="aj-botoes">${ajAtBotao("aj-atalho-ler", "Tentar de novo")}</div>`;
+  if (ajAtEstado === undefined) return '<p class="sub">Conferindo o atalho…</p>';
+  if (!ajAtEstado) {
+    return '<p class="sub">Guarde na caixa de entrada o link ou texto que você compartilhar de outro app do iPhone.</p>' +
+      `<div class="aj-botoes">${ajAtBotao("aj-atalho-gerar", "Gerar chave", "forte")}</div>`;
+  }
+  const dia = ms => esc(dataCurta(diaISO(new Date(ms))));
+  return `<p class="sub">Chave criada em ${dia(ajAtEstado.criada)} · ${ajAtEstado.usada ? "último uso " + dia(ajAtEstado.usada) : "ainda não usada"}.</p>` +
+    ajAtLinha("endereco", "Endereço") + ajAtLinha("publica", "Chave pública") +
+    `<div class="aj-botoes">${ajAtBotao("aj-atalho-gerar", "Gerar nova chave")}${ajAtBotao("aj-atalho-desligar", "Desligar o atalho", "perigo")}</div>`;
+}
+/* os Ajustes podem ter fechado enquanto o banco respondia */
+const ajAtMostrar = () => { if (folhaAtual && folhaAtual.ajustes) ajRefazer(); };
+const ajAtPorque = e => (e && e.message ? e.message : "Não deu certo.");
+function ajAtLer() {
+  const vez = ++ajAtVez;
+  return Promise.resolve().then(() => Banco.estadoChaveEntrada())
+    .then(e => { if (vez === ajAtVez) { ajAtEstado = e || null; ajAtErro = ""; } },
+      e => { if (vez === ajAtVez) ajAtErro = ajAtPorque(e); })
+    .then(ajAtMostrar);
+}
+/* gerar e apagar: um pedido por vez (o banco pode demorar mais que a trava do toque duplo) */
+function ajAtPedir(fazer, deu) {
+  if (ajAtOcupado) return;
+  ajAtOcupado = true;
+  Promise.resolve().then(fazer)
+    .then(r => { ajAtOcupado = false; ajAtVez++; deu(r); ajAtMostrar(); }, e => { ajAtOcupado = false; brinde(ajAtPorque(e)); });
+}
+function ajAtGerar() {
+  ajAtPedir(() => Banco.gerarChaveEntrada(), chave => {
+    ajAtChave = String(chave || "");
+    ajAtEstado = { criada: agora(), usada: null };
+    ajAtErro = "";
+    botoesMudaram();  // a parte cresce e os botoes mudam de lugar
+    brinde("Chave gerada. Copie agora.");
+  });
+}
+
 function ajDesenhar() {
   const tema = ajTema(), cel = ajCelebracao(), lugar = lugarLigado();
   return cabecalhoFolha("Ajustes", "ajustes") + `<div class="aj-blocos">` +
@@ -17893,13 +17962,16 @@ function ajDesenhar() {
     (Banco.nuvem === true ? ajBloco("Seu nome", "", ajCorpoDoNome()) : "") +
     ajBloco("Financeiro", "ajfinanceiro", ajCorpoDoFinanceiro()) +
     ajBloco("IA", "ajia", ajCorpoDaIa()) +
+    (Banco.nuvem === true ? ajBloco("Atalho do iPhone", "atalho", ajAtCorpo()) : "") +
     ajBloco("Conta", "conta", ajCorpoDaConta()) +
     `</div><p class="sub aj-versao">Plano de Voo <span class="mono">${VERSAO}</span></p>`;
 }
 function ajAbrir() {
   if (folhaAtual && folhaAtual.ajustes) return redesenharFolha("#nenhum");
   botoesMudaram();  // a folha abre onde estava a engrenagem
+  ajAtChave = ""; ajAtErro = ""; ajAtEstado = undefined;
   abrirFolha({ ajustes: true, viva: true, cheia: true, classe: "ajustes", desenhar: ajDesenhar });
+  if (Banco.nuvem === true) ajAtLer();
 }
 /* A pagina e os Ajustes (se estiverem por cima) mostram o que esta gravado agora. */
 function ajRefazer() {
@@ -17982,6 +18054,43 @@ registrarAcoes({
     const nome = valor("#aj-nome");
     new Promise((ok, falhou) => { try { ok(Banco.mudarMeuNome(nome)); } catch (e) { falhou(e); } })
       .then(() => { brinde("Nome salvo."); ajRefazer(); }, e => brinde(e && e.message ? e.message : "Não deu certo."));
+  },
+  "aj-atalho-gerar"() {
+    if (toqueRepetido()) return;
+    botoesMudaram();
+    if (!ajAtEstado) return ajAtGerar();
+    confirmar("Gerar uma chave nova? A chave de agora para de funcionar, e o atalho do iPhone precisa da nova.", "Gerar", ajAtGerar);
+  },
+  "aj-atalho-pronto"() {
+    if (toqueRepetido()) return;
+    ajAtChave = "";
+    botoesMudaram();
+    ajRefazer();
+  },
+  "aj-atalho-desligar"() {
+    if (toqueRepetido()) return;
+    botoesMudaram();
+    confirmar("Desligar o atalho do iPhone? A chave é apagada e o atalho para de guardar.", "Desligar", () => {
+      ajAtPedir(() => Banco.apagarChaveEntrada(), () => {
+        ajAtChave = ""; ajAtErro = ""; ajAtEstado = null;
+        botoesMudaram();
+        brinde("Atalho desligado.");
+      });
+    });
+  },
+  "aj-atalho-copiar"(d) {
+    if (toqueRepetido()) return;
+    const texto = ajAtValor(d && d.v);
+    if (!texto) return;
+    botoesMudaram();
+    iaCopiar(texto);
+  },
+  "aj-atalho-ler"() {
+    if (toqueRepetido()) return;
+    ajAtErro = ""; ajAtEstado = undefined;
+    botoesMudaram();
+    ajRefazer();
+    ajAtLer();
   },
   "aj-trocar-banco"() {
     if (toqueRepetido()) return;
@@ -19467,6 +19576,10 @@ function criarBanco(cliente, guarda, opcoes) {
       await lerCompartilhados();
     },
     conferirCompartilhadas,
+    /* ---- atalho do iPhone: a chave so vive no banco; aqui nada se guarda ---- */
+    gerarChaveEntrada() { return chamar("gerar_chave_entrada", {}); },
+    estadoChaveEntrada() { return chamar("estado_chave_entrada", {}); },
+    async apagarChaveEntrada() { await chamar("apagar_chave_entrada", {}); },
     /* ---- entrar e sair ---- */
     async enviarCodigo(email) { await sessao.enviarCodigo(email); },
     async confirmarCodigo(email, codigo) {
@@ -19518,6 +19631,7 @@ const URLS_DE_FOTO = new Map();
 
 /* Sem banco (previa aberta direto do disco): roda so no navegador, com os exemplos. */
 const LOCAL_NAO_COMPARTILHA = "No modo local não dá para compartilhar.";
+const ajAtSemBanco = "O atalho do iPhone precisa do banco: entre na sua conta.";
 function criarBancoLocal() {
   const CHAVE = "plano-de-voo:v1";
   let avisar = () => {};
@@ -19595,6 +19709,9 @@ function criarBancoLocal() {
     async retratarLista() { throw new Error(LOCAL_NAO_COMPARTILHA); },
     async mudarMeuNome() { throw new Error(LOCAL_NAO_COMPARTILHA); },
     async conferirCompartilhadas() {},
+    async estadoChaveEntrada() { return null; },
+    async gerarChaveEntrada() { throw new Error(ajAtSemBanco); },
+    async apagarChaveEntrada() { throw new Error(ajAtSemBanco); },
     fotos: null,
   };
 }
