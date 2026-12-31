@@ -21,6 +21,10 @@ Desde a 4.4 a cor da marca é violeta (no site, no app, nos ícones e no atalho 
 `.backup/`. Os três estão fora do git. A chave em `src/config.js` é pública por desenho. **Perder
 `.chaves/plano-de-voo.jks` ou a senha dela impede atualizar o app sem desinstalar.**
 
+**Atalho do iPhone (5.9).** Nos Ajustes, com a conta no banco, a parte "Atalho do iPhone" gera uma chave (mostrada uma
+vez só) e ensina a montar, no app Atalhos, um atalho que guarda na caixa de entrada o link ou o texto compartilhado de
+outro app. A chave só serve para guardar: não lê nem muda nada. Gerar uma nova invalida a antiga; Desligar apaga.
+
 ## Como mexer
 
 1. Edite os arquivos em `src/`.

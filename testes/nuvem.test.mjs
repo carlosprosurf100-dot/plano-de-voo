@@ -1910,6 +1910,33 @@ test("erro do banco vira a mensagem", async () => {
   }
 });
 
+test("atalho do iPhone: os tres pedidos chamam a funcao do banco e devolvem a resposta", async () => {
+  const sb = supabaseFalso();
+  const respostas = { gerar_chave_entrada: "a".repeat(64), estado_chave_entrada: { criada: 1, usada: null }, apagar_chave_entrada: null };
+  sb.estado.aoRpc = nome => ({ data: respostas[nome], error: null });
+  const { B } = carregar(sb);
+  await B.ligar(() => {});
+  sb.estado.rpcs.length = 0;
+  assert.equal(await B.gerarChaveEntrada(), "a".repeat(64));
+  assert.deepEqual(await B.estadoChaveEntrada(), { criada: 1, usada: null });
+  assert.equal(await B.apagarChaveEntrada(), undefined);
+  assert.deepEqual(sb.estado.rpcs, [["gerar_chave_entrada", {}], ["estado_chave_entrada", {}], ["apagar_chave_entrada", {}]]);
+  const tres = () => [() => B.gerarChaveEntrada(), () => B.estadoChaveEntrada(), () => B.apagarChaveEntrada()];
+  sb.estado.aoRpc = () => ({ data: null, error: { message: "Entre na sua conta." }, status: 400 });
+  for (const chamar of tres()) await assert.rejects(chamar(), { message: "Entre na sua conta." });
+  sb.estado.aoRpc = () => ({ data: null, error: { message: "TypeError: Failed to fetch" }, status: 0 });
+  for (const chamar of tres()) await assert.rejects(chamar(), { message: "Sem internet: tente de novo com conexão." });
+});
+
+test("atalho do iPhone no modo local: sem chave, e gerar ou apagar pedem a conta", async () => {
+  const { r } = carregar(supabaseFalso());
+  r("var L = criarBancoLocal();");
+  assert.equal(await r("L.estadoChaveEntrada()"), null);
+  for (const chamada of ["gerarChaveEntrada()", "apagarChaveEntrada()"]) {
+    await assert.rejects(r("L." + chamada), { message: "O atalho do iPhone precisa do banco: entre na sua conta." }, chamada);
+  }
+});
+
 test("aceitar le de novo e escuta o dono", async () => {
   const sb = supabaseFalso();
   comBia(sb, { estado: "convite" });

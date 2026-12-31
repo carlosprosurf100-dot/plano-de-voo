@@ -935,6 +935,10 @@ function criarBanco(cliente, guarda, opcoes) {
       await lerCompartilhados();
     },
     conferirCompartilhadas,
+    /* ---- atalho do iPhone: a chave so vive no banco; aqui nada se guarda ---- */
+    gerarChaveEntrada() { return chamar("gerar_chave_entrada", {}); },
+    estadoChaveEntrada() { return chamar("estado_chave_entrada", {}); },
+    async apagarChaveEntrada() { await chamar("apagar_chave_entrada", {}); },
     /* ---- entrar e sair ---- */
     async enviarCodigo(email) { await sessao.enviarCodigo(email); },
     async confirmarCodigo(email, codigo) {
@@ -986,6 +990,7 @@ const URLS_DE_FOTO = new Map();
 
 /* Sem banco (previa aberta direto do disco): roda so no navegador, com os exemplos. */
 const LOCAL_NAO_COMPARTILHA = "No modo local não dá para compartilhar.";
+const ajAtSemBanco = "O atalho do iPhone precisa do banco: entre na sua conta.";
 function criarBancoLocal() {
   const CHAVE = "plano-de-voo:v1";
   let avisar = () => {};
@@ -1063,6 +1068,9 @@ function criarBancoLocal() {
     async retratarLista() { throw new Error(LOCAL_NAO_COMPARTILHA); },
     async mudarMeuNome() { throw new Error(LOCAL_NAO_COMPARTILHA); },
     async conferirCompartilhadas() {},
+    async estadoChaveEntrada() { return null; },
+    async gerarChaveEntrada() { throw new Error(ajAtSemBanco); },
+    async apagarChaveEntrada() { throw new Error(ajAtSemBanco); },
     fotos: null,
   };
 }

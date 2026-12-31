@@ -1013,6 +1013,11 @@ a.escolha { text-decoration: none; }  /* Abrir o site: um link com cara de escol
 .gat-erro { margin: 0; color: var(--vermelho); font-size: .92rem; }
 .aj-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .aj-versao { text-align: center; }
+/* Atalho do iPhone: o rotulo na linha dele; o campo (16px: o iOS nao da zoom) e o Copiar lado a lado */
+.aj-copiar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; min-width: 0; }
+.aj-copiar label { grid-column: 1 / -1; color: var(--tinta-2); font-size: .92rem; }
+.aj-copiar input { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; font-size: 16px; color: var(--tinta); background: var(--folha-2); border: 1px solid var(--linha); border-radius: var(--raio-p); }
+.aj-passos { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
 
 /* ---------- Revisao semanal guiada (revisao.js) ---------- */
 .rev-cab { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

@@ -89,7 +89,8 @@ export function carregar({ planos = [], itens = [], processos = [], pagamentos =
       apagarPlano: id => { __gravou.push(["apagarPlano", id]); PV.planos.delete(id); },
       /* as listas compartilhadas (Task 4): anotam a chamada e respondem como globais.compartilhar.<metodo> manda: texto = rejeita
          com esse erro, funcao = ela decide, nada = resolve */
-      ...Object.fromEntries(["convidar", "responderConvite", "sairDoCompartilhamento", "retratarLista", "mudarMeuNome", "conferirCompartilhadas"].map(nome =>
+      ...Object.fromEntries(["convidar", "responderConvite", "sairDoCompartilhamento", "retratarLista", "mudarMeuNome", "conferirCompartilhadas",
+        "gerarChaveEntrada", "estadoChaveEntrada", "apagarChaveEntrada"].map(nome =>
         [nome, (...args) => { __gravou.push([nome, ...args]); const r = typeof compartilhar === "object" && compartilhar ? compartilhar[nome] : undefined;
           return typeof r === "string" ? Promise.reject(new Error(r)) : typeof r === "function" ? Promise.resolve().then(() => r(...args)) : Promise.resolve(); }])) };
     PV.pronto = true; PV.eu = "u1";`, ctx);
