@@ -21,8 +21,8 @@ const CAMPO_DA_CAPTURA = { entrada: ["Caixa de entrada", "entrada", "O que está
 const GUARDADO_NA_CAPTURA = { entrada: "Guardado na caixa de entrada.", tarefa: "Próxima ação criada.", hoje: "Entrou na lista de hoje.", lembrete: "Lembrete criado.",
   plano: "A tela de planos chega em breve: guardei como próxima ação." };
 const CAP_CHAVE_LISTA = "pv:lista-do-mais";  // a ultima lista usada no tipo Lista, so neste aparelho
-/* de onde o item veio, como a Entrada mostra: o Ditado do PC, o Compartilhar do celular, um agente, esta pagina */
-const NOMES_DA_ORIGEM = { voz: "voz", compartilhado: "compartilhado", agente: "agente", pagina: "digitado" };
+/* de onde o item veio, como a Entrada mostra: o Ditado do PC, o Compartilhar do celular, o Atalho do iPhone, um agente, esta pagina */
+const NOMES_DA_ORIGEM = { voz: "voz", compartilhado: "compartilhado", atalho: "atalho do iPhone", agente: "agente", pagina: "digitado" };
 
 registrarAjuda({
   novo: ["O que criar", "Entrada guarda sem decidir nada. Lista guarda direto numa das suas listas. Tarefa vira próxima ação. Para hoje entra na lista de hoje. Lembrete toca no dia e na hora. Timer liga um relógio de foco. Plano abre o assistente. O que faço? mostra a próxima missão. Despejo mental guarda várias linhas de uma vez."],

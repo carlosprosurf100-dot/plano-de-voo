@@ -20,6 +20,7 @@ let ajTemaPosto = "auto";  // o tema que esta no <html> agora (posto por aqui); 
 /* o atalho do iPhone: o estado lido do banco (undefined = ainda nao; null = sem chave; { criada, usada }), a chave recem
    gerada (so aqui, ate o Pronto ou a proxima abertura), o erro da leitura e se ha um pedido de gerar ou apagar no ar */
 let ajAtEstado, ajAtChave = "", ajAtErro = "", ajAtOcupado = false;
+let ajAtVez = 0;  // sobe a cada leitura, geracao e desligamento: a resposta de uma leitura ja ultrapassada nao vale
 
 registrarAjuda({
   atalho: ["Atalho do iPhone", "O atalho do iPhone guarda na sua caixa de entrada o link ou o texto que você compartilhar de outro app. A sua chave só serve para isso: não lê nem muda nada do que é seu. Gerar uma chave nova faz a antiga parar de funcionar; Desligar apaga a chave. Sem internet o atalho avisa e não guarda; fotos e arquivos não entram."],
@@ -101,7 +102,7 @@ const ajAtPassos = `<ol class="aj-passos">
 </ol>`;
 function ajAtCorpo() {
   if (ajAtChave) {
-    return '<div class="aviso"><span>Copie agora: a sua chave só aparece esta vez.</span></div>' +
+    return '<div class="aviso"><span>Copie agora: <b>a sua chave só aparece esta vez.</b> Se ela sumir antes de terminar, gere outra.</span></div>' +
       ajAtLinha("endereco", "Endereço") + ajAtLinha("publica", "Chave pública") + ajAtLinha("chave", "Sua chave") + ajAtPassos +
       `<div class="aj-botoes">${ajAtBotao("aj-atalho-pronto", "Pronto", "forte")}</div>`;
   }
@@ -120,8 +121,10 @@ function ajAtCorpo() {
 const ajAtMostrar = () => { if (folhaAtual && folhaAtual.ajustes) ajRefazer(); };
 const ajAtPorque = e => (e && e.message ? e.message : "Não deu certo.");
 function ajAtLer() {
+  const vez = ++ajAtVez;
   return Promise.resolve().then(() => Banco.estadoChaveEntrada())
-    .then(e => { ajAtEstado = e || null; ajAtErro = ""; }, e => { ajAtErro = ajAtPorque(e); })
+    .then(e => { if (vez === ajAtVez) { ajAtEstado = e || null; ajAtErro = ""; } },
+      e => { if (vez === ajAtVez) ajAtErro = ajAtPorque(e); })
     .then(ajAtMostrar);
 }
 /* gerar e apagar: um pedido por vez (o banco pode demorar mais que a trava do toque duplo) */
@@ -129,7 +132,7 @@ function ajAtPedir(fazer, deu) {
   if (ajAtOcupado) return;
   ajAtOcupado = true;
   Promise.resolve().then(fazer)
-    .then(r => { ajAtOcupado = false; deu(r); ajAtMostrar(); }, e => { ajAtOcupado = false; brinde(ajAtPorque(e)); });
+    .then(r => { ajAtOcupado = false; ajAtVez++; deu(r); ajAtMostrar(); }, e => { ajAtOcupado = false; brinde(ajAtPorque(e)); });
 }
 function ajAtGerar() {
   ajAtPedir(() => Banco.gerarChaveEntrada(), chave => {

@@ -59,7 +59,7 @@ test("gerar mostra a chave uma vez, com os tres campos para copiar e os passos",
     assert.ok(b.includes(`<div class="aj-copiar"><label for="aj-at-${v}">${rotulo}</label><input id="aj-at-${v}" class="mono" readonly value="${valor}"><button type="button" class="bt" data-acao="aj-atalho-copiar" data-v="${v}">Copiar</button></div>`), v);
   }
   assert.equal(b.split('data-acao="aj-atalho-copiar"').length - 1, 3);
-  assert.ok(b.includes("a sua chave só aparece esta vez"));
+  assert.ok(b.includes('<div class="aviso"><span>Copie agora: <b>a sua chave só aparece esta vez.</b> Se ela sumir antes de terminar, gere outra.</span></div>'));
   const passos = /<ol class="aj-passos">(.*?)<\/ol>/s.exec(b)[1];
   assert.deepEqual([...passos.matchAll(/<li>(.*?)<\/li>/gs)].map(x => x[1]), [
     "No app Atalhos, toque em + e adicione a ação <b>Obter conteúdo do URL</b>. No endereço, cole o <b>Endereço</b>.",
@@ -181,4 +181,35 @@ test("toque duplo", async () => {
   soltar(CHAVE);
   await m.esperar();
   assert.ok(m.html().includes(CHAVE));
+});
+
+test("uma leitura atrasada nao desfaz a chave recem gerada", async () => {
+  let soltarChave, soltarLeitura, leituras = 0;
+  const m = abrirCom({ gerarChaveEntrada: () => new Promise(ok => { soltarChave = ok; }),
+    estadoChaveEntrada: () => (++leituras === 1 ? null : new Promise(ok => { soltarLeitura = ok; })) });
+  await toque(m, "ajustes");
+  await toque(m, "aj-atalho-gerar");
+  await toque(m, "fechar-folha");
+  await toque(m, "ajustes");  // a segunda leitura sai antes de a chave chegar
+  soltarChave(CHAVE);
+  await m.esperar();
+  assert.ok(m.html().includes(CHAVE));
+  soltarLeitura(null);  // e so agora responde, com o que havia antes
+  await m.esperar();
+  await toque(m, "aj-atalho-pronto");
+  assert.match(bloco(m), /Chave criada em .*ainda não usada\./);
+  assert.ok(!bloco(m).includes(">Gerar chave<"));
+});
+
+test("uma leitura atrasada nao volta a chave depois de desligar", async () => {
+  let soltarLeitura, leituras = 0;
+  const antiga = { criada: AGORA, usada: null };
+  const m = abrirCom({ estadoChaveEntrada: () => (++leituras === 1 ? antiga : new Promise(ok => { soltarLeitura = ok; })) });
+  await toque(m, "ajustes");
+  await toque(m, "aj-atalho-desligar");
+  m.r("ajAtLer()");
+  await toque(m, "confirmar-ok");
+  soltarLeitura(antiga);
+  await m.esperar();
+  assert.match(bloco(m), />Gerar chave</);
 });

@@ -32,6 +32,19 @@ test("rotulos de origem", () => {
   assert.equal(r({ origem: "site", agente: DESK, via: "aviso:adiado" }), "PC · site · pelo aviso (Adiar)");
 });
 
+test("o que o atalho do iPhone guardou nao aparece como Manutencao", () => {
+  const t = novo(); const L = o => t.r(`rotuloDaLinha(${JSON.stringify(o)})`);
+  /* como anotar_historico grava a criacao: campos = { chave: [null, valor] }, sem origem nem agente do pedido */
+  const criou = item({ lista: [null, "entrada"], origem: [null, "atalho"] }, "criou", { origem: null, agente: null });
+  assert.equal(L(criou), "iPhone · atalho");
+  assert.equal(t.r(`tipoDoRotulo("iPhone · atalho")`), "", "nao entra na numeracao de PC e Celular");
+  assert.equal(L(item({ lista: [null, "entrada"] }, "criou", { origem: null, agente: null })), "Manutenção (direto no banco)");
+  /* apagar no banco um item que veio do atalho continua sendo manutencao */
+  assert.equal(L(item({ origem: ["atalho", null] }, "apagou", { origem: null, agente: null })), "Manutenção (direto no banco)");
+  /* quem gravou disse a origem: ela vale */
+  assert.equal(L(Object.assign({}, criou, { origem: "app" })), "Celular · app");
+});
+
 test("tipo do rotulo e numeracao dos aparelhos", () => {
   const t = novo();
   assert.equal(t.r(`tipoDoRotulo("PC · site")`), "PC");

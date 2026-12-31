@@ -71,6 +71,8 @@ o banco as recusaria de vez.
 
 As tabelas são `itens`, `planos`, `processos`, `config`, `pagamentos`, `tipos_aviso`, `respostas` e `historico`; o
 `copiar_banco.py` e o `conferir.py` conhecem todas.
+A cópia de segurança (`copiar_banco.py`) deixa de fora, de propósito, a `chaves_entrada`: ela só guarda o resumo
+(hash) das chaves do Atalho do iPhone, e uma chave perdida se gera de novo em Ajustes.
 
 ## Onde está cada coisa
 

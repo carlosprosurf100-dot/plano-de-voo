@@ -208,6 +208,13 @@ test("a tela Entrada: campo grande, Fazer a triagem, a lista com origem e idade;
   assert.ok(!/\p{Extended_Pictographic}/u.test(h));
 });
 
+test("o que veio do atalho do iPhone leva a origem no cartao, como o compartilhado", () => {
+  const agora = new Date(2026, 11, 11, 12, 0).getTime();
+  const m = carregar({ agoraEm: agora, itens: [entrada("a", { origem: "atalho", criado: agora - 2 * 36e5 })] });
+  m.r('navegar("entrada")');
+  assert.match(m.el("palco").innerHTML, /<span class="etq">atalho do iPhone · há 2 h<\/span>/);
+});
+
 test("a tela Entrada vazia diz Caixa vazia; o microfone aparece so com SpeechRecognition", () => {
   const m = carregar();
   m.r('navegar("entrada")');

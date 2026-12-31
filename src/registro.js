@@ -9,7 +9,7 @@ const REG_LISTAS = { entrada: "Caixa de entrada", proximas: "Próximas ações",
 const REG_CRIOU = { entrada: "Criou na Caixa de entrada", proximas: "Criou em Próximas ações", aguardando: "Criou em Aguardando", umdia: "Criou em Um dia, talvez", passo: "Criou como passo de um plano", origem: "Criou guardado num plano", feito: "Criou já concluída", lixo: "Criou no Lixo" };
 const REG_DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
-function rotuloDaOrigem({ origem, agente, via } = {}) {
+function rotuloDaOrigem({ origem, agente, via, acao, campos } = {}) {
   const ag = typeof agente === "string" ? agente : "";
   const celular = REG_MOBILE.test(ag);
   let r;
@@ -23,6 +23,8 @@ function rotuloDaOrigem({ origem, agente, via } = {}) {
   else if (ag.includes("Python-urllib")) r = "PC · Ditado";
   else if (ag.includes("Dalvik")) r = "Celular · app 1.6 (fora da tela)";
   else if (/^Mozilla\//.test(ag)) r = celular ? "Celular · versão antiga (app 1.6 ou site sem recarregar)" : "PC · site (versão antiga, sem recarregar)";
+  /* o Atalho do iPhone grava sem sessao: o pedido chega sem origem nem programa, e quem conta e o item criado */
+  else if (!agente && acao === "criou" && campos && campos.origem && campos.origem[1] === "atalho") r = "iPhone · atalho";
   else if (!agente) r = "Manutenção (direto no banco)";
   else r = "Outro programa";
   if (via === "aviso:feito") r += " · pelo aviso (Feito)";
