@@ -6405,6 +6405,7 @@ function pintarPagina() {
   nomearFichas(palco);
   if (typeof aplicarBlocos === "function") aplicarBlocos(palco);  // blocos.js: a chave de cada bloco e os escondidos
   mostrarEscolhidas(palco);
+  marcarMenusQueTransbordam();  // componentes.js: o "Mais" do menu de abas
   preencherFotos(palco);
   preencherAnexos(palco);
   voltarPosicoes(palco);
@@ -6470,6 +6471,7 @@ function cabecalhoDaPagina() {
 function navegar(rota, sub) {
   const trocou = T.rota !== rota;
   T.rota = rota;
+  if (trocou) for (const k in MENU_ABERTO) MENU_ABERTO[k] = false;  // componentes.js: o menu de abas volta fechado
   if (sub) T.subs[rota] = sub;
   if (rota !== "planos") {
     T.planoAberto = null; T.processoAberto = null;
@@ -6798,6 +6800,39 @@ const fichas = (lista, opts) => `<div class="fichas">${lista.map(i => fichaItem(
 /* itens: [[valor, texto]]; a pilula atual fica marcada; o toque chama ACOES[acao] com data-v = valor. chave: o "?" */
 const pilulas = (itens, atual, acao, chave) => `<div class="trilho">${itens.map(([v, t]) =>
   `<button type="button" class="pilula" data-acao="${esc(acao)}" data-v="${esc(v)}" aria-pressed="${v === atual}">${esc(t)}</button>`).join("")}${chave ? ajuda(chave) : ""}</div>`;
+/* ---------- o menu de abas que expande (Memoria, Acoes e Planos) ---------- */
+/* aberto ou fechado so na memoria; escolher uma aba fecha (as acoes "*-sub" de cada tela) */
+const MENU_ABERTO = { memoria: false, acoes: false, planos: false };
+const MENU_CLASSE = { memoria: "mem-subs", acoes: "ac-subs", planos: "pl-subs" };
+/* A fileira de abas com o "Mais" no fim: aberta, todas as abas aparecem em linhas, sem arrastar. O botao so aparece
+   quando alguma aba nao cabe (data-transborda, medido depois de cada desenho) ou com o menu aberto (estilo.css). */
+function menuDeAbas(nome, itens, atual, acao, chave, rotulo) {
+  const aberto = !!MENU_ABERTO[nome];
+  return `<nav class="menu-abas ${MENU_CLASSE[nome]}" data-menu="${nome}" aria-label="${rotulo}"${aberto ? " data-aberto" : ""}>${pilulas(itens, atual, acao)}` +
+    `<button type="button" class="pilula menu-mais" data-acao="menu-abas" data-v="${nome}" aria-expanded="${aberto}" aria-label="${aberto ? "Mostrar menos abas" : "Mostrar todas as abas"}">${aberto ? "▴ Menos" : "▾ Mais"}</button>${ajuda(chave)}</nav>`;
+}
+/* Mede sem o botao (ele tira largura da fileira: numa janela que alargou, ficaria para sempre). Aberta, a fileira quebra
+   de linha e nunca transborda: o data-aberto segura o botao. Fechada, o botao que apareceu pode ter coberto a escolhida:
+   mostrarEscolhidas rola so a fileira (scrollIntoView rolaria tambem a pagina, a cada dado que chega). */
+function marcarMenusQueTransbordam(raiz = document) {
+  if (!raiz || typeof raiz.querySelectorAll !== "function") return;
+  for (const menu of raiz.querySelectorAll(".menu-abas")) {
+    const trilho = menu.querySelector(".trilho");
+    if (!trilho) continue;
+    menu.toggleAttribute("data-transborda", false);
+    menu.toggleAttribute("data-transborda", trilho.scrollWidth > trilho.clientWidth + 1);
+    if (!menu.hasAttribute("data-aberto")) mostrarEscolhidas(menu);
+  }
+}
+/* a janela mudou de largura, ou as letras de verdade chegaram depois do desenho: mede de novo */
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("resize", () => marcarMenusQueTransbordam());
+if (typeof document !== "undefined" && document.fonts && document.fonts.addEventListener)
+  document.fonts.addEventListener("loadingdone", () => marcarMenusQueTransbordam());
+/* abrir e fechar mudam os botoes de lugar debaixo do dedo: o segundo toque e eco (trava do toque duplo, nucleo.js) */
+registrarAcoes({ "menu-abas"(d) { if (toqueRepetido()) return; botoesMudaram(); MENU_ABERTO[d.v] = !MENU_ABERTO[d.v]; desenhar(); } });
+/* escolher uma aba fecha o menu; estando aberto, os botoes mudam de lugar */
+function fecharMenuDeAbas(nome) { if (MENU_ABERTO[nome]) botoesMudaram(); MENU_ABERTO[nome] = false; }
+
 /* O rotulo aponta para o controle (pelo id) e o "?" fica fora dele: dentro de um label, tocar no texto apertaria o "?". */
 function campo(rotulo, html, chaveAjuda) {
   const id = (/\bid="([^"]+)"/.exec(html) || [])[1];
@@ -11518,7 +11553,7 @@ function acDesenharFiltros() {
 function telaAcoes() {
   const sub = acSubAtual();
   const nVencidas = acVencidas().length, subs = AC_SUBS.map(([v, n]) => [v, v === "vencidos" && nVencidas ? `${n} · ${nVencidas}` : n]);
-  const trilho = `<nav class="ac-subs" aria-label="Listas de ações">${pilulas(subs, sub, "acoes-sub")}${ajuda("acoes")}</nav>`;
+  const trilho = menuDeAbas("acoes", subs, sub, "acoes-sub", "acoes", "Listas de ações");
   const corpo = sub === "todas" || sub === "proximas" ? acComFiltros(sub)
     : sub === "vencidos" ? acVencidos()
     : sub === "aguardando" ? acAguardando()
@@ -11607,7 +11642,7 @@ function acNovoDaLinha(form, campos) {
 registrarTela("acoes", telaAcoes);
 registrarAba("acoes", "Ações", ICO.acoes, 3);
 registrarAcoes({
-  "acoes-sub"(d) { T.subs.acoes = AC_SUBS.some(([v]) => v === d.v) ? d.v : "todas"; desenhar(); },
+  "acoes-sub"(d) { if (toqueRepetido()) return; fecharMenuDeAbas("acoes"); T.subs.acoes = AC_SUBS.some(([v]) => v === d.v) ? d.v : "todas"; desenhar(); },
   filtrar() { if (!toqueRepetido()) abrirFiltros(); },
   /* as pilulas da folha: o mesmo valor de novo nao muda nada, entao o eco do toque nao precisa de trava */
   filtro(d) { mudarFiltro(d.g, d.v); },
@@ -12136,7 +12171,7 @@ function telaPlanos() {
     : sub === "hangar" ? (typeof telaHangar === "function" ? telaHangar() : emObras("Hangar"))
     : sub === "mapa" ? telaMapa()
     : listaEmVoo();
-  return `<nav class="pl-subs" aria-label="Partes dos planos">${pilulas(PL_SUBS, sub, "planos-sub")}${ajuda("planossubs")}</nav>\n${corpo}`;
+  return `${menuDeAbas("planos", PL_SUBS, sub, "planos-sub", "planossubs", "Partes dos planos")}\n${corpo}`;
 }
 
 /* ---------- novo destino final ---------- */
@@ -12230,6 +12265,8 @@ function plLerLinha(form) {
 }
 const ACOES_PLANOS = {
   "planos-sub"(d) {
+    if (toqueRepetido()) return;
+    fecharMenuDeAbas("planos");
     T.subs.planos = PL_SUBS.some(([v]) => v === d.v) ? d.v : "voos"; T.planoAberto = null; T.processoAberto = null; T.ordenar = null;
     if (typeof procPararGravacao === "function") procPararGravacao();  // telas-processos.js: a gravacao nao segue sem a tela do processo
     if (T.subs.planos === "hangar" && typeof hgPedirArquivo === "function") hgPedirArquivo();  // o arquivo do equilibrio: ao entrar, nunca ao desenhar
@@ -15912,7 +15949,7 @@ function memCorpo(sub = memSubAtual()) {
 }
 function telaMemoria() {
   const sub = memSubAtual();
-  const trilho = `<nav class="mem-subs" aria-label="Partes da memória">${pilulas(MEM_SUBS, sub, "memoria-sub")}${ajuda("memoria")}</nav>`;
+  const trilho = menuDeAbas("memoria", MEM_SUBS, sub, "memoria-sub", "memoria", "Partes da memória");
   /* Performance e Progresso so mostram numeros e as Percepcoes tem a grade dos meses: nao ha o que filtrar, entao nao tem a caixa */
   const busca = sub === "performance" || sub === "progresso" || sub === "percepcoes" ? "" : campo("Procurar", `<input type="search" id="mem-busca" placeholder="${MEM_DICA[sub]}" autocomplete="off" enterkeyhint="search" value="${esc(T.busca)}">`, "membusca");
   return trilho + busca + `<div id="mem-corpo" class="mem-corpo">${memCorpo(sub)}</div>`;
@@ -15971,6 +16008,8 @@ registrarAcoes(ACOES_ANOTACOES);
 registrarAcoes({
   /* a pilula (de novo na mesma, recarrega) */
   "memoria-sub"(d) {
+    if (toqueRepetido()) return;
+    fecharMenuDeAbas("memoria");
     T.subs.memoria = MEM_SUBS.some(([v]) => v === d.v) ? d.v : "listas";
     memAoEntrar();
     desenhar();
@@ -17771,7 +17810,7 @@ registrarForms({
    - ajAplicarTema poe o tema do cfg no <html> (data-theme="light" | "dark"; Automatico tira e o aparelho decide). O
      nucleo a chama a cada desenho; ela so mexe no <html> quando o tema muda. */
 
-const VERSAO = "5.7";
+const VERSAO = "5.8";
 const AJ_TEMAS = [["auto", "Automático"], ["claro", "Claro"], ["escuro", "Escuro"]];
 const AJ_ATRIBUTO = { claro: "light", escuro: "dark" };
 const AJ_NEGOU = "O aparelho não deixou. Libere a localização do Plano de Voo nas configurações.";
