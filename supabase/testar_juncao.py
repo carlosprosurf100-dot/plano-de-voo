@@ -22,12 +22,17 @@ def sql(consulta: str):
     return _sql(alvo_do_carlos(), consulta)
 
 PASTA = RAIZ / "supabase"
-ARQUIVOS = ("testes_juncao.sql", "testes_compartilhar.sql", "testes_pagamentos.sql")
+ARQUIVOS = ("testes_juncao.sql", "testes_compartilhar.sql", "testes_pagamentos.sql", "testes_atalho.sql")
 CONFIG = "select dados from public.config order by dono"
 TEM_RESPOSTAS = "select to_regclass('public.respostas') is not null as tem"
 TEM_HISTORICO = "select to_regclass('public.historico') is not null as tem"
 TEM_COMPARTILHAMENTOS = "select to_regclass('public.compartilhamentos') is not null as tem"
 TEM_PAGAMENTOS = "select to_regclass('public.pagamentos') is not null as tem"
+# Atalho do iPhone: os itens dele tem id "atalho-..." (fora da conta de "teste-"), e as chaves de verdade
+# nao podem mudar. As chaves (dono e resumo) so ficam na memoria: nunca se imprimem.
+ITENS_DO_ATALHO = "select count(*)::int n from public.itens where id like 'atalho-%'"
+TEM_CHAVES = "select to_regclass('public.chaves_entrada') is not null as tem"
+CHAVES = "select dono, hash from public.chaves_entrada order by dono"
 
 
 def rodar(arquivo: str) -> str:
@@ -52,12 +57,19 @@ def contar_sobra() -> int:
     return sql("select (" + " + ".join(partes) + ")::int n")[0]["n"]
 
 
+def retrato_do_atalho() -> tuple[int, bool, list | None]:
+    """Quantos itens do atalho ha, se a tabela de chaves existe e, se existe, as chaves (so na memoria)."""
+    tem = sql(TEM_CHAVES)[0]["tem"]
+    return sql(ITENS_DO_ATALHO)[0]["n"], tem, sql(CHAVES) if tem else None
+
+
 def main() -> int:
     tinha = sql(TEM_RESPOSTAS)[0]["tem"]
     tinha_historico = sql(TEM_HISTORICO)[0]["tem"]
     tinha_compart = sql(TEM_COMPARTILHAMENTOS)[0]["tem"]
     tinha_pag = sql(TEM_PAGAMENTOS)[0]["tem"]
     config_antes = sql(CONFIG)
+    atalho_antes = retrato_do_atalho()
     passou = True
     for arquivo in ARQUIVOS:
         resposta = rodar(arquivo)
@@ -78,7 +90,14 @@ def main() -> int:
     tem_historico = sql(TEM_HISTORICO)[0]["tem"]
     historico_igual = tem_historico == tinha_historico
     print(f"{'OK   ' if historico_igual else 'FALHA'} historico desfeito (antes {tinha_historico}, depois {tem_historico})")
-    return 0 if passou and sobra == 0 and desfeito and config_igual and historico_igual else 1
+    atalho_depois = retrato_do_atalho()
+    atalho_igual = atalho_depois == atalho_antes
+    (itens_antes, tinha_chaves, chaves_antes), (itens_depois, tem_chaves, chaves_depois) = atalho_antes, atalho_depois
+    print(f"{'OK   ' if atalho_igual else 'FALHA'} atalho desfeito (itens do atalho: antes {itens_antes}, depois {itens_depois}; "
+          f"chaves_entrada existe: antes {tinha_chaves}, depois {tem_chaves}; "
+          f"chaves {'iguais' if chaves_antes == chaves_depois else 'mudaram'}: "
+          f"antes {len(chaves_antes or [])}, depois {len(chaves_depois or [])})")
+    return 0 if passou and sobra == 0 and desfeito and config_igual and historico_igual and atalho_igual else 1
 
 
 if __name__ == "__main__":

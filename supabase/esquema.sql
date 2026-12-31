@@ -726,3 +726,156 @@ begin
     alter publication supabase_realtime add table public.compartilhamentos;
   end if;
 end $$;
+
+-- ============================================================================
+-- Atalho do iPhone (31/12/2026): um atalho do app Atalhos manda {chave, texto} so com a chave publica
+-- (anon), e o texto cai na caixa de entrada de quem e a chave. A chave so serve para isso: nao le, nao
+-- muda e nao apaga nada. Uma por pessoa; gerar outra cancela a de antes, e desligar apaga.
+-- ============================================================================
+
+-- So o resumo (SHA-256) da chave fica guardado, nunca a chave. Ninguem le nem grava a tabela direto
+-- (RLS ligada e nenhuma politica): so as funcoes abaixo. `dia` e `usos` contam os envios do dia de
+-- Sao Paulo. Fora do ao vivo.
+create table if not exists public.chaves_entrada (
+  dono   uuid primary key references auth.users (id) on delete cascade,
+  hash   text not null unique,
+  criada timestamptz not null default now(),
+  usada  timestamptz,
+  dia    date,
+  usos   integer not null default 0
+);
+alter table public.chaves_entrada enable row level security;
+revoke all on public.chaves_entrada from public, anon, authenticated;
+
+-- Gera a chave (64 letras de 0-9a-f, de dois uuid aleatorios) e a devolve uma vez so. A de antes para
+-- de valer na hora, e a contagem do dia recomeca.
+create or replace function public.gerar_chave_entrada() returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_eu uuid := auth.uid();
+  v_chave text;
+begin
+  if v_eu is null then
+    raise exception '%', 'Entre na sua conta para usar o atalho.';
+  end if;
+  v_chave := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+  insert into public.chaves_entrada (dono, hash)
+  values (v_eu, encode(sha256(convert_to(v_chave, 'UTF8')), 'hex'))
+  on conflict (dono) do update
+    set hash = excluded.hash, criada = now(), usada = null, dia = null, usos = 0;
+  return v_chave;
+end $$;
+
+-- Sem chave: null. Com chave: quando foi criada e o ultimo uso, em milissegundos (usada null = nunca).
+create or replace function public.estado_chave_entrada() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_eu uuid := auth.uid();
+  v_estado jsonb;
+begin
+  if v_eu is null then
+    raise exception '%', 'Entre na sua conta para usar o atalho.';
+  end if;
+  select jsonb_build_object('criada', floor(extract(epoch from c.criada) * 1000)::bigint,
+                            'usada', floor(extract(epoch from c.usada) * 1000)::bigint)
+    into v_estado
+    from public.chaves_entrada c
+   where c.dono = v_eu;
+  return v_estado;
+end $$;
+
+-- Desliga o atalho: apaga a chave de quem chama (sem chave, nada acontece).
+create or replace function public.apagar_chave_entrada() returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_eu uuid := auth.uid();
+begin
+  if v_eu is null then
+    raise exception '%', 'Entre na sua conta para usar o atalho.';
+  end if;
+  delete from public.chaves_entrada c where c.dono = v_eu;
+end $$;
+
+-- O que o atalho chama, com a chave publica e sem login. O dono vem da chave: quem chama nao escolhe.
+-- Chave ausente, torta, desconhecida ou cancelada tem a mesma resposta. A linha da chave fica travada
+-- (for update) ate o fim: dois envios ao mesmo tempo nunca passam de 200 no dia.
+-- O item tem o formato do compartilhar do Android (Entrada.montarItem): \r\n e \r viram \n; titulo = a
+-- primeira linha, nota = o resto; primeira linha com mais de 280 letras: titulo = as 280 primeiras e
+-- nota = o texto todo. Os erros saem como excecao: o PostgREST devolve {"message": "<texto>"}.
+create or replace function public.guardar_na_entrada(chave text, texto text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_chave text;
+  v_texto text;
+  v_dono uuid;
+  v_dia date;
+  v_usos integer;
+  v_hoje date := (now() at time zone 'America/Sao_Paulo')::date;
+  v_quebra integer;
+  v_titulo text;
+  v_nota text;
+  v_id text;
+  v_agora bigint := floor(extract(epoch from now()) * 1000)::bigint;
+begin
+  v_chave := lower(btrim(guardar_na_entrada.chave, E' \t\r\n'));
+  if v_chave is null or v_chave !~ '^[0-9a-f]{64}$' then
+    raise exception '%', 'Chave não reconhecida. Gere uma nova em Ajustes, Atalho do iPhone.';
+  end if;
+  select c.dono, c.dia, c.usos into v_dono, v_dia, v_usos
+    from public.chaves_entrada c
+   where c.hash = encode(sha256(convert_to(v_chave, 'UTF8')), 'hex')
+     for update;
+  if not found then
+    raise exception '%', 'Chave não reconhecida. Gere uma nova em Ajustes, Atalho do iPhone.';
+  end if;
+
+  v_texto := btrim(replace(replace(coalesce(guardar_na_entrada.texto, ''), E'\r\n', E'\n'), E'\r', E'\n'), E' \t\r\n');
+  if v_texto = '' then
+    raise exception '%', 'Nada para guardar: o texto veio vazio.';
+  end if;
+  if char_length(v_texto) > 20000 then
+    raise exception '%', 'Texto grande demais: o máximo é 20 mil letras.';
+  end if;
+
+  if v_dia is distinct from v_hoje then
+    v_usos := 0;  -- dia novo: a conta recomeca
+  end if;
+  if v_usos >= 200 then
+    raise exception '%', 'Limite de 200 envios por dia. Amanhã volta.';
+  end if;
+  update public.chaves_entrada
+     set usos = v_usos + 1, dia = v_hoje, usada = now()
+   where dono = v_dono;
+
+  v_quebra := strpos(v_texto, E'\n');
+  if v_quebra = 0 then
+    v_titulo := v_texto;
+    v_nota := '';
+  else
+    v_titulo := btrim(left(v_texto, v_quebra - 1), E' \t\r\n');
+    v_nota := btrim(substr(v_texto, v_quebra + 1), E' \t\r\n');
+  end if;
+  if char_length(v_titulo) > 280 then
+    v_nota := v_texto;
+    v_titulo := left(v_titulo, 280);
+  end if;
+
+  v_id := 'atalho-' || replace(gen_random_uuid()::text, '-', '');
+  insert into public.itens (id, dono, lista, dados)
+  values (v_id, v_dono, 'entrada', jsonb_build_object(
+    'id', v_id, 'titulo', v_titulo, 'nota', v_nota, 'lista', 'entrada', 'hoje', null, 'sapo', false,
+    'contexto', '', 'contextos', '[]'::jsonb, 'urgente', false, 'importante', false, 'minutos', null,
+    'dia', null, 'quando', null, 'quem', '', 'plano', null, 'escala', null, 'fotos', '[]'::jsonb,
+    'anexos', '[]'::jsonb, 'criado', v_agora, 'mudado', v_agora, 'feitoEm', null, 'agenda', '',
+    'origem', 'atalho'));
+  return jsonb_build_object('message', 'Guardado na caixa de entrada.');
+end $$;
+
+-- Fechadas a todos primeiro. Depois: as tres da tela de Ajustes so para quem esta logado; a do atalho
+-- so para a chave publica (logado, o atalho nao passa: ele nao depende da sessao).
+revoke all on function public.gerar_chave_entrada(), public.estado_chave_entrada(), public.apagar_chave_entrada(),
+  public.guardar_na_entrada(text, text)
+  from public, anon, authenticated;
+grant execute on function public.gerar_chave_entrada(), public.estado_chave_entrada(), public.apagar_chave_entrada()
+  to authenticated;
+grant execute on function public.guardar_na_entrada(text, text) to anon;
